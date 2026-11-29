@@ -1,5 +1,6 @@
 import CheckoutIntentWatcher from '@/components/auth/CheckoutIntentWatcher';
 import AuthRedirect from '@/components/auth/AuthRedirect';
+import SellerGate, { HideForSeller } from '@/components/auth/SellerGate';
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { SocialPopupOverlay } from '@/components/SocialPopupOverlay';
@@ -100,12 +101,13 @@ function AppRoutes() {
     <Suspense fallback={<PageLoader />}>
       {/* Modal de Onboarding: só aparece se needsOnboarding for true */}
       {user && <OnboardingModal />}
-      {user && <CommentAlertModal />}
-      {user && <NoahChatWidget />}
-      {user && <GlobalTrialBanner />}
-      {user && <TrialExpiredModal />}
+      {user && <HideForSeller><CommentAlertModal /></HideForSeller>}
+      {user && <HideForSeller><NoahChatWidget /></HideForSeller>}
+      {user && <HideForSeller><GlobalTrialBanner /></HideForSeller>}
+      {user && <HideForSeller><TrialExpiredModal /></HideForSeller>}
 
-      <><CheckoutIntentWatcher /><SocialPopupOverlay /><ScrollToTop />
+      <><CheckoutIntentWatcher /><HideForSeller><SocialPopupOverlay /></HideForSeller><ScrollToTop />
+      <SellerGate>
       <DashboardShell>
           <Routes>
         <Route path="/sobre" element={<AboutPage />} />
@@ -403,7 +405,8 @@ function AppRoutes() {
         <Route path="/medidas/botao" element={<MedidasBotao />} />
         <Route path="/medidas/aparencia" element={<MedidasAparencia />} />
         <Route path="*" element={<Navigate to="/auth" replace />} />
-    </Routes></DashboardShell></>
+    </Routes></DashboardShell>
+      </SellerGate></>
     </Suspense>
   );
 }
