@@ -25,6 +25,7 @@ import type { OrderDetail } from '../services/pedidos';
 import { fmtNumber } from '../services/notas';
 import type { NfNota } from '../services/notas';
 import { useGestorAccess } from '../hooks/useGestorAccess';
+import { useSellerOnly } from '@/hooks/useSellerOnly';
 import OrderStatusBadge from './OrderStatusBadge';
 import { NotaDetailModal, NotaRegisterModal, StatusBadge } from './NotasModals';
 
@@ -60,6 +61,7 @@ const Pill = ({ children }: { children: ReactNode }) => (
 
 export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged }: Props) {
   const { can: allow } = useGestorAccess();
+  const { isSeller } = useSellerOnly();
   const [data, setData] = useState<OrderDetail | null>(null);
   const [nota, setNota] = useState<NfNota | null>(null);
   const [loading, setLoading] = useState(false);
@@ -266,7 +268,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
               </Card>
             )}
 
-            {!canceled && allow('pedidos', 'excluir') && (
+            {!canceled && (allow('pedidos', 'excluir') || isSeller) && (
               <Card title="Cancelamento" tone="danger">
                 {!cancelOpen ? (
                   <button

@@ -18,6 +18,7 @@ import { NF_STATUS_LABEL, activeNotasByOrder, fmtNumber } from '../services/nota
 import type { NfNota } from '../services/notas';
 import ChannelFavicon, { normChannel } from '../components/ChannelFavicon';
 import { useGestorAccess } from '../hooks/useGestorAccess';
+import { useSellerOnly } from '@/hooks/useSellerOnly';
 import {
   FULFILLMENT_LABEL, PAGE_SIZE, PAYMENT_LABEL, brl, customerName, fmtDate, fulfillmentOf, listOrders, orderFacets, pick,
 } from '../services/pedidos';
@@ -69,6 +70,8 @@ export default function OrdersPage() {
   const { can: allow } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
   const canEdit = allow('pedidos', 'editar');
+  const { isSeller, loading: sellerLoading } = useSellerOnly();
+  const canDelete = allow('pedidos', 'excluir') && !isSeller && !sellerLoading;
   const canSeeNf = allow('notas_fiscais', 'ver');
   const canCreateNf = allow('notas_fiscais', 'criar');
 
@@ -209,7 +212,7 @@ export default function OrdersPage() {
   };
 
   const confirmDelete = async () => {
-    if (!deleteIds?.length) return;
+    if (!deleteIds?.length || !canDelete) { setDeleteIds(null); return; }
     setDeleting(true);
     try {
       const n = await deleteOrders(deleteIds);
@@ -220,6 +223,7 @@ export default function OrdersPage() {
       if (wasLastPage) setPage((p) => p - 1); else await reload();
     } catch (e) {
       showError((e as Error).message);
+      setDeleteIds(null);
     } finally {
       setDeleting(false);
     }
@@ -283,7 +287,7 @@ export default function OrdersPage() {
             )}
           </span>
           <span className={slot}>
-            {canEdit && (
+            {canDelete && (
               <button
                 type="button"
                 title="Excluir pedido"
