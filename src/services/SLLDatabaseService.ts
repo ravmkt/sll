@@ -29,7 +29,31 @@ export const SLLDatabaseService = {
       console.error('Erro ao buscar lojas:', error);
       throw error;
     }
-    return data || [];
+    if ((data && data.length > 0) || !userId) return data || [];
+
+    // Nao e dono de nenhuma loja: usa as lojas onde e membro ativo (ex.: vendedor do PDV)
+    const { data: links, error: linkErr } = await supabase
+      .from('store_members')
+      .select('store_id')
+      .eq('user_id', userId)
+      .or('active.is.null,active.eq.true');
+    if (linkErr) {
+      console.error('Erro ao buscar vinculos da loja:', linkErr);
+      throw linkErr;
+    }
+    const ids = Array.from(new Set((links || []).map((l: any) => l.store_id).filter(Boolean)));
+    if (ids.length === 0) return [];
+
+    const { data: memberStores, error: memberErr } = await supabase
+      .from('stores')
+      .select('*')
+      .in('id', ids)
+      .order('created_at', { ascending: false });
+    if (memberErr) {
+      console.error('Erro ao buscar lojas do vinculo:', memberErr);
+      throw memberErr;
+    }
+    return memberStores || [];
   },
 
   async getUserStore(userId: string) {
