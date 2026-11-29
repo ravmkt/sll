@@ -100,7 +100,7 @@ function AppRoutes() {
   return (
     <Suspense fallback={<PageLoader />}>
       {/* Modal de Onboarding: só aparece se needsOnboarding for true */}
-      {user && <OnboardingModal />}
+      {user && <HideForSeller><OnboardingModal /></HideForSeller>}
       {user && <HideForSeller><CommentAlertModal /></HideForSeller>}
       {user && <HideForSeller><NoahChatWidget /></HideForSeller>}
       {user && <HideForSeller><GlobalTrialBanner /></HideForSeller>}
