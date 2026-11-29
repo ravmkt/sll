@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   ArrowLeft, ClipboardList, Download, Loader2, LogOut, Package, PanelLeftClose, PanelLeftOpen,
@@ -16,6 +16,11 @@ import { getPaper } from '../offline/receiptConfig';
 import type { Paper } from '../offline/receiptConfig';
 import { usePdvNet } from '@/modules/gestor/services/pdvNet';
 import { usePwaInstall } from '../hooks/usePwaInstall';
+import { useLoja } from '@/contexts/LojaContext';
+import { loadCompanyBrief } from '@/modules/gestor/services/pdvVenda';
+import { mySaleChannels } from '@/modules/gestor/services/canaisVenda';
+import type { SaleChannel } from '@/modules/gestor/services/canaisVenda';
+import { loadCache } from '@/modules/gestor/services/pdvOffline';
 
 const PAPER_KEY = 'sll-pdv-paper';
 const SIDEBAR_KEY = 'sll_pdv_sidebar_collapsed';
@@ -30,7 +35,10 @@ const ITEMS: Item[] = [
   { to: `${PDV_BASE}/produtos`, label: 'Produtos', icon: Package, area: 'produtos', act: 'ver' },
 ];
 
-const SELLER_TO = new Set([PDV_BASE, `${PDV_BASE}/caixa`]);
+const SELLER_TO = new Set([PDV_BASE, `${PDV_BASE}/caixa`, `${PDV_BASE}/pedidos`]);
+
+export const PDV_CHANNEL_KEY = 'sll_pdv_channel';
+export const PDV_CHANNEL_EVENT = 'sll-pdv-channel';
 
 const rowCls = (collapsed: boolean) => ({ isActive }: { isActive: boolean }) =>
   `flex items-center rounded-lg py-2.5 text-sm font-medium transition-all ${
@@ -65,9 +73,71 @@ type SellerBarProps = {
   onSignOut: () => void;
 };
 
+function SellerBrand() {
+  const { storeId, store } = useLoja() as { storeId: string | null; store: any };
+  const [brand, setBrand] = useState<{ name: string; logo: string }>({ name: '', logo: '' });
+  const [channels, setChannels] = useState<SaleChannel[]>([]);
+  const [active, setActive] = useState('');
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!storeId) return;
+    let on = true;
+    loadCompanyBrief(storeId)
+      .then((c) => { if (on) setBrand({ name: c.name, logo: c.logo }); })
+      .catch(() => { /* usa os dados da loja */ });
+    mySaleChannels(storeId)
+      .then((l) => { if (on) setChannels(l); })
+      .catch(async () => {
+        const c = await loadCache<SaleChannel[]>('channels:' + storeId);
+        if (on && c) setChannels(c.value);
+      });
+    return () => { on = false; };
+  }, [storeId]);
+
+  useEffect(() => {
+    if (!storeId) return;
+    const read = () => {
+      try { setActive(localStorage.getItem(`${PDV_CHANNEL_KEY}:${storeId}`) || ''); } catch { /* sem storage */ }
+    };
+    read();
+    window.addEventListener(PDV_CHANNEL_EVENT, read);
+    return () => window.removeEventListener(PDV_CHANNEL_EVENT, read);
+  }, [storeId]);
+
+  const name: string = brand.name || store?.name || 'Minha loja';
+  const logo: string = brand.logo || store?.logo_url || '';
+  useEffect(() => { setFailed(false); }, [logo]);
+
+  const channel = channels.find((c) => c.channel === active) ?? channels[0];
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 border-r border-slate-200 pr-3 dark:border-slate-700">
+      {logo && !failed ? (
+        <img
+          src={logo}
+          alt={name}
+          onError={() => setFailed(true)}
+          className="h-9 w-9 shrink-0 rounded-xl border border-slate-200 bg-white object-cover dark:border-slate-700"
+        />
+      ) : (
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand)] text-xs font-bold text-white">
+          {initials || 'L'}
+        </span>
+      )}
+      <div className="min-w-0 max-w-[110px] leading-tight sm:max-w-[220px]">
+        <p className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">{name}</p>
+        {channel && <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">{channel.label}</p>}
+      </div>
+    </div>
+  );
+}
+
 function SellerBar(p: SellerBarProps) {
   return (
     <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
+      <SellerBrand />
       <nav className="flex items-center gap-1">
         {p.items.map((i) => (
           <NavLink key={i.to} to={i.to} end={i.end} className={sellerLinkCls} title={i.label}>
@@ -208,7 +278,7 @@ function Inner() {
 
   // VENDEDOR: só a venda, tela única, sem rolagem da página
   if (!isManager) {
-    const sellerItems = visible.filter((i) => SELLER_TO.has(i.to));
+    const sellerItems = ITEMS.filter((i) => SELLER_TO.has(i.to) && (can(i.area, i.act) || can(i.area, 'editar')));
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100" style={wrapStyle}>
         <ForcePasswordChange />

@@ -38,6 +38,9 @@ export async function searchCustomers(storeId: string, term: string): Promise<Cu
   const t = term.trim().replace(/[,()%*]/g, ' ').trim();
   if (t.length < 2) return [];
   const like = `%${t}%`;
+  const { data: rpcData, error: rpcErr } = await sb.rpc('pdv_search_customers', { p_store: storeId, p_term: t });
+  if (!rpcErr) return (rpcData || []) as CustomerHit[];
+  console.warn('[PDV] pdv_search_customers indisponivel, usando consulta direta:', rpcErr.message);
   const { data, error } = await sb.from('customers').select('id,name,phone,document')
     .eq('store_id', storeId).or(`name.ilike.${like},phone.ilike.${like},document.ilike.${like}`).limit(8);
   if (error) throw new Error(error.message);

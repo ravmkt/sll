@@ -1,7 +1,7 @@
 import { supabase } from '@/lib/supabase';
 import { setOrderOrigin } from './canaisVenda';
 import type { SaleOrigin } from './canaisVenda';
-import { assertOfflineSale, consumeCachedStock, queueSale } from './pdvOffline';
+import { assertOfflineSale, cleanCustomer, consumeCachedStock, queueSale, resolveCustomer } from './pdvOffline';
 import type { NewCustomer } from './pdvOffline';
 import { isContingency, isNetworkFailure, reportNetworkFailure, withTimeout } from './pdvNet';
 
@@ -26,7 +26,7 @@ export interface PdvSaleInput {
   idemKey: string;
   channel?: string | null;
   origin?: SaleOrigin | null;
-  /** Cliente novo digitado (CPF/WhatsApp). So e usado se a venda cair na fila offline. */
+  /** Cliente novo (CPF/WhatsApp). Resolvido antes da venda; se a rede cair, vai junto para a fila. */
   newCustomer?: NewCustomer | null;
 }
 
@@ -90,9 +90,14 @@ export async function createPdvSale(i: PdvSaleInput): Promise<PdvSaleResult> {
 
   let res: PdvSaleResult;
   try {
+    let customerId = i.customerId ?? null;
+    if (!customerId && i.newCustomer) {
+      const nc = cleanCustomer(i.newCustomer);
+      if (nc) customerId = await withTimeout(resolveCustomer(i.storeId, nc), SALE_TIMEOUT_MS);
+    }
     const call = Promise.resolve(sb.rpc('gestor_pdv_sale_sync', {
       p_store: i.storeId,
-      p_customer: i.customerId ?? null,
+      p_customer: customerId,
       p_items: i.items,
       p_discount: i.discount ?? 0,
       p_shipping: i.shipping ?? 0,
@@ -108,9 +113,9 @@ export async function createPdvSale(i: PdvSaleInput): Promise<PdvSaleResult> {
     if (error) throw new Error(error.message);
     res = data as PdvSaleResult;
   } catch (e) {
-    // So queda de rede/timeout vai para a fila. Erro de regra (saldo, permissao) aparece para o operador.
+    // So queda de rede/timeout vai para a fila. Erro de regra (saldo, permissao, desconto) aparece para o operador.
     if (isNetworkFailure(e)) { reportNetworkFailure(); return enqueueSale(i); }
-    throw e instanceof Error ? e : new Error(String(e));
+    throw e instanceof Error ? e : new Error(String((e as { message?: unknown })?.message ?? e));
   }
 
   if (i.origin && res?.order_id) {
@@ -119,6 +124,7 @@ export async function createPdvSale(i: PdvSaleInput): Promise<PdvSaleResult> {
   }
   return res;
 }
+
 export async function previewCharge(storeId: string, method: PdvMethod, installments: number, amount: number): Promise<PdvCharge> {
   const { data, error } = await sb.rpc('gestor_pdv_charge', {
     p_store: storeId, p_method: method, p_installments: installments, p_amount: amount,

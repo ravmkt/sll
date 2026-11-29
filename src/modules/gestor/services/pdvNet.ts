@@ -112,14 +112,16 @@ export function usePdvNet(): PdvNetState {
 
   useEffect(() => {
     const upd = () => setS(read());
+    const onOnline = () => { void probeNow().then(upd); };
     window.addEventListener(NET_EVENT, upd);
-    window.addEventListener('online', () => { void probeNow().then(upd); });
+    window.addEventListener('online', onOnline);
     window.addEventListener('offline', upd);
     startProbing();
     upd();
     return () => {
       window.removeEventListener(NET_EVENT, upd);
       window.removeEventListener('offline', upd);
+      window.removeEventListener('online', onOnline);
       stopProbing();
     };
   }, []);

@@ -14,6 +14,8 @@ type Props = {
   onChannelChange: (channel: string, warehouseId: string | null) => void;
   onOriginChange: (origin: SaleOrigin) => void;
   disabled?: boolean;
+  /** vendedor: nao ve a origem; so ve a loja se tiver mais de uma */
+  seller?: boolean;
 };
 
 async function fetchChannels(storeId: string): Promise<SaleChannel[]> {
@@ -34,7 +36,7 @@ async function fetchChannels(storeId: string): Promise<SaleChannel[]> {
   return c.value;
 }
 
-export default function PdvChannelPicker({ storeId, channel, origin, onChannelChange, onOriginChange, disabled }: Props) {
+export default function PdvChannelPicker({ storeId, channel, origin, onChannelChange, onOriginChange, disabled, seller }: Props) {
   const [list, setList] = useState<SaleChannel[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -58,26 +60,34 @@ export default function PdvChannelPicker({ storeId, channel, origin, onChannelCh
     return <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">Você não tem loja liberada para vender. Peça ao administrador.</p>;
   }
 
+  const showStore = !seller || list.length > 1;
+  const showOrigin = !seller;
+  if (!showStore && !showOrigin) return null;
+
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      <SllField label="Loja">
-        <select
-          className={sllFieldCls + ' cursor-pointer'}
-          disabled={disabled || list.length === 1}
-          value={channel}
-          onChange={(e) => {
-            const c = list.find((x) => x.channel === e.target.value);
-            if (c) onChannelChange(c.channel, c.warehouse_id);
-          }}
-        >
-          {list.map((c) => <option key={c.channel} value={c.channel}>{c.label}</option>)}
-        </select>
-      </SllField>
-      <SllField label="Origem da venda">
-        <select className={sllFieldCls + ' cursor-pointer'} disabled={disabled} value={origin} onChange={(e) => onOriginChange(e.target.value as SaleOrigin)}>
-          {SALE_ORIGINS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-      </SllField>
+    <div className={showStore && showOrigin ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
+      {showStore && (
+        <SllField label="Loja">
+          <select
+            className={sllFieldCls + ' cursor-pointer'}
+            disabled={disabled || list.length === 1}
+            value={channel}
+            onChange={(e) => {
+              const c = list.find((x) => x.channel === e.target.value);
+              if (c) onChannelChange(c.channel, c.warehouse_id);
+            }}
+          >
+            {list.map((c) => <option key={c.channel} value={c.channel}>{c.label}</option>)}
+          </select>
+        </SllField>
+      )}
+      {showOrigin && (
+        <SllField label="Origem da venda">
+          <select className={sllFieldCls + ' cursor-pointer'} disabled={disabled} value={origin} onChange={(e) => onOriginChange(e.target.value as SaleOrigin)}>
+            {SALE_ORIGINS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </SllField>
+      )}
     </div>
   );
 }

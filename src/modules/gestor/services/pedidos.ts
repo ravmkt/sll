@@ -76,8 +76,15 @@ export function customerName(order: Row, customer: Row | null | undefined): stri
 export function fulfillmentOf(o: Row): string {
   if (o.canceled_at) return 'canceled';
   if (o.fulfillment_status) return o.fulfillment_status;
-  const FULFILL_FROM_STATUS: Record<string, string> = { delivered: 'delivered', shipped: 'shipped', processing: 'separating', canceled: 'canceled', cancelled: 'canceled' };
-  return FULFILL_FROM_STATUS[String(o.status || '')] || 'pending';
+  // sem fulfillment_status gravado: deriva do status do pedido
+  switch (String(o.status || '').toLowerCase()) {
+    case 'delivered': return 'delivered';
+    case 'shipped': return 'shipped';
+    case 'processing': return 'separating';
+    case 'canceled':
+    case 'cancelled': return 'canceled';
+    default: return 'pending';
+  }
 }
 
 export async function listOrders(storeId: string, f: OrderFilters): Promise<{ total: number; rows: Row[] }> {

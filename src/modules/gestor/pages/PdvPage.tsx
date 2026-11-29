@@ -171,7 +171,7 @@ export default function PdvPage() {
     const t = custTerm.trim();
     if (!storeId || t.length < 2 || customer || net.contingency) { setHits([]); return; }
     const h = setTimeout(() => {
-      searchCustomers(storeId, t).then(setHits).catch(() => setHits([]));
+      searchCustomers(storeId, t).then(setHits).catch((e) => { console.error('[PDV] busca de cliente', e); setHits([]); });
     }, 300);
     return () => clearTimeout(h);
   }, [custTerm, storeId, customer, net.contingency]);
@@ -472,7 +472,7 @@ export default function PdvPage() {
   const star = (on: boolean) => (on ? ' *' : '');
 
   const customerBox = (
-    <Card title="Cliente (opcional)">
+    <Card title="Cliente">
       {customer ? (
         <div className="flex items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3 py-2">
           <div className="min-w-0">
@@ -748,7 +748,15 @@ export default function PdvPage() {
   const picker = storeId ? (
     <PdvChannelPicker
       storeId={storeId} channel={channel} origin={origin} disabled={busy}
-      onChannelChange={(c, w) => { setChannel(c); setWarehouse(w); }}
+      onChannelChange={(c, w) => {
+          setChannel(c); setWarehouse(w);
+          try {
+            if (storeId) {
+              localStorage.setItem('sll_pdv_channel:' + storeId, c);
+              window.dispatchEvent(new Event('sll-pdv-channel'));
+            }
+          } catch { /* sem acesso ao storage */ }
+        }}
       onOriginChange={setOrigin}
     />
   ) : null;

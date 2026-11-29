@@ -146,7 +146,7 @@ export function offlineBlocked(): boolean {
 const digits = (s?: string | null) => String(s ?? '').replace(/\D/g, '');
 
 /** Sem CPF e sem WhatsApp nao ha como identificar: a venda vai como consumidor (null). */
-function cleanCustomer(c?: NewCustomer | null): NewCustomer | null {
+export function cleanCustomer(c?: NewCustomer | null): NewCustomer | null {
   if (!c) return null;
   const cpf = digits(c.cpf);
   const whatsapp = digits(c.whatsapp);
@@ -154,12 +154,12 @@ function cleanCustomer(c?: NewCustomer | null): NewCustomer | null {
   return { name: String(c.name ?? '').trim(), cpf, whatsapp };
 }
 
-async function resolveCustomer(storeId: string, c: NewCustomer): Promise<string | null> {
+export async function resolveCustomer(storeId: string, c: NewCustomer): Promise<string | null> {
   const { data, error } = await sb.rpc('gestor_customer_resolve', {
     p_store: storeId,
     p_name: c.name,
-    p_cpf: c.cpf || null,
-    p_whatsapp: c.whatsapp || null,
+    p_document: c.cpf || null,
+    p_phone: c.whatsapp || null,
   });
   if (error) throw error;
   if (!data) return null;
