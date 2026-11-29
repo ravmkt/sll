@@ -17,7 +17,12 @@ export async function resolveStoreId(): Promise<string> {
     .limit(1)
     .maybeSingle();
   if (error) throw error;
-  if (!data) throw new Error("store_not_found");
+  if (!data) {
+    const saved = localStorage.getItem("sll_store_id") || localStorage.getItem("store_id");
+    if (!saved) throw new Error("store_not_found");
+    cachedStoreId = saved;
+    return saved;
+  }
   cachedStoreId = data.id as string;
   return cachedStoreId;
 }
