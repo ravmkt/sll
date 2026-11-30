@@ -88,3 +88,56 @@ export async function getSellerReport(storeId: string, from: string, to: string,
     })),
   };
 }
+
+export type SellerShippingMode = 'options' | 'free';
+
+export interface SellerRule {
+  member_id: string;
+  user_id: string;
+  name: string;
+  email: string | null;
+  active: boolean;
+  discount_enabled: boolean | null;
+  discount_max_pct: number | null;
+  discount_max_value: number | null;
+  shipping_enabled: boolean | null;
+  shipping_mode: SellerShippingMode | null;
+  note_enabled: boolean | null;
+}
+
+export type SellerRulePatch = Pick<
+  SellerRule,
+  'discount_enabled' | 'discount_max_pct' | 'discount_max_value' | 'shipping_enabled' | 'shipping_mode' | 'note_enabled'
+>;
+
+const triBool = (v: unknown): boolean | null => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : null);
+const triNum = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number(v));
+
+function mapSellerRules(data: unknown): SellerRule[] {
+  return ((data ?? []) as any[]).map((r) => ({
+    member_id: String(r.member_id),
+    user_id: String(r.user_id),
+    name: String(r.name ?? ''),
+    email: r.email ?? null,
+    active: r.active !== false,
+    discount_enabled: triBool(r.discount_enabled),
+    discount_max_pct: triNum(r.discount_max_pct),
+    discount_max_value: triNum(r.discount_max_value),
+    shipping_enabled: triBool(r.shipping_enabled),
+    shipping_mode: r.shipping_mode === 'options' || r.shipping_mode === 'free' ? r.shipping_mode : null,
+    note_enabled: triBool(r.note_enabled),
+  }));
+}
+
+export async function listSellerRules(storeId: string): Promise<SellerRule[]> {
+  const { data, error } = await sb.rpc('gestor_pdv_seller_rules_list', { p_store: storeId });
+  if (error) throw new Error(error.message);
+  return mapSellerRules(data);
+}
+
+/** null em um campo = volta a herdar da loja. Devolve a lista atualizada. */
+export async function saveSellerRules(storeId: string, memberId: string, patch: SellerRulePatch): Promise<SellerRule[]> {
+  const { data, error } = await sb.rpc('gestor_pdv_seller_rules_save', { p_store: storeId, p_member: memberId, p_data: patch });
+  if (error) throw new Error(error.message);
+  return mapSellerRules(data);
+}
