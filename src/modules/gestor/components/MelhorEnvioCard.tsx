@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Loader2, Truck } from 'lucide-react';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
-import { disconnectMelhorEnvio, getMelhorEnvioConnection } from '../services/melhorEnvio';
+import { disconnectMelhorEnvio, getMelhorEnvioConnection, startMelhorEnvioConnect } from '../services/melhorEnvio';
 import type { MelhorEnvioConnection } from '../services/melhorEnvio';
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
@@ -53,6 +53,20 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
     }
   };
 
+  const connect = async () => {
+    setBusy(true);
+    try {
+      const r = (await startMelhorEnvioConnect(storeId)) as unknown;
+      const o = (r ?? {}) as { url?: string; authorize_url?: string; authorizeUrl?: string };
+      const url = typeof r === 'string' ? r : (o.url ?? o.authorize_url ?? o.authorizeUrl);
+      if (!url) throw new Error('A função não retornou a URL de autorização.');
+      window.location.href = url;
+    } catch (e) {
+      showError((e as Error).message || 'Não foi possível iniciar a conexão.');
+      setBusy(false);
+    }
+  };
+
   const expired = conn?.status === 'expired';
 
   return (
@@ -85,8 +99,8 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
               </>
             )}
             {(!conn || expired) && (
-              <button type="button" className={sllBtnPrimary} disabled
-                title="Disponível depois da validação da URL de autorização do Melhor Envio.">
+              <button type="button" className={sllBtnPrimary} disabled={busy} onClick={() => void connect()}>
+                {busy && <Loader2 size={15} className="animate-spin" />}
                 {expired ? 'Reconectar' : 'Conectar'}
               </button>
             )}
