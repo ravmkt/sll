@@ -29,3 +29,16 @@ export async function disconnectMelhorEnvio(storeId: string): Promise<void> {
   const { error } = await sb.rpc('gestor_melhorenvio_disconnect', { p_store: storeId });
   if (error) throw new Error(error.message);
 }
+export async function startMelhorEnvioConnect(storeId: string): Promise<string> {
+  const { data, error } = await sb.functions.invoke('melhorenvio-oauth-start', { body: { store_id: storeId } });
+  if (error) {
+    let msg = error.message;
+    try {
+      const body = await (error as { context?: Response }).context?.json();
+      if (body?.error) msg = String(body.error);
+    } catch { /* mantem a mensagem padrao */ }
+    throw new Error(msg);
+  }
+  if (!data?.url) throw new Error('Não foi possível iniciar a conexão com o Melhor Envio.');
+  return data.url as string;
+}

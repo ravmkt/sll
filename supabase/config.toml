@@ -30,3 +30,12 @@ entrypoint = "./functions/sizeadvisor-track/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/sizeadvisor-track/*.html" ]
+
+[functions.melhorenvio-oauth-callback]
+verify_jwt = false
+
+[functions.melhorenvio-oauth-start]
+verify_jwt = false
+
+[functions.melhorenvio-refresh]
+verify_jwt = false
