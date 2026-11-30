@@ -149,8 +149,8 @@ export async function listShippingRates(
 const HEADERS: Record<keyof RateImportRow, string[]> = {
   cep_from: ['cepinicial', 'cepinicio', 'cepde', 'cepfrom', 'cepi'],
   cep_to: ['cepfinal', 'cepfim', 'cepate', 'cepto', 'cepf'],
-  weight_min: ['pesominimo', 'pesomin', 'pesode', 'pesoinicial'],
-  weight_max: ['pesomaximo', 'pesomax', 'pesoate', 'pesofinal'],
+  weight_min: ['pesominkg', 'pesominimokg', 'pesominimo', 'pesomin', 'pesode', 'pesoinicial'],
+  weight_max: ['pesomaxkg', 'pesomaximokg', 'pesomaximo', 'pesomax', 'pesoate', 'pesofinal'],
   price: ['preco', 'valor', 'valorfrete', 'frete', 'price'],
   days_min: ['prazomin', 'prazominimo', 'diasmin', 'diasminimo'],
   days_max: ['prazomax', 'prazomaximo', 'diasmax', 'diasmaximo', 'prazo', 'dias'],
@@ -165,11 +165,47 @@ const padCep = (v: string) => {
   return d.length > 0 && d.length < 8 ? d.padStart(8, '0') : d;
 };
 
+function decodeText(buf: ArrayBuffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf).replace(/^\uFEFF/, '');
+  } catch {
+    return new TextDecoder('windows-1252').decode(buf);
+  }
+}
+
+function parseCsv(text: string): string[][] {
+  const first = text.split(/\r?\n/, 1)[0] ?? '';
+  const delim = [';', '\t', ','].map((d) => ({ d, n: first.split(d).length })).sort((a, b) => b.n - a.n)[0].d;
+  const out: string[][] = [];
+  let row: string[] = [];
+  let cur = '';
+  let q = false;
+  const flush = () => { row.push(cur); cur = ''; if (row.some((x) => x.trim() !== '')) out.push(row); row = []; };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+      else cur += c;
+    } else if (c === '"') q = true;
+    else if (c === delim) { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; flush(); }
+    else cur += c;
+  }
+  if (cur !== '' || row.length) flush();
+  return out;
+}
+
 export async function parseRatesFile(file: File): Promise<RateImportRow[]> {
-  const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', raw: false });
-  const sheet = wb.Sheets[wb.SheetNames[0]];
-  if (!sheet) throw new Error('A planilha está vazia.');
-  const grid: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', blankrows: false });
+  const isCsv = /\.(csv|txt)$/i.test(file.name);
+  let grid: any[][];
+  if (isCsv) {
+    grid = parseCsv(decodeText(await file.arrayBuffer()));
+  } else {
+    const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', raw: false });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    if (!sheet) throw new Error('A planilha está vazia.');
+    grid = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', blankrows: false });
+  }
   if (grid.length < 2) throw new Error('A planilha precisa de cabeçalho e ao menos uma linha.');
 
   const head = grid[0].map((h) => slug(String(h)));
