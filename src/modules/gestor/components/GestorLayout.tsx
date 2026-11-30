@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ElementType } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, ChevronDown, FolderOpen, LayoutDashboard, LogOut, PanelLeftClose,
+  ArrowLeft, ChevronDown, ExternalLink, FolderOpen, LayoutDashboard, LogOut, PanelLeftClose,
   PanelLeftOpen, Plug, Settings, ShoppingCart, TrendingUp, Truck, Wallet,
 } from 'lucide-react';
 import { TopBar } from '@/components/layout/TopBar';
@@ -17,7 +17,7 @@ const BASE = '/dashboard/modules/gestor';
 const KEY = 'sll_gestor_sidebar_collapsed';
 
 // Item sem "to" = em breve (desativado)
-type Leaf = { label: string; to?: string };
+type Leaf = { label: string; to?: string; href?: string; newTab?: boolean };
 type Group = { key: string; label: string; icon: ElementType; to?: string; items?: Leaf[] };
 
 const GROUPS: Group[] = [
@@ -34,7 +34,7 @@ const GROUPS: Group[] = [
     key: 'vendas', label: 'Vendas', icon: ShoppingCart,
     items: [
       { label: 'Pedidos de vendas', to: `${BASE}/pedidos` },
-          { label: 'PDV', to: `${BASE}/pdv` },
+          { label: 'PDV', to: `${BASE}/pdv`, href: '/dashboard/modules/pdv', newTab: true },
       { label: 'Venda manual', to: `${BASE}/venda-manual` },
       { label: 'Notas Fiscais', to: `${BASE}/notas-fiscais` },
       { label: 'Propostas Comerciais', to: `${BASE}/propostas` },
@@ -196,7 +196,18 @@ function GestorLayoutInner() {
         {isOpen && (
           <div className="ml-6 mt-1 flex flex-col gap-1 border-l border-slate-200 pl-3">
             {g.items!.map((it) =>
-              it.to ? (
+              it.newTab && it.href ? (
+                <a
+                  key={it.label}
+                  href={it.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-all duration-200 ${rowOff}`}
+                >
+                  <span className="whitespace-nowrap">{it.label}</span>
+                  <ExternalLink size={12} className="shrink-0 opacity-60" />
+                </a>
+              ) : it.to ? (
                 <Link
                   key={it.label}
                   to={it.to}
