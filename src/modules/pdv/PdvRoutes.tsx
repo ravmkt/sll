@@ -7,6 +7,7 @@ import OrdersPage from '@/modules/gestor/pages/OrdersPage';
 import ProductsPage from '@/modules/gestor/pages/ProductsPage';
 import PdvLayout, { PDV_BASE } from './components/PdvLayout';
 import CashPage from './pages/CashPage';
+import CommissionPage from './pages/CommissionPage';
 
 function Need({ area, action, children }: { area: string; action: string; children: ReactNode }) {
   const { can } = useGestorAccess();
@@ -28,6 +29,7 @@ export default function PdvRoutes() {
         <Route path="caixa" element={<Need area="pedidos" action="editar"><CashPage /></Need>} />
         <Route path="pedidos" element={<Need area="pedidos" action="ver"><OrdersPage /></Need>} />
         <Route path="produtos" element={<Need area="produtos" action="ver"><ProductsPage /></Need>} />
+        <Route path="comissao" element={<Need area="pedidos" action="ver"><CommissionPage /></Need>} />
         <Route path="*" element={<Navigate to={PDV_BASE} replace />} />
       </Route>
     </Routes>

@@ -6,6 +6,7 @@ import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
+import CommissionRulesCard from '../components/CommissionRulesCard';
 import { CUSTOMER_FIELD_LABEL, getPdvRules, savePdvRules } from '../services/pdvSettings';
 import type { CustomerField, PdvRules, PdvRulesPatch, RulesSource } from '../services/pdvSettings';
 
@@ -220,6 +221,8 @@ export default function PdvConfigPage() {
           Vendedor pode escrever observação na venda
         </label>
       </Card>
+
+      {storeId && rules.is_manager && <CommissionRulesCard storeId={storeId} />}
     </div>
   );
 }

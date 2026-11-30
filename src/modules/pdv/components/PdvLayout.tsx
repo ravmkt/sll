@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
-  ArrowLeft, ClipboardList, Download, Loader2, LogOut, Package, PanelLeftClose, PanelLeftOpen,
+  ArrowLeft, ClipboardList, Download, Loader2, LogOut, Package, PanelLeftClose, PanelLeftOpen, Percent,
   RefreshCw, ShieldOff, ShoppingCart, Store, Wallet, Wifi, WifiOff,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -15,6 +15,7 @@ import PdvStatusBar from './PdvStatusBar';
 import { getPaper } from '../offline/receiptConfig';
 import type { Paper } from '../offline/receiptConfig';
 import { usePdvNet } from '@/modules/gestor/services/pdvNet';
+import { usePdvRules } from '@/modules/gestor/services/pdvSettings';
 import { usePwaInstall } from '../hooks/usePwaInstall';
 import { useLoja } from '@/contexts/LojaContext';
 import { loadCompanyBrief } from '@/modules/gestor/services/pdvVenda';
@@ -32,10 +33,11 @@ const ITEMS: Item[] = [
   { to: PDV_BASE, label: 'Venda', icon: ShoppingCart, end: true, area: 'pedidos', act: 'editar' },
   { to: `${PDV_BASE}/caixa`, label: 'Caixa', icon: Wallet, area: 'pedidos', act: 'editar' },
   { to: `${PDV_BASE}/pedidos`, label: 'Pedidos', icon: ClipboardList, area: 'pedidos', act: 'ver' },
+  { to: `${PDV_BASE}/comissao`, label: 'Comissão', icon: Percent, area: 'pedidos', act: 'ver' },
   { to: `${PDV_BASE}/produtos`, label: 'Produtos', icon: Package, area: 'produtos', act: 'ver' },
 ];
 
-const SELLER_TO = new Set([PDV_BASE, `${PDV_BASE}/caixa`, `${PDV_BASE}/pedidos`]);
+const SELLER_TO = new Set([PDV_BASE, `${PDV_BASE}/caixa`, `${PDV_BASE}/pedidos`, `${PDV_BASE}/comissao`]);
 
 export const PDV_CHANNEL_KEY = 'sll_pdv_channel';
 export const PDV_CHANNEL_EVENT = 'sll-pdv-channel';
@@ -234,6 +236,8 @@ function Inner() {
   const off = usePdvOffline();
   const net = usePdvNet();
   const pwa = usePwaInstall();
+  const { storeId: pdvStoreId } = useLoja() as { storeId: string | null };
+  const pdvRules = usePdvRules(pdvStoreId);
   const [paper, setPaper] = useState<Paper>(getPaper);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -253,7 +257,9 @@ function Inner() {
   };
 
   const hasAccess = !loading && !error && !!access && access.active !== false;
-  const visible = ITEMS.filter((i) => can(i.area, i.act));
+  // Comissão: o gestor sempre vê; o vendedor só se o gestor liberou o relatório
+  const showItem = (i: Item) => i.to !== `${PDV_BASE}/comissao` || isManager || !!pdvRules.rules.seller_report_visible;
+  const visible = ITEMS.filter((i) => can(i.area, i.act) && showItem(i));
   const wrapStyle = { paddingTop: 'calc(var(--trial-h, 0px) + var(--notice-h, 0px))' };
   const doSignOut = () => { void signOut(); };
 
@@ -278,7 +284,7 @@ function Inner() {
 
   // VENDEDOR: só a venda, tela única, sem rolagem da página
   if (!isManager) {
-    const sellerItems = ITEMS.filter((i) => SELLER_TO.has(i.to) && (can(i.area, i.act) || can(i.area, 'editar')));
+    const sellerItems = ITEMS.filter((i) => SELLER_TO.has(i.to) && (can(i.area, i.act) || can(i.area, 'editar')) && showItem(i));
     return (
       <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100" style={wrapStyle}>
         <ForcePasswordChange />
