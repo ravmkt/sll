@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePdvRules, savePdvRules, type CommissionBase, type CommissionOnCancel } from '../services/pdvSettings';
 import { listCommissionMembers, setMemberCommission, type CommissionMember } from '../services/pdvComissao';
-import SellerRulesCard from './SellerRulesCard';
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 const labelCls = 'mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]';
@@ -145,8 +144,6 @@ export default function CommissionRulesCard({ draft, disabled }: { draft: Commis
           </ul>
         )}
       </div>
-
-      <SellerRulesCard storeId={storeId} />
     </section>
   );
 }
