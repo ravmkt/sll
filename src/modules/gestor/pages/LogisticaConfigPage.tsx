@@ -8,6 +8,7 @@ import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { listShippingOptions, saveShippingOptions } from '../services/logisticaFrete';
 import type { ShippingOptionRow, ShippingOptionsData } from '../services/logisticaFrete';
+import MelhorEnvioCard from '../components/MelhorEnvioCard';
 
 type Row = { id: string | null; label: string; value: string; active: boolean };
 
@@ -149,6 +150,8 @@ export default function LogisticaConfigPage() {
           </button>
         )}
       </section>
+
+      {storeId && <MelhorEnvioCard storeId={storeId} canEdit={canEdit} />}
 
       {actions && <div className="flex justify-end gap-2 pt-2">{actions}</div>}
     </div>
