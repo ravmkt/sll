@@ -229,7 +229,10 @@ export function OverviewTab({
         }
 
         const { data: rawEvents } = await supabase
-          .from('store_activity_events')$1.select('created_at, event_type')$2.eq('store_id', resolvedStoreId)$3.in('event_type', ['story_open', 'cta_click', 'product_click', 'whatsapp_click'])
+          .from('store_activity_events')
+          .select('created_at, event_type')
+          .eq('store_id', resolvedStoreId)
+          .in('event_type', ['story_open', 'cta_click', 'product_click', 'whatsapp_click'])
           .gte('created_at', dateString)
           .order('created_at', { ascending: true })
 
