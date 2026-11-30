@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { useLoja } from '@/contexts/LojaContext';
+import { SllPageHeader } from '@/components/sll/SllPageHeader';
+import { sllFieldCls } from '@/components/sll/SllFilterBar';
+import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { showError, showSuccess } from '@/utils/toast';
+import { listShippingOptions, saveShippingOptions } from '../services/logisticaFrete';
+import type { ShippingOptionRow, ShippingOptionsData } from '../services/logisticaFrete';
+
+type Row = { id: string | null; label: string; value: string; active: boolean };
+
+const GESTOR = '/dashboard/modules/gestor';
+const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
+const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
+const noticeCls = 'rounded-xl border border-[color:var(--sll-warning)] bg-[color:var(--sll-surface-2)] px-4 py-2 text-sm font-medium text-[color:var(--sll-text)]';
+
+const str = (n: number) => String(n).replace('.', ',');
+const num = (s: string): number => {
+  const t = s.trim();
+  if (!t) return NaN;
+  return t.includes(',') ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t);
+};
+const toRows = (d: ShippingOptionsData): Row[] =>
+  d.options.map((o) => ({ id: o.id, label: o.label, value: str(o.value), active: o.active }));
+
+export default function LogisticaConfigPage() {
+  const { storeId, loading: lojaLoading } = useLoja();
+  const [rows, setRows] = useState<Row[]>([]);
+  const [base, setBase] = useState('[]');
+  const [canEdit, setCanEdit] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const apply = useCallback((d: ShippingOptionsData) => {
+    const r = toRows(d);
+    setRows(r); setBase(JSON.stringify(r)); setCanEdit(d.can_edit);
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!storeId) { setLoading(false); return; }
+    try {
+      apply(await listShippingOptions(storeId));
+    } catch (e) {
+      showError((e as Error).message || 'Erro ao carregar a logística.');
+    } finally {
+      setLoading(false);
+    }
+  }, [storeId, apply]);
+
+  useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
+
+  const dirty = useMemo(() => JSON.stringify(rows) !== base, [rows, base]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [dirty]);
+
+  const setRow = (i: number, patch: Partial<Row>) => setRows((p) => p.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
+  const save = async () => {
+    if (!storeId) return;
+    const seen = new Set<string>();
+    const options: ShippingOptionRow[] = [];
+    for (const r of rows) {
+      const label = r.label.trim();
+      const v = num(r.value);
+      if (!label) { showError('Dê um nome a todas as opções de frete ou remova a linha vazia.'); return; }
+      if (!Number.isFinite(v) || v < 0) { showError(`Valor inválido na opção "${label}".`); return; }
+      if (seen.has(label.toLowerCase())) { showError(`A opção "${label}" está repetida.`); return; }
+      seen.add(label.toLowerCase());
+      options.push({ id: r.id, label, value: Math.round(v * 100) / 100, active: r.active });
+    }
+    setSaving(true);
+    try {
+      apply(await saveShippingOptions(storeId, options));
+      showSuccess('Opções de frete salvas.');
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading || lojaLoading) {
+    return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>;
+  }
+
+  const actions = canEdit ? (
+    <>
+      {dirty && <button type="button" disabled={saving} onClick={() => setRows(JSON.parse(base) as Row[])} className={sllBtnGhost}>Descartar</button>}
+      <button type="button" disabled={!dirty || saving} onClick={() => void save()} className={sllBtnPrimary}>
+        {saving && <Loader2 size={15} className="animate-spin" />}Salvar alterações
+      </button>
+    </>
+  ) : undefined;
+
+  return (
+    <div className="space-y-4">
+      <SllPageHeader
+        title="Logística"
+        subtitle="Cadastre as opções de frete da loja. O vendedor escolhe entre elas no PDV, conforme as regras de frete liberadas."
+        actions={actions}
+      />
+
+      {!canEdit && <p className={noticeCls}>Só o dono e os administradores alteram a logística.</p>}
+
+      <section className={cardCls}>
+        <h3 className="sll-card-title">Opções de frete do balcão</h3>
+        <p className="sll-caption mb-3 mt-1">
+          Opções desativadas ficam guardadas, mas não aparecem no PDV. Quem pode cobrar frete e se o valor é livre se define em{' '}
+          <Link to={`${GESTOR}/config-pdv`} className="sll-link">Configurações &gt; PDV</Link>.
+        </p>
+
+        {rows.length > 0 && (
+          <div className="mb-1 grid grid-cols-[minmax(0,1fr)_9rem_5rem_2rem] gap-2 px-1">
+            <span className="sll-th">Nome</span><span className="sll-th">Valor (R$)</span><span className="sll-th">Ativa</span><span />
+          </div>
+        )}
+        <div className="space-y-2">
+          {rows.map((r, i) => (
+            <div key={r.id ?? `n${i}`} className="grid grid-cols-[minmax(0,1fr)_9rem_5rem_2rem] items-center gap-2">
+              <input className={sllFieldCls} disabled={!canEdit} placeholder="Ex.: Entrega no bairro" value={r.label}
+                onChange={(e) => setRow(i, { label: e.target.value })} />
+              <input className={sllFieldCls} inputMode="decimal" disabled={!canEdit} placeholder="0,00" value={r.value}
+                onChange={(e) => setRow(i, { value: e.target.value })} />
+              <label className="flex items-center justify-center">
+                <input type="checkbox" className={checkCls} disabled={!canEdit} checked={r.active} onChange={(e) => setRow(i, { active: e.target.checked })} />
+              </label>
+              {canEdit ? (
+                <button type="button" title="Remover" onClick={() => setRows((p) => p.filter((_, j) => j !== i))}
+                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]">
+                  <Trash2 size={15} />
+                </button>
+              ) : <span />}
+            </div>
+          ))}
+          {rows.length === 0 && <p className="sll-body-muted">Nenhuma opção de frete cadastrada.</p>}
+        </div>
+
+        {canEdit && (
+          <button type="button" disabled={rows.length >= 20} className={sllBtnGhost + ' mt-3'}
+            onClick={() => setRows((p) => [...p, { id: null, label: '', value: '', active: true }])}>
+            <Plus size={15} /> Adicionar opção
+          </button>
+        )}
+      </section>
+
+      {actions && <div className="flex justify-end gap-2 pt-2">{actions}</div>}
+    </div>
+  );
+}
