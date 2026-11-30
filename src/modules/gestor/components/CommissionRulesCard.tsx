@@ -77,7 +77,7 @@ export function useCommissionDraft(storeId: string | null) {
     setPct(next);
   };
 
-  return { ready: !loading && rules.is_manager, base, setBase, onCancel, setOnCancel, visible, setVisible, members, pct, setPct, dirty, validate, save, discard };
+  return { ready: !loading && rules.is_manager, storeId, base, setBase, onCancel, setOnCancel, visible, setVisible, members, pct, setPct, dirty, validate, save, discard };
 }
 
 export type CommissionDraft = ReturnType<typeof useCommissionDraft>;
@@ -146,7 +146,7 @@ export default function CommissionRulesCard({ draft, disabled }: { draft: Commis
         )}
       </div>
 
-      <SellerRulesCard storeId={storeId} />
+      {draft.storeId && <SellerRulesCard storeId={draft.storeId} />}
     </section>
   );
 }
