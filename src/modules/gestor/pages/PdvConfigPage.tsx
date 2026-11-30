@@ -6,7 +6,7 @@ import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
-import CommissionRulesCard from '../components/CommissionRulesCard';
+import CommissionRulesCard, { useCommissionDraft } from '../components/CommissionRulesCard';
 import { CUSTOMER_FIELD_LABEL, getPdvRules, savePdvRules } from '../services/pdvSettings';
 import type { CustomerField, PdvRules, PdvRulesPatch, RulesSource } from '../services/pdvSettings';
 
@@ -84,6 +84,7 @@ export default function PdvConfigPage() {
   const [form, setForm] = useState<Form | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const comm = useCommissionDraft(storeId);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -94,7 +95,8 @@ export default function PdvConfigPage() {
 
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
-  const dirty = useMemo(() => !!form && !!base && JSON.stringify(form) !== JSON.stringify(base), [form, base]);
+  const formDirty = useMemo(() => !!form && !!base && JSON.stringify(form) !== JSON.stringify(base), [form, base]);
+  const dirty = formDirty || comm.dirty;
 
   useEffect(() => {
     if (!dirty) return;
@@ -116,9 +118,12 @@ export default function PdvConfigPage() {
     if (!storeId) return;
     const r = build(form);
     if ('error' in r) { showError(r.error); return; }
+    const ce = comm.validate();
+    if (ce) { showError(ce); return; }
     setSaving(true);
     try {
-      await savePdvRules(storeId, r.patch);
+      if (formDirty) await savePdvRules(storeId, r.patch);
+      await comm.save();
       showSuccess('Regras do PDV salvas.');
       await load();
     } catch (e) {
@@ -128,19 +133,21 @@ export default function PdvConfigPage() {
     }
   };
 
+  const actionsEl = canEdit ? (
+    <>
+      {dirty && <button type="button" disabled={saving} onClick={() => { setForm(base); comm.discard(); }} className={sllBtnGhost}>Descartar</button>}
+      <button type="button" disabled={!dirty || saving} onClick={() => void save()} className={sllBtnPrimary}>
+        {saving && <Loader2 size={15} className="animate-spin" />}Salvar alterações
+      </button>
+    </>
+  ) : undefined;
+
   return (
     <div className="space-y-4">
       <SllPageHeader
         title="PDV"
         subtitle="Regras do balcão: dados do cliente, desconto, frete e observação. Valem para os vendedores; o gestor não tem limites."
-        actions={canEdit ? (
-          <>
-            {dirty && <button type="button" disabled={saving} onClick={() => setForm(base)} className={sllBtnGhost}>Descartar</button>}
-            <button type="button" disabled={!dirty || saving} onClick={() => void save()} className={sllBtnPrimary}>
-              {saving && <Loader2 size={15} className="animate-spin" />}Salvar alterações
-            </button>
-          </>
-        ) : undefined}
+        actions={actionsEl}
       />
 
       {!online && <p className="rounded-xl bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">Sem conexão com o servidor: mostrando a última cópia deste aparelho. Para alterar, conecte-se.</p>}
@@ -222,7 +229,8 @@ export default function PdvConfigPage() {
         </label>
       </Card>
 
-      {storeId && rules.is_manager && <CommissionRulesCard storeId={storeId} />}
+      {rules.is_manager && <CommissionRulesCard draft={comm} disabled={!canEdit} />}
+      {actionsEl && <div className="flex justify-end gap-2 pt-2">{actionsEl}</div>}
     </div>
   );
 }

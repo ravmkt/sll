@@ -86,7 +86,6 @@ export default function PdvPage() {
   const [flat, setFlat] = useState<Record<string, number> | null>(null);
 
   const [search, setSearch] = useState('');
-  const [cat, setCat] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(PAGE);
 
@@ -226,28 +225,22 @@ export default function PdvPage() {
   }, [storeId, warehouse, source, variants, stock, tick]);
 
   // ---------- catalogo ----------
-  const categories = useMemo(
-    () => Array.from(new Set(products.map((p) => p.category || '').filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [products],
-  );
-
   const q = search.trim();
-  const showList = mgr || q.length > 0;
+  const showList = q.length > 0;
 
   const list = useMemo(() => {
     const t = norm(q);
-    if (!mgr && !t) return [];
+    if (!t) return [];
     return products.filter((p) => {
       const vs = variants.get(p.id) ?? [];
       if (vs.length === 0) return false;
-      if (cat && p.category !== cat) return false;
       if (!t) return true;
       return norm(p.name).includes(t) || norm(p.category).includes(t) || norm(p.sku).includes(t)
         || vs.some((v) => norm(variantLabel(v)).includes(t) || norm(v.sku).includes(t));
     });
-  }, [products, variants, q, cat, mgr]);
+  }, [products, variants, q]);
 
-  useEffect(() => { setLimit(PAGE); }, [search, cat]);
+  useEffect(() => { setLimit(PAGE); }, [search]);
 
   const toggleOpen = (id: string) =>
     setOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -536,17 +529,9 @@ export default function PdvPage() {
     <Card title="Produtos">
       <div className="mb-2 flex flex-wrap items-end gap-3">
         <SllSearch value={search} onChange={setSearch} placeholder="Produto, categoria, variação ou SKU..." />
-        {mgr && (
-          <SllField label="Categoria" className="w-56">
-            <select className={sllFieldCls + ' cursor-pointer'} value={cat} onChange={(e) => setCat(e.target.value)}>
-              <option value="">Todas</option>
-              {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </SllField>
-        )}
       </div>
       {showList && (
-        <ul className={cn('divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700', !mgr && 'max-h-44 overflow-auto')}>
+        <ul className={cn('divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700', 'max-h-60 overflow-auto')}>
           {list.slice(0, limit).map((p) => {
             const vs = variants.get(p.id) ?? [];
             const multi = hasRealVariants(vs);
