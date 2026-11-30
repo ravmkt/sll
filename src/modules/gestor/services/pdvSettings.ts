@@ -7,6 +7,8 @@ const sb: any = supabase;
 
 export type CustomerField = 'name' | 'cpf' | 'whatsapp';
 export interface ShippingOption { label: string; value: number }
+export type CommissionBase = 'items' | 'items_net' | 'order_total';
+export type CommissionOnCancel = 'reverse' | 'keep';
 
 export interface PdvRules {
   store_id: string;
@@ -23,6 +25,9 @@ export interface PdvRules {
   shipping_mode: 'options' | 'free';
   shipping_options: ShippingOption[];
   note_enabled: boolean;
+  commission_base: CommissionBase;
+  commission_on_cancel: CommissionOnCancel;
+  seller_report_visible: boolean;
   updated_at: string | null;
   updated_by: string | null;
 }
@@ -36,6 +41,9 @@ export interface PdvRulesPatch {
   shipping_mode?: 'options' | 'free';
   shipping_options?: ShippingOption[];
   note_enabled?: boolean;
+  commission_base?: CommissionBase;
+  commission_on_cancel?: CommissionOnCancel;
+  seller_report_visible?: boolean;
 }
 
 export type RulesSource = 'online' | 'cache' | 'default';
@@ -62,6 +70,9 @@ export function defaultRules(storeId: string): PdvRules {
     shipping_mode: 'options',
     shipping_options: [],
     note_enabled: true,
+    commission_base: 'items_net',
+    commission_on_cancel: 'reverse',
+    seller_report_visible: false,
     updated_at: null,
     updated_by: null,
   };
@@ -91,7 +102,9 @@ function normalize(storeId: string, raw: any): PdvRules {
       .map((o: any) => ({ label: String(o?.label ?? ''), value: Number(o?.value ?? 0) }))
       .filter((o: ShippingOption) => o.label && Number.isFinite(o.value)),
     note_enabled: raw.note_enabled !== false,
-    updated_at: raw.updated_at ?? null,
+    commission_base: raw.commission_base === 'items' || raw.commission_base === 'order_total' ? raw.commission_base : 'items_net',
+    commission_on_cancel: raw.commission_on_cancel === 'keep' ? 'keep' : 'reverse',
+    seller_report_visible: raw.seller_report_visible === true || raw.seller_report_visible === 'true',    updated_at: raw.updated_at ?? null,
     updated_by: raw.updated_by ?? null,
   };
 }
