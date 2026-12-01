@@ -1,3 +1,4 @@
+import YampiPullButton from '@/modules/gestor/components/YampiPullButton';
 import MissingMeasuresBar from '@/components/products/MissingMeasuresBar';
 import PageTour from '@/components/tour/PageTour';
 import { produtosTour } from '@/tours/produtosTour';
@@ -339,6 +340,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
             <>{perms.importar && (<button type="button" data-tour="prod-importar" onClick={() => setImportOpen(true)} className={btnGhost}>
               <Upload size={15} className="text-[color:var(--sll-b-brand)]" /> Importar produtos
             </button>)}</>
+            <>{isGestor && perms.edit && storeId && (<YampiPullButton storeId={storeId} onDone={() => void reload()} className={btnGhost} />)}</>
             </div>
         </div>
 

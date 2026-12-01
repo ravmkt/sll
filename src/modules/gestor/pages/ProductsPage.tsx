@@ -1,9 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
 import { Boxes, Package, Tag } from 'lucide-react';
-import { useState } from 'react';
 import type { ElementType } from 'react';
-import { useLoja } from '@/contexts/LojaContext';
-import YampiPullButton from '../components/YampiPullButton';
 import ProductsCatalog from '@/components/products/ProductsCatalog';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { cn } from '@/lib/utils';
@@ -21,8 +18,6 @@ const HEAD: Record<Aba, { icon: ElementType; title: string; subtitle: string }> 
 
 export default function ProductsPage() {
   const { can } = useGestorAccess();
-  const { storeId } = useLoja();
-  const [reloadKey, setReloadKey] = useState(0);
   const [params, setParams] = useSearchParams();
 
   const tabs: { key: Aba; label: string; icon: ElementType; show: boolean }[] = [
@@ -41,7 +36,7 @@ export default function ProductsPage() {
     <div className="space-y-6">
       <SllPageHeader className="mb-0" title={head.title} subtitle={head.subtitle} />
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap gap-2">
         {visible.map((t) => {
           const Icon = t.icon;
           const on = aba === t.key;
@@ -59,17 +54,12 @@ export default function ProductsPage() {
             </button>
           );
         })}
-        {aba === 'produtos' && can('produtos', 'editar') && storeId && (
-          <div className="ml-auto">
-            <YampiPullButton storeId={storeId} onDone={() => setReloadKey((k) => k + 1)} />
-          </div>
-        )}
+
       </div>
 
       <div className="[&_h1]:hidden [&_h1+p]:hidden">
         {aba === 'produtos' && (
           <ProductsCatalog
-            key={reloadKey}
             mode="gestor"
             perms={{
               create: can('produtos', 'criar'),
