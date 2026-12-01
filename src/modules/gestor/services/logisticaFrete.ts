@@ -22,6 +22,9 @@ export interface ShippingOptionRow {
   pickup_hours?: string | null;
   states?: string[];
   cep_ranges?: CepRange[];
+  region_mode?: string | null;
+  except_states?: string[];
+  except_cep_ranges?: CepRange[];
 }
 export interface ShippingOptionsData { can_edit: boolean; options: ShippingOptionRow[] }
 
@@ -46,6 +49,9 @@ function normalize(data: any): ShippingOptionsData {
       pickup_hours: o?.pickup_hours ?? null,
       states: Array.isArray(o?.states) ? o.states.map(String) : [],
       cep_ranges: Array.isArray(o?.cep_ranges) ? o.cep_ranges : [],
+      region_mode: o?.region_mode ? String(o.region_mode) : null,
+      except_states: Array.isArray(o?.except_states) ? o.except_states.map(String) : [],
+      except_cep_ranges: Array.isArray(o?.except_cep_ranges) ? o.except_cep_ranges : [],
     })),
   };
 }
