@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Loader2, RefreshCw, X } from 'lucide-react';
+import { Loader2, Pencil, RefreshCw, X } from 'lucide-react';
 import { listVariants, type Variant } from '@/services/productVariantsService';
 import { syncYampi } from '@/services/yampiSyncService';
 import { showError, showSuccess } from '@/utils/toast';
 import { cn } from '@/lib/utils';
+import VariantEditDialog from '@/shared/products/tabs/VariantEditDialog';
 
 const brl = (n: number | null) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -15,6 +16,7 @@ export function VariantsPanel({ product, storeId, onChanged }: PanelProps) {
   const [rows, setRows] = useState<Variant[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [editId, setEditId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try { setRows(await listVariants(product.id)); }
@@ -66,6 +68,7 @@ export function VariantsPanel({ product, storeId, onChanged }: PanelProps) {
                 <th className="px-3 py-2">SKU</th>
                 <th className="px-3 py-2 text-right">Preço</th>
                 <th className="px-3 py-2 text-right">Estoque</th>
+                <th className="w-10" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -80,12 +83,21 @@ export function VariantsPanel({ product, storeId, onChanged }: PanelProps) {
                     {v.sale_price ? (<><span className="mr-1 text-[10px] text-slate-400 line-through">{brl(v.price)}</span>{brl(v.sale_price)}</>) : brl(v.price)}
                   </td>
                   <td className={cn('px-3 py-2 text-right font-mono font-bold', Number(v.stock) > 0 ? 'text-slate-700 dark:text-white' : 'text-rose-600')}>{v.stock}</td>
+                  <td className="px-3 py-2 text-right">
+                    <button type="button" onClick={() => setEditId(v.id)} title="Editar variação" className="cursor-pointer text-slate-400 hover:text-[color:var(--sll-b-brand)]"><Pencil size={15} /></button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <VariantEditDialog
+        variantId={editId}
+        label={`${product.name} · ${rows.find((r) => r.id === editId)?.option_value ?? ''}`}
+        onClose={() => setEditId(null)}
+        onSaved={() => { void load(); onChanged?.(); }}
+      />
     </div>
   );
 }

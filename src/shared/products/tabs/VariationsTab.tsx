@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Trash2, X } from 'lucide-react';
+import { Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { VariantsPanel } from '@/components/products/ProductVariants';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ProductRow } from '../types';
 import { DecimalInput } from './uiHelpers';
+import VariantEditDialog from './VariantEditDialog';
 
 const sb: any = supabase;
 
@@ -27,6 +28,7 @@ export default function VariationsTab({ storeId, productId, product }: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
+  const [editId, setEditId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!productId) { setLoading(false); return; }
@@ -152,7 +154,7 @@ export default function VariationsTab({ storeId, productId, product }: Props) {
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-[#111524]"><tr>
-                <th className={TH}>Variação</th><th className={TH}>SKU</th><th className={TH}>Preço</th><th className={TH}>Promocional</th><th className={`${TH} text-right`}>Estoque</th><th className="w-10" />
+                <th className={TH}>Variação</th><th className={TH}>SKU</th><th className={TH}>Preço</th><th className={TH}>Promocional</th><th className={`${TH} text-right`}>Estoque</th><th className="w-16" />
               </tr></thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {existing.map((v) => (
@@ -162,7 +164,10 @@ export default function VariationsTab({ storeId, productId, product }: Props) {
                     <td className="px-3 py-2"><div className="w-28"><DecimalInput value={v.price} onChange={(x) => patchExisting(v.id, { price: x })} /></div></td>
                     <td className="px-3 py-2"><div className="w-28"><DecimalInput value={v.sale_price} onChange={(x) => patchExisting(v.id, { sale_price: x })} /></div></td>
                     <td className={`px-3 py-2 text-right font-mono font-bold ${v.stock > 0 ? '' : 'text-rose-600'}`}>{v.stock}</td>
-                    <td className="px-3 py-2"><button type="button" disabled={busy} onClick={() => void remove(v)} className="cursor-pointer text-slate-400 hover:text-rose-500" title="Excluir"><Trash2 size={15} /></button></td>
+                    <td className="px-3 py-2"><div className="flex items-center gap-3">
+                      <button type="button" onClick={() => setEditId(v.id)} className="cursor-pointer text-slate-400 hover:text-[color:var(--sll-b-brand)]" title="Editar foto, preço, peso e medidas"><Pencil size={15} /></button>
+                      <button type="button" disabled={busy} onClick={() => void remove(v)} className="cursor-pointer text-slate-400 hover:text-rose-500" title="Excluir"><Trash2 size={15} /></button>
+                    </div></td>
                   </tr>
                 ))}
               </tbody>
@@ -240,6 +245,12 @@ export default function VariationsTab({ storeId, productId, product }: Props) {
         )}
       </section>
 
+      <VariantEditDialog
+        variantId={editId}
+        label={`${product.name} · ${existing.find((x) => x.id === editId)?.option_value ?? ''}`}
+        onClose={() => setEditId(null)}
+        onSaved={() => void load()}
+      />
       {err && <p className="rounded-xl bg-destructive/10 px-4 py-2 text-sm text-destructive">{err}</p>}
       {ok && <p className="rounded-xl bg-emerald-50 px-4 py-2 text-sm text-emerald-700">{ok}</p>}
     </div>
