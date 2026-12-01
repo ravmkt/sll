@@ -21,6 +21,7 @@ export interface GVariant {
   option_value: string | null;
   price: number;
   sale_price: number | null;
+  image_url: string | null;
   stock: number;
   position: number | null;
 }
@@ -56,7 +57,7 @@ export async function listGestorProducts(storeId: string): Promise<GProduct[]> {
 export async function listGestorVariants(productId: string): Promise<GVariant[]> {
   const { data, error } = await sb
     .from('product_variants')
-    .select('id,product_id,sku,title,option_name,option_value,price,sale_price,stock,position')
+    .select('id,product_id,sku,title,option_name,option_value,price,sale_price,stock,position,image_url')
     .eq('product_id', productId)
     .order('position');
   if (error) throw error;

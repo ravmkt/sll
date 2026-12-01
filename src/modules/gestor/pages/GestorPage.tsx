@@ -263,7 +263,16 @@ export default function GestorPage() {
                           <tbody>
                             {variants[p.id].map((v) => (
                               <tr key={v.id} className="border-t">
-                                <td className="py-2">{v.title || [v.option_name, v.option_value].filter(Boolean).join(': ') || 'Padrão'}</td>
+                                <td className="py-2">
+                                  <span className="flex items-center gap-2.5">
+                                    {(v.image_url || p.image_url) ? (
+                                      <img src={(v.image_url || p.image_url) as string} alt="" className="h-8 w-8 shrink-0 rounded-md bg-muted object-cover" />
+                                    ) : (
+                                      <span className="h-8 w-8 shrink-0 rounded-md bg-muted" />
+                                    )}
+                                    <span>{v.title || [v.option_name, v.option_value].filter(Boolean).join(': ') || 'Padrão'}</span>
+                                  </span>
+                                </td>
                                 <td className="py-2 text-muted-foreground">{v.sku}</td>
                                 <td className="py-2 text-right">{brl(v.sale_price ?? v.price)}</td>
                                 <td className="py-2 text-right font-semibold">{v.stock}</td>

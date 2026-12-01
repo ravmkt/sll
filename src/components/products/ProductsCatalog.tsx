@@ -524,7 +524,15 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                         </tr>
                         {open && vs!.map((v) => (
                           <tr key={v.id} className="bg-slate-50/70 dark:bg-white/[0.02]">
-                            <td />
+                            <td className="py-2 pl-6 pr-3">
+                              <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                                {(v.image_url || p.image_url) ? (
+                                  <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                  <Package size={16} className="text-[color:var(--sll-b-tx-400)]" />
+                                )}
+                              </span>
+                            </td>
                             <td />
                             <td className="sll-left py-2 pl-12 pr-4">
                               <div className="border-l-2 border-slate-200 pl-3 dark:border-slate-700">
