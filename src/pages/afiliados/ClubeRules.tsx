@@ -11,7 +11,7 @@ import { TERMS_VERSION } from '@/components/afiliados/clubeTerms';
 
 export default function ClubeRules() {
   const { storeId } = useLoja();
-  const [settings, setSettings] = useState<AffiliateSettings>({ grace_days: 7, payout_day: 10, min_withdrawal: 50 });
+  const [settings, setSettings] = useState<AffiliateSettings>({ grace_days: 7, payout_day: 10, min_withdrawal: 50, commission_rate: 10, recurring_months: 0, first_payment_bonus: 0 });
   const [acceptedAt, setAcceptedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [checked, setChecked] = useState(false);
