@@ -5,6 +5,9 @@ import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { disconnectMelhorEnvio, getMelhorEnvioConnection, startMelhorEnvioConnect } from '../services/melhorEnvio';
 import type { MelhorEnvioConnection } from '../services/melhorEnvio';
+import { getOriginStatus } from '../services/freteQuote';
+import type { OriginStatus } from '../services/freteQuote';
+import PackageDefaultsCard from './PackageDefaultsCard';
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 
@@ -16,10 +19,12 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [origin, setOrigin] = useState<OriginStatus | null>(null);
 
   const load = useCallback(async () => {
     try {
       setConn(await getMelhorEnvioConnection(storeId));
+      setOrigin(await getOriginStatus(storeId).catch(() => null));
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar o Melhor Envio.');
     } finally {
@@ -56,6 +61,9 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
   const connect = async () => {
     setBusy(true);
     try {
+      const o0 = await getOriginStatus(storeId);
+      setOrigin(o0);
+      if (!o0.complete) throw new Error('Complete o endereço da empresa antes de conectar. Faltam: ' + o0.missing.join(', ') + '.');
       const r = (await startMelhorEnvioConnect(storeId)) as unknown;
       const o = (r ?? {}) as { url?: string; authorize_url?: string; authorizeUrl?: string };
       const url = typeof r === 'string' ? r : (o.url ?? o.authorize_url ?? o.authorizeUrl);
@@ -70,6 +78,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
   const expired = conn?.status === 'expired';
 
   return (
+    <>
     <section className={cardCls}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -126,6 +135,15 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
           Conecte a conta do Melhor Envio para cotar Correios e transportadoras e emitir etiquetas pelo pedido. Os dados da empresa e o endereço de origem vêm do cadastro da loja no Gestor.
         </p>
       )}
+      {origin && (
+        <p className="sll-caption mt-2">
+          {origin.complete
+            ? `Origem das cotações: ${origin.label}.`
+            : `Endereço da empresa incompleto (faltam: ${origin.missing.join(', ')}). Preencha em Dados da empresa antes de conectar.`}
+        </p>
+      )}
     </section>
+    <PackageDefaultsCard storeId={storeId} canEdit={canEdit} />
+    </>
   );
 }

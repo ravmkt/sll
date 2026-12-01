@@ -39,3 +39,6 @@ verify_jwt = false
 
 [functions.melhorenvio-refresh]
 verify_jwt = false
+
+[functions.melhorenvio-quote]
+verify_jwt = false
