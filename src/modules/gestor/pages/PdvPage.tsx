@@ -658,7 +658,7 @@ export default function PdvPage() {
             )}
           </div>
         )}
-        {showShip && freeShip && storeId && !net.contingency && (
+        {showShip && storeId && !net.contingency && (
           <PdvFreightQuote
             storeId={storeId}
             items={quoteItems}
