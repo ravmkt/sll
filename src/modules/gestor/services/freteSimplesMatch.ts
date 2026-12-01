@@ -30,13 +30,36 @@ export function ufFromCep(zip: string): string | null {
   return hit ? hit[2] : null;
 }
 
-function inRanges(zip: string, ranges: CepRange[] | undefined): boolean {
+/** Aceita {from,to} ou texto "00000-000 - 00000-000". Faixa invalida e ignorada. */
+function parseRange(r: unknown): [number, number] | null {
+  let a = '';
+  let b = '';
+  if (typeof r === 'string') {
+    const d = onlyDigits(r);
+    if (d.length !== 16) return null;
+    a = d.slice(0, 8);
+    b = d.slice(8);
+  } else if (r && typeof r === 'object') {
+    const o = r as { from?: unknown; to?: unknown };
+    a = onlyDigits(String(o.from ?? ''));
+    b = onlyDigits(String(o.to ?? ''));
+    if (a === '' || b === '') return null;
+    a = a.padEnd(8, '0');
+    b = b.padEnd(8, '9');
+  } else {
+    return null;
+  }
+  const from = Number(a);
+  const to = Number(b);
+  return Number.isFinite(from) && Number.isFinite(to) ? [from, to] : null;
+}
+
+function inRanges(zip: string, ranges: ReadonlyArray<unknown> | undefined): boolean {
   if (!ranges || ranges.length === 0) return false;
   const z = Number(onlyDigits(zip).padEnd(8, '0'));
   return ranges.some((r) => {
-    const from = Number(onlyDigits(String(r?.from ?? '')).padEnd(8, '0'));
-    const to = Number(onlyDigits(String(r?.to ?? '')).padEnd(8, '9'));
-    return Number.isFinite(from) && Number.isFinite(to) && z >= from && z <= to;
+    const p = parseRange(r);
+    return p !== null && z >= p[0] && z <= p[1];
   });
 }
 
