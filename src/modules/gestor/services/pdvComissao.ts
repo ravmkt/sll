@@ -102,13 +102,14 @@ export interface SellerRule {
   discount_max_value: number | null;
   shipping_enabled: boolean | null;
   shipping_mode: SellerShippingMode | null;
+  free_shipping_allowed: boolean | null;
   note_enabled: boolean | null;
 }
 
 export type SellerRulePatch = Pick<
   SellerRule,
   'discount_enabled' | 'discount_max_pct' | 'discount_max_value' | 'shipping_enabled' | 'shipping_mode' | 'note_enabled'
->;
+> & { free_shipping_allowed?: boolean | null };
 
 const triBool = (v: unknown): boolean | null => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : null);
 const triNum = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -125,6 +126,7 @@ function mapSellerRules(data: unknown): SellerRule[] {
     discount_max_value: triNum(r.discount_max_value),
     shipping_enabled: triBool(r.shipping_enabled),
     shipping_mode: r.shipping_mode === 'options' || r.shipping_mode === 'free' ? r.shipping_mode : null,
+    free_shipping_allowed: triBool(r.free_shipping_allowed),
     note_enabled: triBool(r.note_enabled),
   }));
 }

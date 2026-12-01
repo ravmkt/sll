@@ -18,6 +18,8 @@ export interface PdvSaleInput {
   items: PdvItemInput[];
   discount?: number;
   shipping?: number;
+  /** Frete grátis: o servidor zera o frete e confere se o vendedor pode. */
+  freeShipping?: boolean;
   payments: PdvPaymentInput[];
   sendToExpedition?: boolean;
   sellerId?: string | null;
@@ -62,6 +64,7 @@ async function enqueueSale(i: PdvSaleInput): Promise<PdvSaleResult> {
     items: i.items,
     discount: i.discount ?? 0,
     shipping: i.shipping ?? 0,
+    freeShipping: !!i.freeShipping,
     payments: i.payments,
     sendToExpedition: !!i.sendToExpedition,
     sellerId: i.sellerId ?? null,
@@ -76,7 +79,7 @@ async function enqueueSale(i: PdvSaleInput): Promise<PdvSaleResult> {
   await consumeCachedStock(i.storeId, i.warehouseId, i.items);
 
   const subtotal = i.items.reduce((s, x) => s + Number(x.unit_price) * Number(x.qty) - Number(x.discount ?? 0), 0);
-  const total = r2(subtotal - Number(i.discount ?? 0) + Number(i.shipping ?? 0));
+  const total = r2(subtotal - Number(i.discount ?? 0) + (i.freeShipping ? 0 : Number(i.shipping ?? 0)));
   const cash = i.payments.find((p) => p.method === 'cash');
   const change = cash && cash.cash_given ? r2(Math.max(Number(cash.cash_given) - total, 0)) : 0;
   return {
@@ -101,6 +104,7 @@ export async function createPdvSale(i: PdvSaleInput): Promise<PdvSaleResult> {
       p_items: i.items,
       p_discount: i.discount ?? 0,
       p_shipping: i.shipping ?? 0,
+      p_free_shipping: !!i.freeShipping,
       p_payments: i.payments,
       p_send_to_expedition: !!i.sendToExpedition,
       p_seller: i.sellerId ?? null,
