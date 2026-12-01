@@ -31,6 +31,7 @@ import type { CustomerHit, Receipt, StockMap } from '../services/pdvVenda';
 import type { SaleOrigin } from '../services/canaisVenda';
 import PdvChannelPicker from '../components/PdvChannelPicker';
 import PdvFreightQuote from '../components/PdvFreightQuote';
+import PdvCustomerAddress from '../components/PdvCustomerAddress';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   CUSTOMER_FIELD_LABEL, canDiscount, canNote, canShipping, freeShipping, maxDiscount, missingCustomerFields, usePdvRules,
@@ -101,6 +102,8 @@ export default function PdvPage() {
   const [note, setNote] = useState('');
   const [discount, setDiscount] = useState('');
   const [shipping, setShipping] = useState('');
+  const [custZip, setCustZip] = useState('');
+  useEffect(() => { if (!customer) setCustZip(''); }, [customer]);
   const [method, setMethod] = useState<FinMethodKey | ''>('');
   const [inst, setInst] = useState(1);
   const [given, setGiven] = useState('');
@@ -479,6 +482,7 @@ export default function PdvPage() {
   const customerBox = (
     <Card title="Cliente">
       {customer ? (
+        <>
         <div className="flex items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3 py-2">
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-slate-800 dark:text-white">{customer.name}</p>
@@ -486,6 +490,8 @@ export default function PdvPage() {
           </div>
           <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn}><X size={14} /></button>
         </div>
+        {storeId && <PdvCustomerAddress storeId={storeId} customerId={customer.id} onZip={setCustZip} />}
+        </>
       ) : pendingCust ? (
         <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 dark:bg-amber-950/30">
           <div className="min-w-0">
@@ -648,11 +654,15 @@ export default function PdvPage() {
               <SllField label="Frete (R$)">
                 {freeShip ? (
                   <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={shipping} onChange={(e) => setShipping(e.target.value)} />
-                ) : (
+                ) : net.contingency ? (
                   <select className={sllFieldCls + ' cursor-pointer'} value={shipping} onChange={(e) => setShipping(e.target.value)}>
                     <option value="">Sem frete</option>
                     {rules.shipping_options.map((o, i) => <option key={i} value={String(o.value).replace('.', ',')}>{o.label} · {brl(o.value)}</option>)}
                   </select>
+                ) : (
+                  <div className={sllFieldCls + ' flex items-center'}>
+                    {shipping !== '' ? brl(ship) : <span className="text-[color:var(--sll-b-tx-400)]">Cote pelo CEP</span>}
+                  </div>
                 )}
               </SllField>
             )}
@@ -662,6 +672,7 @@ export default function PdvPage() {
           <PdvFreightQuote
             storeId={storeId}
             items={quoteItems}
+            presetZip={custZip}
             disabled={busy}
             onSelect={(price) => setShipping(price == null ? '' : price.toFixed(2).replace('.', ','))}
           />

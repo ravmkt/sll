@@ -69,11 +69,12 @@ async function fetchMelhorEnvio(
   };
 }
 
-export default function PdvFreightQuote({ storeId, items, disabled, onSelect }: {
+export default function PdvFreightQuote({ storeId, items, disabled, onSelect, presetZip }: {
   storeId: string;
   items: QuoteItem[];
   disabled?: boolean;
   onSelect: (price: number | null) => void;
+  presetZip?: string;
 }) {
   const [zip, setZip] = useState('');
   const [loading, setLoading] = useState(false);
@@ -140,6 +141,23 @@ export default function PdvFreightQuote({ storeId, items, disabled, onSelect }: 
       setLoading(false);
     }
   };
+
+  const presetDigits = (presetZip ?? '').replace(/\D/g, '').slice(0, 8);
+  const autoRef = useRef('');
+
+  // CEP do cliente: preenche o campo
+  useEffect(() => {
+    if (presetDigits.length === 8) setZip(maskZip(presetDigits));
+    else autoRef.current = '';
+  }, [presetDigits]);
+
+  // cota sozinho, uma vez por CEP do cliente
+  useEffect(() => {
+    if (presetDigits.length !== 8 || zipDigits !== presetDigits) return;
+    if (!canQuote || autoRef.current === presetDigits) return;
+    autoRef.current = presetDigits;
+    void quote();
+  });
 
   const pick = (r: Row) => {
     pickedRef.current = r.key;
