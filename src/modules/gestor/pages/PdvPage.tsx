@@ -30,6 +30,7 @@ import {
 import type { CustomerHit, Receipt, StockMap } from '../services/pdvVenda';
 import type { SaleOrigin } from '../services/canaisVenda';
 import PdvChannelPicker from '../components/PdvChannelPicker';
+import PdvFreightQuote from '../components/PdvFreightQuote';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   CUSTOMER_FIELD_LABEL, canDiscount, canNote, canShipping, freeShipping, maxDiscount, missingCustomerFields, usePdvRules,
@@ -278,6 +279,17 @@ export default function PdvPage() {
     }));
   };
 
+  // ---------- cotação de frete (Melhor Envio) ----------
+  const quoteItems = useMemo(() => {
+    const owner = new Map<string, string>();
+    variants.forEach((vs, pid) => vs.forEach((v) => owner.set(v.id, pid)));
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    return cart.flatMap((l) => {
+      const pid = owner.get(l.variantId);
+      if (!pid) return [];
+      return [{ product_id: pid, variant_id: uuid.test(l.variantId) ? l.variantId : null, quantity: l.qty, unit_value: l.price }];
+    });
+  }, [cart, variants]);
   // ---------- regras do gestor ----------
   const showDisc = canDiscount(rules);
   const showShip = canShipping(rules);
@@ -638,7 +650,14 @@ export default function PdvPage() {
             )}
           </div>
         )}
-        {showNote && (
+        {showShip && freeShip && storeId && !net.contingency && (
+          <PdvFreightQuote
+            storeId={storeId}
+            items={quoteItems}
+            disabled={busy}
+            onSelect={(price) => setShipping(price == null ? '' : price.toFixed(2).replace('.', ','))}
+          />
+        )}        {showNote && (
           <SllField label="Observação">
             <textarea className={sllFieldCls} rows={mgr ? 2 : 1} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sai no recibo" />
           </SllField>
