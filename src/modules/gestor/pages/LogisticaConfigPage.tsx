@@ -10,7 +10,15 @@ import { listShippingOptions, saveShippingOptions } from '../services/logisticaF
 import type { ShippingOptionRow, ShippingOptionsData } from '../services/logisticaFrete';
 import MelhorEnvioCard from '../components/MelhorEnvioCard';
 
-type Row = { id: string | null; label: string; value: string; active: boolean };
+type Row = {
+  id: string | null;
+  label: string;
+  value: string;
+  active: boolean;
+  kind: 'fixed' | 'pickup';
+  pickup_address: string;
+  pickup_hours: string;
+};
 
 const GESTOR = '/dashboard/modules/gestor';
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
@@ -24,7 +32,15 @@ const num = (s: string): number => {
   return t.includes(',') ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t);
 };
 const toRows = (d: ShippingOptionsData): Row[] =>
-  d.options.map((o) => ({ id: o.id, label: o.label, value: str(o.value), active: o.active }));
+  d.options.map((o) => ({
+    id: o.id,
+    label: o.label,
+    value: str(o.value),
+    active: o.active,
+    kind: o.kind === 'pickup' ? 'pickup' : 'fixed',
+    pickup_address: o.pickup_address ?? '',
+    pickup_hours: o.pickup_hours ?? '',
+  }));
 
 export default function LogisticaConfigPage() {
   const { storeId, loading: lojaLoading } = useLoja();
@@ -74,7 +90,15 @@ export default function LogisticaConfigPage() {
       if (!Number.isFinite(v) || v < 0) { showError(`Valor inválido na opção "${label}".`); return; }
       if (seen.has(label.toLowerCase())) { showError(`A opção "${label}" está repetida.`); return; }
       seen.add(label.toLowerCase());
-      options.push({ id: r.id, label, value: Math.round(v * 100) / 100, active: r.active });
+      options.push({
+        id: r.id,
+        label,
+        value: r.kind === 'pickup' ? 0 : Math.round(v * 100) / 100,
+        active: r.active,
+        kind: r.kind,
+        pickup_address: r.kind === 'pickup' ? (r.pickup_address.trim() || null) : null,
+        pickup_hours: r.kind === 'pickup' ? (r.pickup_hours.trim() || null) : null,
+      });
     }
     setSaving(true);
     try {
@@ -104,40 +128,55 @@ export default function LogisticaConfigPage() {
     <div className="space-y-4">
       <SllPageHeader
         title="Logística"
-        subtitle="Cadastre as opções de frete da loja. O vendedor escolhe entre elas no PDV, conforme as regras de frete liberadas."
+        subtitle="Cadastre as opções de frete e retirada da loja. O vendedor escolhe entre elas no PDV, conforme as regras liberadas."
         actions={actions}
       />
 
       {!canEdit && <p className={noticeCls}>Só o dono e os administradores alteram a logística.</p>}
 
       <section className={cardCls}>
-        <h3 className="sll-card-title">Opções de frete do balcão</h3>
+        <h3 className="sll-card-title">Frete simples</h3>
         <p className="sll-caption mb-3 mt-1">
-          Opções desativadas ficam guardadas, mas não aparecem no PDV. Quem pode cobrar frete e se o valor é livre se define em{' '}
+          Cadastre opções de frete com valor fixo ou de retirada. Opções desativadas ficam guardadas, mas não aparecem no PDV. Quem pode cobrar frete e se o valor é livre se define em{' '}
           <Link to={`${GESTOR}/config-pdv`} className="sll-link">Configurações &gt; PDV</Link>.
         </p>
 
         {rows.length > 0 && (
-          <div className="mb-1 grid grid-cols-[minmax(0,1fr)_9rem_5rem_2rem] gap-2 px-1">
-            <span className="sll-th">Nome</span><span className="sll-th">Valor (R$)</span><span className="sll-th">Ativa</span><span />
+          <div className="mb-1 grid grid-cols-[minmax(0,1fr)_9rem_7rem_5rem_2rem] gap-2 px-1">
+            <span className="sll-th">Nome</span><span className="sll-th">Tipo</span><span className="sll-th">Valor (R$)</span><span className="sll-th">Ativa</span><span />
           </div>
         )}
         <div className="space-y-2">
           {rows.map((r, i) => (
-            <div key={r.id ?? `n${i}`} className="grid grid-cols-[minmax(0,1fr)_9rem_5rem_2rem] items-center gap-2">
-              <input className={sllFieldCls} disabled={!canEdit} placeholder="Ex.: Entrega no bairro" value={r.label}
-                onChange={(e) => setRow(i, { label: e.target.value })} />
-              <input className={sllFieldCls} inputMode="decimal" disabled={!canEdit} placeholder="0,00" value={r.value}
-                onChange={(e) => setRow(i, { value: e.target.value })} />
-              <label className="flex items-center justify-center">
-                <input type="checkbox" className={checkCls} disabled={!canEdit} checked={r.active} onChange={(e) => setRow(i, { active: e.target.checked })} />
-              </label>
-              {canEdit ? (
-                <button type="button" title="Remover" onClick={() => setRows((p) => p.filter((_, j) => j !== i))}
-                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]">
-                  <Trash2 size={15} />
-                </button>
-              ) : <span />}
+            <div key={r.id ?? `n${i}`} className="space-y-2">
+              <div className="grid grid-cols-[minmax(0,1fr)_9rem_7rem_5rem_2rem] items-center gap-2">
+                <input className={sllFieldCls} disabled={!canEdit} placeholder="Ex.: Entrega no bairro" value={r.label}
+                  onChange={(e) => setRow(i, { label: e.target.value })} />
+                <select className={sllFieldCls} disabled={!canEdit} value={r.kind}
+                  onChange={(e) => setRow(i, { kind: e.target.value as 'fixed' | 'pickup' })}>
+                  <option value="fixed">Frete fixo</option>
+                  <option value="pickup">Retirada</option>
+                </select>
+                <input className={sllFieldCls} inputMode="decimal" disabled={!canEdit || r.kind === 'pickup'} placeholder="0,00" value={r.value}
+                  onChange={(e) => setRow(i, { value: e.target.value })} />
+                <label className="flex items-center justify-center">
+                  <input type="checkbox" className={checkCls} disabled={!canEdit} checked={r.active} onChange={(e) => setRow(i, { active: e.target.checked })} />
+                </label>
+                {canEdit ? (
+                  <button type="button" title="Remover" onClick={() => setRows((p) => p.filter((_, j) => j !== i))}
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]">
+                    <Trash2 size={15} />
+                  </button>
+                ) : <span />}
+              </div>
+              {r.kind === 'pickup' && (
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  <input className={sllFieldCls} disabled={!canEdit} placeholder="Endereço do ponto de retirada"
+                    value={r.pickup_address} onChange={(e) => setRow(i, { pickup_address: e.target.value })} />
+                  <input className={sllFieldCls} disabled={!canEdit} placeholder="Horário de funcionamento (ex.: seg-sex 9h-18h)"
+                    value={r.pickup_hours} onChange={(e) => setRow(i, { pickup_hours: e.target.value })} />
+                </div>
+              )}
             </div>
           ))}
           {rows.length === 0 && <p className="sll-body-muted">Nenhuma opção de frete cadastrada.</p>}
@@ -145,7 +184,7 @@ export default function LogisticaConfigPage() {
 
         {canEdit && (
           <button type="button" disabled={rows.length >= 20} className={sllBtnGhost + ' mt-3'}
-            onClick={() => setRows((p) => [...p, { id: null, label: '', value: '', active: true }])}>
+            onClick={() => setRows((p) => [...p, { id: null, label: '', value: '', active: true, kind: 'fixed', pickup_address: '', pickup_hours: '' }])}>
             <Plus size={15} /> Adicionar opção
           </button>
         )}
