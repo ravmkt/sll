@@ -11,6 +11,7 @@ export interface VariantRow {
   option_value: string | null;
   price: number | null;
   stock: number;
+  image_url?: string | null;
 }
 
 export async function listVariantsByProduct(storeId: string): Promise<Map<string, VariantRow[]>> {
@@ -18,7 +19,7 @@ export async function listVariantsByProduct(storeId: string): Promise<Map<string
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb
       .from('product_variants')
-      .select('id,product_id,sku,title,option_name,option_value,price,stock,position')
+      .select('id,product_id,sku,title,option_name,option_value,price,stock,position,image_url')
       .eq('store_id', storeId)
       .order('position', { ascending: true })
       .order('id', { ascending: true })
@@ -28,7 +29,7 @@ export async function listVariantsByProduct(storeId: string): Promise<Map<string
       const row: VariantRow = {
         id: v.id, product_id: v.product_id, sku: v.sku, title: v.title,
         option_name: v.option_name, option_value: v.option_value,
-        price: v.price != null ? Number(v.price) : null, stock: Number(v.stock || 0),
+        price: v.price != null ? Number(v.price) : null, stock: Number(v.stock || 0), image_url: v.image_url || null,
       };
       map.set(row.product_id, [...(map.get(row.product_id) ?? []), row]);
     }

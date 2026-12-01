@@ -38,7 +38,7 @@ import {
 
 const sb: any = supabase;
 
-type Line = { variantId: string; name: string; sku: string; price: number; qty: number };
+type Line = { variantId: string; name: string; sku: string; price: number; qty: number; image?: string | null };
 type NewCust = { name: string; phone: string; document: string };
 type DoneInfo = { queued: boolean; provisional: string | null };
 
@@ -258,7 +258,7 @@ export default function PdvPage() {
         if (cur.qty + 1 > avail) { showError('Estoque insuficiente.'); return prev; }
         return prev.map((l) => (l.variantId === v.id ? { ...l, qty: l.qty + 1 } : l));
       }
-      return [...prev, { variantId: v.id, name, sku: v.sku, price: Number(price), qty: 1 }];
+      return [...prev, { variantId: v.id, name, sku: v.sku, price: Number(price), qty: 1, image: v.image_url || p.image_url || null }];
     });
   };
 
@@ -557,7 +557,7 @@ export default function PdvPage() {
                     onClick={multi ? () => toggleOpen(p.id) : undefined}
                   >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
-                      {p.image_url ? <img src={p.image_url} alt="" className="h-full w-full object-cover" /> : <Package size={16} className="text-slate-400" />}
+                      {((!multi && vs[0]?.image_url) || p.image_url) ? <img src={((!multi && vs[0]?.image_url) || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={16} className="text-slate-400" />}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-slate-800 dark:text-white">{p.name}</p>
@@ -574,6 +574,9 @@ export default function PdvPage() {
                     const st = stockOf(v);
                     return (
                       <div key={v.id} className="flex items-center gap-3 bg-slate-50/70 py-2 pl-14 pr-3 dark:bg-slate-800/40">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
+                          {(v.image_url || p.image_url) ? <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={14} className="text-slate-400" />}
+                        </span>
                         <div className="min-w-0 flex-1">
                           <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{variantLabel(v)}</p>
                           <p className="text-[11px] text-slate-400">{v.sku} · {brl(v.price ?? p.price ?? 0)}</p>
@@ -606,7 +609,12 @@ export default function PdvPage() {
             <li key={l.variantId} className="py-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-800 dark:text-white">{l.name}</p>
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
+                      {l.image ? <img src={l.image} alt="" className="h-full w-full object-cover" /> : <Package size={14} className="text-slate-400" />}
+                    </span>
+                    <p className="text-sm font-semibold text-slate-800 dark:text-white">{l.name}</p>
+                  </div>
                   <p className="text-[11px] text-slate-400">{l.sku} · {brl(l.price)}</p>
                 </div>
                 <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="cursor-pointer text-slate-400 hover:text-rose-600"><Trash2 size={15} /></button>

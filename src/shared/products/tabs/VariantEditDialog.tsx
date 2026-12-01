@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, RotateCcw } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,6 @@ interface Props {
 type Key = 'price' | 'weight_g' | 'width_cm' | 'height_cm' | 'length_cm' | 'image_url';
 type NumKey = 'weight_g' | 'width_cm' | 'height_cm' | 'length_cm';
 type Form = Record<Key, string> & { sale_price: string };
-type Inherit = Record<Key, boolean>;
 
 interface Parent {
   price: number | null;
@@ -32,7 +31,6 @@ interface Parent {
 }
 
 const EMPTY: Form = { price: '', sale_price: '', weight_g: '', width_cm: '', height_cm: '', length_cm: '', image_url: '' };
-const ALL: Inherit = { price: true, weight_g: true, width_cm: true, height_cm: true, length_cm: true, image_url: true };
 
 const FIELDS: { key: NumKey; label: string; mode: 'numeric' | 'decimal' }[] = [
   { key: 'weight_g', label: 'Peso (g)', mode: 'numeric' },
@@ -55,7 +53,6 @@ export default function VariantEditDialog({ variantId, label, onClose, onSaved }
   const [saving, setSaving] = useState(false);
   const [parent, setParent] = useState<Parent | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
-  const [inh, setInh] = useState<Inherit>(ALL);
 
   useEffect(() => {
     if (!variantId) return;
@@ -84,17 +81,17 @@ export default function VariantEditDialog({ variantId, label, onClose, onSaved }
         origin: (p.data.origin as string | null) ?? null,
       };
       if (!alive) return;
+      const own = (mine: unknown, fallback: number | null) => txt(mine == null || mine === '' ? fallback : (mine as number));
+      const yampi = par.origin === 'yampi';
       setParent(par);
       setForm({
-        price: txt(v.data.price), sale_price: txt(v.data.sale_price),
-        weight_g: txt(v.data.weight_g), width_cm: txt(v.data.width_cm), height_cm: txt(v.data.height_cm),
-        length_cm: txt(v.data.length_cm), image_url: v.data.image_url ?? '',
-      });
-      setInh({
-        price: !!v.data.price_inherit,
-        weight_g: v.data.weight_g == null, width_cm: v.data.width_cm == null,
-        height_cm: v.data.height_cm == null, length_cm: v.data.length_cm == null,
-        image_url: !v.data.image_url,
+        price: yampi ? txt(v.data.price) : txt(v.data.price_inherit ? par.price : (v.data.price ?? par.price)),
+        sale_price: txt(v.data.sale_price),
+        weight_g: own(v.data.weight_g, par.weight_g),
+        width_cm: own(v.data.width_cm, par.width_cm),
+        height_cm: own(v.data.height_cm, par.height_cm),
+        length_cm: own(v.data.length_cm, par.length_cm),
+        image_url: (v.data.image_url as string | null) || par.image || '',
       });
     })()
       .catch((e) => { console.error('[Variacao]', e); showError('Erro ao carregar a variação.'); })
@@ -104,40 +101,47 @@ export default function VariantEditDialog({ variantId, label, onClose, onSaved }
 
   const locked = parent?.origin === 'yampi';
   const setF = (k: keyof Form, v: string) => setForm((p) => ({ ...p, [k]: v }));
-  const parentText = (k: Key): string => {
-    if (!parent) return '';
-    return txt(k === 'image_url' ? parent.image : parent[k]);
+  const parentText = (k: Key): string => (parent ? txt(k === 'image_url' ? parent.image : parent[k]) : '');
+  const custom = (k: Key): boolean => {
+    if (!parent) return false;
+    if (k === 'image_url') return form.image_url.trim() !== (parent.image ?? '');
+    return parse(form[k]) !== parse(parentText(k));
   };
-  const toggle = (k: Key, checked: boolean) => {
-    if (!checked && !form[k]) setF(k, parentText(k));
-    setInh((p) => ({ ...p, [k]: checked }));
+
+  const resetAll = () => {
+    if (!parent) return;
+    setForm((p) => ({
+      ...p,
+      price: locked ? p.price : txt(parent.price),
+      weight_g: txt(parent.weight_g),
+      width_cm: txt(parent.width_cm),
+      height_cm: txt(parent.height_cm),
+      length_cm: txt(parent.length_cm),
+      image_url: parent.image ?? '',
+    }));
   };
-  const inheritAll = () => setInh({ ...ALL, price: locked ? false : true });
 
   async function save() {
     if (!variantId || !parent) return;
     const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
 
     for (const f of FIELDS) {
-      if (inh[f.key]) { patch[f.key] = null; continue; }
       const n = parse(form[f.key]);
       if (n != null && (Number.isNaN(n) || n < 0)) { showError(`${f.label}: valor inválido.`); return; }
-      patch[f.key] = n == null ? null : f.key === 'weight_g' ? Math.round(n) : n;
+      const val = n == null ? null : f.key === 'weight_g' ? Math.round(n) : n;
+      patch[f.key] = val != null && val === parent[f.key] ? null : val;
     }
-    patch.image_url = inh.image_url ? null : form.image_url.trim() || null;
+    const img = form.image_url.trim();
+    patch.image_url = !img || img === (parent.image ?? '') ? null : img;
 
     if (!locked) {
       const sale = parse(form.sale_price);
       if (sale != null && (Number.isNaN(sale) || sale < 0)) { showError('Preço promocional inválido.'); return; }
       patch.sale_price = sale;
-      patch.price_inherit = inh.price;
-      if (inh.price) {
-        patch.price = parent.price ?? 0;
-      } else {
-        const pr = parse(form.price);
-        if (pr == null || Number.isNaN(pr) || pr < 0) { showError('Informe o preço da variação ou marque "Herdar do pai".'); return; }
-        patch.price = pr;
-      }
+      const pr = parse(form.price);
+      if (pr == null || Number.isNaN(pr) || pr < 0) { showError('Informe o preço da variação.'); return; }
+      patch.price = pr;
+      patch.price_inherit = parent.price != null && pr === parent.price;
     }
 
     setSaving(true);
@@ -159,25 +163,23 @@ export default function VariantEditDialog({ variantId, label, onClose, onSaved }
       <div className="mb-1 flex items-center justify-between gap-2">
         <label className="text-sm font-medium">{text}</label>
         {!readOnly && (
-          <label className="flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-slate-500">
-            <input type="checkbox" checked={inh[k]} onChange={(e) => toggle(k, e.target.checked)} className="accent-[color:var(--sll-b-brand)]" />
-            Herdar do pai
-          </label>
+          <span className={custom(k) ? 'text-[10px] font-bold uppercase tracking-wide text-[color:var(--sll-b-brand)]' : 'text-[10px] font-semibold uppercase tracking-wide text-slate-400'}>
+            {custom(k) ? 'Personalizado' : 'Do SKU principal'}
+          </span>
         )}
       </div>
       <Input
-        value={readOnly ? form[k] : inh[k] ? parentText(k) : form[k]}
+        value={form[k]}
         inputMode={mode}
-        disabled={readOnly || inh[k]}
-        placeholder={inh[k] ? 'Pai sem valor' : ''}
+        disabled={readOnly}
+        placeholder="Sem valor no SKU principal"
         className="disabled:!bg-slate-100 disabled:!text-slate-500"
         onChange={(e) => setF(k, e.target.value)}
       />
-      {!readOnly && inh[k] && <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Herdado do pai</p>}
     </div>
   );
 
-  const preview = inh.image_url ? parent?.image : form.image_url.trim() || null;
+  const preview = form.image_url.trim() || null;
 
   return (
     <Dialog open={!!variantId} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -189,10 +191,9 @@ export default function VariantEditDialog({ variantId, label, onClose, onSaved }
           <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
         ) : (
           <div className="space-y-5">
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2">
-              <p className="text-xs text-slate-500">Marcado como <strong>Herdar do pai</strong>, o campo acompanha o produto principal. Desmarque só o que for diferente.</p>
-              <Button type="button" variant="outline" className="shrink-0 rounded-xl text-xs" onClick={inheritAll}>Herdar tudo</Button>
-            </div>
+            <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
+              Os campos já vêm preenchidos com os dados do <strong>SKU principal</strong>. Altere só o que for diferente nesta variação e salve.
+            </p>
 
             <section className="space-y-3">
               <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Foto</h4>
@@ -200,18 +201,11 @@ export default function VariantEditDialog({ variantId, label, onClose, onSaved }
                 <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
                   {preview ? <img src={preview} alt="" className="h-full w-full object-cover" /> : <span className="text-[10px] text-slate-400">Sem foto</span>}
                 </div>
-                <div className="min-w-0 flex-1 space-y-2">
-                  <label className="flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-slate-500">
-                    <input type="checkbox" checked={inh.image_url} onChange={(e) => toggle('image_url', e.target.checked)} className="accent-[color:var(--sll-b-brand)]" />
-                    Herdar do pai
-                  </label>
-                  <Input
-                    value={inh.image_url ? '' : form.image_url}
-                    disabled={inh.image_url}
-                    placeholder={inh.image_url ? 'Usando a foto do produto principal' : 'Cole o link da foto'}
-                    className="disabled:!bg-slate-100 disabled:!text-slate-500"
-                    onChange={(e) => setF('image_url', e.target.value)}
-                  />
+                <div className="min-w-0 flex-1 space-y-1">
+                  <span className={custom('image_url') ? 'text-[10px] font-bold uppercase tracking-wide text-[color:var(--sll-b-brand)]' : 'text-[10px] font-semibold uppercase tracking-wide text-slate-400'}>
+                    {custom('image_url') ? 'Personalizado' : 'Do SKU principal'}
+                  </span>
+                  <Input value={form.image_url} placeholder="Cole o link da foto" onChange={(e) => setF('image_url', e.target.value)} />
                 </div>
               </div>
               {parent.gallery.length > 0 && (
@@ -221,8 +215,8 @@ export default function VariantEditDialog({ variantId, label, onClose, onSaved }
                       key={u}
                       type="button"
                       title="Usar esta foto"
-                      onClick={() => { setF('image_url', u); setInh((p) => ({ ...p, image_url: false })); }}
-                      className={`h-14 w-14 cursor-pointer overflow-hidden rounded-lg border-2 ${!inh.image_url && form.image_url === u ? 'border-[color:var(--sll-b-brand)]' : 'border-transparent'}`}
+                      onClick={() => setF('image_url', u)}
+                      className={`h-14 w-14 cursor-pointer overflow-hidden rounded-lg border-2 ${form.image_url.trim() === u ? 'border-[color:var(--sll-b-brand)]' : 'border-transparent'}`}
                     >
                       <img src={u} alt="" className="h-full w-full object-cover" />
                     </button>
@@ -253,6 +247,9 @@ export default function VariantEditDialog({ variantId, label, onClose, onSaved }
         )}
 
         <DialogFooter>
+          <Button type="button" variant="outline" disabled={loading || !parent} onClick={resetAll} title="Preenche foto, preço, peso e medidas com os dados do SKU principal. Clique em Salvar para aplicar." className="rounded-xl text-xs sm:mr-auto">
+            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />Voltar ao SKU principal
+          </Button>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
           <Button onClick={() => void save()} disabled={saving || loading} className="bg-[color:var(--sll-b-brand)] font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)]">
             {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar
