@@ -107,6 +107,10 @@ Deno.serve(async (req) => {
             price: Number(s.price_sale) || 0,
             sale: Number(s.price_discount) || 0,
             stock: Number(s.total_in_stock) || 0,
+            weight: Number(s.weight) || 0,
+            height: Number(s.height) || 0,
+            width: Number(s.width) || 0,
+            length: Number(s.length) || 0,
           })),
         };
       });

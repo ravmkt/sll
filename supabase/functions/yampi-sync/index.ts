@@ -200,13 +200,44 @@ async function syncStore(storeId: string, onlyProduct?: string) {
           }
         }
     const prods = await pageAll<any>((a, b) =>
-      admin.from('products').select('id,external_id,price,short_description').eq('store_id', storeId).eq('source_platform', 'yampi').order('id').range(a, b));
+      admin.from('products').select('id,external_id,price,short_description,gross_weight_kg,width_cm,height_cm,depth_cm').eq('store_id', storeId).eq('source_platform', 'yampi').order('id').range(a, b));
     const vars = await pageAll<any>((a, b) =>
-      admin.from('product_variants').select('id,product_id,external_id,price,sale_price,stock,sync_hold_until').eq('store_id', storeId).order('id').range(a, b));
+      admin.from('product_variants').select('id,product_id,external_id,price,sale_price,stock,sync_hold_until,weight_g,width_cm,height_cm,length_cm').eq('store_id', storeId).order('id').range(a, b));
     const byProd = new Map<string, any[]>();
     for (const v of vars) { const l = byProd.get(v.product_id) || []; l.push(v); byProd.set(v.product_id, l); }
 
     const now = new Date().toISOString();
+    const okN = (n: number, a: number, b: number) => Number.isFinite(n) && n >= a && n <= b;
+    const varFill = (v: any, k: any): Record<string, number> | null => {
+      const o: Record<string, number> = {};
+      const kg = Number(k.weight) || 0;
+      if (!(Number(v.weight_g) > 0) && okN(kg, 0.001, 100)) o.weight_g = Math.round(kg * 1000);
+      const cols: [string, string][] = [['height_cm', 'height'], ['width_cm', 'width'], ['length_cm', 'length']];
+      for (const [col, src] of cols) {
+        const n = Number(k[src]) || 0;
+        if (!(Number(v[col]) > 0) && okN(n, 0.1, 200)) o[col] = n;
+      }
+      return Object.keys(o).length ? o : null;
+    };
+    const prodFill = (p: any, ks: any[]): Record<string, number> | null => {
+      const o: Record<string, number> = {};
+      const pick = (src: string, a: number, b: number): number | null => {
+        for (const k of ks) { const n = Number(k[src]) || 0; if (okN(n, a, b)) return n; }
+        return null;
+      };
+      const map: [string, string, number, number][] = [
+        ['gross_weight_kg', 'weight', 0.001, 100],
+        ['height_cm', 'height', 0.1, 200],
+        ['width_cm', 'width', 0.1, 200],
+        ['depth_cm', 'length', 0.1, 200],
+      ];
+      for (const [col, src, a, b] of map) {
+        if (Number(p[col]) > 0) continue;
+        const n = pick(src, a, b);
+        if (n !== null) o[col] = n;
+      }
+      return Object.keys(o).length ? o : null;
+    };
     const jobs: (() => Promise<void>)[] = [];
     for (const p of onlyProduct ? prods.filter((x) => x.id === onlyProduct) : prods) {
       const y = remote.get(String(p.external_id));
@@ -234,6 +265,15 @@ async function syncStore(storeId: string, onlyProduct?: string) {
         if (price > 0) prices.push(price);
         const v = local.find((x) => String(x.external_id) === ext);
         if (v) {
+          if (!master) {
+            const mv = varFill(v, k);
+            if (mv) {
+              jobs.push(async () => {
+                const { error } = await admin.from('product_variants').update(mv).eq('id', v.id);
+                if (error) s.failed++; else s.variants_updated++;
+              });
+            }
+          }
           if (!master && !(v.sync_hold_until && new Date(v.sync_hold_until).getTime() > Date.now()) && (Number(v.price) !== price || Number(v.sale_price ?? 0) !== Number(sale ?? 0) || Number(v.stock) !== stock)) {
             jobs.push(async () => {
               const { error } = await admin.from('product_variants').update({ price, sale_price: sale, stock, updated_at: now }).eq('id', v.id);
@@ -249,7 +289,7 @@ async function syncStore(storeId: string, onlyProduct?: string) {
             store_id: storeId, product_id: p.id, external_id: ext, sku, title: k.title || '',
             option_name: (k.variations ?? []).map((x: any) => x.name).join(' / ') || null,
             option_value: (k.variations ?? []).map((x: any) => x.value).join(' / ') || null,
-            price, sale_price: sale, stock, position: i,
+            price, sale_price: sale, stock, position: i, ...(varFill({}, k) ?? {}),
           });
           if (error) s.failed++; else s.variants_added++;
         });
@@ -259,6 +299,15 @@ async function syncStore(storeId: string, onlyProduct?: string) {
           jobs.push(async () => {
             const { error } = await admin.from('product_variants').update({ stock: 0, updated_at: now }).eq('id', v.id);
             if (error) s.failed++; else s.variants_updated++;
+          });
+        }
+      }
+      if (!master) {
+        const pm = prodFill(p, skus);
+        if (pm) {
+          jobs.push(async () => {
+            const { error } = await admin.from('products').update(pm).eq('id', p.id);
+            if (error) s.failed++;
           });
         }
       }

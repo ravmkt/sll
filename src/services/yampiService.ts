@@ -3,7 +3,7 @@ import { type ImportSummary, listCategories, matchCategory, normCat, normalizeSk
 
 const sb: any = supabase;
 
-export interface YampiSku { id: string; sku: string; title: string; option: string; value: string; price: number; sale: number; stock: number }
+export interface YampiSku { id: string; sku: string; title: string; option: string; value: string; price: number; sale: number; stock: number; weight?: number; height?: number; width?: number; length?: number }
 export interface YampiProduct {
   id: string; name: string; active: boolean; url: string; image: string; images: string[];
   description?: string; category: string; tier: 'tree' | 'root' | 'loose' | 'none'; loose: string[]; skus: YampiSku[];
@@ -48,6 +48,39 @@ async function pageAll<T>(build: (from: number, to: number) => PromiseLike<{ dat
   }
   return out;
 }
+
+// Medidas da Yampi: peso em kg, dimensoes em cm. Valores fora dos limites do SLL sao ignorados.
+const okRange = (n: number, a: number, b: number) => Number.isFinite(n) && n >= a && n <= b;
+
+const variantMeasures = (s: YampiSku): Record<string, number> => {
+  const o: Record<string, number> = {};
+  const kg = Number(s.weight) || 0;
+  const h = Number(s.height) || 0;
+  const w = Number(s.width) || 0;
+  const l = Number(s.length) || 0;
+  if (okRange(kg, 0.001, 100)) o.weight_g = Math.round(kg * 1000);
+  if (okRange(h, 0.1, 200)) o.height_cm = h;
+  if (okRange(w, 0.1, 200)) o.width_cm = w;
+  if (okRange(l, 0.1, 200)) o.length_cm = l;
+  return o;
+};
+
+const productMeasures = (skus: YampiSku[]): Record<string, number> => {
+  const o: Record<string, number> = {};
+  const pick = (get: (s: YampiSku) => number | undefined, a: number, b: number): number | null => {
+    for (const s of skus) { const n = Number(get(s)) || 0; if (okRange(n, a, b)) return n; }
+    return null;
+  };
+  const kg = pick((s) => s.weight, 0.001, 100);
+  const h = pick((s) => s.height, 0.1, 200);
+  const w = pick((s) => s.width, 0.1, 200);
+  const l = pick((s) => s.length, 0.1, 200);
+  if (kg !== null) o.gross_weight_kg = kg;
+  if (h !== null) o.height_cm = h;
+  if (w !== null) o.width_cm = w;
+  if (l !== null) o.depth_cm = l;
+  return o;
+};
 
 // SKU do produto = prefixo comum dos SKUs das variacoes (ex.: CAL-CONF-BI-PR-MAR)
 const baseSku = (skus: string[]): string => {
@@ -96,6 +129,7 @@ export async function importYampiProducts(
       images: p.images,
       category: matchCategory(p.category, catMap),
       sku: base,
+      ...productMeasures(skus),
       external_id: p.id,
       active: p.active,
       is_active: p.active,
@@ -114,6 +148,7 @@ export async function importYampiProducts(
       price: s.price,
       sale_price: s.sale > 0 && s.sale < s.price ? s.sale : null,
       stock: s.stock,
+      ...variantMeasures(s),
       position: i,
     })));
   }
