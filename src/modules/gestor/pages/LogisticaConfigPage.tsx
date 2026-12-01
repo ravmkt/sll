@@ -18,7 +18,24 @@ type Row = {
   kind: 'fixed' | 'pickup';
   pickup_address: string;
   pickup_hours: string;
+  region_mode: 'all' | 'states' | 'cep';
+  allowed_states: string[];
+  allowed_cep_ranges: { from: string; to: string }[];
+  blocked_states: string[];
+  blocked_cep_ranges: { from: string; to: string }[];
 };
+
+const ESTADOS = [
+  'AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO',
+];
+
+const fmtCep = (s: string) => {
+  const digits = s.replace(/\D/g, '').slice(0, 8);
+  if (digits.length > 5) return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  return digits;
+};
+const cepValid = (s: string) => /^\d{5}-\d{3}$/.test(s);
+const emptyRange = (): { from: string; to: string } => ({ from: '', to: '' });
 
 const GESTOR = '/dashboard/modules/gestor';
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
@@ -40,6 +57,11 @@ const toRows = (d: ShippingOptionsData): Row[] =>
     kind: o.kind === 'pickup' ? 'pickup' : 'fixed',
     pickup_address: o.pickup_address ?? '',
     pickup_hours: o.pickup_hours ?? '',
+    region_mode: (o.cep_ranges && o.cep_ranges.length > 0) ? 'cep' : (o.states && o.states.length > 0) ? 'states' : 'all',
+    allowed_states: o.states ?? [],
+    allowed_cep_ranges: o.cep_ranges ?? [],
+    blocked_states: o.blocked_states ?? [],
+    blocked_cep_ranges: o.blocked_cep_ranges ?? [],
   }));
 
 export default function LogisticaConfigPage() {
@@ -90,6 +112,19 @@ export default function LogisticaConfigPage() {
       if (!Number.isFinite(v) || v < 0) { showError(`Valor inválido na opção "${label}".`); return; }
       if (seen.has(label.toLowerCase())) { showError(`A opção "${label}" está repetida.`); return; }
       seen.add(label.toLowerCase());
+
+      if (r.region_mode === 'states' && r.allowed_states.length === 0) { showError(`Selecione pelo menos um estado permitido para "${label}".`); return; }
+      if (r.region_mode === 'cep') {
+        if (r.allowed_cep_ranges.length === 0) { showError(`Adicione pelo menos uma faixa de CEP para "${label}".`); return; }
+        for (const rg of r.allowed_cep_ranges) {
+          if (!cepValid(rg.from) || !cepValid(rg.to)) { showError(`CEP inválido na faixa de "${label}" (${rg.from} a ${rg.to}).`); return; }
+          if (rg.from.replace(/\D/g, '') > rg.to.replace(/\D/g, '')) { showError(`A faixa de CEP inicial não pode ser maior que a final em "${label}".`); return; }
+        }
+      }
+      for (const rg of r.blocked_cep_ranges) {
+        if (!cepValid(rg.from) || !cepValid(rg.to)) { showError(`CEP inválido na exceção de "${label}" (${rg.from} a ${rg.to}).`); return; }
+      }
+
       options.push({
         id: r.id,
         label,
@@ -98,6 +133,10 @@ export default function LogisticaConfigPage() {
         kind: r.kind,
         pickup_address: r.kind === 'pickup' ? (r.pickup_address.trim() || null) : null,
         pickup_hours: r.kind === 'pickup' ? (r.pickup_hours.trim() || null) : null,
+        states: r.region_mode === 'states' ? r.allowed_states : null,
+        cep_ranges: r.region_mode === 'cep' ? r.allowed_cep_ranges : null,
+        blocked_states: r.blocked_states.length > 0 ? r.blocked_states : null,
+        blocked_cep_ranges: r.blocked_cep_ranges.length > 0 ? r.blocked_cep_ranges : null,
       });
     }
     setSaving(true);
@@ -177,6 +216,110 @@ export default function LogisticaConfigPage() {
                     value={r.pickup_hours} onChange={(e) => setRow(i, { pickup_hours: e.target.value })} />
                 </div>
               )}
+
+              <div className="rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-3 space-y-3">
+                <p className="text-sm font-semibold text-[color:var(--sll-b-tx-900)]">Região de atuação</p>
+                <select className={sllFieldCls} disabled={!canEdit} value={r.region_mode}
+                  onChange={(e) => setRow(i, { region_mode: e.target.value as Row['region_mode'] })}>
+                  <option value="all">Todo o Brasil</option>
+                  <option value="states">Apenas estados selecionados</option>
+                  <option value="cep">Apenas faixas de CEP</option>
+                </select>
+
+                {r.region_mode === 'states' && (
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-9">
+                    {ESTADOS.map((uf) => (
+                      <label key={uf} className="flex items-center gap-1.5 text-sm text-[color:var(--sll-b-tx-700)]">
+                        <input type="checkbox" className={checkCls} disabled={!canEdit} checked={r.allowed_states.includes(uf)}
+                          onChange={(e) => {
+                            const next = e.target.checked ? [...r.allowed_states, uf] : r.allowed_states.filter((s) => s !== uf);
+                            setRow(i, { allowed_states: next });
+                          }} />
+                        {uf}
+                      </label>
+                    ))}
+                  </div>
+                )}
+
+                {r.region_mode === 'cep' && (
+                  <div className="space-y-2">
+                    {r.allowed_cep_ranges.map((rg, k) => (
+                      <div key={k} className="flex items-center gap-2">
+                        <input className={sllFieldCls} disabled={!canEdit} placeholder="00000-000" value={rg.from}
+                          onChange={(e) => {
+                            const next = [...r.allowed_cep_ranges];
+                            next[k] = { ...rg, from: fmtCep(e.target.value) };
+                            setRow(i, { allowed_cep_ranges: next });
+                          }} />
+                        <span className="text-[color:var(--sll-b-tx-500)]">até</span>
+                        <input className={sllFieldCls} disabled={!canEdit} placeholder="00000-000" value={rg.to}
+                          onChange={(e) => {
+                            const next = [...r.allowed_cep_ranges];
+                            next[k] = { ...rg, to: fmtCep(e.target.value) };
+                            setRow(i, { allowed_cep_ranges: next });
+                          }} />
+                        {canEdit && (
+                          <button type="button" title="Remover faixa" onClick={() => setRow(i, { allowed_cep_ranges: r.allowed_cep_ranges.filter((_, j) => j !== k) })}
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]">
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {canEdit && (
+                      <button type="button" className={sllBtnGhost} onClick={() => setRow(i, { allowed_cep_ranges: [...r.allowed_cep_ranges, emptyRange()] })}>
+                        <Plus size={15} /> Adicionar faixa de CEP
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-[color:var(--sll-b-tx-700)]">Não atende em (exceções)</p>
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-9">
+                    {ESTADOS.map((uf) => (
+                      <label key={uf} className="flex items-center gap-1.5 text-sm text-[color:var(--sll-b-tx-700)]">
+                        <input type="checkbox" className={checkCls} disabled={!canEdit} checked={r.blocked_states.includes(uf)}
+                          onChange={(e) => {
+                            const next = e.target.checked ? [...r.blocked_states, uf] : r.blocked_states.filter((s) => s !== uf);
+                            setRow(i, { blocked_states: next });
+                          }} />
+                        {uf}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="space-y-2">
+                    {r.blocked_cep_ranges.map((rg, k) => (
+                      <div key={k} className="flex items-center gap-2">
+                        <input className={sllFieldCls} disabled={!canEdit} placeholder="00000-000" value={rg.from}
+                          onChange={(e) => {
+                            const next = [...r.blocked_cep_ranges];
+                            next[k] = { ...rg, from: fmtCep(e.target.value) };
+                            setRow(i, { blocked_cep_ranges: next });
+                          }} />
+                        <span className="text-[color:var(--sll-b-tx-500)]">até</span>
+                        <input className={sllFieldCls} disabled={!canEdit} placeholder="00000-000" value={rg.to}
+                          onChange={(e) => {
+                            const next = [...r.blocked_cep_ranges];
+                            next[k] = { ...rg, to: fmtCep(e.target.value) };
+                            setRow(i, { blocked_cep_ranges: next });
+                          }} />
+                        {canEdit && (
+                          <button type="button" title="Remover faixa" onClick={() => setRow(i, { blocked_cep_ranges: r.blocked_cep_ranges.filter((_, j) => j !== k) })}
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]">
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                    {canEdit && (
+                      <button type="button" className={sllBtnGhost} onClick={() => setRow(i, { blocked_cep_ranges: [...r.blocked_cep_ranges, emptyRange()] })}>
+                        <Plus size={15} /> Adicionar CEP de exceção
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
           ))}
           {rows.length === 0 && <p className="sll-body-muted">Nenhuma opção de frete cadastrada.</p>}
@@ -184,7 +327,7 @@ export default function LogisticaConfigPage() {
 
         {canEdit && (
           <button type="button" disabled={rows.length >= 20} className={sllBtnGhost + ' mt-3'}
-            onClick={() => setRows((p) => [...p, { id: null, label: '', value: '', active: true, kind: 'fixed', pickup_address: '', pickup_hours: '' }])}>
+            onClick={() => setRows((p) => [...p, { id: null, label: '', value: '', active: true, kind: 'fixed', pickup_address: '', pickup_hours: '', region_mode: 'all', allowed_states: [], allowed_cep_ranges: [], blocked_states: [], blocked_cep_ranges: [] }])}>
             <Plus size={15} /> Adicionar opção
           </button>
         )}
