@@ -20,3 +20,7 @@ playwright-report
 diag-*.txt
 
 diag-*
+
+_bak-*/
+sql-*.sql
+diag-*.txt
