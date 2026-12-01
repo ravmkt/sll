@@ -180,3 +180,173 @@ export async function importYampiProducts(
   }
   return { imported, discarded };
 }
+
+/* ===== Sincronizar tudo da Yampi (botao do Gestor) ===== */
+export interface PullOptions {
+  texts: boolean; media: boolean; prices: boolean; stock: boolean; measures: boolean;
+  overwrite: boolean; createNew: boolean;
+}
+export interface PullSummary {
+  created: number; products_updated: number; variants_updated: number; variants_added: number;
+  not_found: number; failed: number; first_error: string | null;
+  yampi_products: number; yampi_skus: number; yampi_with_weight: number; yampi_with_dims: number;
+}
+
+const descFull = (s?: string): string | null => {
+  const v = (s ?? '')
+    .replace(/<br\s*\/?>|<\/p>|<\/li>|<\/div>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return v || null;
+};
+
+const isBlank = (v: any): boolean =>
+  v === null || v === undefined ||
+  (typeof v === 'string' && !v.trim()) ||
+  (typeof v === 'number' && !(v > 0)) ||
+  (Array.isArray(v) && v.length === 0);
+
+const sameVal = (a: any, b: any): boolean => {
+  if (Array.isArray(a) || Array.isArray(b)) return JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+  if (typeof b === 'number') return Number(a) === b;
+  return String(a ?? '') === String(b ?? '');
+};
+
+// Regra: sem "sobrescrever", so preenche campo vazio. Com "sobrescrever", troca por valor diferente (nunca apaga com vazio).
+function put(o: Record<string, any>, key: string, cur: any, next: any, overwrite: boolean, allowZero = false) {
+  if (next === null || next === undefined) return;
+  if (!allowZero && isBlank(next)) return;
+  if (!overwrite && !isBlank(cur)) return;
+  if (!sameVal(cur, next)) o[key] = next;
+}
+
+export async function pullYampiProducts(
+  storeId: string,
+  opts: PullOptions,
+  onProgress?: (done: number, total: number, label: string) => void,
+): Promise<PullSummary> {
+  const ow = opts.overwrite;
+  onProgress?.(0, 1, 'Lendo produtos da Yampi...');
+  const { products: items } = await fetchYampi(storeId);
+
+  const s: PullSummary = {
+    created: 0, products_updated: 0, variants_updated: 0, variants_added: 0, not_found: 0, failed: 0, first_error: null,
+    yampi_products: items.length, yampi_skus: 0, yampi_with_weight: 0, yampi_with_dims: 0,
+  };
+  for (const p of items) {
+    for (const k of p.skus) {
+      s.yampi_skus++;
+      if (Number(k.weight) > 0) s.yampi_with_weight++;
+      if (Number(k.height) > 0 && Number(k.width) > 0 && Number(k.length) > 0) s.yampi_with_dims++;
+    }
+  }
+  const fail = (e: any) => { s.failed++; if (!s.first_error) s.first_error = String(e?.message ?? e); };
+
+  if (opts.createNew) {
+    onProgress?.(0, 1, 'Criando produtos novos...');
+    const r = await importYampiProducts(storeId, items);
+    s.created = r.imported;
+  }
+
+  const catMap = new Map<string, string>((await listCategories(storeId)).map((c) => [normCat(c.name), c.name] as [string, string]));
+  const prods = await pageAll<any>((a, b) =>
+    sb.from('products')
+      .select('id,external_id,name,short_description,description,image_url,images,product_url,category,price,active,is_active,stock_qty,gross_weight_kg,width_cm,height_cm,depth_cm')
+      .eq('store_id', storeId).eq('source_platform', 'yampi').order('id').range(a, b));
+  const vars = await pageAll<any>((a, b) =>
+    sb.from('product_variants')
+      .select('id,product_id,external_id,sku,title,option_name,option_value,price,sale_price,stock,sync_hold_until,weight_g,height_cm,width_cm,length_cm')
+      .eq('store_id', storeId).order('id').range(a, b));
+  const byProd = new Map<string, any[]>();
+  for (const v of vars) { const l = byProd.get(v.product_id) || []; l.push(v); byProd.set(v.product_id, l); }
+  const remote = new Map<string, YampiProduct>(items.map((p) => [String(p.id), p] as [string, YampiProduct]));
+
+  const now = new Date().toISOString();
+  const jobs: (() => Promise<void>)[] = [];
+
+  for (const p of prods) {
+    const y = remote.get(String(p.external_id));
+    if (!y) { s.not_found++; continue; }
+    const local = byProd.get(p.id) || [];
+    const po: Record<string, any> = {};
+
+    if (opts.texts) {
+      put(po, 'name', p.name, (y.name || '').trim(), ow);
+      put(po, 'short_description', p.short_description, cleanDesc(y.description), ow);
+      put(po, 'description', p.description, descFull(y.description), ow);
+      put(po, 'category', p.category, matchCategory(y.category, catMap), ow);
+      if (ow) { put(po, 'active', p.active, y.active, true, true); put(po, 'is_active', p.is_active, y.active, true, true); }
+    }
+    if (opts.media) {
+      put(po, 'image_url', p.image_url, y.image, ow);
+      put(po, 'images', p.images, y.images, ow);
+      put(po, 'product_url', p.product_url, y.url, ow);
+    }
+    if (opts.prices) {
+      const prices = y.skus.map((k) => k.price).filter((n) => n > 0);
+      if (prices.length) put(po, 'price', p.price, Math.min(...prices), ow);
+    }
+    if (opts.stock) {
+      put(po, 'stock_qty', p.stock_qty, y.skus.reduce((t, k) => t + (Number(k.stock) || 0), 0), ow, true);
+    }
+    if (opts.measures) {
+      for (const [col, val] of Object.entries(productMeasures(y.skus))) put(po, col, p[col], val, ow);
+    }
+    if (Object.keys(po).length) {
+      jobs.push(async () => {
+        const { error } = await sb.from('products').update({ ...po, updated_at: now, last_synced_at: now }).eq('id', p.id);
+        if (error) fail(error); else s.products_updated++;
+      });
+    }
+
+    y.skus.forEach((k, i) => {
+      const v = local.find((x) => String(x.external_id) === String(k.id));
+      const sale = k.sale > 0 && k.sale < k.price ? k.sale : null;
+      if (!v) {
+        if (!opts.createNew) return;
+        const sku = normalizeSku(k.sku);
+        if (!sku) return;
+        jobs.push(async () => {
+          const { error } = await sb.from('product_variants').insert({
+            store_id: storeId, product_id: p.id, external_id: k.id, sku, title: k.title,
+            option_name: k.option || null, option_value: k.value || null,
+            price: k.price, sale_price: sale, stock: k.stock, position: i, ...variantMeasures(k),
+          });
+          if (error) fail(error); else s.variants_added++;
+        });
+        return;
+      }
+      const vo: Record<string, any> = {};
+      const hold = !!v.sync_hold_until && new Date(v.sync_hold_until).getTime() > Date.now();
+      if (opts.texts) {
+        put(vo, 'title', v.title, k.title, ow);
+        put(vo, 'option_name', v.option_name, k.option || null, ow);
+        put(vo, 'option_value', v.option_value, k.value || null, ow);
+      }
+      if (opts.prices && !hold) {
+        put(vo, 'price', v.price, k.price, ow);
+        if (sale !== null) put(vo, 'sale_price', v.sale_price, sale, ow);
+        else if (ow && Number(v.sale_price) > 0) vo.sale_price = null;
+      }
+      if (opts.stock && !hold) put(vo, 'stock', v.stock, k.stock, ow, true);
+      if (opts.measures) {
+        for (const [col, val] of Object.entries(variantMeasures(k))) put(vo, col, v[col], val, ow);
+      }
+      if (Object.keys(vo).length) {
+        jobs.push(async () => {
+          const { error } = await sb.from('product_variants').update({ ...vo, updated_at: now }).eq('id', v.id);
+          if (error) fail(error); else s.variants_updated++;
+        });
+      }
+    });
+  }
+
+  for (let i = 0; i < jobs.length; i += 10) {
+    await Promise.all(jobs.slice(i, i + 10).map((j) => j()));
+    onProgress?.(Math.min(i + 10, jobs.length), jobs.length, 'Gravando alterações...');
+  }
+  return s;
+}
