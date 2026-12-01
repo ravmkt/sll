@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost } from '@/components/sll/SllModal';
 import { brl } from '../services/clientes';
-import { listShippingOptions } from '../services/logisticaFrete';
+import { listPdvShippingOptions } from '../services/logisticaFrete';
 import { quoteSimpleOptions } from '../services/freteSimplesMatch';
 
 export type QuoteItem = {
@@ -115,7 +115,7 @@ export default function PdvFreightQuote({ storeId, items, disabled, onSelect }: 
     try {
       const [meRes, simpleRes] = await Promise.allSettled([
         fetchMelhorEnvio(storeId, zipDigits, items),
-        listShippingOptions(storeId),
+        listPdvShippingOptions(storeId),
       ]);
 
       const simpleRows: Row[] = simpleRes.status === 'fulfilled'

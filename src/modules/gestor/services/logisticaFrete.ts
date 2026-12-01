@@ -70,6 +70,12 @@ export async function saveShippingOptions(storeId: string, options: ShippingOpti
   return normalize(data);
 }
 
+/** Leitura para o PDV: qualquer membro ativo da loja recebe somente as opcoes ativas. */
+export async function listPdvShippingOptions(storeId: string): Promise<ShippingOptionsData> {
+  const { data, error } = await sb.rpc('gestor_shipping_options_pdv_list', { p_store: storeId });
+  if (error) throw new Error(error.message);
+  return normalize(data);
+}
 // ---------- Tabelas de frete por CEP e peso ----------
 export interface ShippingTable {
   id: string; name: string; active: boolean; handling_days: number; rates: number; updated_at: string;
