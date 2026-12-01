@@ -20,7 +20,7 @@ export default function YampiPullButton({ storeId, onDone, className }: Props) {
   const [res, setRes] = useState<PullSummary | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [opts, setOpts] = useState<PullOptions>({
-    texts: true, media: true, prices: true, stock: true, measures: true, overwrite: false, createNew: true,
+    texts: true, media: true, prices: false, stock: false, measures: true, overwrite: false, createNew: false,
   });
 
   useEffect(() => {
@@ -64,8 +64,8 @@ export default function YampiPullButton({ storeId, onDone, className }: Props) {
           <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">Sincronizar com a Yampi</h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Traz os dados da Yampi para o Gestor. Nada é enviado à Yampi.</p>
+                <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">Sincronizar com a plataforma</h3>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Traz os dados da plataforma conectada para o Gestor. Nada é enviado à plataforma.</p>
               </div>
               <button type="button" onClick={close} disabled={busy} aria-label="Fechar" className="cursor-pointer p-1 text-slate-400 hover:text-slate-700 disabled:opacity-40 dark:hover:text-slate-200">
                 <X size={18} />
@@ -87,7 +87,7 @@ export default function YampiPullButton({ storeId, onDone, className }: Props) {
                   <input type="checkbox" className="mt-0.5 h-4 w-4 cursor-pointer" checked={opts.createNew} disabled={busy} onChange={(e) => setOpts({ ...opts, createNew: e.target.checked })} />
                   <span>
                     <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100">Criar produtos e variações novos</span>
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">Importa o que existe na Yampi e ainda não está no Gestor</span>
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">Importa o que existe na plataforma e ainda não está no Gestor</span>
                   </span>
                 </label>
                 <label className="flex cursor-pointer items-start gap-2.5">
@@ -95,13 +95,13 @@ export default function YampiPullButton({ storeId, onDone, className }: Props) {
                   <span>
                     <span className="block text-sm font-semibold text-slate-800 dark:text-slate-100">Sobrescrever valores já preenchidos</span>
                     <span className="block text-xs text-slate-500 dark:text-slate-400">
-                      Desmarcado, só completa o que está vazio e preserva suas edições. Marcado, troca pelo valor da Yampi.
+                      Desmarcado, só completa o que está vazio e preserva suas edições. Marcado, troca pelo valor da plataforma.
                     </span>
                   </span>
                 </label>
                 {opts.overwrite && (
                   <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-200">
-                    Atenção: edições feitas no Gestor nos grupos marcados serão substituídas pelo que está na Yampi.
+                    Atenção: edições feitas no Gestor nos grupos marcados serão substituídas pelo que está na plataforma.
                   </p>
                 )}
               </div>
@@ -124,9 +124,9 @@ export default function YampiPullButton({ storeId, onDone, className }: Props) {
                 <p>Produtos criados: <b>{res.created}</b></p>
                 <p>Produtos atualizados: <b>{res.products_updated}</b></p>
                 <p>Variações atualizadas: <b>{res.variants_updated}</b> · novas: <b>{res.variants_added}</b></p>
-                <p>Produtos que não estão mais na Yampi: <b>{res.not_found}</b></p>
+                <p>Produtos que não estão mais na plataforma: <b>{res.not_found}</b></p>
                 <p className="border-t border-slate-200 pt-1.5 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                  A Yampi devolveu {res.yampi_products} produtos e {res.yampi_skus} SKUs: {res.yampi_with_weight} com peso e {res.yampi_with_dims} com altura, largura e comprimento.
+                  A plataforma devolveu {res.yampi_products} produtos e {res.yampi_skus} SKUs: {res.yampi_with_weight} com peso e {res.yampi_with_dims} com altura, largura e comprimento.
                 </p>
                 {res.failed > 0 && <p className="text-xs text-rose-600">Falhas: {res.failed}{res.first_error ? ` (${res.first_error})` : ''}</p>}
               </div>
