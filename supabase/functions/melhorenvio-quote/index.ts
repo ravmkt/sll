@@ -168,6 +168,21 @@ Deno.serve(async (req) => {
       .filter((o: any) => Number.isFinite(o.price))
       .sort((a: any, b: any) => a.price - b.price);
 
+    // Registra as cotacoes (validas por 2h) para a venda do PDV validar o frete no servidor
+    if (options.length > 0) {
+      await admin.from("gestor_pdv_freight_quotes").delete().lt("expires_at", new Date().toISOString());
+      const { error: qErr } = await admin.from("gestor_pdv_freight_quotes").insert(
+        options.map((o: any) => ({
+          store_id: storeId,
+          user_id: user.id,
+          to_zip: toZip,
+          service_id: o.service_id,
+          price: Math.round(o.price * 100) / 100,
+        })),
+      );
+      if (qErr) console.error("melhorenvio-quote: registro da cotacao falhou:", qErr.message);
+    }
+
     return json({ options, estimated: estimatedItems > 0, estimated_items: estimatedItems, origin_zip: fromZip });
   } catch (e) {
     console.error("melhorenvio-quote:", e);

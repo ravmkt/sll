@@ -640,35 +640,29 @@ export default function PdvPage() {
     </Card>
   );
 
+  // frete-unico
   const adjustBox = (showDisc || showShip || showNote) ? (
     <Card title="Ajustes">
-      <div className="space-y-2">
-        {(showDisc || showShip) && (
-          <div className={cn('grid gap-2', showDisc && showShip ? 'grid-cols-2' : 'grid-cols-1')}>
-            {showDisc && (
-              <SllField label={'Desconto (R$)' + (maxD !== Infinity ? ` · máx. ${brl(maxD)}` : '')}>
-                <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={discount} onChange={(e) => setDiscount(e.target.value)} />
-              </SllField>
-            )}
-            {showShip && (
-              <SllField label="Frete (R$)">
-                {freeShip ? (
-                  <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={shipping} onChange={(e) => setShipping(e.target.value)} />
-                ) : net.contingency ? (
-                  <select className={sllFieldCls + ' cursor-pointer'} value={shipping} onChange={(e) => setShipping(e.target.value)}>
-                    <option value="">Sem frete</option>
-                    {rules.shipping_options.map((o, i) => <option key={i} value={String(o.value).replace('.', ',')}>{o.label} · {brl(o.value)}</option>)}
-                  </select>
-                ) : (
-                  <div className={sllFieldCls + ' flex items-center'}>
-                    {shipping !== '' ? brl(ship) : <span className="text-[color:var(--sll-b-tx-400)]">Cote pelo CEP</span>}
-                  </div>
-                )}
-              </SllField>
-            )}
-          </div>
+      <div className="space-y-3">
+        {showDisc && (
+          <SllField label={'Desconto (R$)' + (maxD !== Infinity ? ` · máx. ${brl(maxD)}` : '')}>
+            <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+          </SllField>
         )}
-        {showShip && storeId && !net.contingency && (
+        {showShip && net.contingency && (
+          <SllField label="Frete (R$)">
+            <select className={sllFieldCls + ' cursor-pointer'} value={shipping} onChange={(e) => setShipping(e.target.value)}>
+              <option value="">Sem frete</option>
+              {rules.shipping_options.map((o, i) => <option key={i} value={String(o.value).replace('.', ',')}>{o.label} · {brl(o.value)}</option>)}
+            </select>
+          </SllField>
+        )}
+        {showShip && !net.contingency && freeShip && (
+          <SllField label="Frete (R$)">
+            <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={shipping} onChange={(e) => setShipping(e.target.value)} />
+          </SllField>
+        )}
+        {showShip && !net.contingency && storeId && (
           <PdvFreightQuote
             storeId={storeId}
             items={quoteItems}
@@ -676,7 +670,14 @@ export default function PdvPage() {
             disabled={busy}
             onSelect={(price) => setShipping(price == null ? '' : price.toFixed(2).replace('.', ','))}
           />
-        )}        {showNote && (
+        )}
+        {showShip && !net.contingency && !freeShip && (
+          <div className={cn('flex items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2 text-sm')}>
+            <span className="text-[color:var(--sll-b-tx-400)]">Frete selecionado</span>
+            <strong className="text-[color:var(--sll-p-text)]">{shipping !== '' ? brl(ship) : 'Nenhum'}</strong>
+          </div>
+        )}
+        {showNote && (
           <SllField label="Observação">
             <textarea className={sllFieldCls} rows={mgr ? 2 : 1} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sai no recibo" />
           </SllField>
