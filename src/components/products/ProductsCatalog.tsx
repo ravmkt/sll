@@ -1,3 +1,4 @@
+import MissingMeasuresBar from '@/components/products/MissingMeasuresBar';
 import PageTour from '@/components/tour/PageTour';
 import { produtosTour } from '@/tours/produtosTour';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
@@ -340,6 +341,8 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
             </button>)}</>
             </div>
         </div>
+
+        {perms.edit && storeId && <MissingMeasuresBar storeId={storeId} onSaved={() => void reload()} />}
 
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           <MetricCard icon={Package} label="Total de produtos" value={metrics.total} tone="slate" active={isTotalOn} loading={mLoading} onClick={cardTotal} />
