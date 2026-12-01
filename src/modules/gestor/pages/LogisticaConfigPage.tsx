@@ -7,7 +7,7 @@ import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { listShippingOptions, saveShippingOptions } from '../services/logisticaFrete';
-import type { ShippingOptionRow, ShippingOptionsData } from '../services/logisticaFrete';
+import type { CepRange, ShippingOptionRow, ShippingOptionsData } from '../services/logisticaFrete';
 import MelhorEnvioCard from '../components/MelhorEnvioCard';
 
 type RegionScope = 'all' | 'states' | 'cep_ranges';
@@ -19,9 +19,9 @@ type Row = {
   active: boolean;
   scope: RegionScope;
   states: string[];
-  cep_ranges: string[];
+  cep_ranges: CepPair[];
   except_states: string[];
-  except_cep_ranges: string[];
+  except_cep_ranges: CepPair[];
   pickup_address: string;
   pickup_hours: string;
 };
@@ -46,13 +46,42 @@ const num = (s: string): number => {
   return t.includes(',') ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t);
 };
 
-const normalizeCepRange = (s: string): string => {
-  const raw = s.replace(/\s/g, '').replace(/[^\d-]/g, '');
-  const m = raw.match(/^(\d{5})-?(\d{3})-(\d{5})-?(\d{3})$/);
-  if (m) return `${m[1]}-${m[2]} - ${m[3]}-${m[4]}`;
-  const m2 = raw.match(/^(\d{8})-(\d{8})$/);
-  if (m2) return `${m2[1].slice(0, 5)}-${m2[1].slice(5)} - ${m2[2].slice(0, 5)}-${m2[2].slice(5)}`;
-  return s;
+type CepPair = { from: string; to: string };
+
+const cepOnlyDigits = (s: string): string => s.replace(/\D/g, '').slice(0, 8);
+
+const maskCepInput = (s: string): string => {
+  const d = cepOnlyDigits(s);
+  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+};
+
+/** Aceita {from,to} (formato novo) ou texto "00000-000 - 00000-000" (formato antigo). */
+const toCepPair = (r: unknown): CepPair => {
+  if (typeof r === 'string') {
+    const d = r.replace(/\D/g, '');
+    if (d.length === 16) return { from: maskCepInput(d.slice(0, 8)), to: maskCepInput(d.slice(8)) };
+    return { from: '', to: '' };
+  }
+  if (r && typeof r === 'object') {
+    const o = r as { from?: unknown; to?: unknown };
+    return { from: maskCepInput(String(o.from ?? '')), to: maskCepInput(String(o.to ?? '')) };
+  }
+  return { from: '', to: '' };
+};
+
+const cepPairError = (p: CepPair): string | null => {
+  const a = cepOnlyDigits(p.from);
+  const b = cepOnlyDigits(p.to);
+  if (a.length !== 8) return 'informe o CEP inicial com 8 números';
+  if (b !== '' && b.length !== 8) return 'o CEP final precisa ter 8 números';
+  if (b !== '' && Number(a) > Number(b)) return 'o CEP inicial é maior que o final';
+  return null;
+};
+
+const toCepPayload = (p: CepPair): CepRange => {
+  const a = cepOnlyDigits(p.from);
+  const b = cepOnlyDigits(p.to);
+  return { from: a, to: b || a };
 };
 
 const toRows = (d: ShippingOptionsData): Row[] =>
@@ -61,14 +90,64 @@ const toRows = (d: ShippingOptionsData): Row[] =>
     label: o.label,
     value: str(o.value),
     active: o.active,
-    scope: (o.scope as RegionScope) || 'all',
+    scope: o.scope === 'states' || o.scope === 'cep_ranges' ? o.scope : 'all',
     states: o.states || [],
-    cep_ranges: o.cep_ranges || [],
-    except_states: (o as unknown as Record<string, string[]>).except_states || [],
-    except_cep_ranges: (o as unknown as Record<string, string[]>).except_cep_ranges || [],
+    cep_ranges: (o.cep_ranges || []).map(toCepPair),
+    except_states: o.except_states || [],
+    except_cep_ranges: (o.except_cep_ranges || []).map(toCepPair),
     pickup_address: o.pickup_address ?? '',
     pickup_hours: o.pickup_hours ?? '',
   }));
+
+function CepRangeEditor({ value, onChange, addLabel, removeCls }: {
+  value: CepPair[];
+  onChange: (next: CepPair[]) => void;
+  addLabel: string;
+  removeCls: string;
+}) {
+  const patch = (idx: number, part: Partial<CepPair>) =>
+    onChange(value.map((r, j) => (j === idx ? { ...r, ...part } : r)));
+  return (
+    <div className="space-y-2">
+      {value.map((range, idx) => (
+        <div key={idx} className="flex items-center gap-2">
+          <input
+            className={sllFieldCls}
+            inputMode="numeric"
+            placeholder="CEP inicial"
+            aria-label="CEP inicial"
+            value={range.from}
+            onChange={(e) => patch(idx, { from: maskCepInput(e.target.value) })}
+          />
+          <span className="text-sm text-[color:var(--sll-b-tx-200)]">até</span>
+          <input
+            className={sllFieldCls}
+            inputMode="numeric"
+            placeholder="CEP final (opcional)"
+            aria-label="CEP final"
+            value={range.to}
+            onChange={(e) => patch(idx, { to: maskCepInput(e.target.value) })}
+          />
+          <button
+            type="button"
+            aria-label="Remover faixa"
+            onClick={() => onChange(value.filter((_, j) => j !== idx))}
+            className={removeCls}
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...value, { from: '', to: '' }])}
+        className={sllBtnGhost + ' w-full'}
+      >
+        <Plus size={15} /> {addLabel}
+      </button>
+    </div>
+  );
+}
 
 export default function LogisticaConfigPage() {
   const { storeId, loading: lojaLoading } = useLoja();
@@ -131,11 +210,15 @@ export default function LogisticaConfigPage() {
           return;
         }
         for (const range of r.cep_ranges) {
-          if (!/^\d{5}-\d{3}\s*-\s*\d{5}-\d{3}$/.test(range)) {
-            showError(`Faixa de CEP inválida em "${label}": ${range || '(vazio)'}`);
-            return;
-          }
+          const err = cepPairError(range);
+          if (err) { showError(`Faixa de CEP em "${label}": ${err}.`); return; }
         }
+      }
+
+
+      for (const range of r.except_cep_ranges) {
+        const err = cepPairError(range);
+        if (err) { showError(`CEP de exceção em "${label}": ${err}.`); return; }
       }
 
       options.push({
@@ -148,7 +231,9 @@ export default function LogisticaConfigPage() {
         pickup_hours: r.pickup_hours.trim() || null,
         scope: r.scope,
         states: r.scope === 'states' ? r.states : [],
-        cep_ranges: r.scope === 'cep_ranges' ? r.cep_ranges.map(normalizeCepRange) : [],
+        cep_ranges: r.scope === 'cep_ranges' ? r.cep_ranges.map(toCepPayload) : [],
+        except_states: r.except_states,
+        except_cep_ranges: r.except_cep_ranges.map(toCepPayload),
       } as ShippingOptionRow);
     }
     setSaving(true);
@@ -345,37 +430,13 @@ export default function LogisticaConfigPage() {
 
               {editingRow.scope === 'cep_ranges' && (
                 <div className={innerCardCls}>
-                  <p className="sll-caption mb-2">Adicione faixas de CEP no formato 00000-000 - 00000-000:</p>
-                  <div className="space-y-2">
-                    {editingRow.cep_ranges.map((range, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <input
-                          className={sllFieldCls}
-                          placeholder="00000-000 - 00000-000"
-                          value={range}
-                          onChange={(e) => {
-                            const next = [...editingRow.cep_ranges];
-                            next[idx] = normalizeCepRange(e.target.value);
-                            updateEditingRow({ cep_ranges: next });
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => updateEditingRow({ cep_ranges: editingRow.cep_ranges.filter((_, j) => j !== idx) })}
-                          className={dangerBtn}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => updateEditingRow({ cep_ranges: [...editingRow.cep_ranges, ''] })}
-                      className={sllBtnGhost + ' w-full'}
-                    >
-                      <Plus size={15} /> Adicionar faixa de CEP
-                    </button>
-                  </div>
+                  <p className="sll-caption mb-2">Informe o CEP inicial e o final de cada faixa, com ou sem traço. Deixe o final vazio para um CEP único.</p>
+                  <CepRangeEditor
+                    value={editingRow.cep_ranges}
+                    onChange={(next) => updateEditingRow({ cep_ranges: next })}
+                    addLabel="Adicionar faixa de CEP"
+                    removeCls={dangerBtn}
+                  />
                 </div>
               )}
 
@@ -405,37 +466,13 @@ export default function LogisticaConfigPage() {
                 </div>
 
                 <div>
-                  <p className="sll-caption mb-2">CEPs de exceção:</p>
-                  <div className="space-y-2">
-                    {editingRow.except_cep_ranges.map((range, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <input
-                          className={sllFieldCls}
-                          placeholder="00000-000 - 00000-000"
-                          value={range}
-                          onChange={(e) => {
-                            const next = [...editingRow.except_cep_ranges];
-                            next[idx] = normalizeCepRange(e.target.value);
-                            updateEditingRow({ except_cep_ranges: next });
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => updateEditingRow({ except_cep_ranges: editingRow.except_cep_ranges.filter((_, j) => j !== idx) })}
-                          className={dangerBtn}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => updateEditingRow({ except_cep_ranges: [...editingRow.except_cep_ranges, ''] })}
-                      className={sllBtnGhost + ' w-full'}
-                    >
-                      <Plus size={15} /> Adicionar CEP de exceção
-                    </button>
-                  </div>
+                  <p className="sll-caption mb-2">CEPs de exceção (inicial e final, com ou sem traço; final vazio = CEP único):</p>
+                  <CepRangeEditor
+                    value={editingRow.except_cep_ranges}
+                    onChange={(next) => updateEditingRow({ except_cep_ranges: next })}
+                    addLabel="Adicionar CEP de exceção"
+                    removeCls={dangerBtn}
+                  />
                 </div>
               </div>
 

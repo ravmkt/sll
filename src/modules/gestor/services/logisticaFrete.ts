@@ -23,6 +23,7 @@ export interface ShippingOptionRow {
   states?: string[];
   cep_ranges?: CepRange[];
   region_mode?: string | null;
+  scope?: string | null;
   except_states?: string[];
   except_cep_ranges?: CepRange[];
 }
@@ -50,6 +51,7 @@ function normalize(data: any): ShippingOptionsData {
       states: Array.isArray(o?.states) ? o.states.map(String) : [],
       cep_ranges: Array.isArray(o?.cep_ranges) ? o.cep_ranges : [],
       region_mode: o?.region_mode ? String(o.region_mode) : null,
+      scope: o?.scope ? String(o.scope) : null,
       except_states: Array.isArray(o?.except_states) ? o.except_states.map(String) : [],
       except_cep_ranges: Array.isArray(o?.except_cep_ranges) ? o.except_cep_ranges : [],
     })),
