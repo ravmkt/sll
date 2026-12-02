@@ -46,6 +46,7 @@ export const DEFAULT_PERMISSIONS: Record<TeamRole, TeamPermissions> = {
     produtos: ['ver'],
     estoque: ['ver'],
     pedidos: ['ver', 'criar', 'editar'],
+    expedicao: ['ver', 'editar'],
     clientes: ['ver', 'criar', 'editar'],
   },
   financeiro: {

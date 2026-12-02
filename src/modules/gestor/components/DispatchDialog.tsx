@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Printer } from 'lucide-react';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { useLoja } from '@/contexts/LojaContext';
 import { showError, showSuccess } from '@/utils/toast';
 import { ExpRow, dispatchOrder } from '../services/expedicao';
@@ -20,7 +18,14 @@ interface Props {
 
 const PROVIDERS = ['Correios', 'Jadlog', 'Loggi', 'Melhor Envio', 'Total Express', 'Entrega própria', 'Retirada na loja'];
 const DOC_KEY = 'sll.gestor.label.docmode';
-const selectCls = 'h-10 w-full rounded-md border bg-[color:var(--sll-b-bg-0)] px-3 text-sm text-[color:var(--sll-p-text)]';
+
+const pillCls = (on: boolean) =>
+  'inline-flex h-9 cursor-pointer items-center whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition ' +
+  (on
+    ? 'bg-[color:var(--sll-b-brand)] text-white'
+    : 'border border-[color:var(--sll-b-brand-border)] text-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]');
+const errCls = 'text-sm text-red-600 dark:text-red-400';
+const boxCls = 'rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3 text-sm';
 
 type VolText = { weight: string; length: string; width: string; height: string };
 const toText = (v: Volume): VolText => ({
@@ -153,131 +158,134 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     }
   }
 
-  const lbl = 'mb-1 block text-sm font-medium text-[color:var(--sll-p-text)]';
-  const inputCls = 'bg-[color:var(--sll-b-bg-0)] text-[color:var(--sll-p-text)]';
+  const buyFooter = tab === 'label' && !loadingInfo && !!info && !label;
+  const footer = tab === 'manual' ? (
+    <>
+      <button type="button" onClick={onClose} className={sllBtnGhost}>Cancelar</button>
+      <button type="button" onClick={() => void saveManual()} disabled={saving} className={sllBtnPrimary}>
+        {saving && <Loader2 size={16} className="animate-spin" />} Confirmar envio
+      </button>
+    </>
+  ) : buyFooter ? (
+    <>
+      <button type="button" onClick={onClose} className={sllBtnGhost}>Cancelar</button>
+      <button type="button" disabled={!canBuy} onClick={() => void buy()} className={sllBtnPrimary}>
+        {buying && <Loader2 size={16} className="animate-spin" />} Comprar etiqueta{chosen ? ` (${brl(chosen.price)})` : ''}
+      </button>
+    </>
+  ) : (
+    <button type="button" onClick={onClose} className={sllBtnGhost}>Fechar</button>
+  );
 
   return (
-    <Dialog open={!!row} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="max-w-lg bg-[color:var(--sll-b-bg-0)] text-[color:var(--sll-p-text)]">
-        <DialogHeader><DialogTitle>Enviar pedido #{row?.number}</DialogTitle></DialogHeader>
-
-        <div className="flex gap-2">
-          <Button size="sm" variant={tab === 'label' ? 'default' : 'outline'} onClick={() => setTab('label')}>Comprar etiqueta</Button>
-          <Button size="sm" variant={tab === 'manual' ? 'default' : 'outline'} onClick={() => setTab('manual')}>Informar manualmente</Button>
-          {info?.env === 'sandbox' && <Badge variant="outline" className="ml-auto self-center">Sandbox</Badge>}
-        </div>
-
-        {tab === 'label' && (
-          <div className="space-y-3">
-            {loadingInfo && <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin" /></div>}
-            {!loadingInfo && infoError && <p className="text-sm text-destructive">{infoError}</p>}
-
-            {!loadingInfo && info && label && (
-              <div className="space-y-2 rounded-lg border p-3 text-sm">
-                <div className="font-medium">Etiqueta comprada</div>
-                <div>{label.service_name} · {label.price != null ? brl(label.price) : '-'}</div>
-                <div className="text-muted-foreground">Rastreio: {label.tracking_code || 'será liberado após a geração'}</div>
-                <Button size="sm" disabled={printing} onClick={() => void print()}>
-                  {printing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Printer className="mr-2 h-4 w-4" />}
-                  Imprimir etiqueta e marcar como enviado
-                </Button>
-              </div>
-            )}
-
-            {!loadingInfo && info && !label && (
-              <>
-                {info.missing.length > 0 && (
-                  <div className="rounded-lg border p-3 text-sm text-destructive">
-                    Complete antes de comprar: {info.missing.join('; ')}.
-                  </div>
-                )}
-
-                <div>
-                  <span className={lbl}>Documento do envio</span>
-                  <div className="flex gap-2">
-                    <Button size="sm" type="button" variant={docMode === 'invoice' ? 'default' : 'outline'} onClick={() => changeMode('invoice')}>Nota fiscal</Button>
-                    <Button size="sm" type="button" variant={docMode === 'declaration' ? 'default' : 'outline'} onClick={() => changeMode('declaration')}>Declaração de conteúdo</Button>
-                  </div>
-                </div>
-
-                {docMode === 'invoice' && (
-                  <div>
-                    <label className={lbl}>Chave da NF-e (44 dígitos) *</label>
-                    <Input className={inputCls} value={invoiceKey} inputMode="numeric" maxLength={60}
-                      onChange={(e) => setInvoiceKey(e.target.value)} placeholder="Somente números" />
-                    {keyDigits.length > 0 && !keyOk && (
-                      <p className="mt-1 text-xs text-destructive">Chave inválida ({keyDigits.length}/44 dígitos ou dígito verificador incorreto).</p>
-                    )}
-                  </div>
-                )}
-
-                <div>
-                  <span className={lbl}>Volume (1 por pedido){info.estimated ? ' — estimado, confira' : ''}</span>
-                  <div className="grid grid-cols-4 gap-2">
-                    {(['weight', 'length', 'width', 'height'] as const).map((k) => (
-                      <div key={k}>
-                        <span className="text-xs text-muted-foreground">{{ weight: 'Peso (kg)', length: 'Comp. (cm)', width: 'Larg. (cm)', height: 'Alt. (cm)' }[k]}</span>
-                        <Input className={inputCls} value={vol[k]} inputMode="decimal" onChange={(e) => setVol((v) => ({ ...v, [k]: e.target.value }))} />
-                      </div>
-                    ))}
-                  </div>
-                  <Button size="sm" variant="ghost" className="mt-1" disabled={!volOk(volume)} onClick={() => void loadInfo(docMode, volume)}>Recalcular fretes</Button>
-                </div>
-
-                <div>
-                  <label className={lbl}>Serviço *</label>
-                  {info.quote_error && <p className="mb-1 text-xs text-destructive">{info.quote_error}</p>}
-                  <select className={selectCls} value={serviceId ?? ''} onChange={(e) => setServiceId(Number(e.target.value) || null)}>
-                    {info.options.length === 0 && <option value="">Nenhum serviço disponível</option>}
-                    {info.options.map((o) => (
-                      <option key={o.service_id} value={o.service_id}>
-                        {o.company} {o.name} · {brl(o.price)}{o.days_max ? ` · até ${o.days_max} dia(s)` : ''}{o.service_id === info.service_id ? ' · escolhido na venda' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <DialogFooter>
-                  <Button variant="outline" onClick={onClose}>Cancelar</Button>
-                  <Button disabled={!canBuy} onClick={() => void buy()}>
-                    {buying && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    Comprar etiqueta{chosen ? ` (${brl(chosen.price)})` : ''}
-                  </Button>
-                </DialogFooter>
-              </>
-            )}
-          </div>
+    <SllModal
+      open={!!row}
+      onOpenChange={(o) => { if (!o) onClose(); }}
+      title={`Enviar pedido #${row?.number ?? ''}`}
+      size="md"
+      footer={footer}
+    >
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <button type="button" className={pillCls(tab === 'label')} onClick={() => setTab('label')}>Comprar etiqueta</button>
+        <button type="button" className={pillCls(tab === 'manual')} onClick={() => setTab('manual')}>Informar manualmente</button>
+        {info?.env === 'sandbox' && (
+          <span className="ml-auto rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">Sandbox</span>
         )}
+      </div>
 
-        {tab === 'manual' && (
-          <>
-            <div className="space-y-3">
-              <div>
-                <label className={lbl}>Transportadora *</label>
-                <Input className={inputCls} list="exp-providers" value={provider} onChange={(e) => setProvider(e.target.value)} />
-                <datalist id="exp-providers">{PROVIDERS.map((p) => <option key={p} value={p} />)}</datalist>
-              </div>
-              <div>
-                <label className={lbl}>Serviço</label>
-                <Input className={inputCls} value={service} onChange={(e) => setService(e.target.value)} placeholder="Ex.: SEDEX, PAC" />
-              </div>
-              <div>
-                <label className={lbl}>Código de rastreio</label>
-                <Input className={inputCls} value={tracking} onChange={(e) => setTracking(e.target.value)} />
-              </div>
-              <div>
-                <label className={lbl}>Link de rastreio</label>
-                <Input className={inputCls} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
-              </div>
-              <p className="text-xs text-muted-foreground">Retirada na loja e entrega própria podem ficar sem rastreio.</p>
+      {tab === 'label' && (
+        <div className="space-y-3">
+          {loadingInfo && <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /></div>}
+          {!loadingInfo && infoError && <p className={errCls}>{infoError}</p>}
+
+          {!loadingInfo && info && label && (
+            <div className={boxCls + ' space-y-2'}>
+              <div className="font-bold text-slate-800 dark:text-white">Etiqueta comprada</div>
+              <div>{label.service_name} · {label.price != null ? brl(label.price) : '-'}</div>
+              <div className="text-slate-500">Rastreio: {label.tracking_code || 'será liberado após a geração'}</div>
+              <button type="button" disabled={printing} onClick={() => void print()} className={sllBtnPrimary}>
+                {printing ? <Loader2 size={16} className="animate-spin" /> : <Printer size={16} />}
+                Imprimir etiqueta e marcar como enviado
+              </button>
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={onClose}>Cancelar</Button>
-              <Button onClick={() => void saveManual()} disabled={saving}>{saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Confirmar envio</Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+          )}
+
+          {!loadingInfo && info && !label && (
+            <>
+              {info.missing.length > 0 && (
+                <div className={'rounded-xl border border-red-300 p-3 dark:border-red-500/40 ' + errCls}>
+                  Complete antes de comprar: {info.missing.join('; ')}.
+                </div>
+              )}
+
+              <SllField label="Documento do envio" className="w-full">
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={pillCls(docMode === 'invoice')} onClick={() => changeMode('invoice')}>Nota fiscal</button>
+                  <button type="button" className={pillCls(docMode === 'declaration')} onClick={() => changeMode('declaration')}>Declaração de conteúdo</button>
+                </div>
+              </SllField>
+
+              {docMode === 'invoice' && (
+                <SllField label="Chave da NF-e (44 dígitos) *" className="w-full">
+                  <input className={sllFieldCls} value={invoiceKey} inputMode="numeric" maxLength={60}
+                    onChange={(e) => setInvoiceKey(e.target.value)} placeholder="Somente números" />
+                  {keyDigits.length > 0 && !keyOk && (
+                    <p className={'mt-1 text-xs ' + errCls}>Chave inválida ({keyDigits.length}/44 dígitos ou dígito verificador incorreto).</p>
+                  )}
+                </SllField>
+              )}
+
+              <div>
+                <span className="mb-1 block text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Volume (1 por pedido){info.estimated ? ' — estimado, confira' : ''}
+                </span>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {(['weight', 'length', 'width', 'height'] as const).map((k) => (
+                    <SllField key={k} label={{ weight: 'Peso (kg)', length: 'Comp. (cm)', width: 'Larg. (cm)', height: 'Alt. (cm)' }[k]} className="w-full">
+                      <input className={sllFieldCls} value={vol[k]} inputMode="decimal" onChange={(e) => setVol((v) => ({ ...v, [k]: e.target.value }))} />
+                    </SllField>
+                  ))}
+                </div>
+                <button type="button" disabled={!volOk(volume)} onClick={() => void loadInfo(docMode, volume)}
+                  className="mt-2 cursor-pointer text-sm font-semibold text-[color:var(--sll-b-brand)] hover:underline disabled:cursor-not-allowed disabled:opacity-50">
+                  Recalcular fretes
+                </button>
+              </div>
+
+              <SllField label="Serviço *" className="w-full">
+                {info.quote_error && <p className={'mb-1 text-xs ' + errCls}>{info.quote_error}</p>}
+                <select className={sllFieldCls + ' cursor-pointer'} value={serviceId ?? ''} onChange={(e) => setServiceId(Number(e.target.value) || null)}>
+                  {info.options.length === 0 && <option value="">Nenhum serviço disponível</option>}
+                  {info.options.map((o) => (
+                    <option key={o.service_id} value={o.service_id}>
+                      {o.company} {o.name} · {brl(o.price)}{o.days_max ? ` · até ${o.days_max} dia(s)` : ''}{o.service_id === info.service_id ? ' · escolhido na venda' : ''}
+                    </option>
+                  ))}
+                </select>
+              </SllField>
+            </>
+          )}
+        </div>
+      )}
+
+      {tab === 'manual' && (
+        <div className="space-y-3">
+          <SllField label="Transportadora *" className="w-full">
+            <input className={sllFieldCls} list="exp-providers" value={provider} onChange={(e) => setProvider(e.target.value)} />
+            <datalist id="exp-providers">{PROVIDERS.map((p) => <option key={p} value={p} />)}</datalist>
+          </SllField>
+          <SllField label="Serviço" className="w-full">
+            <input className={sllFieldCls} value={service} onChange={(e) => setService(e.target.value)} placeholder="Ex.: SEDEX, PAC" />
+          </SllField>
+          <SllField label="Código de rastreio" className="w-full">
+            <input className={sllFieldCls} value={tracking} onChange={(e) => setTracking(e.target.value)} />
+          </SllField>
+          <SllField label="Link de rastreio" className="w-full">
+            <input className={sllFieldCls} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
+          </SllField>
+          <p className="text-xs text-slate-500">Retirada na loja e entrega própria podem ficar sem rastreio.</p>
+        </div>
+      )}
+    </SllModal>
   );
 }
