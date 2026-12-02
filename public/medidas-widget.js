@@ -14,6 +14,7 @@ window.SLL_MEDIDAS = {
 (function () {
   if (window.__sllMedidas) return;
   window.__sllMedidas = true;
+  const BASE = ((document.currentScript && document.currentScript.src) || '').replace(/[^\/]*$/, '');
 
   const cfg = Object.assign({
     storeId: null, apiBase: null, openSelectors: [], openTexts: [], injectAfter: null,
@@ -164,6 +165,11 @@ window.SLL_MEDIDAS = {
   .l svg{height:100%;width:auto;display:block}
   .l#bd{background:radial-gradient(circle at 50% 38%,#fff 0,#e9e7ee 100%)}
   .r svg{height:230px;width:auto;display:block}
+  .mq{display:block;position:relative}
+  .l .mq{width:100%;height:100%}
+  .r .mq{width:150px;height:200px;flex:none}
+  .mq canvas{width:100%;height:100%;object-fit:contain;display:block;mix-blend-mode:multiply}
+  .r .big{width:84px;height:84px}
   .r>*{flex-shrink:0}
   .r>.sc{flex:1 1 auto;min-height:0;overflow:auto}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,460px);padding:12px 16px;border-radius:8px;font-size:13px;z-index:2147483001;opacity:0;pointer-events:none;transition:opacity .2s;background:#111;color:#fff}
@@ -240,7 +246,71 @@ window.SLL_MEDIDAS = {
       + keys.map((k) => line(lbl(k), (x) => (x.measures[k] ? esc(rng(x.measures[k])) : '\u2013'))).join('') + '</div>';
   };
 
+  const MQD = { src: "assets/mock/medidas-manequim.jpg", cx: 0.4994, top: 0.0600, bot: 0.9542, f: { bust: 0.2620, waist: 0.3600, hip: 0.5080 }, hw: { bust: 0.1484, waist: 0.0792, hip: 0.1239 }, ref: { bust: 90, waist: 70, hip: 98 }, bg: [254,254,254] };
+  const MQ = { img: null, ok: false };
+  function loadMq() {
+    if (MQ.img) return;
+    const im = new Image();
+    im.onload = () => {
+      MQ.ok = true;
+      if (ov.classList.contains('on') && (S.screen === 'body' || S.screen === 'result')) render();
+    };
+    im.onerror = () => { MQ.ok = false; };
+    im.src = cfg.mannequin || (BASE + MQD.src);
+    MQ.img = im;
+  }
+  const mqLerp = (pts, f) => {
+    if (f <= pts[0][0]) return pts[0][1];
+    for (let i = 1; i < pts.length; i++) {
+      if (f <= pts[i][0]) {
+        const a = pts[i - 1], b = pts[i], t = (f - a[0]) / ((b[0] - a[0]) || 1), e = t * t * (3 - 2 * t);
+        return a[1] + (b[1] - a[1]) * e;
+      }
+    }
+    return pts[pts.length - 1][1];
+  };
+  const mqClamp = (v) => Math.max(0.78, Math.min(1.22, v));
+  function mqPts() {
+    const f = MQD.f, sb = mqClamp(val('bust') / MQD.ref.bust), sw = mqClamp(val('waist') / MQD.ref.waist), sh = mqClamp(val('hip') / MQD.ref.hip);
+    return [[0, 1], [f.bust - 0.11, 1 + (sb - 1) * 0.3], [f.bust, sb], [f.waist, sw], [f.hip, sh],
+      [f.hip + 0.09, 1 + (sh - 1) * 0.75], [0.8, 1 + (sh - 1) * 0.35], [1, 1 + (sh - 1) * 0.12]];
+  }
+  function paintMq() {
+    if (!MQ.ok) return;
+    const im = MQ.img, iw = im.naturalWidth, ih = im.naturalHeight, k = Math.min(1, 900 / ih);
+    const W = Math.round(iw * k * 1.2), H = Math.round(ih * k), pts = mqPts(), row = S.mqRow;
+    root.querySelectorAll('canvas.mqc').forEach((cv) => {
+      cv.width = W; cv.height = H;
+      const c = cv.getContext('2d');
+      c.fillStyle = 'rgb(' + MQD.bg.join(',') + ')'; c.fillRect(0, 0, W, H);
+      c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+      const cx = MQD.cx * iw * k, top = MQD.top * H, span = (MQD.bot - MQD.top) * H;
+      for (let y = 0; y < H; y += 2) {
+        const s = mqLerp(pts, (y + 1 - top) / span), dx = W / 2 - cx * s;
+        c.drawImage(im, 0, y / k, iw, 2 / k, dx, y, iw * k * s, 2.6);
+      }
+      ['bust', 'waist', 'hip'].forEach((key) => {
+        if (row && !row.measures[key]) return;
+        const f = MQD.f[key], y = (MQD.top + f * (MQD.bot - MQD.top)) * H;
+        const rx = MQD.hw[key] * iw * k * mqLerp(pts, f) + H * 0.012, ry = rx * 0.16;
+        const col = row ? COL[status(key, row).c] : mc().slider_color;
+        const arc = (a0, a1, lw, al, blur) => {
+          c.beginPath(); c.ellipse(W / 2, y, rx, ry, 0, a0, a1);
+          c.globalAlpha = al; c.lineWidth = lw; c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = blur; c.lineCap = 'round'; c.stroke();
+        };
+        arc(Math.PI, 2 * Math.PI, H * 0.006, 0.28, 0);
+        arc(0, Math.PI, H * 0.02, 0.35, H * 0.02);
+        arc(0, Math.PI, H * 0.0065, 1, 0);
+        c.globalAlpha = 1; c.shadowBlur = 0;
+      });
+    });
+  }
   function bodySvg(row) {
+    if (!MQ.ok || S.gender === 'M') return bodySvgOld(row);
+    S.mqRow = row || null;
+    return '<div class="mq"><canvas class="mqc" role="img" aria-label="Manequim"></canvas></div>';
+  }
+  function bodySvgOld(row) {
     const male = S.gender === 'M', K = 0.39, r1 = (n) => Math.round(n * 10) / 10;
     const bw = val('bust') * K, ww = val('waist') * K, hw = val('hip') * K * 1.04;
     const sw = Math.min(56, Math.max(38, 40 + (val('bust') - 80) * 0.25)) + (male ? 8 : 0);
@@ -340,7 +410,7 @@ window.SLL_MEDIDAS = {
     if (!S.charts.length) { V.innerHTML = '<div class="r"><h2>Tabela de medidas indisponível</h2><p>Este produto ainda não possui tabela cadastrada.</p></div>'; return; }
     let h = screens[S.screen]();
     if (h.includes('class="ph"')) h = h.replace('<div class="l">', '<div class="l pz">');
-    V.innerHTML = h;
+    V.innerHTML = h; paintMq();
   }
   const go = (s) => { S.screen = s; render(); };
 
@@ -461,7 +531,7 @@ window.SLL_MEDIDAS = {
     if (t.type === 'range') {
       const k = t.dataset.k; S.adj[k] = +t.value;
       root.querySelector('#lv-' + k).textContent = val(k) + ' cm';
-      root.querySelector('#bd').innerHTML = bodySvg(null);
+      root.querySelector('#bd').innerHTML = bodySvg(null); paintMq();
     }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && ov.classList.contains('on')) actions.close(); });
@@ -474,6 +544,7 @@ window.SLL_MEDIDAS = {
     if (gOpt() !== 'both') S.gender = gOpt();
     S.screen = 'table'; S.base = {}; S.ci = 0; S.sizes = {};
     if (S.charts.length) S.view = chart().rows[0].size;
+    loadMq();
     document.body.appendChild(host);
     applyTheme();
     render();
