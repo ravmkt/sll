@@ -246,7 +246,7 @@ window.SLL_MEDIDAS = {
       + keys.map((k) => line(lbl(k), (x) => (x.measures[k] ? esc(rng(x.measures[k])) : '\u2013'))).join('') + '</div>';
   };
 
-  const MQD = { src: "assets/mock/medidas-manequim.jpg", cx: 0.4994, top: 0.0600, bot: 0.9542, f: { bust: 0.2620, waist: 0.3600, hip: 0.5080 }, hw: { bust: 0.1484, waist: 0.0792, hip: 0.1239 }, ref: { bust: 90, waist: 70, hip: 98 }, bg: [254,254,254] };
+  const MQD = { src: "assets/mock/medidas-manequim.jpg", cx: 0.4994, top: 0.0600, bot: 0.9542, l: 0.0000, r: 0.0000, f: { bust: 0.2620, waist: 0.3600, hip: 0.5080 }, ref: { bust: 90, waist: 70, hip: 98 }, bg: [254,254,254], prof: [1.0000] };
   const MQ = { img: null, ok: false };
   function loadMq() {
     if (MQ.img) return;
@@ -270,29 +270,48 @@ window.SLL_MEDIDAS = {
     return pts[pts.length - 1][1];
   };
   const mqClamp = (v) => Math.max(0.78, Math.min(1.22, v));
-  function mqPts() {
+  function mqScale() {
     const f = MQD.f, sb = mqClamp(val('bust') / MQD.ref.bust), sw = mqClamp(val('waist') / MQD.ref.waist), sh = mqClamp(val('hip') / MQD.ref.hip);
-    return [[0, 1], [f.bust - 0.11, 1 + (sb - 1) * 0.3], [f.bust, sb], [f.waist, sw], [f.hip, sh],
+    const pts = [[0, 1], [f.bust - 0.14, 1], [f.bust, sb], [f.waist, sw], [f.hip, sh],
       [f.hip + 0.09, 1 + (sh - 1) * 0.75], [0.8, 1 + (sh - 1) * 0.35], [1, 1 + (sh - 1) * 0.12]];
+    return (u) => mqLerp(pts, u);
   }
+  const mqTw = (u) => {
+    const p = MQD.prof, x = Math.min(1, Math.max(0, u)) * (p.length - 1), i = Math.min(p.length - 2, Math.floor(x));
+    return p[i] + (p[i + 1] - p[i]) * (x - i);
+  };
   function paintMq() {
     if (!MQ.ok) return;
     const im = MQ.img, iw = im.naturalWidth, ih = im.naturalHeight, k = Math.min(1, 900 / ih);
-    const W = Math.round(iw * k * 1.2), H = Math.round(ih * k), pts = mqPts(), row = S.mqRow;
+    const sw0 = iw * k, sh0 = ih * k, bh = (MQD.bot - MQD.top) * sh0, py = bh * 0.03;
+    const W = Math.round((MQD.r - MQD.l + 0.08) * sw0), H = Math.round(bh + 2 * py);
+    const offX = MQD.cx * sw0 - W / 2, offY = MQD.top * sh0 - py, y0 = MQD.top * sh0;
+    const sFn = mqScale(), row = S.mqRow, sc = MQD.cx * sw0;
+    const d = new Array(H), A = new Array(H), R = Math.max(1, Math.round(H * 0.05));
+    for (let y = 0; y < H; y++) { const u = (y + offY - y0) / bh; d[y] = mqTw(u) * sw0 * (sFn(u) - 1); }
+    for (let y = 0; y < H; y++) {
+      let a = 0, n = 0;
+      for (let j = Math.max(0, y - R); j <= Math.min(H - 1, y + R); j++) { a += d[j]; n++; }
+      A[y] = a / n;
+    }
     root.querySelectorAll('canvas.mqc').forEach((cv) => {
       cv.width = W; cv.height = H;
       const c = cv.getContext('2d');
       c.fillStyle = 'rgb(' + MQD.bg.join(',') + ')'; c.fillRect(0, 0, W, H);
       c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
-      const cx = MQD.cx * iw * k, top = MQD.top * H, span = (MQD.bot - MQD.top) * H;
       for (let y = 0; y < H; y += 2) {
-        const s = mqLerp(pts, (y + 1 - top) / span), dx = W / 2 - cx * s;
-        c.drawImage(im, 0, y / k, iw, 2 / k, dx, y, iw * k * s, 2.6);
+        const sy = (y + offY) / k;
+        if (sy < 0 || sy + 2 / k > ih) continue;
+        const u = (y + 1 + offY - y0) / bh, s = sFn(u), t = mqTw(u) * sw0 + 3, a = A[Math.min(H - 1, y + 1)];
+        const lw = sc - t, rx0 = sc + t;
+        if (lw > 0) c.drawImage(im, 0, sy, lw / k, 2 / k, -offX - a, y, lw, 2.6);
+        if (sw0 - rx0 > 0) c.drawImage(im, rx0 / k, sy, (sw0 - rx0) / k, 2 / k, W / 2 + t + a, y, sw0 - rx0, 2.6);
+        c.drawImage(im, (sc - t) / k, sy, 2 * t / k, 2 / k, W / 2 - t * s, y, 2 * t * s, 2.6);
       }
       ['bust', 'waist', 'hip'].forEach((key) => {
         if (row && !row.measures[key]) return;
-        const f = MQD.f[key], y = (MQD.top + f * (MQD.bot - MQD.top)) * H;
-        const rx = MQD.hw[key] * iw * k * mqLerp(pts, f) + H * 0.012, ry = rx * 0.16;
+        const f = MQD.f[key], y = py + f * bh;
+        const rx = mqTw(f) * sw0 * sFn(f) + H * 0.012, ry = rx * 0.16;
         const col = row ? COL[status(key, row).c] : mc().slider_color;
         const arc = (a0, a1, lw, al, blur) => {
           c.beginPath(); c.ellipse(W / 2, y, rx, ry, 0, a0, a1);
