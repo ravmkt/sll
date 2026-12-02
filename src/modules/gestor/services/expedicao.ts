@@ -4,7 +4,7 @@ const sb: any = supabase;
 
 export const EXP_PAGE_SIZE = 25;
 
-export type Stage = 'pending' | 'separating' | 'shipped' | 'delivered';
+export type Stage = 'pending' | 'separating' | 'ready' | 'shipped' | 'delivered' | 'completed';
 
 export interface ExpItem { sku: string | null; name: string | null; qty: number }
 
@@ -44,7 +44,7 @@ export async function listExpedicao(storeId: string, stage: Stage, search: strin
   return data as ExpList;
 }
 
-export async function advanceOrders(ids: string[], status: 'pending' | 'separating' | 'delivered'): Promise<number> {
+export async function advanceOrders(ids: string[], status: 'pending' | 'separating' | 'ready' | 'delivered' | 'completed'): Promise<number> {
   const { data, error } = await sb.rpc('gestor_expedicao_advance', { p_orders: ids, p_status: status });
   if (error) throw new Error(error.message);
   return Number(data || 0);

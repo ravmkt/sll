@@ -15,8 +15,10 @@ import { useGestorAccess } from '../hooks/useGestorAccess';
 const STAGES: { key: Stage; label: string }[] = [
   { key: 'pending', label: 'A separar' },
   { key: 'separating', label: 'Em separação' },
+  { key: 'ready', label: 'Prontos' },
   { key: 'shipped', label: 'Enviados' },
   { key: 'delivered', label: 'Entregues' },
+  { key: 'completed', label: 'Finalizados' },
 ];
 
 export default function ExpedicaoPage() {
@@ -68,11 +70,11 @@ export default function ExpedicaoPage() {
   });
   const toggleAll = () => setSelected(allChecked ? new Set() : new Set(rows.map((r) => r.id)));
 
-  async function advance(status: 'pending' | 'separating' | 'delivered') {
-    if (selected.size === 0) return;
+  async function advance(status: Parameters<typeof advanceOrders>[1], ids: string[] = [...selected]) {
+    if (ids.length === 0) return;
     setBusy(true);
     try {
-      const n = await advanceOrders([...selected], status);
+      const n = await advanceOrders(ids, status);
       showSuccess(`${n} pedido(s) atualizado(s).`);
       await reload();
     } catch (e) {
@@ -94,11 +96,24 @@ export default function ExpedicaoPage() {
     w.print();
   }
 
+  const pickupAction = (r: ExpRow) => {
+    if (!isPickup(r.shipping_service) || !allow('expedicao', 'editar')) return null;
+    if (stage === 'pending' || stage === 'separating') {
+      return <Button size="sm" disabled={busy} onClick={() => void advance('ready', [r.id])}>Pronto para retirada</Button>;
+    }
+    if (stage === 'ready') {
+      return <Button size="sm" disabled={busy} onClick={() => void advance('completed', [r.id])}>Finalizar retirada</Button>;
+    }
+    return null;
+  };
+
   const bulk = stage === 'pending'
     ? { label: 'Iniciar separação', to: 'separating' as const }
     : stage === 'separating'
-      ? { label: 'Voltar para a separar', to: 'pending' as const }
-      : stage === 'shipped'
+      ? { label: 'Marcar como pronto', to: 'ready' as const }
+      : stage === 'ready'
+        ? { label: 'Voltar para separação', to: 'separating' as const }
+        : stage === 'shipped'
         ? { label: 'Marcar como entregue', to: 'delivered' as const }
         : null;
 
@@ -138,9 +153,9 @@ export default function ExpedicaoPage() {
       {loading ? (
         <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
       ) : rows.length === 0 ? (
-        <div className="rounded-lg border bg-white p-10 text-center text-muted-foreground">Nenhum pedido nesta etapa.</div>
+        <div className="rounded-lg border bg-[color:var(--sll-b-bg-0)] p-10 text-center text-muted-foreground">Nenhum pedido nesta etapa.</div>
       ) : (
-        <div className="overflow-x-auto rounded-lg border bg-white">
+        <div className="overflow-x-auto rounded-lg border bg-[color:var(--sll-b-bg-0)]">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
@@ -183,7 +198,8 @@ export default function ExpedicaoPage() {
                     </td>
                     <td className="p-3 text-right font-semibold">{brl(r.total)}</td>
                     <td className="p-3 text-right">
-                      {stage !== 'delivered' && (
+                      {pickupAction(r)}
+                      {stage !== 'delivered' && stage !== 'completed' && !(isPickup(r.shipping_service) && ['pending', 'separating', 'ready'].includes(stage)) && (
                         <>{allow('expedicao','editar') && (<Button size="sm" variant={stage === 'shipped' ? 'ghost' : 'default'} onClick={() => setDispatchRow(r)}>
                           <Truck className="mr-1.5 h-4 w-4" />{stage === 'shipped' ? 'Editar envio' : 'Enviar'}
                         </Button>)}</>

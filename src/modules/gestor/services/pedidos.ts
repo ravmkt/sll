@@ -30,10 +30,20 @@ export interface RestockedItem {
 export const FULFILLMENT_LABEL: Record<string, string> = {
   pending: 'Pendente',
   separating: 'Em separação',
+  ready: 'Pronto',
   shipped: 'Enviado',
   delivered: 'Entregue',
+  completed: 'Finalizado',
   canceled: 'Cancelado',
 };
+
+export const isPickupService = (s: string | null | undefined): boolean => /retir/i.test(s || '');
+
+/** "Pronto" vira "Pronto para retirada/envio" quando se sabe o tipo do pedido. */
+export function fulfillmentLabel(status: string, pickup?: boolean): string {
+  if (status === 'ready' && pickup !== undefined) return pickup ? 'Pronto para retirada' : 'Pronto para envio';
+  return FULFILLMENT_LABEL[status] || status;
+}
 
 export const PAYMENT_LABEL: Record<string, string> = {
   paid: 'Pago',

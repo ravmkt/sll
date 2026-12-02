@@ -4,7 +4,7 @@ import type { OrderDetail } from './pedidos';
 
 const sb: any = supabase;
 
-export type BulkStatus = 'pending' | 'separating' | 'shipped' | 'delivered';
+export type BulkStatus = 'pending' | 'separating' | 'ready' | 'shipped' | 'delivered' | 'completed';
 
 async function pool<T>(list: T[], n: number, fn: (x: T) => Promise<void>) {
   let i = 0;

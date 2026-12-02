@@ -8,7 +8,7 @@ import { setStatusMany } from '../services/pedidosBulk';
 import type { BulkStatus } from '../services/pedidosBulk';
 import OrderStatusBadge from './OrderStatusBadge';
 
-const OPTIONS: BulkStatus[] = ['pending', 'separating', 'shipped', 'delivered'];
+const OPTIONS: BulkStatus[] = ['pending', 'separating', 'ready', 'shipped', 'delivered', 'completed'];
 
 type Props = { ids: string[] | null; onClose: () => void; onDone: () => void };
 

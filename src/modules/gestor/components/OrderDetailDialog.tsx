@@ -16,8 +16,10 @@ import {
   cancelOrder,
   customerName,
   fmtDate,
+  fulfillmentLabel,
   fulfillmentOf,
   getOrder,
+  isPickupService,
   pick,
   setFulfillment,
 } from '../services/pedidos';
@@ -40,7 +42,7 @@ interface Props {
 
 type Item = OrderDetail['items'][number];
 
-const STEPS = ['pending', 'separating', 'shipped', 'delivered'];
+
 const stepBtn = '!px-3 !py-1.5 !text-xs';
 
 const Card = ({ title, children, tone }: { title: string; children: ReactNode; tone?: 'danger' }) => (
@@ -154,6 +156,11 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
   const o = data?.order;
   const state = o ? fulfillmentOf(o) : 'pending';
   const canceled = state === 'canceled';
+  const pickup = o ? isPickupService(o.shipping_service) : false;
+  const noShip = !!o && !o.shipping_service && Number(o.shipping_cost || 0) === 0;
+  const steps = pickup || noShip
+    ? ['pending', 'separating', 'ready', 'completed']
+    : ['pending', 'separating', 'ready', 'shipped', 'delivered'];
   const num = o ? String(pick(o, 'number', 'external_id') ?? '') : '';
 
   const itemCols: SllColumn<Item>[] = [
@@ -177,7 +184,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
         ) : (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <OrderStatusBadge status={state} />
+              <OrderStatusBadge status={state} pickup={pickup} />
               <Pill>{PAYMENT_LABEL[o.payment_status] || o.payment_status || 'Sem pagamento'}</Pill>
               {o.channel && <Pill>{o.channel}</Pill>}
               <span className="ml-auto text-lg font-extrabold text-slate-800 dark:text-white">{brl(o.total)}</span>
@@ -241,7 +248,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
             {!canceled && allow('pedidos', 'editar') && (
               <Card title="Expedição">
                 <div className="flex flex-wrap gap-2">
-                  {STEPS.map((s) => (
+                  {steps.map((s) => (
                     <button
                       key={s}
                       type="button"
@@ -249,7 +256,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
                       onClick={() => void changeStatus(s)}
                       className={cn(state === s ? sllBtnPrimary : sllBtnGhost, stepBtn, 'disabled:cursor-not-allowed')}
                     >
-                      {FULFILLMENT_LABEL[s]}
+                      {fulfillmentLabel(s, pickup)}
                     </button>
                   ))}
                 </div>
