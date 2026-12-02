@@ -7,7 +7,7 @@ import {
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
-import { SllPager, SllTable } from '@/components/sll/SllTable';
+import { SllPeriodFilter, PERIOD_ALL, periodRange } from '@/components/sll/SllPeriodFilter'; import type { PeriodValue } from '@/components/sll/SllPeriodFilter'; import { SllPager, SllTable } from '@/components/sll/SllTable';
 import type { SllColumn } from '@/components/sll/SllTable';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
@@ -18,7 +18,7 @@ import {
   EXP_PAGE_SIZE, advanceOrders, cityUf, listExpedicao,
 } from '../services/expedicao';
 import type { AdvanceStatus, ExpRow, Stage } from '../services/expedicao';
-import { buildPrintHtml } from '../services/expedicaoPrint';
+import { buildPrintHtml } from '../services/expedicaoPrint'; import { carrierProps } from '../services/carrierStyle';
 import type { PrintDoc, PrintPaper } from '../services/expedicaoPrint';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
@@ -27,7 +27,7 @@ const sb: any = supabase;
 type Row = ExpRow & { customer_phone?: string | null; customer_email?: string | null };
 
 const STAGES: { key: Stage; label: string }[] = [
-  { key: 'pending', label: 'Novos' },
+  { key: 'all', label: 'Todos' }, { key: 'pending', label: 'Novos' },
   { key: 'production', label: 'Produção' },
   { key: 'separating', label: 'Separação' },
   { key: 'ready', label: 'Pronto pra envio' },
@@ -183,7 +183,7 @@ export default function ExpedicaoPage() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dispatchRow, setDispatchRow] = useState<Row | null>(null);
-  const [carrier, setCarrier] = useState('');
+  const [carrier, setCarrier] = useState(''); const [period, setPeriod] = useState<PeriodValue>(PERIOD_ALL); const [carrierList, setCarrierList] = useState<string[]>([]);
   const [printOpen, setPrintOpen] = useState(false);
   const [printDoc, setPrintDoc] = useState<PrintDoc>(() => loadPrintPref().doc);
   const [printPaper, setPrintPaper] = useState<PrintPaper>(() => loadPrintPref().paper);
@@ -198,7 +198,7 @@ export default function ExpedicaoPage() {
   const scanRef = useRef<string | null>(null);
   const scanHandler = useRef<(r: Row) => void>(() => undefined);
 
-  const canEdit = allow('expedicao', 'editar');
+  const canEdit = allow('expedicao', 'editar'); const rowStage = (r: Row): Stage => (stage === 'all' ? (r.stage ?? 'pending') : stage);
 
   // Saiu pra entrega / Entregue: so dono e administradores (o banco tambem valida)
   useEffect(() => {
@@ -221,17 +221,17 @@ export default function ExpedicaoPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  useEffect(() => { setCarrier(''); }, [stage]);
+  const range = useMemo(() => periodRange(period), [period]);
 
   const reload = useCallback(async (silent = false) => {
     if (!storeId) { setLoading(false); return; }
     if (!silent) setLoading(true);
     try {
-      const r = await listExpedicao(storeId, stage, query, page);
+      const r = await listExpedicao(storeId, stage, query, page, { from: range.from, to: range.to, carrier });
       const list = r.rows as Row[];
       setRows(list);
       setTotal(r.total);
-      setCounts(r.counts || {});
+      setCounts(r.counts || {}); setCarrierList(r.carriers ?? []);
       setSelected((prev) => (silent ? new Set([...prev].filter((id) => list.some((x) => x.id === id))) : new Set()));
       if (scanRef.current) {
         const q = scanRef.current;
@@ -245,7 +245,7 @@ export default function ExpedicaoPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [storeId, stage, query, page]);
+  }, [storeId, stage, query, page, carrier, range.from, range.to]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
 
@@ -287,7 +287,7 @@ export default function ExpedicaoPage() {
   const onSort = (k: SortKey) =>
     setSort((cur) => (cur?.key === k ? { key: k, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: 'asc' }));
 
-  const carriers = useMemo(() => [...new Set(rows.map(carrierOf))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [rows]);
+  const carriers = carrierList;
 
   const visible = useMemo(() => {
     const filtered = carrier ? rows.filter((r) => carrierOf(r) === carrier) : rows;
@@ -378,7 +378,7 @@ export default function ExpedicaoPage() {
   }
 
   const handleScan = (r: Row) => {
-    if (canEdit && r.kind === 'shipping' && DISPATCH_STAGES.includes(stage)) setDispatchRow(r);
+    if (canEdit && r.kind === 'shipping' && DISPATCH_STAGES.includes(rowStage(r))) setDispatchRow(r);
     else {
       setSelected((s) => new Set(s).add(r.id));
       showSuccess(`Pedido #${r.number} selecionado.`);
@@ -399,7 +399,7 @@ export default function ExpedicaoPage() {
   };
 
   // acao rapida de avancar etapa (somente icone)
-  const quickAdvance = (r: Row) => {
+  const quickAdvance = (r: Row) => { const stage = rowStage(r);
     if (!canEdit) return null;
     if (r.kind !== 'shipping') {
       if (stage === 'pending') {
@@ -448,7 +448,7 @@ export default function ExpedicaoPage() {
     {
       key: 'num', header: sh('Pedido', 'num'), align: 'center',
       render: (r) => {
-        const h = ALERT_STAGES.includes(stage) ? hoursSince(r.paid_at || r.created_at) : null;
+        const h = ALERT_STAGES.includes(rowStage(r)) ? hoursSince(r.paid_at || r.created_at) : null;
         const tone = h == null ? '' : h >= 48
           ? 'border-[color:var(--sll-danger)] text-[color:var(--sll-danger)]'
           : h >= 24
@@ -507,10 +507,10 @@ export default function ExpedicaoPage() {
     {
       key: 'envio', header: sh('Frete', 'envio'), align: 'center',
       render: (r) => {
-        const auto = r.tracked && (stage === 'shipped' || stage === 'out_for_delivery');
+        const rs = rowStage(r); const auto = r.tracked && (rs === 'shipped' || rs === 'out_for_delivery');
         return (
           <div className="text-xs">
-            <span className="inline-flex whitespace-nowrap rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
+            <span {...carrierProps(carrierOf(r), r.shipping_service)}>
               {carrierOf(r)}
             </span>
             {r.kind === 'shipping' && r.shipping_provider && r.shipping_service && (
@@ -533,11 +533,11 @@ export default function ExpedicaoPage() {
       key: 'acoes', header: plain('Ações'), align: 'center', className: 'w-48',
       render: (r) => {
         const isShip = r.kind === 'shipping';
-        const editing = stage === 'shipped' || stage === 'out_for_delivery';
+        const rs = rowStage(r); const editing = rs === 'shipped' || rs === 'out_for_delivery';
         return (
           <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
             <button type="button" title="Imprimir" aria-label="Imprimir" onClick={() => openPrint([r.id])} className={act}><Printer size={16} /></button>
-            {canEdit && isShip && DISPATCH_STAGES.includes(stage) && (
+            {canEdit && isShip && DISPATCH_STAGES.includes(rs) && (
               <button type="button" title={editing ? 'Editar envio' : 'Despachar / editar envio'} aria-label="Editar envio" onClick={() => setDispatchRow(r)} className={act}><Truck size={16} /></button>
             )}
             {isShip && (
@@ -589,8 +589,8 @@ export default function ExpedicaoPage() {
         <div ref={searchBox} onKeyDown={onSearchKey} className="contents">
           <SllSearch value={search} onChange={setSearch} placeholder="Pedido, cliente, SKU ou rastreio (bipe e dê Enter)" />
         </div>
-        <SllField label="Frete / transportadora" className="w-56">
-          <select value={carrier} onChange={(e) => setCarrier(e.target.value)} className={sllFieldCls + ' cursor-pointer'}>
+        <SllPeriodFilter value={period} onChange={(v) => { setPeriod(v); setPage(0); }} /> <SllField label="Frete / transportadora" className="w-56">
+          <select value={carrier} onChange={(e) => { setCarrier(e.target.value); setPage(0); }} className={sllFieldCls + ' cursor-pointer'}>
             <option value="">Todos</option>
             {carriers.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>

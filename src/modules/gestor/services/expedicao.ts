@@ -6,7 +6,7 @@ export const EXP_PAGE_SIZE = 25;
 
 export type Stage =
   | 'pending' | 'production' | 'separating' | 'ready'
-  | 'shipped' | 'out_for_delivery' | 'delivered' | 'completed';
+  | 'shipped' | 'out_for_delivery' | 'delivered' | 'completed' | 'all';
 
 /** Etapas que o usuario pode escolher manualmente (completed e legado). */
 export type AdvanceStatus = 'pending' | 'production' | 'separating' | 'ready' | 'out_for_delivery' | 'delivered';
@@ -29,7 +29,7 @@ export interface ExpRow {
   tracking_url: string | null;
   shipped_at: string | null;
   internal_note: string | null;
-  kind: ExpKind;
+  kind: ExpKind; stage?: Stage;
   /** true = transportadora com rastreio: Enviado/Saiu/Entregue serao automaticos */
   tracked: boolean;
   customer_name: string | null;
@@ -38,18 +38,18 @@ export interface ExpRow {
 }
 
 export interface ExpList {
-  counts: Partial<Record<Stage, number>>;
+  counts: Partial<Record<Stage, number>>; carriers?: string[];
   total: number;
   rows: ExpRow[];
 }
 
-export async function listExpedicao(storeId: string, stage: Stage, search: string, page: number): Promise<ExpList> {
+export async function listExpedicao(storeId: string, stage: Stage, search: string, page: number, filters: { from?: string | null; to?: string | null; carrier?: string } = {}): Promise<ExpList> {
   const { data, error } = await sb.rpc('gestor_expedicao_list', {
     p_store: storeId,
     p_stage: stage,
     p_search: search.trim() || null,
     p_limit: EXP_PAGE_SIZE,
-    p_offset: page * EXP_PAGE_SIZE,
+    p_offset: page * EXP_PAGE_SIZE, p_from: filters.from ?? null, p_to: filters.to ?? null, p_carrier: filters.carrier || null,
   });
   if (error) throw new Error(error.message);
   return data as ExpList;
