@@ -24,7 +24,8 @@ type QuoteOption = {
   days_max: number | null;
 };
 
-type Row = { key: string; title: string; subtitle: string; price: number; estimated: boolean };
+export type FreightPick = { provider: string; service: string };
+type Row = { key: string; title: string; subtitle: string; price: number; estimated: boolean; provider: string; service: string };
 
 const maskZip = (v: string) => {
   const d = v.replace(/\D/g, '').slice(0, 8);
@@ -64,6 +65,8 @@ async function fetchMelhorEnvio(
       subtitle: prazo(o),
       price: o.price,
       estimated: true,
+      provider: o.company,
+      service: o.name,
     })),
     estimatedItems: Number(data?.estimated_items ?? 0),
   };
@@ -73,7 +76,7 @@ export default function PdvFreightQuote({ storeId, items, disabled, onSelect, pr
   storeId: string;
   items: QuoteItem[];
   disabled?: boolean;
-  onSelect: (price: number | null) => void;
+  onSelect: (price: number | null, pick?: FreightPick | null) => void;
   presetZip?: string;
 }) {
   const [zip, setZip] = useState('');
@@ -122,6 +125,7 @@ export default function PdvFreightQuote({ storeId, items, disabled, onSelect, pr
       const simpleRows: Row[] = simpleRes.status === 'fulfilled'
         ? quoteSimpleOptions(simpleRes.value.options, zipDigits).map((q) => ({
             key: q.key, title: q.title, subtitle: q.subtitle, price: q.price, estimated: false,
+            provider: 'Frete simples', service: q.title,
           }))
         : [];
       const meRows: Row[] = meRes.status === 'fulfilled' ? meRes.value.rows : [];
@@ -162,7 +166,7 @@ export default function PdvFreightQuote({ storeId, items, disabled, onSelect, pr
   const pick = (r: Row) => {
     pickedRef.current = r.key;
     setPicked(r.key);
-    onSelectRef.current(r.price);
+    onSelectRef.current(r.price, { provider: r.provider, service: r.service });
   };
 
   const hasEstimated = rows.some((r) => r.estimated);

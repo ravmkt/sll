@@ -44,7 +44,7 @@ export interface OfflineSaleInput {
   shipping?: number;
   freeShipping?: boolean;
   payments: { method: string; amount: number; installments?: number; cash_given?: number }[];
-  sendToExpedition?: boolean;
+  sendToExpedition?: boolean; shippingProvider?: string | null; shippingService?: string | null;
   sellerId?: string | null;
   warehouseId?: string | null;
   note?: string | null;
@@ -257,6 +257,8 @@ export function queueSale(i: OfflineSaleInput): Promise<QueueItem> {
     p_free_shipping: !!i.freeShipping,
     p_payments: i.payments,
     p_send_to_expedition: !!i.sendToExpedition,
+    p_shipping_provider: i.shippingProvider ?? null,
+    p_shipping_service: i.shippingService ?? null,
     p_seller: i.sellerId ?? null,
     p_warehouse: i.warehouseId ?? null,
     p_note: i.note ?? null,

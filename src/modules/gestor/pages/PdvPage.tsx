@@ -30,7 +30,7 @@ import {
 import type { CustomerHit, Receipt, StockMap } from '../services/pdvVenda';
 import type { SaleOrigin } from '../services/canaisVenda';
 import PdvChannelPicker from '../components/PdvChannelPicker';
-import PdvFreightQuote from '../components/PdvFreightQuote';
+import PdvFreightQuote, { type FreightPick } from '../components/PdvFreightQuote';
 import PdvCustomerAddress from '../components/PdvCustomerAddress';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
@@ -108,6 +108,7 @@ export default function PdvPage() {
   const [inst, setInst] = useState(1);
   const [given, setGiven] = useState('');
   const [toExp, setToExp] = useState(false);
+  const [freightPick, setFreightPick] = useState<FreightPick | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Receipt | null>(null);
@@ -340,7 +341,7 @@ export default function PdvPage() {
 
   const clearSale = () => {
     setCart([]); setCustomer(null); setPendingCust(null); setCustTerm(''); setNewCust(null); setNote('');
-    setDiscount(''); setShipping(''); setInst(1); setGiven(''); setToExp(false); setSearch('');
+    setDiscount(''); setShipping(''); setInst(1); setGiven(''); setToExp(false); setFreightPick(null); setSearch('');
   };
 
   // ---------- cliente ----------
@@ -412,7 +413,9 @@ export default function PdvPage() {
           method, amount: total, installments: method === 'credit' ? inst : 1,
           ...(method === 'cash' ? { cash_given: givenN > 0 ? givenN : total } : {}),
         }],
-        sendToExpedition: toExp,
+        sendToExpedition: toExp || ship > 0 || (shipping !== '' && freightPick != null),
+        shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
+        shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
         note: saleNote,
         idemKey: idem.current,
         warehouseId: warehouse,
@@ -668,7 +671,7 @@ export default function PdvPage() {
             items={quoteItems}
             presetZip={custZip}
             disabled={busy}
-            onSelect={(price) => setShipping(price == null ? '' : price.toFixed(2).replace('.', ','))}
+            onSelect={(price, pick) => { setShipping(price == null ? '' : price.toFixed(2).replace('.', ',')); setFreightPick(pick ?? null); }}
           />
         )}
         {showShip && !net.contingency && !freeShip && (
