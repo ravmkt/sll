@@ -284,16 +284,13 @@ window.SLL_MEDIDAS = {
     if (!MQ.ok) return;
     const im = MQ.img, iw = im.naturalWidth, ih = im.naturalHeight, k = Math.min(1, 900 / ih);
     const sw0 = iw * k, sh0 = ih * k, bh = (MQD.bot - MQD.top) * sh0, py = bh * 0.03;
-    const W = Math.round((MQD.r - MQD.l + 0.08) * sw0), H = Math.round(bh + 2 * py);
-    const offX = MQD.cx * sw0 - W / 2, offY = MQD.top * sh0 - py, y0 = MQD.top * sh0;
+    const W = Math.round((MQD.r - MQD.l + 0.09) * sw0), H = Math.round(bh + 2 * py);
+    const offY = MQD.top * sh0 - py, y0 = MQD.top * sh0, cd = W / 2;
     const sFn = mqScale(), row = S.mqRow, sc = MQD.cx * sw0;
-    const d = new Array(H), A = new Array(H), R = Math.max(1, Math.round(H * 0.05));
-    for (let y = 0; y < H; y++) { const u = (y + offY - y0) / bh; d[y] = mqTw(u) * sw0 * (sFn(u) - 1); }
-    for (let y = 0; y < H; y++) {
-      let a = 0, n = 0;
-      for (let j = Math.max(0, y - R); j <= Math.min(H - 1, y + R); j++) { a += d[j]; n++; }
-      A[y] = a / n;
-    }
+    const tOf = (u) => mqTw(u) * sw0 + 3;
+    const gOf = (u) => tOf(u) * (sFn(u) - 1);
+    const fb = MQD.f.bust, G = gOf(fb);
+    const aOf = (u) => (u < fb ? gOf(u) : G);
     root.querySelectorAll('canvas.mqc').forEach((cv) => {
       cv.width = W; cv.height = H;
       const c = cv.getContext('2d');
@@ -302,11 +299,11 @@ window.SLL_MEDIDAS = {
       for (let y = 0; y < H; y += 2) {
         const sy = (y + offY) / k;
         if (sy < 0 || sy + 2 / k > ih) continue;
-        const u = (y + 1 + offY - y0) / bh, s = sFn(u), t = mqTw(u) * sw0 + 3, a = A[Math.min(H - 1, y + 1)];
+        const u = (y + 1 + offY - y0) / bh, s = sFn(u), t = tOf(u), a = aOf(u);
         const lw = sc - t, rx0 = sc + t;
-        if (lw > 0) c.drawImage(im, 0, sy, lw / k, 2 / k, -offX - a, y, lw, 2.6);
-        if (sw0 - rx0 > 0) c.drawImage(im, rx0 / k, sy, (sw0 - rx0) / k, 2 / k, W / 2 + t + a, y, sw0 - rx0, 2.6);
-        c.drawImage(im, (sc - t) / k, sy, 2 * t / k, 2 / k, W / 2 - t * s, y, 2 * t * s, 2.6);
+        if (lw > 0) c.drawImage(im, 0, sy, lw / k, 2 / k, cd - sc - a, y, lw, 2.6);
+        if (sw0 - rx0 > 0) c.drawImage(im, rx0 / k, sy, (sw0 - rx0) / k, 2 / k, cd + t + a, y, sw0 - rx0, 2.6);
+        c.drawImage(im, (sc - t) / k, sy, 2 * t / k, 2 / k, cd - t * s, y, 2 * t * s, 2.6);
       }
       ['bust', 'waist', 'hip'].forEach((key) => {
         if (row && !row.measures[key]) return;
@@ -314,7 +311,7 @@ window.SLL_MEDIDAS = {
         const rx = mqTw(f) * sw0 * sFn(f) + H * 0.012, ry = rx * 0.16;
         const col = row ? COL[status(key, row).c] : mc().slider_color;
         const arc = (a0, a1, lw, al, blur) => {
-          c.beginPath(); c.ellipse(W / 2, y, rx, ry, 0, a0, a1);
+          c.beginPath(); c.ellipse(cd, y, rx, ry, 0, a0, a1);
           c.globalAlpha = al; c.lineWidth = lw; c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = blur; c.lineCap = 'round'; c.stroke();
         };
         arc(Math.PI, 2 * Math.PI, H * 0.006, 0.28, 0);
