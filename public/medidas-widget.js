@@ -161,8 +161,9 @@ window.SLL_MEDIDAS = {
   .ov.on{display:flex}
   .card{background:var(--mbg,#fff);border-radius:var(--mr,6px);border:var(--mb,0);width:100%;max-width:900px;height:min(680px,94vh);overflow:hidden;position:relative;color:#333}
   #v{height:100%}
-  .l svg{height:min(460px,calc(94vh - 130px));width:auto;display:block}
-  .r svg{height:190px;width:auto;display:block}
+  .l svg{height:100%;width:auto;display:block}
+  .l#bd{background:radial-gradient(circle at 50% 38%,#fff 0,#e9e7ee 100%)}
+  .r svg{height:230px;width:auto;display:block}
   .r>*{flex-shrink:0}
   .r>.sc{flex:1 1 auto;min-height:0;overflow:auto}
   .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,460px);padding:12px 16px;border-radius:8px;font-size:13px;z-index:2147483001;opacity:0;pointer-events:none;transition:opacity .2s;background:#111;color:#fff}
@@ -178,7 +179,7 @@ window.SLL_MEDIDAS = {
   .r{padding:32px 32px 40px;display:flex;flex-direction:column;gap:14px;justify-content:center;justify-content:safe center;min-height:0;overflow:auto}
   h2{margin:0;font-size:22px;color:#444}
   p{margin:0;font-size:14px;color:#666}
-  .chip{border:1px solid var(--cbc,#ccc);background:var(--cbg,#fff);color:var(--ctc,#111);border-radius:var(--cr,8px);padding:10px 22px;font-weight:600;cursor:pointer;position:relative}
+  .chip{border:1px solid var(--cbc,#ccc);background:var(--cbg,#fff);color:var(--ctc,#111);border-radius:var(--cr,8px);padding:9px 16px;font-weight:600;cursor:pointer;position:relative}
   .chip.on{border-color:var(--cab,#111);background:var(--cabg,#fff);color:var(--catc,#111);box-shadow:0 0 0 1px var(--cab,#111)}
   .chip i{position:absolute;top:-8px;right:-8px;width:18px;height:18px;border-radius:50%;background:#34c38f;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center;font-style:normal}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -186,6 +187,12 @@ window.SLL_MEDIDAS = {
   .btn.g{background:#e6e6e6;color:#111}
   .btn.s{background:#fff;color:#111;border:1px solid #ccc;padding:6px 12px;font-size:12px;font-weight:500}
   .tr{display:flex;justify-content:space-between;border-bottom:1px solid var(--tl,#e3e3e3);padding:9px 0;font-size:14px}
+  .tg{display:grid;gap:14px;align-items:baseline;justify-content:normal}
+  .tg .v,.tg b{text-align:right}
+  .tg .v{color:var(--tvc,#333)}
+  .th{padding:2px 0 8px;font-size:12px;letter-spacing:.04em;color:#444;border-bottom:1px solid var(--tl,#e3e3e3)}
+  .r,.sc{scrollbar-width:none;-ms-overflow-style:none}
+  .r::-webkit-scrollbar,.sc::-webkit-scrollbar{display:none}
   .tr span:first-child{color:var(--tlc,#333)}.tr span:last-child{color:var(--tvc,#333)}
   label{font-size:13px;display:block}
   input[type=number]{border:1px solid #333;border-radius:4px;padding:8px;width:100px;font-size:14px;margin-right:6px}
@@ -223,47 +230,61 @@ window.SLL_MEDIDAS = {
     + rowKeys(r).map((k) => `<div class="tr"><span>${lbl(k)}</span><span>${rng(r.measures[k])}</span></div>`).join('');
   const tableBody = (r) => {
     if (!isCombined()) return `<div>${rowsHtml(r)}</div>`;
-    return '<div>' + list().map((c) => {
-      const cr = c.rows.find((x) => x.size === r.size);
-      return cr ? `<div class="hd">${esc(tabName(c).toUpperCase())}</div>${rowsHtml(cr)}` : '';
-    }).join('') + '</div>';
+    const cs = list().map((c) => ({ n: tabName(c).toUpperCase(), r: c.rows.find((x) => x.size === r.size) })).filter((c) => c.r);
+    const keys = [];
+    cs.forEach((c) => rowKeys(c.r).forEach((k) => { if (!keys.includes(k)) keys.push(k); }));
+    const cols = 'grid-template-columns:minmax(0,1fr)' + ' auto'.repeat(cs.length);
+    const line = (label, f) => `<div class="tr tg" style="${cols}"><span>${label}</span>${cs.map((c) => `<span class="v">${f(c.r)}</span>`).join('')}</div>`;
+    return `<div><div class="tg th" style="${cols}"><span></span>${cs.map((c) => `<b>${esc(c.n)}</b>`).join('')}</div>`
+      + (cs.some((c) => eqv(c.r)) ? line('Numeração', (x) => esc(eqv(x) || '\u2013')) : '')
+      + keys.map((k) => line(lbl(k), (x) => (x.measures[k] ? esc(rng(x.measures[k])) : '\u2013'))).join('') + '</div>';
   };
 
   function bodySvg(row) {
-    const male = S.gender === 'M', K = 0.39;
+    const male = S.gender === 'M', K = 0.39, r1 = (n) => Math.round(n * 10) / 10;
     const bw = val('bust') * K, ww = val('waist') * K, hw = val('hip') * K * 1.04;
     const sw = Math.min(56, Math.max(38, 40 + (val('bust') - 80) * 0.25)) + (male ? 8 : 0);
-    const el = ww + 12, wr = hw + 8, skin = mc().body_fill, gx = wr + 10;
+    const elO = ww + 25, elI = ww + 14, wo = hw + 20, wi = hw + 12, skin = mc().body_fill;
+    const X = (s, d) => r1(100 + s * d);
     const half = (s) => {
-      const X = (d) => +(100 + s * d).toFixed(1);
-      const c = (...a) => `C${X(a[0])},${a[1]} ${X(a[2])},${a[3]} ${X(a[4])},${a[5]}`;
-      const l = (dx, y) => `L${X(dx)},${y}`;
+      const c = (...a) => `C${X(s, a[0])},${a[1]} ${X(s, a[2])},${a[3]} ${X(s, a[4])},${a[5]}`;
+      const l = (dx, y) => `L${X(s, dx)},${y}`;
       return {
-        torso: [`M${X(0)},54`, l(7, 54), c(7, 62, 7, 68, 9, 71), c(22, 73, sw - 8, 74, sw, 79),
-          c(sw + 1, 86, bw + 3, 92, bw + 1, 106), c(bw, 118, ww + 3, 138, ww, 158),
-          c(ww - 1, 176, hw + 1, 188, hw, 206), c(hw - 1, 222, hw - 4, 232, hw - 6, 246),
-          c(hw - 8, 270, 26, 290, 24, 312), c(22, 335, 17, 355, 15, 380), l(16, 390),
-          c(22, 393, 23, 396, 22, 398), l(4, 398), l(4, 380), c(4, 355, 3, 335, 4, 312),
-          c(4, 285, 2, 262, 1, 240), l(0, 238), 'Z'].join(' '),
-        arm: [`M${X(sw - 8)},77`, c(sw + 3, 76, sw + 8, 86, sw + 7, 100), c(sw + 6, 124, el + 6, 138, el + 6, 158),
-          c(el + 6, 180, wr + 4, 196, wr + 4, 214), c(wr + 5, 224, wr + 6, 232, wr + 3, 240),
-          c(wr, 246, wr - 5, 246, wr - 5, 238), c(wr - 5, 228, wr - 4, 222, wr - 4, 214),
-          c(wr - 4, 196, el - 6, 180, el - 6, 158), c(el - 6, 138, bw - 1, 126, bw - 3, 104), 'Z'].join(' ')
+        torso: [`M${X(s, 0)},60`, l(6, 60), c(6, 66, 13, 69, 24, 72), c(sw - 10, 75, sw - 1, 76, sw, 84),
+          c(sw, 92, bw + 3, 96, bw + 1, 108), c(bw, 120, ww + 3, 138, ww, 158),
+          c(ww - 1, 176, hw + 1, 190, hw, 206), c(hw - 1, 222, hw - 3, 234, hw - 6, 250),
+          c(hw - 9, 272, 30, 292, 27, 312), c(25, 334, 20, 358, 18, 382), l(18, 390),
+          c(19, 395, 24, 397, 27, 400), l(3, 400), l(4, 388), c(4, 360, 4, 336, 5, 312),
+          c(5, 286, 3, 262, 1, 244), l(0, 240), 'Z'].join(' '),
+        arm: [`M${X(s, sw - 10)},76`, c(sw + 2, 76, sw + 8, 86, sw + 6, 102), c(sw + 5, 126, elO, 140, elO, 160),
+          c(elO, 182, wo, 200, wo, 222), c(wo, 236, wo - 1, 248, wo - 3, 258),
+          c(wo - 5, 264, wi + 2, 264, wi, 254), c(wi, 244, wi, 234, wi, 222),
+          c(wi, 200, elI, 182, elI, 160), c(elI, 140, bw + 2, 128, bw + 1, 108), 'Z'].join(' ')
       };
     };
     const H = [half(1), half(-1)];
-    const shapes = (fill, st) => `<g fill="${fill}" ${st}>`
-      + H.map((h) => `<path d="${h.torso}"/>`).join('')
-      + '<ellipse cx="100" cy="34" rx="14.5" ry="19"/>'
-      + H.map((h) => `<path d="${h.arm}"/>`).join('') + '</g>';
-    const band = (k, y, w) => (!row || !row.measures[k]) ? ''
-      : `<rect x="${100 - w - 5}" y="${y - 2.5}" width="${(w + 5) * 2}" height="5" rx="2.5" fill="${COL[status(k, row).c]}" stroke="#fff" stroke-width="1"/>`;
-    return `<svg viewBox="0 0 200 402" aria-hidden="true"><defs>
-      <linearGradient id="sllg" gradientUnits="userSpaceOnUse" x1="${100 - gx}" x2="${100 + gx}" y1="0" y2="0">
-      <stop offset="0" stop-color="#000" stop-opacity=".16"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></linearGradient></defs>
-      <ellipse cx="100" cy="399" rx="40" ry="3" fill="#000" opacity=".08"/>
-      ${shapes(skin, `stroke="${skin}" stroke-width=".6"`)}${shapes('url(#sllg)', '')}
-      ${band('bust', 114, bw)}${band('waist', 158, ww)}${band('hip', 206, hw)}</svg>`;
+    const draw = (t, a, h) => `<path d="${H[0].torso}" fill="${t[0]}"/><path d="${H[1].torso}" fill="${t[1]}"/>`
+      + `<rect x="93.5" y="44" width="13" height="22" rx="4" fill="${h}"/><ellipse cx="100" cy="32" rx="13" ry="17" fill="${h}"/>`
+      + `<path d="${H[0].arm}" fill="${a}"/><path d="${H[1].arm}" fill="${a}"/>`;
+    const bust = male ? '' : [1, -1].map((s) => `<ellipse cx="${X(s, bw * 0.5)}" cy="109" rx="${r1(bw * 0.42)}" ry="9" fill="url(#sllr)"/>`
+      + `<path d="M${X(s, 2)},123 Q${X(s, bw * 0.5)},132 ${X(s, bw - 3)},120" fill="none" stroke="#000" stroke-opacity=".14" stroke-width="1.6" stroke-linecap="round"/>`).join('');
+    const ring = (k, y, w) => {
+      if (row && !row.measures[k]) return '';
+      const col = row ? COL[status(k, row).c] : mc().slider_color, rx = r1(w + 5);
+      const d = `M${r1(100 - rx)},${y} A${rx},5 0 0 0 ${r1(100 + rx)},${y}`;
+      return `<path d="${d}" fill="none" stroke="${col}" stroke-width="8" opacity=".4" filter="url(#sllf)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round"/>`;
+    };
+    const stops = '<stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/>';
+    return `<svg viewBox="0 0 200 410" aria-hidden="true"><defs>
+      <linearGradient id="sllgr" x1="0" x2="1" y1="0" y2="0">${stops}</linearGradient>
+      <linearGradient id="sllgl" x1="1" x2="0" y1="0" y2="0">${stops}</linearGradient>
+      <linearGradient id="sllgc" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".2"/><stop offset=".38" stop-color="#fff" stop-opacity=".18"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".24"/></linearGradient>
+      <radialGradient id="sllr"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+      <filter id="sllf" filterUnits="userSpaceOnUse" x="0" y="0" width="200" height="410"><feGaussianBlur stdDeviation="2"/></filter></defs>
+      <ellipse cx="100" cy="402" rx="46" ry="4" fill="#000" opacity=".1"/>
+      <g stroke="${skin}" stroke-width=".6">${draw([skin, skin], skin, skin)}</g>
+      ${draw(['url(#sllgr)', 'url(#sllgl)'], 'url(#sllgc)', 'url(#sllgc)')}${bust}
+      ${ring('bust', 114, bw)}${ring('waist', 158, ww)}${ring('hip', 206, hw)}</svg>`;
   }
 
   const screens = {
@@ -306,7 +327,7 @@ window.SLL_MEDIDAS = {
       return `<div class="grid"><div class="l">${imgBox()}</div><div class="r">
         ${tabs()}
         <div class="tag">${tag}${list().length > 1 ? ' · ' + esc(tabName(chart()).toUpperCase()) : ''}</div>
-        <div class="row" style="gap:18px;align-items:flex-start"><div><div class="big">${esc(S.size)}</div><button class="btn s" style="margin-top:8px" data-act="tobody">Editar medidas</button></div><div id="bd">${bodySvg(row)}</div>
+        <div class="row" style="gap:14px;align-items:center;flex-wrap:nowrap;justify-content:center"><div><div class="big">${esc(S.size)}</div><button class="btn s" style="margin-top:8px" data-act="tobody">Editar medidas</button></div><div id="bd">${bodySvg(row)}</div>
         <div style="display:flex;flex-direction:column;gap:10px">${sts.map(([k, s]) => `<div style="font-size:13px"><b>${lbl(k)} (${val(k)} cm)</b><br><span class="pill ${s.c}1">${s.t}</span></div>`).join('')}</div></div>
         ${ex ? `<p style="text-align:center;font-size:12px">Medidas da peça: ${ex}</p>` : ''}
         <p style="text-align:center;font-size:12px">Prove também os tamanhos:</p>
@@ -404,7 +425,9 @@ window.SLL_MEDIDAS = {
       const piece = list().length > 1 ? ' (' + tabName(chart()) + ')' : '';
       actions.close();
       (el.offsetParent ? el : (el.parentElement || el)).scrollIntoView({ behavior: 'smooth', block: 'center' });
-      toast('Tamanho ' + S.size + piece + ' selecionado.' + (others.length
+      const so = el.selectedOptions && el.selectedOptions[0];
+      const out = so && /unavailable|esgot|indispon/i.test(so.className) ? ' Atenção: a loja marca este tamanho como indisponível.' : '';
+      toast('Tamanho ' + S.size + piece + ' selecionado.' + out + (others.length
         ? ' Recomendado para ' + others.map(([n, s]) => n + ': ' + s).join(', ') + '. Este produto tem um único tamanho para o conjunto.' : ''));
     }
   };
