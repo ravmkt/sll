@@ -29,12 +29,34 @@ export interface RestockedItem {
 
 export const FULFILLMENT_LABEL: Record<string, string> = {
   pending: 'Pendente',
-  separating: 'Em separação',
+  production: 'Produção',
+  separating: 'Separação',
   ready: 'Pronto',
   shipped: 'Enviado',
+  out_for_delivery: 'Saiu para entrega',
   delivered: 'Entregue',
   completed: 'Finalizado',
   canceled: 'Cancelado',
+};
+
+export type OrderKind = 'counter' | 'pickup' | 'shipping';
+
+/** Balcao (sem frete), retirada ou envio. Mesma regra de public.gestor_order_kind. */
+export function orderKind(o: Row): OrderKind {
+  const provider = String(o.shipping_provider ?? '').trim();
+  const service = String(o.shipping_service ?? '');
+  if (/retir/i.test(service) || /retir/i.test(provider)) return 'pickup';
+  const ch = String(o.channel ?? '').toLowerCase();
+  const isPdv = ch === 'pdv' || ch.startsWith('pdv-');
+  if (isPdv && !provider && Number(o.shipping_cost ?? 0) === 0 && !o.free_shipping) return 'counter';
+  return 'shipping';
+}
+
+/** Etapas manuais exibidas por tipo de pedido. */
+export const FLOW_STEPS: Record<OrderKind, string[]> = {
+  counter: ['separating', 'delivered'],
+  pickup: ['separating', 'delivered'],
+  shipping: ['production', 'separating', 'ready', 'shipped', 'out_for_delivery', 'delivered'],
 };
 
 export const isPickupService = (s: string | null | undefined): boolean => /retir/i.test(s || '');

@@ -1,0 +1,89 @@
+import { supabase } from '@/lib/supabase';
+
+const sb: any = supabase;
+
+export type DocMode = 'declaration' | 'invoice';
+
+export interface Volume { weight: number; length: number; width: number; height: number }
+
+export interface LabelOption {
+  service_id: number;
+  name: string;
+  company: string;
+  price: number;
+  days_min: number | null;
+  days_max: number | null;
+}
+
+export interface ShipmentLabel {
+  id: string;
+  provider_order_id: string | null;
+  service_id: number | null;
+  service_name: string | null;
+  price: number | null;
+  status: string;
+  tracking_code: string | null;
+  label_url: string | null;
+  purchased_at: string | null;
+  printed_at: string | null;
+  error_message: string | null;
+}
+
+export interface LabelInfo {
+  env: string;
+  order_number: number | string;
+  options: LabelOption[];
+  quote_error: string | null;
+  volume: Volume;
+  estimated: boolean;
+  invoice_key: string | null;
+  service_id: number | null;
+  label: ShipmentLabel | null;
+  missing: string[];
+}
+
+async function invoke<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await sb.functions.invoke('gestor-me-label', { body });
+  if (error) {
+    let msg = String(error.message || 'Erro ao falar com o Melhor Envio.');
+    try {
+      const b = await error.context?.json?.();
+      if (b?.error) msg = String(b.error);
+    } catch { /* corpo nao e JSON */ }
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(String(data.error));
+  return data as T;
+}
+
+/** Valida chave da NF-e: 44 digitos + digito verificador (modulo 11). */
+export function isValidNfeKey(raw: string): boolean {
+  const k = raw.replace(/\D/g, '');
+  if (!/^\d{44}$/.test(k)) return false;
+  let w = 2;
+  let s = 0;
+  for (let i = 42; i >= 0; i--) {
+    s += Number(k[i]) * w;
+    w = w === 9 ? 2 : w + 1;
+  }
+  const r = s % 11;
+  return (r < 2 ? 0 : 11 - r) === Number(k[43]);
+}
+
+export function getLabelInfo(storeId: string, orderId: string, docMode: DocMode, volume?: Volume): Promise<LabelInfo> {
+  return invoke<LabelInfo>({ action: 'quote', store_id: storeId, order_id: orderId, doc_mode: docMode, volume });
+}
+
+export async function buyLabel(p: {
+  storeId: string; orderId: string; serviceId: number; docMode: DocMode; invoiceKey: string; volume: Volume;
+}): Promise<ShipmentLabel> {
+  const r = await invoke<{ label: ShipmentLabel }>({
+    action: 'buy', store_id: p.storeId, order_id: p.orderId, service_id: p.serviceId,
+    doc_mode: p.docMode, invoice_key: p.invoiceKey, volume: p.volume,
+  });
+  return r.label;
+}
+
+export function printLabel(storeId: string, orderId: string): Promise<{ url: string; tracking_code: string | null; warning: string | null }> {
+  return invoke({ action: 'print', store_id: storeId, order_id: orderId });
+}

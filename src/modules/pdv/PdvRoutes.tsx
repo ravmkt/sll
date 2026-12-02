@@ -4,6 +4,7 @@ import { ShieldOff } from 'lucide-react';
 import { useGestorAccess } from '@/modules/gestor/hooks/useGestorAccess';
 import PdvPage from '@/modules/gestor/pages/PdvPage';
 import OrdersPage from '@/modules/gestor/pages/OrdersPage';
+import ExpedicaoPage from '@/modules/gestor/pages/ExpedicaoPage';
 import ProductsPage from '@/modules/gestor/pages/ProductsPage';
 import PdvLayout, { PDV_BASE } from './components/PdvLayout';
 import CashPage from './pages/CashPage';
@@ -28,6 +29,7 @@ export default function PdvRoutes() {
         <Route index element={<Need area="pedidos" action="editar"><PdvPage /></Need>} />
         <Route path="caixa" element={<Need area="pedidos" action="editar"><CashPage /></Need>} />
         <Route path="pedidos" element={<Need area="pedidos" action="ver"><OrdersPage /></Need>} />
+        <Route path="expedicao" element={<Need area="expedicao" action="ver"><ExpedicaoPage /></Need>} />
         <Route path="produtos" element={<Need area="produtos" action="ver"><ProductsPage /></Need>} />
         <Route path="comissao" element={<Need area="pedidos" action="ver"><CommissionPage /></Need>} />
         <Route path="*" element={<Navigate to={PDV_BASE} replace />} />

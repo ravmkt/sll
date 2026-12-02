@@ -4,7 +4,15 @@ const sb: any = supabase;
 
 export const EXP_PAGE_SIZE = 25;
 
-export type Stage = 'pending' | 'separating' | 'ready' | 'shipped' | 'delivered' | 'completed';
+export type Stage =
+  | 'pending' | 'production' | 'separating' | 'ready'
+  | 'shipped' | 'out_for_delivery' | 'delivered' | 'completed';
+
+/** Etapas que o usuario pode escolher manualmente (completed e legado). */
+export type AdvanceStatus = 'pending' | 'production' | 'separating' | 'ready' | 'out_for_delivery' | 'delivered';
+
+/** balcao (sem frete), retirada ou envio. Vem de public.gestor_order_kind. */
+export type ExpKind = 'counter' | 'pickup' | 'shipping';
 
 export interface ExpItem { sku: string | null; name: string | null; qty: number }
 
@@ -21,6 +29,9 @@ export interface ExpRow {
   tracking_url: string | null;
   shipped_at: string | null;
   internal_note: string | null;
+  kind: ExpKind;
+  /** true = transportadora com rastreio: Enviado/Saiu/Entregue serao automaticos */
+  tracked: boolean;
   customer_name: string | null;
   address: Record<string, any> | null;
   items: ExpItem[];
@@ -44,7 +55,7 @@ export async function listExpedicao(storeId: string, stage: Stage, search: strin
   return data as ExpList;
 }
 
-export async function advanceOrders(ids: string[], status: 'pending' | 'separating' | 'ready' | 'delivered' | 'completed'): Promise<number> {
+export async function advanceOrders(ids: string[], status: AdvanceStatus): Promise<number> {
   const { data, error } = await sb.rpc('gestor_expedicao_advance', { p_orders: ids, p_status: status });
   if (error) throw new Error(error.message);
   return Number(data || 0);
@@ -59,6 +70,7 @@ export async function dispatchOrder(
   if (error) throw new Error(error.message);
 }
 
+/** @deprecated use row.kind (vem do banco) */
 export const isPickup = (service: string | null | undefined) => /retir/i.test(service || '');
 
 export function cityUf(a: Record<string, any> | null): string {

@@ -250,7 +250,7 @@ export default function OrdersPage() {
     { key: 'data', header: H('Data'), align: 'center', render: (r) => <span className="text-slate-500">{fmtDate(pick(r, 'created_at', 'ordered_at'))}</span> },
     { key: 'cli', header: H('Cliente'), align: 'left', render: (r) => <span className="text-sm font-semibold text-slate-800 dark:text-white">{customerName(r, r.customer)}</span> },
     { key: 'canal', header: H('Canal'), align: 'center', className: 'w-20', render: (r) => <ChannelCell value={r.channel} /> },
-    { key: 'status', header: H('Expedição'), align: 'center', render: (r) => <OrderStatusBadge status={fulfillmentOf(r)} pickup={r.shipping_service === undefined ? undefined : /retir/i.test(String(r.shipping_service ?? ''))} /> },
+    { key: 'status', header: H('Status'), align: 'center', render: (r) => <OrderStatusBadge status={fulfillmentOf(r)} pickup={r.shipping_service === undefined ? undefined : /retir/i.test(String(r.shipping_service ?? ''))} /> },
         { key: 'pagto', header: H('Pagamento'), align: 'center', render: (r) => <PayBadge status={r.payment_status ?? null} /> },
     { key: 'total', header: H('Total'), align: 'center', render: (r) => <span className="font-mono font-bold">{brl(r.total)}</span> },
     {
@@ -331,7 +331,7 @@ export default function OrdersPage() {
       <SllFilterBar>
         <SllSearch value={search} onChange={setSearch} placeholder="Número, cliente, e-mail ou SKU" />
         <SllPeriodFilter value={period} onChange={(v) => { setPeriod(v); setPage(0); }} />
-        <SllField label="Expedição" className="w-48">
+        <SllField label="Status" className="w-48">
           <select value={fulfillment} onChange={(e) => { setFulfillment(e.target.value); setPage(0); }} className={sllFieldCls + ' cursor-pointer'}>
             <option value="">Todos os status</option>
             {Object.entries(FULFILLMENT_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

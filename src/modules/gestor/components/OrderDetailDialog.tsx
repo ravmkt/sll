@@ -19,7 +19,7 @@ import {
   fulfillmentLabel,
   fulfillmentOf,
   getOrder,
-  isPickupService,
+  orderKind, FLOW_STEPS,
   pick,
   setFulfillment,
 } from '../services/pedidos';
@@ -156,11 +156,10 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
   const o = data?.order;
   const state = o ? fulfillmentOf(o) : 'pending';
   const canceled = state === 'canceled';
-  const pickup = o ? isPickupService(o.shipping_service) : false;
-  const noShip = !!o && !o.shipping_service && Number(o.shipping_cost || 0) === 0;
-  const steps = pickup || noShip
-    ? ['pending', 'separating', 'ready', 'completed']
-    : ['pending', 'separating', 'ready', 'shipped', 'delivered'];
+  const kind = o ? orderKind(o) : 'shipping';
+  const pickup = kind === 'pickup';
+  const trackedCarrier = /correios|jadlog|loggi|melhor|total express/i.test(String(o?.shipping_provider ?? ''));
+  const steps = FLOW_STEPS[kind];
   const num = o ? String(pick(o, 'number', 'external_id') ?? '') : '';
 
   const itemCols: SllColumn<Item>[] = [
@@ -252,7 +251,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
                     <button
                       key={s}
                       type="button"
-                      disabled={busy || state === s}
+                      disabled={busy || state === s || (trackedCarrier && (s === 'delivered' || s === 'out_for_delivery'))}
                       onClick={() => void changeStatus(s)}
                       className={cn(state === s ? sllBtnPrimary : sllBtnGhost, stepBtn, 'disabled:cursor-not-allowed')}
                     >

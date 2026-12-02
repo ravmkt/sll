@@ -8,18 +8,48 @@ import { showError, showSuccess } from '@/utils/toast';
 import DispatchDialog from '../components/DispatchDialog';
 import { brl, fmtDate } from '../services/pedidos';
 import {
-  EXP_PAGE_SIZE, ExpRow, Stage, advanceOrders, buildPickingHtml, cityUf, isPickup, listExpedicao,
+  EXP_PAGE_SIZE, ExpRow, Stage, AdvanceStatus, advanceOrders, buildPickingHtml, cityUf, listExpedicao,
 } from '../services/expedicao';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
 const STAGES: { key: Stage; label: string }[] = [
   { key: 'pending', label: 'A separar' },
-  { key: 'separating', label: 'Em separação' },
+  { key: 'production', label: 'Produção' },
+  { key: 'separating', label: 'Separação' },
   { key: 'ready', label: 'Prontos' },
   { key: 'shipped', label: 'Enviados' },
+  { key: 'out_for_delivery', label: 'Saiu para entrega' },
   { key: 'delivered', label: 'Entregues' },
   { key: 'completed', label: 'Finalizados' },
 ];
+
+type BulkAction = { label: string; to: AdvanceStatus };
+
+// Pedidos que nao podem ir para a etapa (ex.: balcao em Producao) sao ignorados pelo banco.
+const BULK_ACTIONS: Partial<Record<Stage, BulkAction[]>> = {
+  pending: [
+    { label: 'Iniciar separação', to: 'separating' },
+    { label: 'Enviar para produção', to: 'production' },
+  ],
+  production: [{ label: 'Iniciar separação', to: 'separating' }],
+  separating: [
+    { label: 'Marcar como pronto', to: 'ready' },
+    { label: 'Marcar como entregue', to: 'delivered' },
+  ],
+  ready: [
+    { label: 'Voltar para separação', to: 'separating' },
+    { label: 'Marcar como entregue', to: 'delivered' },
+  ],
+  shipped: [
+    { label: 'Saiu para entrega', to: 'out_for_delivery' },
+    { label: 'Marcar como entregue', to: 'delivered' },
+  ],
+  out_for_delivery: [{ label: 'Marcar como entregue', to: 'delivered' }],
+};
+
+const PRINT_STAGES: Stage[] = ['pending', 'production', 'separating'];
+const DISPATCH_STAGES: Stage[] = ['pending', 'production', 'separating', 'ready', 'shipped', 'out_for_delivery'];
+const KIND_LABEL = { counter: 'Balcão', pickup: 'Retirada', shipping: '' } as const;
 
 export default function ExpedicaoPage() {
   const { can: allow } = useGestorAccess();
@@ -35,6 +65,8 @@ export default function ExpedicaoPage() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dispatchRow, setDispatchRow] = useState<ExpRow | null>(null);
+
+  const canEdit = allow('expedicao', 'editar');
 
   useEffect(() => {
     const t = setTimeout(() => { setQuery(search); setPage(0); }, 300);
@@ -70,12 +102,14 @@ export default function ExpedicaoPage() {
   });
   const toggleAll = () => setSelected(allChecked ? new Set() : new Set(rows.map((r) => r.id)));
 
-  async function advance(status: Parameters<typeof advanceOrders>[1], ids: string[] = [...selected]) {
+  async function advance(status: AdvanceStatus, ids: string[] = [...selected]) {
     if (ids.length === 0) return;
     setBusy(true);
     try {
       const n = await advanceOrders(ids, status);
-      showSuccess(`${n} pedido(s) atualizado(s).`);
+      const skipped = ids.length - n;
+      if (n === 0) showError('Nenhum pedido selecionado pode ir para esta etapa.');
+      else showSuccess(`${n} pedido(s) atualizado(s).${skipped > 0 ? ` ${skipped} ignorado(s): a etapa não vale para o tipo ou depende do rastreio.` : ''}`);
       await reload();
     } catch (e) {
       showError((e as Error).message);
@@ -96,36 +130,40 @@ export default function ExpedicaoPage() {
     w.print();
   }
 
-  const pickupAction = (r: ExpRow) => {
-    if (!isPickup(r.shipping_service) || !allow('expedicao', 'editar')) return null;
-    if (stage === 'pending' || stage === 'separating') {
-      return <Button size="sm" disabled={busy} onClick={() => void advance('ready', [r.id])}>Pronto para retirada</Button>;
+  const rowAction = (r: ExpRow) => {
+    if (!canEdit) return null;
+    if (r.kind !== 'shipping') {
+      if (stage === 'pending') {
+        return <Button size="sm" disabled={busy} onClick={() => void advance('separating', [r.id])}>Iniciar separação</Button>;
+      }
+      if (stage === 'separating' || stage === 'ready') {
+        return <Button size="sm" disabled={busy} onClick={() => void advance('delivered', [r.id])}>Marcar como entregue</Button>;
+      }
+      return null;
     }
-    if (stage === 'ready') {
-      return <Button size="sm" disabled={busy} onClick={() => void advance('completed', [r.id])}>Finalizar retirada</Button>;
-    }
-    return null;
+    if (!DISPATCH_STAGES.includes(stage)) return null;
+    const editing = stage === 'shipped' || stage === 'out_for_delivery';
+    return (
+      <Button size="sm" variant={editing ? 'ghost' : 'default'} onClick={() => setDispatchRow(r)}>
+        <Truck className="mr-1.5 h-4 w-4" />{editing ? 'Editar envio' : 'Enviar'}
+      </Button>
+    );
   };
 
-  const bulk = stage === 'pending'
-    ? { label: 'Iniciar separação', to: 'separating' as const }
-    : stage === 'separating'
-      ? { label: 'Marcar como pronto', to: 'ready' as const }
-      : stage === 'ready'
-        ? { label: 'Voltar para separação', to: 'separating' as const }
-        : stage === 'shipped'
-        ? { label: 'Marcar como entregue', to: 'delivered' as const }
-        : null;
+  const bulk = BULK_ACTIONS[stage] ?? [];
+  const visibleStages = STAGES.filter((s) => s.key !== 'completed' || (counts.completed ?? 0) > 0 || stage === 'completed');
 
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">Expedição</h1>
-        <p className="text-sm text-muted-foreground">Pedidos pagos e não cancelados, do mais antigo para o mais novo.</p>
+        <p className="text-sm text-muted-foreground">
+          Pedidos pagos e não cancelados. Balcão e retirada: Separação → Entregue. Envio: Produção → Separação → Pronto → Enviado → Saiu para entrega → Entregue.
+        </p>
       </div>
 
       <div className="flex flex-wrap gap-2">
-        {STAGES.map((s) => (
+        {visibleStages.map((s) => (
           <Button key={s.key} size="sm" variant={stage === s.key ? 'default' : 'outline'}
             onClick={() => { setStage(s.key); setPage(0); }}>
             {s.label} <span className="ml-1.5 rounded-full bg-black/10 px-1.5 text-xs">{counts[s.key] ?? 0}</span>
@@ -138,12 +176,12 @@ export default function ExpedicaoPage() {
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Pedido, cliente, SKU ou rastreio" className="pl-9" />
         </div>
-        {bulk && (
-          <>{allow('expedicao','editar') && (<Button size="sm" variant="outline" disabled={busy || selected.size === 0} onClick={() => advance(bulk.to)}>
-            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{bulk.label} ({selected.size})
-          </Button>)}</>
-        )}
-        {(stage === 'pending' || stage === 'separating') && (
+        {canEdit && bulk.map((b) => (
+          <Button key={b.label} size="sm" variant="outline" disabled={busy || selected.size === 0} onClick={() => void advance(b.to)}>
+            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{b.label} ({selected.size})
+          </Button>
+        ))}
+        {PRINT_STAGES.includes(stage) && (
           <Button size="sm" variant="outline" disabled={rows.length === 0} onClick={print}>
             <Printer className="mr-1.5 h-4 w-4" /> Lista de separação{selected.size ? ` (${selected.size})` : ''}
           </Button>
@@ -173,13 +211,14 @@ export default function ExpedicaoPage() {
             <tbody>
               {rows.map((r) => {
                 const qty = r.items.reduce((s, i) => s + Number(i.qty || 0), 0);
+                const auto = r.tracked && (stage === 'shipped' || stage === 'out_for_delivery');
                 return (
                   <tr key={r.id} className="border-b align-top last:border-0">
                     <td className="p-3"><input type="checkbox" checked={selected.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Selecionar pedido ${r.number}`} /></td>
                     <td className="p-3 font-medium">#{r.number}<div className="text-xs font-normal text-muted-foreground">{r.channel || '-'}</div></td>
                     <td className="p-3 text-muted-foreground">{fmtDate(r.paid_at || r.created_at)}</td>
                     <td className="p-3">{r.customer_name || '-'}</td>
-                    <td className="p-3">{cityUf(r.address)}</td>
+                    <td className="p-3">{r.kind === 'shipping' ? cityUf(r.address) : '-'}</td>
                     <td className="p-3 text-xs">
                       <div className="font-medium">{qty} un.</div>
                       {r.items.slice(0, 3).map((i, idx) => (
@@ -188,23 +227,17 @@ export default function ExpedicaoPage() {
                       {r.items.length > 3 && <div className="text-muted-foreground">+{r.items.length - 3}</div>}
                     </td>
                     <td className="p-3 text-xs">
-                      {isPickup(r.shipping_service) && <Badge variant="outline">Retirada</Badge>}
-                      <div>{r.shipping_provider || r.shipping_service || '-'}</div>
+                      {r.kind !== 'shipping' && <Badge variant="outline">{KIND_LABEL[r.kind]}</Badge>}
+                      {r.kind === 'shipping' && <div>{r.shipping_provider || r.shipping_service || '-'}</div>}
                       {r.tracking_code && (
                         r.tracking_url
                           ? <a href={r.tracking_url} target="_blank" rel="noreferrer" className="text-[color:var(--sll-b-brand)] underline">{r.tracking_code}</a>
                           : <span className="text-muted-foreground">{r.tracking_code}</span>
                       )}
+                      {auto && <div className="text-muted-foreground">Etapas seguem o rastreio</div>}
                     </td>
                     <td className="p-3 text-right font-semibold">{brl(r.total)}</td>
-                    <td className="p-3 text-right">
-                      {pickupAction(r)}
-                      {stage !== 'delivered' && stage !== 'completed' && !(isPickup(r.shipping_service) && ['pending', 'separating', 'ready'].includes(stage)) && (
-                        <>{allow('expedicao','editar') && (<Button size="sm" variant={stage === 'shipped' ? 'ghost' : 'default'} onClick={() => setDispatchRow(r)}>
-                          <Truck className="mr-1.5 h-4 w-4" />{stage === 'shipped' ? 'Editar envio' : 'Enviar'}
-                        </Button>)}</>
-                      )}
-                    </td>
+                    <td className="p-3 text-right">{rowAction(r)}</td>
                   </tr>
                 );
               })}
