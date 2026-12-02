@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { Factory, Layers, Printer, StickyNote, Truck } from 'lucide-react';
+import {
+  ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Factory, Layers, Mail, MessageCircle, Navigation,
+  PackageCheck, Printer, Send, StickyNote, Truck,
+} from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
+import { supabase } from '@/lib/supabase';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllPager, SllTable } from '@/components/sll/SllTable';
 import type { SllColumn } from '@/components/sll/SllTable';
@@ -18,23 +22,19 @@ import { buildPrintHtml } from '../services/expedicaoPrint';
 import type { PrintDoc, PrintPaper } from '../services/expedicaoPrint';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
-const STAGE_LABEL: Record<Stage, string> = {
-  pending: 'A separar',
-  production: 'Produção',
-  separating: 'Separação',
-  ready: 'Prontos',
-  shipped: 'Enviados',
-  out_for_delivery: 'Saiu para entrega',
-  delivered: 'Entregues',
-  completed: 'Finalizados',
-};
+const sb: any = supabase;
 
-const GROUPS: { key: string; label: string; stages: Stage[] }[] = [
-  { key: 'new', label: 'Novos', stages: ['pending'] },
-  { key: 'prod', label: 'Produção / Separação', stages: ['production', 'separating'] },
-  { key: 'ready', label: 'Prontos para envio', stages: ['ready'] },
-  { key: 'sent', label: 'Despachados', stages: ['shipped', 'out_for_delivery', 'delivered'] },
-  { key: 'done', label: 'Finalizados', stages: ['completed'] },
+type Row = ExpRow & { customer_phone?: string | null; customer_email?: string | null };
+
+const STAGES: { key: Stage; label: string }[] = [
+  { key: 'pending', label: 'Novos' },
+  { key: 'production', label: 'Produção' },
+  { key: 'separating', label: 'Separação' },
+  { key: 'ready', label: 'Pronto pra envio' },
+  { key: 'shipped', label: 'Enviado' },
+  { key: 'out_for_delivery', label: 'Saiu pra entrega' },
+  { key: 'delivered', label: 'Entregues' },
+  { key: 'completed', label: 'Finalizados' },
 ];
 
 type BulkAction = { label: string; to: AdvanceStatus };
@@ -47,43 +47,35 @@ const BULK_ACTIONS: Partial<Record<Stage, BulkAction[]>> = {
   ],
   production: [{ label: 'Iniciar separação', to: 'separating' }],
   separating: [
-    { label: 'Marcar como pronto', to: 'ready' },
-    { label: 'Marcar como entregue', to: 'delivered' },
+    { label: 'Pronto pra envio', to: 'ready' },
+    { label: 'Entregue', to: 'delivered' },
   ],
   ready: [
     { label: 'Voltar para separação', to: 'separating' },
-    { label: 'Marcar como entregue', to: 'delivered' },
+    { label: 'Entregue', to: 'delivered' },
   ],
   shipped: [
-    { label: 'Saiu para entrega', to: 'out_for_delivery' },
-    { label: 'Marcar como entregue', to: 'delivered' },
+    { label: 'Saiu pra entrega', to: 'out_for_delivery' },
+    { label: 'Entregue', to: 'delivered' },
   ],
-  out_for_delivery: [{ label: 'Marcar como entregue', to: 'delivered' }],
+  out_for_delivery: [{ label: 'Entregue', to: 'delivered' }],
 };
 
+const FINAL_ONLY: AdvanceStatus[] = ['out_for_delivery', 'delivered'];
 const DISPATCH_STAGES: Stage[] = ['pending', 'production', 'separating', 'ready', 'shipped', 'out_for_delivery'];
 const ALERT_STAGES: Stage[] = ['pending', 'production', 'separating', 'ready'];
 const PRINT_PREF = 'sll.gestor.exp.print';
 
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]';
 const act =
-  'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] transition-colors hover:bg-[color:var(--sll-b-brand-soft)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-50';
-const rowBtn =
-  'inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50';
-const rowBtnPrimary = rowBtn + ' bg-[color:var(--sll-b-brand)] text-white hover:bg-[color:var(--sll-b-brand-hover)]';
-const rowBtnGhost =
-  rowBtn + ' border border-[color:var(--sll-b-brand-border)] text-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]';
+  'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] transition-colors hover:bg-[color:var(--sll-b-brand-soft)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40';
+const actStrong = act + ' bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]';
 
 const pillCls = (on: boolean) =>
   'inline-flex h-9 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-3 text-sm font-semibold transition ' +
   (on
     ? 'bg-[color:var(--sll-b-brand)] text-white'
     : 'border border-[color:var(--sll-b-brand-border)] text-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]');
-const chipCls = (on: boolean) =>
-  'inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-semibold transition ' +
-  (on
-    ? 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)] ring-1 ring-[color:var(--sll-b-brand-border)]'
-    : 'text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-b-brand-soft)]');
 const countCls = (on: boolean) =>
   'rounded-full px-1.5 text-xs font-bold ' + (on ? 'bg-white/25 text-white' : 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]');
 const optionCls = (on: boolean) =>
@@ -92,7 +84,9 @@ const optionCls = (on: boolean) =>
     ? 'border-[color:var(--sll-b-brand)] ring-2 ring-[color:var(--sll-b-brand-soft)]'
     : 'border-[color:var(--sll-b-card-bd)] hover:border-[color:var(--sll-b-brand)]');
 
-const H = (t: string) => <div className="w-full text-center">{t}</div>;
+// ---------- ordenacao por coluna ----------
+type SortKey = 'num' | 'cli' | 'itens' | 'canal' | 'envio' | 'total';
+type SortState = { key: SortKey; dir: 'asc' | 'desc' } | null;
 
 const hoursSince = (iso: string | null | undefined): number | null => {
   if (!iso) return null;
@@ -101,13 +95,41 @@ const hoursSince = (iso: string | null | undefined): number | null => {
 };
 const ageLabel = (h: number): string => (h < 1 ? 'agora' : h < 24 ? `há ${Math.floor(h)}h` : `há ${Math.floor(h / 24)}d`);
 
-const carrierOf = (r: ExpRow): string => {
+const carrierOf = (r: Row): string => {
   if (r.kind === 'counter') return 'Balcão';
   if (r.kind === 'pickup') return 'Retirada na loja';
   return r.shipping_provider || r.shipping_service || 'Sem transportadora';
 };
 
-const dupKey = (r: ExpRow): string | null => {
+const SORTERS: Record<SortKey, (r: Row) => string | number> = {
+  num: (r) => Number(r.number) || 0,
+  cli: (r) => String(r.customer_name || '').toLowerCase(),
+  itens: (r) => r.items.reduce((s, i) => s + Number(i.qty || 0), 0),
+  canal: (r) => String(r.channel || '').toLowerCase(),
+  envio: (r) => carrierOf(r).toLowerCase(),
+  total: (r) => Number(r.total) || 0,
+};
+
+function SortHead({ label, k, sort, onSort }: { label: string; k: SortKey; sort: SortState; onSort: (k: SortKey) => void }) {
+  const on = sort?.key === k;
+  const Icon = !on ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <button
+      type="button"
+      onClick={() => onSort(k)}
+      title={on ? (sort.dir === 'asc' ? 'Ordenado crescente (clique para decrescente)' : 'Ordenado decrescente (clique para crescente)') : 'Ordenar'}
+      className={
+        'inline-flex w-full cursor-pointer items-center justify-center gap-1 [font:inherit] [letter-spacing:inherit] [text-transform:inherit] transition-colors hover:text-[color:var(--sll-b-brand)] ' +
+        (on ? 'text-[color:var(--sll-b-brand)]' : '')
+      }
+    >
+      {label}
+      <Icon size={12} className={on ? '' : 'opacity-40'} />
+    </button>
+  );
+}
+
+const dupKey = (r: Row): string | null => {
   const name = String(r.customer_name || '').trim().toLowerCase();
   if (!name || r.kind !== 'shipping' || !r.address) return null;
   return name + '|' + JSON.stringify(r.address);
@@ -130,6 +152,23 @@ function loadPrintPref(): { doc: PrintDoc; paper: PrintPaper } {
   }
 }
 
+const waPhone = (raw: string | null | undefined): string => {
+  const d = String(raw ?? '').replace(/\D/g, '');
+  if (d.length < 10) return '';
+  return d.startsWith('55') && d.length >= 12 ? d : '55' + d;
+};
+
+const trackingMessage = (r: Row): string => {
+  const first = String(r.customer_name || '').trim().split(' ')[0];
+  const lines = [
+    `Olá${first ? ', ' + first : ''}! Seu pedido #${r.number} foi enviado.`,
+    `Transportadora: ${r.shipping_provider || r.shipping_service || '-'}`,
+    `Código de rastreio: ${r.tracking_code ?? ''}`,
+  ];
+  if (r.tracking_url) lines.push(`Acompanhe: ${r.tracking_url}`);
+  return lines.join('\n');
+};
+
 export default function ExpedicaoPage() {
   const { can: allow } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
@@ -137,23 +176,45 @@ export default function ExpedicaoPage() {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
-  const [rows, setRows] = useState<ExpRow[]>([]);
+  const [rows, setRows] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Partial<Record<Stage, number>>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [dispatchRow, setDispatchRow] = useState<ExpRow | null>(null);
+  const [dispatchRow, setDispatchRow] = useState<Row | null>(null);
   const [carrier, setCarrier] = useState('');
   const [printOpen, setPrintOpen] = useState(false);
   const [printDoc, setPrintDoc] = useState<PrintDoc>(() => loadPrintPref().doc);
   const [printPaper, setPrintPaper] = useState<PrintPaper>(() => loadPrintPref().paper);
+  const [sort, setSort] = useState<SortState>(null);
+  const [canFinalize, setCanFinalize] = useState(false);
+  const [sendRow, setSendRow] = useState<Row | null>(null);
+  const [viaWhats, setViaWhats] = useState(true);
+  const [viaEmail, setViaEmail] = useState(false);
+  const [sendMsg, setSendMsg] = useState('');
 
   const searchBox = useRef<HTMLDivElement>(null);
   const scanRef = useRef<string | null>(null);
-  const scanHandler = useRef<(r: ExpRow) => void>(() => undefined);
+  const scanHandler = useRef<(r: Row) => void>(() => undefined);
 
   const canEdit = allow('expedicao', 'editar');
+
+  // Saiu pra entrega / Entregue: so dono e administradores (o banco tambem valida)
+  useEffect(() => {
+    if (!storeId) return;
+    let alive = true;
+    (async () => {
+      try {
+        const { data, error } = await sb.rpc('gestor_expedicao_can_finalize', { p_store: storeId });
+        if (!alive) return;
+        setCanFinalize(!error && data === true);
+      } catch {
+        if (alive) setCanFinalize(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [storeId]);
 
   useEffect(() => {
     const t = setTimeout(() => { setQuery(search); setPage(0); }, 300);
@@ -167,14 +228,15 @@ export default function ExpedicaoPage() {
     if (!silent) setLoading(true);
     try {
       const r = await listExpedicao(storeId, stage, query, page);
-      setRows(r.rows);
+      const list = r.rows as Row[];
+      setRows(list);
       setTotal(r.total);
       setCounts(r.counts || {});
-      setSelected((prev) => (silent ? new Set([...prev].filter((id) => r.rows.some((x) => x.id === id))) : new Set()));
+      setSelected((prev) => (silent ? new Set([...prev].filter((id) => list.some((x) => x.id === id))) : new Set()));
       if (scanRef.current) {
         const q = scanRef.current;
         scanRef.current = null;
-        const hit = r.rows.find((x) => String(x.number) === q);
+        const hit = list.find((x) => String(x.number) === q);
         if (hit) scanHandler.current(hit);
       }
     } catch (e) {
@@ -190,11 +252,11 @@ export default function ExpedicaoPage() {
   // contadores quase em tempo real: a cada 60 s e ao voltar para a aba
   useEffect(() => {
     if (lojaLoading) return;
-    const tick = () => { if (document.visibilityState === 'visible' && !dispatchRow && !printOpen) void reload(true); };
+    const tick = () => { if (document.visibilityState === 'visible' && !dispatchRow && !printOpen && !sendRow) void reload(true); };
     const id = setInterval(tick, 60000);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick); };
-  }, [lojaLoading, reload, dispatchRow, printOpen]);
+  }, [lojaLoading, reload, dispatchRow, printOpen, sendRow]);
 
   // atalhos: "/" foca a busca, Esc limpa a selecao
   useEffect(() => {
@@ -204,19 +266,44 @@ export default function ExpedicaoPage() {
       if (e.key === '/' && !typing) {
         e.preventDefault();
         searchBox.current?.querySelector('input')?.focus();
-      } else if (e.key === 'Escape' && !typing && !dispatchRow && !printOpen) {
+      } else if (e.key === 'Escape' && !typing && !dispatchRow && !printOpen && !sendRow) {
         setSelected(new Set());
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [dispatchRow, printOpen]);
+  }, [dispatchRow, printOpen, sendRow]);
+
+  // abre o modal de rastreio com canais e mensagem padrao
+  useEffect(() => {
+    if (!sendRow) return;
+    const hasPhone = !!waPhone(sendRow.customer_phone);
+    const hasMail = !!String(sendRow.customer_email ?? '').trim();
+    setViaWhats(hasPhone);
+    setViaEmail(!hasPhone && hasMail);
+    setSendMsg(trackingMessage(sendRow));
+  }, [sendRow]);
+
+  const onSort = (k: SortKey) =>
+    setSort((cur) => (cur?.key === k ? { key: k, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: 'asc' }));
 
   const carriers = useMemo(() => [...new Set(rows.map(carrierOf))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [rows]);
-  const visible = useMemo(() => (carrier ? rows.filter((r) => carrierOf(r) === carrier) : rows), [rows, carrier]);
+
+  const visible = useMemo(() => {
+    const filtered = carrier ? rows.filter((r) => carrierOf(r) === carrier) : rows;
+    if (!sort) return filtered;
+    const get = SORTERS[sort.key];
+    const mul = sort.dir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      const x = get(a);
+      const y = get(b);
+      const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR', { numeric: true });
+      return c * mul;
+    });
+  }, [rows, carrier, sort]);
 
   const dups = useMemo(() => {
-    const m = new Map<string, ExpRow[]>();
+    const m = new Map<string, Row[]>();
     for (const r of rows) {
       const k = dupKey(r);
       if (k) m.set(k, [...(m.get(k) ?? []), r]);
@@ -238,6 +325,7 @@ export default function ExpedicaoPage() {
 
   async function advance(status: AdvanceStatus, ids: string[] = [...selected]) {
     if (ids.length === 0) { showError('Marque ao menos um pedido na lista.'); return; }
+    if (FINAL_ONLY.includes(status) && !canFinalize) { showError('Somente o dono e os administradores marcam esta etapa.'); return; }
     setBusy(true);
     try {
       const n = await advanceOrders(ids, status);
@@ -272,7 +360,24 @@ export default function ExpedicaoPage() {
     setPrintOpen(false);
   }
 
-  const handleScan = (r: ExpRow) => {
+  function doSendTracking() {
+    if (!sendRow) return;
+    if (!viaWhats && !viaEmail) { showError('Escolha WhatsApp e/ou e-mail.'); return; }
+    if (!sendMsg.trim()) { showError('A mensagem está vazia.'); return; }
+    const phone = waPhone(sendRow.customer_phone);
+    const mail = String(sendRow.customer_email ?? '').trim();
+    if (viaWhats && !phone) { showError('Cliente sem WhatsApp válido.'); return; }
+    if (viaEmail && !mail) { showError('Cliente sem e-mail.'); return; }
+    if (viaWhats) window.open(`https://wa.me/${phone}?text=${encodeURIComponent(sendMsg)}`, '_blank', 'noopener');
+    if (viaEmail) {
+      const subject = `Seu pedido #${sendRow.number} foi enviado`;
+      window.location.href = `mailto:${mail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(sendMsg)}`;
+    }
+    showSuccess('Mensagem aberta para envio.');
+    setSendRow(null);
+  }
+
+  const handleScan = (r: Row) => {
     if (canEdit && r.kind === 'shipping' && DISPATCH_STAGES.includes(stage)) setDispatchRow(r);
     else {
       setSelected((s) => new Set(s).add(r.id));
@@ -293,27 +398,40 @@ export default function ExpedicaoPage() {
     setPage(0);
   };
 
-  const rowAction = (r: ExpRow) => {
+  // acao rapida de avancar etapa (somente icone)
+  const quickAdvance = (r: Row) => {
     if (!canEdit) return null;
     if (r.kind !== 'shipping') {
       if (stage === 'pending') {
-        return <button type="button" disabled={busy} onClick={() => void advance('separating', [r.id])} className={rowBtnPrimary}>Iniciar separação</button>;
+        return <button type="button" title="Iniciar separação" aria-label="Iniciar separação" disabled={busy} onClick={() => void advance('separating', [r.id])} className={actStrong}><PackageCheck size={16} /></button>;
       }
-      if (stage === 'separating' || stage === 'ready') {
-        return <button type="button" disabled={busy} onClick={() => void advance('delivered', [r.id])} className={rowBtnPrimary}>Marcar como entregue</button>;
+      if ((stage === 'separating' || stage === 'ready') && canFinalize) {
+        return <button type="button" title="Entregue" aria-label="Entregue" disabled={busy} onClick={() => void advance('delivered', [r.id])} className={actStrong}><CheckCheck size={16} /></button>;
       }
       return null;
     }
-    if (!DISPATCH_STAGES.includes(stage)) return null;
-    const editing = stage === 'shipped' || stage === 'out_for_delivery';
-    return (
-      <button type="button" onClick={() => setDispatchRow(r)} className={editing ? rowBtnGhost : rowBtnPrimary}>
-        <Truck size={14} /> {editing ? 'Editar envio' : 'Despachar'}
-      </button>
-    );
+    if (stage === 'pending') {
+      return <button type="button" title="Enviar para produção" aria-label="Enviar para produção" disabled={busy} onClick={() => void advance('production', [r.id])} className={act}><Factory size={16} /></button>;
+    }
+    if (r.tracked || !canFinalize) return null;
+    if (stage === 'shipped') {
+      return (
+        <>
+          <button type="button" title="Saiu pra entrega" aria-label="Saiu pra entrega" disabled={busy} onClick={() => void advance('out_for_delivery', [r.id])} className={act}><Navigation size={16} /></button>
+          <button type="button" title="Entregue" aria-label="Entregue" disabled={busy} onClick={() => void advance('delivered', [r.id])} className={actStrong}><CheckCheck size={16} /></button>
+        </>
+      );
+    }
+    if (stage === 'out_for_delivery') {
+      return <button type="button" title="Entregue" aria-label="Entregue" disabled={busy} onClick={() => void advance('delivered', [r.id])} className={actStrong}><CheckCheck size={16} /></button>;
+    }
+    return null;
   };
 
-  const columns: SllColumn<ExpRow>[] = [
+  const sh = (label: string, k: SortKey) => <SortHead label={label} k={k} sort={sort} onSort={onSort} />;
+  const plain = (t: string) => <div className="w-full text-center">{t}</div>;
+
+  const columns: SllColumn<Row>[] = [
     {
       key: 'sel', align: 'center', className: 'w-10',
       header: (
@@ -328,7 +446,7 @@ export default function ExpedicaoPage() {
       ),
     },
     {
-      key: 'num', header: H('Pedido'), align: 'center',
+      key: 'num', header: sh('Pedido', 'num'), align: 'center',
       render: (r) => {
         const h = ALERT_STAGES.includes(stage) ? hoursSince(r.paid_at || r.created_at) : null;
         const tone = h == null ? '' : h >= 48
@@ -349,7 +467,7 @@ export default function ExpedicaoPage() {
       },
     },
     {
-      key: 'cli', header: H('Cliente'), align: 'left',
+      key: 'cli', header: sh('Cliente', 'cli'), align: 'left',
       render: (r) => {
         const k = dupKey(r);
         const others = k ? (dups.get(k) ?? []).filter((x) => x.id !== r.id) : [];
@@ -370,7 +488,7 @@ export default function ExpedicaoPage() {
       },
     },
     {
-      key: 'itens', header: H('Itens'), align: 'left',
+      key: 'itens', header: sh('Itens', 'itens'), align: 'left',
       render: (r) => {
         const qty = r.items.reduce((s, i) => s + Number(i.qty || 0), 0);
         const tip = r.items.map((i) => `${i.qty}x ${i.sku || i.name}`).join('\n');
@@ -385,9 +503,9 @@ export default function ExpedicaoPage() {
         );
       },
     },
-    { key: 'canal', header: H('Canal'), align: 'center', className: 'w-16', render: (r) => <ChannelCell value={r.channel} /> },
+    { key: 'canal', header: sh('Canal', 'canal'), align: 'center', className: 'w-16', render: (r) => <ChannelCell value={r.channel} /> },
     {
-      key: 'envio', header: H('Frete'), align: 'center',
+      key: 'envio', header: sh('Frete', 'envio'), align: 'center',
       render: (r) => {
         const auto = r.tracked && (stage === 'shipped' || stage === 'out_for_delivery');
         return (
@@ -410,25 +528,37 @@ export default function ExpedicaoPage() {
         );
       },
     },
-    { key: 'total', header: H('Total'), align: 'center', render: (r) => <span className="font-mono font-bold">{brl(r.total)}</span> },
+    { key: 'total', header: sh('Total', 'total'), align: 'center', render: (r) => <span className="font-mono font-bold">{brl(r.total)}</span> },
     {
-      key: 'acoes', header: H('Ações'), align: 'center', className: 'w-64',
-      render: (r) => (
-        <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
-          <button type="button" title="Imprimir pedido" aria-label="Imprimir pedido" onClick={() => openPrint([r.id])} className={act}><Printer size={16} /></button>
-          {canEdit && r.kind === 'shipping' && stage === 'pending' && (
-            <button type="button" title="Mandar para produção" aria-label="Mandar para produção" disabled={busy} onClick={() => void advance('production', [r.id])} className={act}><Factory size={16} /></button>
-          )}
-          {rowAction(r)}
-        </div>
-      ),
+      key: 'acoes', header: plain('Ações'), align: 'center', className: 'w-48',
+      render: (r) => {
+        const isShip = r.kind === 'shipping';
+        const editing = stage === 'shipped' || stage === 'out_for_delivery';
+        return (
+          <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
+            <button type="button" title="Imprimir" aria-label="Imprimir" onClick={() => openPrint([r.id])} className={act}><Printer size={16} /></button>
+            {canEdit && isShip && DISPATCH_STAGES.includes(stage) && (
+              <button type="button" title={editing ? 'Editar envio' : 'Despachar / editar envio'} aria-label="Editar envio" onClick={() => setDispatchRow(r)} className={act}><Truck size={16} /></button>
+            )}
+            {isShip && (
+              <button
+                type="button"
+                title={r.tracking_code ? 'Enviar rastreio ao cliente' : 'Sem código de rastreio'}
+                aria-label="Enviar rastreio"
+                disabled={!r.tracking_code}
+                onClick={() => setSendRow(r)}
+                className={act}
+              ><Send size={16} /></button>
+            )}
+            {quickAdvance(r)}
+          </div>
+        );
+      },
     },
   ];
 
-  const bulk = BULK_ACTIONS[stage] ?? [];
-  const activeGroup = GROUPS.find((g) => g.stages.includes(stage)) ?? GROUPS[0];
-  const groupCount = (stages: Stage[]) => stages.reduce((s, k) => s + (counts[k] ?? 0), 0);
-  const visibleGroups = GROUPS.filter((g) => g.key !== 'done' || groupCount(g.stages) > 0 || stage === 'completed');
+  const bulk = (BULK_ACTIONS[stage] ?? []).filter((b) => canFinalize || !FINAL_ONLY.includes(b.to));
+  const visibleStages = STAGES.filter((s) => s.key !== 'completed' || (counts.completed ?? 0) > 0 || stage === 'completed');
 
   return (
     <div className={'space-y-4 ' + (selected.size > 0 ? 'pb-20' : '')}>
@@ -444,31 +574,15 @@ export default function ExpedicaoPage() {
         </button>
       </div>
 
-      <div className="space-y-2">
-        <div className="flex flex-wrap gap-2">
-          {visibleGroups.map((g) => {
-            const on = activeGroup.key === g.key;
-            return (
-              <button
-                key={g.key}
-                type="button"
-                className={pillCls(on)}
-                onClick={() => { setStage(g.stages.includes(stage) ? stage : g.stages[0]); setPage(0); }}
-              >
-                {g.label} <span className={countCls(on)}>{groupCount(g.stages)}</span>
-              </button>
-            );
-          })}
-        </div>
-        {activeGroup.stages.length > 1 && (
-          <div className="flex flex-wrap gap-1">
-            {activeGroup.stages.map((s) => (
-              <button key={s} type="button" className={chipCls(stage === s)} onClick={() => { setStage(s); setPage(0); }}>
-                {STAGE_LABEL[s]} <b>{counts[s] ?? 0}</b>
-              </button>
-            ))}
-          </div>
-        )}
+      <div className="flex flex-wrap gap-2">
+        {visibleStages.map((s) => {
+          const on = stage === s.key;
+          return (
+            <button key={s.key} type="button" className={pillCls(on)} onClick={() => { setStage(s.key); setPage(0); }}>
+              {s.label} <span className={countCls(on)}>{counts[s.key] ?? 0}</span>
+            </button>
+          );
+        })}
       </div>
 
       <SllFilterBar>
@@ -547,6 +661,54 @@ export default function ExpedicaoPage() {
             </button>
           ))}
         </div>
+      </SllModal>
+
+      <SllModal
+        open={!!sendRow}
+        onOpenChange={(o) => { if (!o) setSendRow(null); }}
+        title={`Enviar rastreio · pedido #${sendRow?.number ?? ''}`}
+        size="md"
+        footer={(
+          <>
+            <button type="button" onClick={() => setSendRow(null)} className={sllBtnGhost}>Cancelar</button>
+            <button type="button" onClick={doSendTracking} className={sllBtnPrimary}><Send size={16} /> Enviar</button>
+          </>
+        )}
+      >
+        {sendRow && (
+          <div className="space-y-3">
+            <p className="text-sm">
+              Cliente: <b>{sendRow.customer_name || '-'}</b>
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={!waPhone(sendRow.customer_phone)}
+                onClick={() => setViaWhats((v) => !v)}
+                className={optionCls(viaWhats) + ' justify-center gap-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50'}
+              >
+                <MessageCircle size={16} /> WhatsApp
+              </button>
+              <button
+                type="button"
+                disabled={!String(sendRow.customer_email ?? '').trim()}
+                onClick={() => setViaEmail((v) => !v)}
+                className={optionCls(viaEmail) + ' justify-center gap-2 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50'}
+              >
+                <Mail size={16} /> E-mail
+              </button>
+            </div>
+            <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+              {waPhone(sendRow.customer_phone) ? `WhatsApp: ${sendRow.customer_phone}` : 'Cliente sem WhatsApp cadastrado.'}
+              {' · '}
+              {String(sendRow.customer_email ?? '').trim() ? `E-mail: ${sendRow.customer_email}` : 'Cliente sem e-mail cadastrado.'}
+            </p>
+            <SllField label="Mensagem" className="w-full">
+              <textarea className={sllFieldCls} rows={6} value={sendMsg} onChange={(e) => setSendMsg(e.target.value)} />
+            </SllField>
+            <p className="text-xs text-[color:var(--sll-b-tx-400)]">O WhatsApp e o app de e-mail abrem com a mensagem pronta; você confirma o envio lá.</p>
+          </div>
+        )}
       </SllModal>
 
       <DispatchDialog row={dispatchRow} onClose={() => setDispatchRow(null)} onDone={() => void reload()} />

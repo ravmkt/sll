@@ -42,3 +42,6 @@ verify_jwt = false
 
 [functions.melhorenvio-quote]
 verify_jwt = false
+
+[functions.gestor-me-label]
+verify_jwt = false
