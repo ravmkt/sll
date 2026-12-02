@@ -167,7 +167,7 @@ window.SLL_MEDIDAS = {
   .r svg{height:230px;width:auto;display:block}
   .mq{display:block;position:relative}
   .l .mq{width:100%;height:100%}
-  .r .mq{width:150px;height:200px;flex:none}
+  .r .mq{width:auto;height:210px;flex:none;display:flex;justify-content:center}.r .mq canvas{width:auto;height:210px;max-width:100%}.rs{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:16px;align-items:center;margin:6px 0}.rl{display:flex;flex-direction:column;align-items:center}.rl .btn{white-space:nowrap;margin-top:10px}.st{display:flex;flex-direction:column;gap:14px;min-width:0}.si{font-size:13px;line-height:1.3}.si b{white-space:nowrap}.si .pill{display:inline-block;margin-top:5px;white-space:nowrap}
   .mq canvas{width:100%;height:100%;object-fit:contain;display:block;mix-blend-mode:multiply}
   .r .big{width:84px;height:84px}
   .r>*{flex-shrink:0}
@@ -413,8 +413,8 @@ window.SLL_MEDIDAS = {
       return `<div class="grid"><div class="l">${imgBox()}</div><div class="r">
         ${tabs()}
         <div class="tag">${tag}${list().length > 1 ? ' · ' + esc(tabName(chart()).toUpperCase()) : ''}</div>
-        <div class="row" style="gap:14px;align-items:center;flex-wrap:nowrap;justify-content:center"><div><div class="big">${esc(S.size)}</div><button class="btn s" style="margin-top:8px" data-act="tobody">Editar medidas</button></div><div id="bd">${bodySvg(row)}</div>
-        <div style="display:flex;flex-direction:column;gap:10px">${sts.map(([k, s]) => `<div style="font-size:13px"><b>${lbl(k)} (${val(k)} cm)</b><br><span class="pill ${s.c}1">${s.t}</span></div>`).join('')}</div></div>
+        <div class="rs"><div class="rl"><div class="big">${esc(S.size)}</div><button class="btn s" data-act="tobody">Editar medidas</button></div><div id="bd">${bodySvg(row)}</div>
+        <div class="st">${sts.map(([k, s]) => `<div class="si"><b>${lbl(k)} (${val(k)} cm)</b><br><span class="pill ${s.c}1">${s.t}</span></div>`).join('')}</div></div>
         ${ex ? `<p style="text-align:center;font-size:12px">Medidas da peça: ${ex}</p>` : ''}
         <p style="text-align:center;font-size:12px">Prove também os tamanhos:</p>
         <div class="row" style="justify-content:center">${chips(S.size, 'pick')}</div>
