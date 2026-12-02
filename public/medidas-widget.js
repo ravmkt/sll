@@ -159,16 +159,23 @@ window.SLL_MEDIDAS = {
   *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
   .ov{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:2147483000;display:none;align-items:center;justify-content:center;padding:12px}
   .ov.on{display:flex}
-  .card{background:var(--mbg,#fff);border-radius:var(--mr,6px);border:var(--mb,0);width:100%;max-width:900px;max-height:94vh;overflow:auto;position:relative;color:#333}
+  .card{background:var(--mbg,#fff);border-radius:var(--mr,6px);border:var(--mb,0);width:100%;max-width:900px;height:min(680px,94vh);overflow:hidden;position:relative;color:#333}
+  #v{height:100%}
+  .l svg{height:min(460px,calc(94vh - 130px));width:auto;display:block}
+  .r svg{height:190px;width:auto;display:block}
+  .r>*{flex-shrink:0}
+  .r>.sc{flex:1 1 auto;min-height:0;overflow:auto}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,460px);padding:12px 16px;border-radius:8px;font-size:13px;z-index:2147483001;opacity:0;pointer-events:none;transition:opacity .2s;background:#111;color:#fff}
+  .toast.on{opacity:1}
   .x{position:absolute;top:8px;right:8px;width:34px;height:34px;border:0;border-radius:6px;background:#f2f2f2;font-size:20px;cursor:pointer;z-index:3}
-  .grid{display:grid;grid-template-columns:1fr 1fr;min-height:480px}
-  .l{padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f6f6f6;gap:10px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(0,1fr);height:100%}
+  .l{padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f6f6f6;gap:10px;min-height:0;overflow:hidden}
   .l img{max-width:100%;max-height:420px;border-radius:8px;object-fit:cover}
   .l.pz{padding:0;gap:0;justify-content:flex-start;align-items:stretch}
   .ph{position:relative;flex:1;min-height:300px}
   .l .ph img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:0}
   .hd{font-size:12px;font-weight:700;letter-spacing:.04em;color:#444;margin-top:8px}
-  .r{padding:36px 32px;display:flex;flex-direction:column;gap:14px;justify-content:center}
+  .r{padding:32px 32px 40px;display:flex;flex-direction:column;gap:14px;justify-content:center;justify-content:safe center;min-height:0;overflow:auto}
   h2{margin:0;font-size:22px;color:#444}
   p{margin:0;font-size:14px;color:#666}
   .chip{border:1px solid var(--cbc,#ccc);background:var(--cbg,#fff);color:var(--ctc,#111);border-radius:var(--cr,8px);padding:10px 22px;font-weight:600;cursor:pointer;position:relative}
@@ -178,7 +185,7 @@ window.SLL_MEDIDAS = {
   .btn{background:var(--c,#111);color:var(--bt,#fff);border:0;border-radius:6px;padding:12px 24px;font-weight:700;cursor:pointer;font-size:14px}
   .btn.g{background:#e6e6e6;color:#111}
   .btn.s{background:#fff;color:#111;border:1px solid #ccc;padding:6px 12px;font-size:12px;font-weight:500}
-  .tr{display:flex;justify-content:space-between;border-bottom:1px solid var(--tl,#e3e3e3);padding:12px 0;font-size:14px}
+  .tr{display:flex;justify-content:space-between;border-bottom:1px solid var(--tl,#e3e3e3);padding:9px 0;font-size:14px}
   .tr span:first-child{color:var(--tlc,#333)}.tr span:last-child{color:var(--tvc,#333)}
   label{font-size:13px;display:block}
   input[type=number]{border:1px solid #333;border-radius:4px;padding:8px;width:100px;font-size:14px;margin-right:6px}
@@ -193,8 +200,8 @@ window.SLL_MEDIDAS = {
   .foot{display:flex;justify-content:space-between;gap:8px;margin-top:6px}
   .sp{width:44px;height:44px;border:3px solid #ddd;border-top-color:#111;border-radius:50%;animation:s 1s linear infinite}
   @keyframes s{to{transform:rotate(360deg)}}
-  .by{position:absolute;bottom:0;right:0;width:50%;font-size:11px;color:#999;text-align:center;padding:6px}
-  @media(max-width:700px){.grid{grid-template-columns:1fr}.l{padding:14px}.l img{max-height:200px}.l.pz{padding:0}.ph{min-height:220px}.r{padding:20px}.by{position:static;width:auto}}
+  .by{position:absolute;bottom:0;right:0;width:50%;font-size:11px;color:#999;text-align:center;padding:6px;background:var(--mbg,#fff)}
+  @media(max-width:700px){.grid{grid-template-columns:1fr;grid-template-rows:210px minmax(0,1fr)}.l{padding:12px}.l img{max-height:180px}.l svg{height:186px}.l.pz{padding:0}.ph{min-height:0}.r{padding:18px 18px 34px}.by{width:100%}}
   </style><div class="ov" part="ov"><div class="card" role="dialog" aria-modal="true" aria-label="Tabela de medidas"><button class="x" data-act="close" aria-label="Fechar">×</button><div id="v"></div><div class="by">Powered by SLL Medidas</div></div></div>`;
   root.querySelector('.card').style.setProperty('--c', cfg.color);
   const ov = root.querySelector('.ov'), V = root.getElementById ? root.getElementById('v') : root.querySelector('#v');
@@ -222,29 +229,41 @@ window.SLL_MEDIDAS = {
     }).join('') + '</div>';
   };
 
-  function smooth(p) {
-    let d = '';
-    for (let i = 1; i < p.length - 1; i++) d += `Q${p[i][0]},${p[i][1]} ${(p[i][0] + p[i + 1][0]) / 2},${(p[i][1] + p[i + 1][1]) / 2} `;
-    const l = p[p.length - 1];
-    return d + `L${l[0]},${l[1]} `;
-  }
   function bodySvg(row) {
-    const bw = val('bust') * 0.27, ww = val('waist') * 0.27, hw = val('hip') * 0.27;
-    const P = [[bw * 1.08, 66], [bw, 100], [ww, 140], [hw, 188], [hw * 0.8, 250], [hw * 0.58, 318]];
-    const L = P.map(([x, y]) => [100 - x, y]), R = P.map(([x, y]) => [100 + x, y]).reverse();
-    const skin = mc().body_fill;
-    const band = (k, y) => {
-      if (!row || !row.measures[k]) return '';
-      const w = (val(k) * 0.27) * 2 + 8;
-      return `<rect x="${100 - w / 2}" y="${y}" width="${w}" height="6" rx="3" fill="${COL[status(k, row).c]}" opacity=".92"/>`;
+    const male = S.gender === 'M', K = 0.39;
+    const bw = val('bust') * K, ww = val('waist') * K, hw = val('hip') * K * 1.04;
+    const sw = Math.min(56, Math.max(38, 40 + (val('bust') - 80) * 0.25)) + (male ? 8 : 0);
+    const el = ww + 12, wr = hw + 8, skin = mc().body_fill, gx = wr + 10;
+    const half = (s) => {
+      const X = (d) => +(100 + s * d).toFixed(1);
+      const c = (...a) => `C${X(a[0])},${a[1]} ${X(a[2])},${a[3]} ${X(a[4])},${a[5]}`;
+      const l = (dx, y) => `L${X(dx)},${y}`;
+      return {
+        torso: [`M${X(0)},54`, l(7, 54), c(7, 62, 7, 68, 9, 71), c(22, 73, sw - 8, 74, sw, 79),
+          c(sw + 1, 86, bw + 3, 92, bw + 1, 106), c(bw, 118, ww + 3, 138, ww, 158),
+          c(ww - 1, 176, hw + 1, 188, hw, 206), c(hw - 1, 222, hw - 4, 232, hw - 6, 246),
+          c(hw - 8, 270, 26, 290, 24, 312), c(22, 335, 17, 355, 15, 380), l(16, 390),
+          c(22, 393, 23, 396, 22, 398), l(4, 398), l(4, 380), c(4, 355, 3, 335, 4, 312),
+          c(4, 285, 2, 262, 1, 240), l(0, 238), 'Z'].join(' '),
+        arm: [`M${X(sw - 8)},77`, c(sw + 3, 76, sw + 8, 86, sw + 7, 100), c(sw + 6, 124, el + 6, 138, el + 6, 158),
+          c(el + 6, 180, wr + 4, 196, wr + 4, 214), c(wr + 5, 224, wr + 6, 232, wr + 3, 240),
+          c(wr, 246, wr - 5, 246, wr - 5, 238), c(wr - 5, 228, wr - 4, 222, wr - 4, 214),
+          c(wr - 4, 196, el - 6, 180, el - 6, 158), c(el - 6, 138, bw - 1, 126, bw - 3, 104), 'Z'].join(' ')
+      };
     };
-    return `<svg viewBox="0 0 200 330" width="190" aria-hidden="true">
-      <path d="M${100 - bw * 1.08 - 3},72 L${100 - hw - 16},205" stroke="${skin}" stroke-width="11" stroke-linecap="round"/>
-      <path d="M${100 + bw * 1.08 + 3},72 L${100 + hw + 16},205" stroke="${skin}" stroke-width="11" stroke-linecap="round"/>
-      <rect x="93" y="46" width="14" height="22" fill="${skin}"/><ellipse cx="100" cy="30" rx="18" ry="22" fill="${skin}"/>
-      <path d="M${L[0][0]},${L[0][1]} ${smooth(L)} L${R[0][0]},${R[0][1]} ${smooth(R)} Z" fill="${skin}"/>
-      <line x1="100" y1="215" x2="100" y2="318" stroke="#d3a98a" stroke-width="1.5"/>
-      ${band('bust', 97)}${band('waist', 137)}${band('hip', 185)}</svg>`;
+    const H = [half(1), half(-1)];
+    const shapes = (fill, st) => `<g fill="${fill}" ${st}>`
+      + H.map((h) => `<path d="${h.torso}"/>`).join('')
+      + '<ellipse cx="100" cy="34" rx="14.5" ry="19"/>'
+      + H.map((h) => `<path d="${h.arm}"/>`).join('') + '</g>';
+    const band = (k, y, w) => (!row || !row.measures[k]) ? ''
+      : `<rect x="${100 - w - 5}" y="${y - 2.5}" width="${(w + 5) * 2}" height="5" rx="2.5" fill="${COL[status(k, row).c]}" stroke="#fff" stroke-width="1"/>`;
+    return `<svg viewBox="0 0 200 402" aria-hidden="true"><defs>
+      <linearGradient id="sllg" gradientUnits="userSpaceOnUse" x1="${100 - gx}" x2="${100 + gx}" y1="0" y2="0">
+      <stop offset="0" stop-color="#000" stop-opacity=".16"/><stop offset=".5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".16"/></linearGradient></defs>
+      <ellipse cx="100" cy="399" rx="40" ry="3" fill="#000" opacity=".08"/>
+      ${shapes(skin, `stroke="${skin}" stroke-width=".6"`)}${shapes('url(#sllg)', '')}
+      ${band('bust', 114, bw)}${band('waist', 158, ww)}${band('hip', 206, hw)}</svg>`;
   }
 
   const screens = {
@@ -254,7 +273,7 @@ window.SLL_MEDIDAS = {
         ${tabs()}
         <p style="text-align:center;font-size:${+mc().title_size || 14}px;color:${esc(mc().title_color)}">${esc(mc().title_text)}</p>
         <div class="row" style="justify-content:center">${chips(r.size, 'view')}</div>
-        ${tableBody(r)}
+        <div class="sc">${tableBody(r)}</div>
         <button class="btn" data-act="toform">${esc(mc().tryon_title)}</button></div></div>`;
     },
     form() {
@@ -292,7 +311,7 @@ window.SLL_MEDIDAS = {
         ${ex ? `<p style="text-align:center;font-size:12px">Medidas da peça: ${ex}</p>` : ''}
         <p style="text-align:center;font-size:12px">Prove também os tamanhos:</p>
         <div class="row" style="justify-content:center">${chips(S.size, 'pick')}</div>
-        <div class="foot"><button class="btn g" data-act="close">Fechar</button><button class="btn" data-act="select">Selecionar tamanho ${esc(S.size)}${list().length > 1 ? ' (' + esc(tabName(chart())) + ')' : ''}</button></div></div></div>`;
+        <div class="err">${esc(S.err)}</div><div class="foot"><button class="btn g" data-act="close">Fechar</button><button class="btn" data-act="select">Selecionar tamanho ${esc(S.size)}${list().length > 1 ? ' (' + esc(tabName(chart())) + ')' : ''}</button></div></div></div>`;
     }
   };
 
@@ -305,23 +324,56 @@ window.SLL_MEDIDAS = {
   const go = (s) => { S.screen = s; render(); };
 
   /* ---------- ações ---------- */
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toUpperCase();
+  const tokens = (txt) => { const t = norm(txt); return [t].concat(t.split(/\s*[-\u2013\u2014|]\s*/)); };
+  const findBy = (items, text, size, equiv) => {
+    const a = norm(size), b = norm(equiv);
+    return items.find((i) => tokens(text(i)).includes(a)) || (b ? items.find((i) => tokens(text(i)).includes(b)) : null);
+  };
+  function setSelect(el, value) {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(el, value);
+    ['input', 'change'].forEach((n) => el.dispatchEvent(new Event(n, { bubbles: true })));
+  }
   function pickOnPage(size, all) {
-    let ok = false;
-    if (cfg.sizeSelector) {
-      const el = [...document.querySelectorAll(cfg.sizeSelector)].find((e) => e.textContent.trim().toUpperCase() === size.toUpperCase());
-      if (el) { el.click(); ok = true; }
+    const equiv = eqv(rowOf(size) || {});
+    const sels = [cfg.sizeSelector, 'select[name$="-Tamanho"]', 'select[name*="amanho" i]', 'select[name*="size" i]'].filter(Boolean);
+    let target = null;
+    for (const sel of sels) {
+      let nodes = [];
+      try { nodes = [...document.querySelectorAll(sel)]; } catch (e) { continue; }
+      const selects = nodes.filter((n) => n.tagName === 'SELECT');
+      if (selects.length) {
+        for (const el of selects) {
+          const opts = [...el.options].filter((o) => o.value && o.value !== '0');
+          const o = findBy(opts, (x) => x.textContent, size, equiv);
+          if (o) { setSelect(el, o.value); target = el; break; }
+        }
+      } else {
+        const n = findBy(nodes, (x) => x.textContent, size, equiv);
+        if (n) { n.click(); target = n; }
+      }
+      if (target) break;
     }
-    document.dispatchEvent(new CustomEvent('sll:size-selected', { detail: { size, applied: ok, sizes: all || {} } }));
-    return ok;
+    document.dispatchEvent(new CustomEvent('sll:size-selected', { detail: { size, applied: !!target, sizes: all || {} } }));
+    return target;
+  }
+  let tt = 0;
+  function toast(msg) {
+    let t = root.querySelector('.toast');
+    if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); root.appendChild(t); }
+    t.style.background = mc().tryon_btn_bg; t.style.color = mc().tryon_btn_color;
+    t.textContent = msg; t.classList.add('on');
+    clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 6000);
   }
 
   const actions = {
-    close() { ov.classList.remove('on'); document.documentElement.style.overflow = ''; },
+    close() { S.err = ''; ov.classList.remove('on'); document.documentElement.style.overflow = ''; },
     view(t) { S.view = t.dataset.v; render(); },
     toform() { S.err = ''; go('form'); },
     totable() { go('table'); },
     gender(t) { readForm(); S.gender = t.dataset.v; S.ci = 0; S.sizes = {}; S.view = chart().rows[0].size; render(); },
     tab(t) {
+      S.err = '';
       S.ci = +t.dataset.v;
       if (S.screen === 'result') S.size = S.sizes[S.ci] || bestSize();
       else S.view = chart().rows[0].size;
@@ -343,8 +395,18 @@ window.SLL_MEDIDAS = {
         track('result', { recommended_size: S.size, recommended_sizes: sizesByName(), gender: S.gender, height_cm: +S.h, weight_kg: +S.w, age: +S.age, fit_pref: S.pref });
       }, 1100);
     },
-    pick(t) { S.size = t.dataset.v; S.sizes[S.ci] = S.size; render(); track('try_size', { size: S.size }); },
-    select() { const ok = pickOnPage(S.size, sizesByName()); track('select_size', { size: S.size, sizes: sizesByName(), applied: ok }); actions.close(); }
+    pick(t) { S.err = ''; S.size = t.dataset.v; S.sizes[S.ci] = S.size; render(); track('try_size', { size: S.size }); },
+    select() {
+      const el = pickOnPage(S.size, sizesByName());
+      track('select_size', { size: S.size, sizes: sizesByName(), applied: !!el });
+      if (!el) { S.err = 'Não encontramos o tamanho ' + S.size + ' nesta página. Escolha-o manualmente na página do produto.'; render(); return; }
+      const others = list().map((c, i) => [tabName(c), S.sizes[i]]).filter(([, s], i) => i !== S.ci && s && s !== S.size);
+      const piece = list().length > 1 ? ' (' + tabName(chart()) + ')' : '';
+      actions.close();
+      (el.offsetParent ? el : (el.parentElement || el)).scrollIntoView({ behavior: 'smooth', block: 'center' });
+      toast('Tamanho ' + S.size + piece + ' selecionado.' + (others.length
+        ? ' Recomendado para ' + others.map(([n, s]) => n + ': ' + s).join(', ') + '. Este produto tem um único tamanho para o conjunto.' : ''));
+    }
   };
 
   function readForm() {
