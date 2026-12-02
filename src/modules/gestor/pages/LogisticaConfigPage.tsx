@@ -9,6 +9,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import { listShippingOptions, saveShippingOptions } from '../services/logisticaFrete';
 import type { CepRange, ShippingOptionRow, ShippingOptionsData } from '../services/logisticaFrete';
 import MelhorEnvioCard from '../components/MelhorEnvioCard';
+import FretesVinculosCard from '../components/FretesVinculosCard';
 
 type RegionScope = 'all' | 'states' | 'cep_ranges';
 
@@ -373,6 +374,8 @@ export default function LogisticaConfigPage() {
           </button>
         )}
       </section>
+
+      {storeId && <FretesVinculosCard storeId={storeId} canEdit={canEdit} />}
 
       {storeId && <MelhorEnvioCard storeId={storeId} canEdit={canEdit} />}
 

@@ -95,10 +95,11 @@ const hoursSince = (iso: string | null | undefined): number | null => {
 };
 const ageLabel = (h: number): string => (h < 1 ? 'agora' : h < 24 ? `há ${Math.floor(h)}h` : `há ${Math.floor(h / 24)}d`);
 
+const shippingLabelOf = (r: Row): string | null => (r as Row & { shipping_label?: string | null }).shipping_label ?? null;
 const carrierOf = (r: Row): string => {
   if (r.kind === 'counter') return 'Balcão';
   if (r.kind === 'pickup') return 'Retirada na loja';
-  return r.shipping_provider || r.shipping_service || 'Sem transportadora';
+  return shippingLabelOf(r) || r.shipping_provider || r.shipping_service || 'Sem transportadora';
 };
 
 const SORTERS: Record<SortKey, (r: Row) => string | number> = {
@@ -162,7 +163,7 @@ const trackingMessage = (r: Row): string => {
   const first = String(r.customer_name || '').trim().split(' ')[0];
   const lines = [
     `Olá${first ? ', ' + first : ''}! Seu pedido #${r.number} foi enviado.`,
-    `Transportadora: ${r.shipping_provider || r.shipping_service || '-'}`,
+    `Transportadora: ${shippingLabelOf(r) || r.shipping_provider || r.shipping_service || '-'}`,
     `Código de rastreio: ${r.tracking_code ?? ''}`,
   ];
   if (r.tracking_url) lines.push(`Acompanhe: ${r.tracking_url}`);
