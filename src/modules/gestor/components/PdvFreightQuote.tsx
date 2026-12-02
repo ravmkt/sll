@@ -24,8 +24,8 @@ type QuoteOption = {
   days_max: number | null;
 };
 
-export type FreightPick = { provider: string; service: string };
-type Row = { key: string; title: string; subtitle: string; price: number; estimated: boolean; provider: string; service: string };
+export type FreightPick = { provider: string; service: string; serviceId?: number | null };
+type Row = { key: string; title: string; subtitle: string; price: number; estimated: boolean; provider: string; service: string; serviceId?: number | null };
 
 const maskZip = (v: string) => {
   const d = v.replace(/\D/g, '').slice(0, 8);
@@ -67,6 +67,7 @@ async function fetchMelhorEnvio(
       estimated: true,
       provider: o.company,
       service: o.name,
+      serviceId: o.service_id,
     })),
     estimatedItems: Number(data?.estimated_items ?? 0),
   };
@@ -166,7 +167,7 @@ export default function PdvFreightQuote({ storeId, items, disabled, onSelect, pr
   const pick = (r: Row) => {
     pickedRef.current = r.key;
     setPicked(r.key);
-    onSelectRef.current(r.price, { provider: r.provider, service: r.service });
+    onSelectRef.current(r.price, { provider: r.provider, service: r.service, serviceId: r.serviceId ?? null });
   };
 
   const hasEstimated = rows.some((r) => r.estimated);

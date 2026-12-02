@@ -21,7 +21,7 @@ export interface PdvSaleInput {
   /** Frete grátis: o servidor zera o frete e confere se o vendedor pode. */
   freeShipping?: boolean;
   payments: PdvPaymentInput[];
-  sendToExpedition?: boolean; shippingProvider?: string | null; shippingService?: string | null;
+  sendToExpedition?: boolean; shippingProvider?: string | null; shippingService?: string | null; shippingServiceId?: number | null;
   sellerId?: string | null;
   warehouseId?: string | null;
   note?: string | null;
@@ -69,6 +69,7 @@ async function enqueueSale(i: PdvSaleInput): Promise<PdvSaleResult> {
     sendToExpedition: !!i.sendToExpedition,
     shippingProvider: i.shippingProvider ?? null,
     shippingService: i.shippingService ?? null,
+    shippingServiceId: i.shippingServiceId ?? null,
     sellerId: i.sellerId ?? null,
     warehouseId: i.warehouseId ?? null,
     note: i.note ?? null,
@@ -111,6 +112,7 @@ export async function createPdvSale(i: PdvSaleInput): Promise<PdvSaleResult> {
       p_send_to_expedition: !!i.sendToExpedition,
       p_shipping_provider: i.shippingProvider ?? null,
       p_shipping_service: i.shippingService ?? null,
+      p_shipping_service_id: i.shippingServiceId ?? null,
       p_seller: i.sellerId ?? null,
       p_warehouse: i.warehouseId ?? null,
       p_note: i.note ?? null,

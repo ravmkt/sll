@@ -15,10 +15,12 @@ export type CustomerRow = {
   first_order_at: string | null; last_order_at: string | null; days_since_last: number | null; first_channel: string | null;
 };
 
+export type SocialLinks = Record<string, string>;
+
 export type CustomerFull = {
   id: string; name: string; email: string | null; phone: string | null; document: string | null; birth_date: string | null;
   zip: string | null; street: string | null; number: string | null; complement: string | null; district: string | null;
-  city: string | null; state: string | null; tags: string[]; notes: string | null; source_platform: string | null;
+  city: string | null; state: string | null; tags: string[]; notes: string | null; source_platform: string | null; profession?: string | null; social_links?: SocialLinks;
   accepts_marketing: boolean; accepts_whatsapp: boolean;
 };
 
@@ -98,6 +100,8 @@ export async function getCustomerOrders(id: string) {
 export async function saveCustomer(storeId: string, id: string | null, f: Omit<CustomerFull, 'id' | 'source_platform'>, prev?: CustomerFull | null) {
   const now = new Date().toISOString();
   const clean = (s: string | null) => (s && s.trim() ? s.trim() : null);
+  const cleanLinks = (o: SocialLinks): SocialLinks =>
+    Object.fromEntries(Object.entries(o).map(([k, v]): [string, string] => [k, (v ?? '').trim()]).filter(([, v]) => v));
   const payload = {
     name: f.name.trim(),
     email: clean(f.email) ? clean(f.email)!.toLowerCase() : null,
@@ -105,6 +109,8 @@ export async function saveCustomer(storeId: string, id: string | null, f: Omit<C
     zip: clean(f.zip), street: clean(f.street), number: clean(f.number), complement: clean(f.complement),
     district: clean(f.district), city: clean(f.city), state: f.state ? f.state.trim().toUpperCase() : null,
     tags: f.tags, notes: clean(f.notes),
+    profession: f.profession === undefined ? undefined : clean(f.profession),
+    social_links: f.social_links === undefined ? undefined : cleanLinks(f.social_links),
     accepts_marketing: f.accepts_marketing,
     accepts_marketing_at: f.accepts_marketing !== (prev?.accepts_marketing ?? false) ? now : undefined,
     accepts_whatsapp: f.accepts_whatsapp,

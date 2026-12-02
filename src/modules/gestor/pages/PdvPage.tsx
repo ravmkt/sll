@@ -415,7 +415,7 @@ export default function PdvPage() {
         }],
         sendToExpedition: toExp || ship > 0 || (shipping !== '' && freightPick != null),
         shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
-        shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
+        shippingService: shipping !== '' ? (freightPick?.service ?? null) : null, shippingServiceId: shipping !== '' ? (freightPick?.serviceId ?? null) : null,
         note: saleNote,
         idemKey: idem.current,
         warehouseId: warehouse,
