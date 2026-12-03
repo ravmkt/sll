@@ -1,0 +1,359 @@
+import StreamSellLanding from '@/pages/landing/StreamSellLanding';
+import BuilderListPage from '@/modules/builder/pages/BuilderListPage';
+import BuilderEditorPage from '@/modules/builder/pages/BuilderEditorPage';
+import RadarRoutes from '@/pages/radar/RadarRoutes';
+import LiveCockpitRedirect from '@/pages/streamsell/LiveCockpitRedirect';
+import VidlyticsLanding from '@/pages/landing/VidlyticsLanding';
+import CheckoutIntentWatcher from '@/components/auth/CheckoutIntentWatcher';
+import AuthRedirect from '@/components/auth/AuthRedirect';
+import PrivacyPage from "@/pages/legal/PrivacyPage";
+import AboutPage from "@/pages/legal/AboutPage";
+import TermsPage from "@/pages/legal/TermsPage";
+import ExclusaoDadosPage from "@/pages/legal/ExclusaoDadosPage";
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { OnboardingGuard } from '@/components/onboarding/OnboardingGuard';
+import { SocialPopupOverlay } from '@/components/SocialPopupOverlay';
+import { Toaster } from 'sonner';
+import ScrollToTop from '@/components/layout/ScrollToTop';
+import { useAuth } from './contexts/AuthContext';
+import { LojaProvider } from './contexts/LojaContext';
+import { OnboardingModal } from './components/OnboardingModal';
+import { CommentAlertModal } from './components/alerts/CommentAlerts';
+import NoahChatWidget from '@/components/support/NoahChatWidget';
+import { SubscriptionGate } from './components/auth/SubscriptionGate';
+import { ModuleGate } from './components/auth/ModuleGate';
+import { AdminGuard } from '@/components/admin/AdminGuard';
+import { GlobalTrialBanner } from '@/components/layout/GlobalTrialBanner';
+import TrialExpiredModal from '@/components/layout/TrialExpiredModal';
+import AdminMasterPage from '@/pages/admin/AdminMasterPage';
+import DashboardShell from '@/components/layout/DashboardShell';
+const LandingHub = lazy(() => import("@/pages/LandingHub"));
+
+// Carregamento sob demanda (Code-Splitting via React.lazy)
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const BillingSuccess = lazy(() => import('./pages/checkout/BillingSuccess'));
+const CheckoutIdRedirect = lazy(() => import('./pages/checkout/CheckoutIdRedirect'));
+const Metricas = lazy(() => import('./pages/Metricas'));
+const Login = lazy(() => import('./pages/auth/Login'));
+const Vidlytics = lazy(() => import('./pages/modules/Vidlytics'));
+const StreamSell = lazy(() => import('./pages/modules/StreamSell'));
+const LiveAdminPage = lazy(() => import('./pages/modules/LiveAdminPage'));
+const LiveCockpit = lazy(() => import('./pages/streamsell/LiveCockpit'));
+const StreamDestinos = lazy(() => import('./pages/streamsell/Destinos'));
+const StreamSellLayout = lazy(() => import('./components/streamsell/StreamSellLayout'));
+const LegacyLiveRedirect = lazy(() => import('./pages/streamsell/LegacyLiveRedirect'));
+const Products = lazy(() => import('./pages/Products'));
+const Medidas = lazy(() => import('./pages/Medidas'));
+const IndicaEGanha = lazy(() => import('./pages/afiliados/IndicaEGanha'));
+const ClubeRules = lazy(() => import('./pages/afiliados/ClubeRules'));
+const SettingsPage = lazy(() => import('./pages/configuracoes/SettingsPage'));
+const Assinaturas = lazy(() => import('./pages/assinaturas/Assinaturas'));
+const Planos = lazy(() => import('./pages/planos/Planos'));
+const Checkout = lazy(() => import('./pages/checkout/CheckoutPage'));
+const PlanosGatePage = lazy(() => import('./pages/planos/PlanosGatePage'));
+const IntegrationPage = lazy(() => import('./pages/integracao/IntegrationPage'));
+const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
+const OnboardingPage = lazy(() => import('./pages/onboarding/OnboardingPage'));
+const DicasNoah = lazy(() => import('./pages/dicas/DicasNoah'));
+const InstagramCallback = lazy(() => import('./pages/auth/InstagramCallback'));
+const IdeasBoard = lazy(() => import('@/pages/IdeasBoard'));
+
+function PageLoader() {
+  return (
+    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50">
+      <div className="w-10 h-10 border-4 border-[#0094eb]/20 border-t-[#0094eb] rounded-full animate-spin mb-4" />
+      <span className="text-sm font-medium text-gray-600 tracking-wide">
+        Carregando SLL Hub...
+      </span>
+    </div>
+  );
+}
+
+function AppRoutes() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <PageLoader />;
+  }
+
+  return (
+    <Suspense fallback={<PageLoader />}>
+      {/* Modal de Onboarding: só aparece se needsOnboarding for true */}
+      {user && <OnboardingModal />}
+      {user && <CommentAlertModal />}
+      {user && <NoahChatWidget />}
+      {user && <GlobalTrialBanner />}
+      {user && <TrialExpiredModal />}
+
+      <><CheckoutIntentWatcher /><OnboardingGuard /><SocialPopupOverlay /><ScrollToTop />
+      <DashboardShell>
+          <Routes>
+        <Route path="/sobre" element={<AboutPage />} />
+        <Route path="/privacidade" element={<PrivacyPage />} />
+        <Route path="/termos" element={<TermsPage />} />
+            <Route path="/exclusao-de-dados" element={<ExclusaoDadosPage />} />
+            <Route path="/term" element={<Navigate to="/termos" replace />} />
+        <Route path="/" element={user ? <AuthRedirect /> : <Suspense fallback={null}><LandingHub /></Suspense>} />
+        <Route path="/dashboard/products" element={<Navigate to="/dashboard/produtos" replace />} />
+        <Route path="/auth" element={user ? <AuthRedirect /> : <Login />} />
+        <Route path="/auth/instagram/callback" element={<InstagramCallback />} />
+
+        {/* Landing Page de Bloqueio/Upgrade (Acessível a usuários logados) */}
+        <Route
+          path="/planos-bloqueio"
+          element={user ? <PlanosGatePage /> : <Navigate to="/auth" replace />}
+        />
+
+        {/* Área de Planos e Assinaturas (Sempre acessível para permitir contratação) */}
+        <Route
+          path="/dashboard/planos"
+          element={user ? <Planos /> : <Navigate to="/auth" replace />}
+        />
+        <Route
+          path="/dashboard/assinaturas"
+          element={user ? <Assinaturas /> : <Navigate to="/auth" replace />}
+        />
+
+        {/* Checkout próprio: cupom + dados fiscais antes de ir ao Asaas */}
+        <Route
+          path="/dashboard/checkout"
+          element={user ? <Checkout /> : <Navigate to="/auth" replace />}
+        />
+
+        {/* Rotas Operacionais Protegidas pelo SubscriptionGate */}
+        <Route
+          path="/dashboard"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <Dashboard />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route
+          path="/dashboard/modules/vidlytics"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <ModuleGate moduleKey="vidlytics"><Vidlytics /></ModuleGate>
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route path="/stream-sell" element={<StreamSellLanding />} />
+        <Route path="/stream-sell/destinos" element={<Navigate to="/dashboard/modules/stream-sell/destinos" replace />} />
+        <Route path="/stream-sell/live/:id/admin" element={<LegacyLiveRedirect to="/dashboard/modules/stream-sell/live/:id/admin" />} />
+        <Route path="/stream-sell/live/:id/estudio" element={<LegacyLiveRedirect to="/dashboard/modules/stream-sell/live/:id/cockpit" />} />
+        <Route path="/stream-sell/live/:id/cockpit" element={<LiveCockpitRedirect />} />
+        <Route path="/dashboard/modules/live-commerce" element={<LegacyLiveRedirect to="/dashboard/modules/stream-sell" />} />
+            <Route path="/dashboard/modules/live-commerce/admin/:id" element={<LegacyLiveRedirect to="/dashboard/modules/stream-sell/live/:id/admin" />} />
+            <Route
+              path="/dashboard/modules/stream-sell/live/:id/estudio"
+              element={
+                user ? (
+                  <SubscriptionGate>
+                    <ModuleGate moduleKey="stream_sell"><StreamSellLayout><LiveCockpit /></StreamSellLayout></ModuleGate>
+                  </SubscriptionGate>
+                ) : (
+                  <Navigate to="/auth" replace />
+                )
+              }
+            />
+            <Route
+              path="/dashboard/modules/stream-sell/destinos"
+              element={
+                user ? (
+                  <SubscriptionGate>
+                    <ModuleGate moduleKey="stream_sell"><StreamSellLayout><StreamDestinos /></StreamSellLayout></ModuleGate>
+                  </SubscriptionGate>
+                ) : (
+                  <Navigate to="/auth" replace />
+                )
+              }
+            />
+            <Route
+          path="/dashboard/modules/stream-sell"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <ModuleGate moduleKey="stream_sell"><StreamSell /></ModuleGate>
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route
+          path="/dashboard/modules/stream-sell/live/:id/admin"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <ModuleGate moduleKey="stream_sell"><LiveAdminPage /></ModuleGate>
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route
+          path="/dashboard/produtos"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <Products />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route
+          path="/dashboard/medidas"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <Medidas />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route
+          path="/dashboard/afiliados"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <IndicaEGanha />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route
+          path="/dashboard/settings"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <SettingsPage />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route
+          path="/dashboard/modules"
+          element={<Navigate to="/dashboard/modules/vidlytics" replace />}
+        />
+        <Route
+          path="/dashboard/integracao"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <IntegrationPage />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+
+        {/* SLL Master (SuperAdmin): protegido pelo AdminGuard, fora do SubscriptionGate */}
+        <Route
+          path="/admin-master"
+          element={
+            user ? (
+              <AdminGuard>
+                <AdminMasterPage />
+              </AdminGuard>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+
+        <Route path="/vidlytics" element={<VidlyticsLanding />} />
+              <Route path="/dashboard/dicas/vidlytics" element={<Navigate to="/dashboard/insights-noah" replace />} />
+        <Route
+          path="/dashboard/insights-noah"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <DicasNoah />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route
+          path="/dashboard/afiliados/regras"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <ClubeRules />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route path="/dashboard/pedidos-dos-lojistas" element={user ? <IdeasBoard /> : <Navigate to="/auth" replace />} />
+        <Route path="/dashboard/onboarding" element={user ? <OnboardingPage /> : <Navigate to="/auth" replace />} />
+        <Route
+          path="/dashboard/dicas"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <DicasNoah />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+      <Route path="/metricas" element={<Navigate to="/dashboard/metricas" replace />} />
+      <Route path="/relatorios" element={<Navigate to="/dashboard/metricas" replace />} />
+      <Route
+          path="/dashboard/metricas"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <Metricas />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
+        <Route path="/billing/plans" element={<Navigate to="/dashboard/planos" replace />} />
+        <Route path="/billing/success" element={user ? <BillingSuccess /> : <Navigate to="/auth" replace />} />
+        <Route path="/checkout/:id" element={user ? <CheckoutIdRedirect /> : <Navigate to="/auth" replace />} />
+        <Route path="/redefinir-senha" element={<ResetPassword />} />
+        <Route path="/dashboard/modules/radar/*" element={user ? (<SubscriptionGate><ModuleGate moduleKey="radar"><RadarRoutes /></ModuleGate></SubscriptionGate>) : <Navigate to="/auth" replace />} />
+        <Route path="/dashboard/modules/builder" element={user ? <ModuleGate moduleKey="builder"><BuilderListPage /></ModuleGate> : <Navigate to="/auth" replace />} />
+        <Route path="/dashboard/modules/builder/:id" element={user ? <ModuleGate moduleKey="builder"><BuilderEditorPage /></ModuleGate> : <Navigate to="/auth" replace />} />
+        <Route path="*" element={<Navigate to="/auth" replace />} />
+    </Routes></DashboardShell></>
+    </Suspense>
+  );
+}
+
+export default function App() {
+  return (
+    <Router>
+      <LojaProvider>
+        <AppRoutes />
+        <Toaster richColors position="top-right" />
+      </LojaProvider>
+    </Router>
+  );
+}
