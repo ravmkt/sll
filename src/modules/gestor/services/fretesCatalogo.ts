@@ -36,6 +36,8 @@ export interface ShippingAlias {
   raw_provider: string | null;
   raw_service: string;
   source: string;
+  channels?: string | null;
+  pedidos?: number;
 }
 
 export interface ShippingCatalog {
@@ -50,6 +52,7 @@ export interface UnlinkedShipping {
   pedidos: number;
   ultimo: string | null;
   pedido_exemplo: string | null;
+  channels?: string | null;
 }
 
 export interface ShippingMethodInput {
