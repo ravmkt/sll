@@ -15,7 +15,7 @@ import { normalizeHex } from '../services/statusColor';
 import StatusTransitionsSection from '../components/StatusTransitionsSection';
 
 const STAGES: { value: BaseStage; label: string }[] = [
-  { value: 'pending', label: 'Pendente' },
+  { value: 'pending', label: 'A separar' },
   { value: 'production', label: 'Em produção' },
   { value: 'separating', label: 'Separação' },
   { value: 'ready', label: 'Pronto' },
@@ -135,13 +135,13 @@ export default function OrderStatusConfigPage() {
       render: (s) => {
         if (!form || !isEditing(s)) {
           return (
-            <div className={cn('flex justify-center', !s.active && 'opacity-50')}>
+            <div className={cn('mx-auto flex min-h-[2.75rem] w-[26rem] items-center justify-center', !s.active && 'opacity-50')}>
               <OrderStatusTag name={s.name} tone={s.tone} colorHex={s.color_hex} />
             </div>
           );
         }
         return (
-          <div className="flex items-center justify-center gap-2">
+          <div className="mx-auto flex min-h-[2.75rem] w-[26rem] items-center justify-center gap-2">
             <input
               type="color" aria-label="Escolher cor"
               value={previewHex ?? PICKER_FALLBACK}
@@ -149,7 +149,7 @@ export default function OrderStatusConfigPage() {
               className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-[color:var(--sll-border)] bg-transparent"
             />
             <input
-              autoFocus className={cn(fieldCls, 'min-w-[10rem]')} value={form.name} maxLength={40}
+              autoFocus className={cn(fieldCls, 'min-w-0 flex-1')} value={form.name} maxLength={40}
               disabled={form.system} placeholder="Nome do status"
               onChange={(e) => patchForm({ name: e.target.value })}
               onKeyDown={(e) => {
@@ -162,7 +162,7 @@ export default function OrderStatusConfigPage() {
                 <RotateCcw size={15} />
               </button>
             )}
-            <OrderStatusTag name={form.name.trim() || 'Status'} tone={form.tone} colorHex={previewHex} />
+            <span className="shrink-0"><OrderStatusTag name={form.name.trim() || 'Status'} tone={form.tone} colorHex={previewHex} /></span>
           </div>
         );
       },
@@ -171,11 +171,15 @@ export default function OrderStatusConfigPage() {
       key: 'stage', header: 'Etapa',
       render: (s) => {
         if (!form || !isEditing(s)) {
-          return <span className="font-medium text-[color:var(--sll-text)]">{stageLabel(s)}</span>;
+          return (
+            <div className="mx-auto flex min-h-[2.75rem] w-44 items-center justify-center">
+              <span className="font-medium text-[color:var(--sll-text)]">{stageLabel(s)}</span>
+            </div>
+          );
         }
         return (
           <select
-            className={cn(fieldCls, 'min-w-[9rem]')} value={form.stage}
+            className={cn(fieldCls, 'mx-auto block w-44')} value={form.stage}
             disabled={form.system || form.isCancel}
             onChange={(e) => patchForm({ stage: e.target.value as BaseStage })}
           >
@@ -268,7 +272,7 @@ export default function OrderStatusConfigPage() {
         rowKey={(s) => s.id}
         loading={loading}
         empty="Nenhum status cadastrado."
-        minWidth="52rem"
+        minWidth="56rem"
       />
       <StatusTransitionsSection />
     </div>
