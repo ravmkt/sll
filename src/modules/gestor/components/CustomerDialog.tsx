@@ -16,6 +16,7 @@ type Form = Omit<CustomerFull, 'id' | 'source_platform' | 'tags'> & { tagsText: 
 const EMPTY: Form = {
   name: '', email: '', phone: '', document: '', birth_date: '', zip: '', street: '', number: '', complement: '',
   district: '', city: '', state: '', tagsText: '', notes: '', accepts_marketing: false, accepts_whatsapp: false,
+  profession: '', social_links: {},
 };
 
 const toForm = (c: CustomerFull): Form => ({
@@ -23,6 +24,7 @@ const toForm = (c: CustomerFull): Form => ({
   zip: c.zip ?? '', street: c.street ?? '', number: c.number ?? '', complement: c.complement ?? '', district: c.district ?? '',
   city: c.city ?? '', state: c.state ?? '', tagsText: (c.tags ?? []).join(', '), notes: c.notes ?? '',
   accepts_marketing: c.accepts_marketing, accepts_whatsapp: c.accepts_whatsapp,
+  profession: c.profession ?? '', social_links: { ...(c.social_links ?? {}) },
 });
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -67,6 +69,25 @@ const ORDER_COLS: SllColumn<CustomerOrder>[] = [
   { key: 't', header: 'Total', align: 'right', render: (o) => <span className="font-mono font-bold">{brl(o.total)}</span> },
 ];
 
+const SOCIALS: { key: string; label: string; placeholder: string }[] = [
+  { key: 'instagram', label: 'Instagram', placeholder: '@usuario ou link' },
+  { key: 'tiktok', label: 'TikTok', placeholder: '@usuario ou link' },
+  { key: 'facebook', label: 'Facebook', placeholder: 'link do perfil' },
+  { key: 'linkedin', label: 'LinkedIn', placeholder: 'link do perfil' },
+  { key: 'site', label: 'Site', placeholder: 'https://...' },
+];
+
+function socialHref(key: string, v: string): string | null {
+  const s = v.trim();
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s)) return s;
+  const h = s.replace(/^@/, '');
+  if (!/^[\w.]+$/.test(h)) return null;
+  if (key === 'instagram') return 'https://instagram.com/' + h;
+  if (key === 'tiktok') return 'https://tiktok.com/@' + h;
+  return null;
+}
+
 type Props = { storeId: string; customerId: string | null; open: boolean; onClose: () => void; onSaved: () => void };
 
 export default function CustomerDialog({ storeId, customerId, open, onClose, onSaved }: Props) {
@@ -94,6 +115,8 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   }, [open, customerId]);
 
   const set = (k: keyof Form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+  const setSocial = (k: string, v: string) =>
+    setForm((f) => ({ ...f, social_links: { ...(f.social_links ?? {}), [k]: v } }));
 
   const submit = async () => {
     if (!form.name.trim()) { setErr('Informe o nome.'); return; }
@@ -165,10 +188,25 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
             </Card>
             <Card title="Classificação">
               <div className="grid gap-3">
+                {input('Profissão', 'profession')}
                 {input('Tags (separadas por vírgula)', 'tagsText')}
                 <SllField label="Observações">
                   <textarea className={sllFieldCls} rows={3} value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} />
                 </SllField>
+              </div>
+            </Card>
+            <Card title="Redes sociais">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {SOCIALS.map((s) => (
+                  <SllField key={s.key} label={s.label}>
+                    <input
+                      className={sllFieldCls}
+                      placeholder={s.placeholder}
+                      value={form.social_links?.[s.key] ?? ''}
+                      onChange={(e) => setSocial(s.key, e.target.value)}
+                    />
+                  </SllField>
+                ))}
               </div>
             </Card>
             <Card title="Consentimento">
@@ -189,6 +227,23 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
                 <Info label="Endereço cadastral" wide>{addr || '-'}</Info>
                 <Info label="Origem">{cust.source_platform ?? '-'}</Info>
                 <Info label="Consentimento">{[cust.accepts_marketing && 'E-mail', cust.accepts_whatsapp && 'WhatsApp'].filter(Boolean).join(' + ') || 'Nenhum'}</Info>
+                <Info label="Profissão">{cust.profession || '-'}</Info>
+                <Info label="Redes sociais" wide>
+                  {SOCIALS.some((s) => cust.social_links?.[s.key]) ? (
+                    <span className="flex flex-wrap gap-x-4 gap-y-1">
+                      {SOCIALS.map((s) => {
+                        const v = cust.social_links?.[s.key];
+                        if (!v) return null;
+                        const href = socialHref(s.key, v);
+                        return href ? (
+                          <a key={s.key} href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-[color:var(--sll-b-brand)] hover:underline">{s.label}: {v}</a>
+                        ) : (
+                          <span key={s.key}>{s.label}: {v}</span>
+                        );
+                      })}
+                    </span>
+                  ) : '-'}
+                </Info>
                 <Info label="Tags" wide>{cust.tags?.length ? cust.tags.join(', ') : '-'}</Info>
                 {cust.notes && <Info label="Observações" wide><span className="whitespace-pre-wrap">{cust.notes}</span></Info>}
               </dl>
