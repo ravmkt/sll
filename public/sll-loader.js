@@ -50,6 +50,7 @@
     gamification: "gamification-widget.js",
     reviews: "reviews-widget.js",
     radar: "radar-widget.js",
+    promocoes: "roleta-widget.js",
     tryon: "tryon-widget.js",
     medidas: "medidas-widget.js",
         widgets: "widgets-widget.js",
