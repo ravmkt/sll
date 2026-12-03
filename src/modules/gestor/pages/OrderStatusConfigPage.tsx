@@ -14,6 +14,8 @@ import { listOrderStatuses, removeOrderStatus, saveOrderStatus } from '../servic
 import type { BaseStage, OrderStatus, StatusTone } from '../services/orderStatuses';
 import { normalizeHex } from '../services/statusColor';
 import StatusTransitionsSection from '../components/StatusTransitionsSection';
+import OrderTypeTabs from '../components/OrderTypeTabs';
+import type { OrderType } from '../services/statusTransitions';
 
 const STAGES: { value: BaseStage; label: string }[] = [
   { value: 'pending', label: 'A separar' },
@@ -53,25 +55,34 @@ const fieldCls = `${sllFieldCls} disabled:cursor-not-allowed disabled:opacity-60
 // Valor neutro exigido por input[type=color] (dado, nao estilo estrutural).
 const PICKER_FALLBACK = `#${'808080'}`;
 
+const SUBTITLE: Record<OrderType, string> = {
+  sale: 'Defina os status usados na lista de pedidos de venda. Os status padrão são protegidos e não podem ser editados nem removidos.',
+  purchase: 'Status dos pedidos de compra (mercadoria comprada de fornecedores). Os status padrão são protegidos; crie os seus quando precisar.',
+  production: 'Status dos pedidos de produção (fabricação). Os status padrão são protegidos; crie os seus quando precisar.',
+  service: 'Status dos pedidos de serviço (orçamento, agendamento e execução). Os status padrão são protegidos; crie os seus quando precisar.',
+};
+
 export default function OrderStatusConfigPage() {
   const { storeId, loading: lojaLoading } = useLoja();
   const [list, setList] = useState<OrderStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
+  const [type, setType] = useState<OrderType>('sale');
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
     try {
-      setList(await listOrderStatuses(storeId, false));
+      setList(await listOrderStatuses(storeId, false, type));
     } catch (e) {
       showError((e as Error).message);
     } finally {
       setLoading(false);
     }
-  }, [storeId]);
+  }, [storeId, type]);
 
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
+  useEffect(() => { setForm(null); setLoading(true); }, [type]);
 
   const openNew = () => setForm({ ...EMPTY });
   const openEdit = (s: OrderStatus) => {
@@ -98,12 +109,12 @@ export default function OrderStatusConfigPage() {
         id: form.id,
         name,
         tone: form.tone,
-        base_stage: form.isCancel ? null : form.stage,
+        base_stage: form.isCancel || type !== 'sale' ? null : form.stage,
         is_cancel: form.isCancel,
         active: form.active,
         color_hex: hex ?? null,
         description: form.description.trim() || null,
-      });
+      }, type);
       showSuccess(form.id ? 'Status atualizado.' : 'Status criado.');
       setForm(null);
       await load();
@@ -119,7 +130,7 @@ export default function OrderStatusConfigPage() {
     if (!window.confirm(`Remover o status "${s.name}"?\nSe houver pedidos usando este status, ele será arquivado em vez de excluído.`)) return;
     setBusy(true);
     try {
-      await removeOrderStatus(storeId, s.id);
+      await removeOrderStatus(storeId, s.id, type);
       showSuccess('Status removido (ou arquivado, se estava em uso).');
       if (form?.id === s.id) setForm(null);
       await load();
@@ -180,6 +191,7 @@ export default function OrderStatusConfigPage() {
         if (!form || !isEditing(s)) {
           return <div className={CELL}><span className="font-medium text-[color:var(--sll-text)]">{stageLabel(s)}</span></div>;
         }
+        if (type !== 'sale') return <div className={CELL}><span className="text-[color:var(--sll-text-muted)]">—</span></div>;
         return (
           <div className={CELL}>
             <select
@@ -267,11 +279,14 @@ export default function OrderStatusConfigPage() {
     <div className="space-y-6">
       <SllPageHeader
         title="Status dos pedidos"
-        subtitle="Defina os status usados na lista de pedidos. Os status padrão são protegidos e não podem ser editados nem removidos."
+        subtitle={SUBTITLE[type]}
         actions={(
+          <div className="flex flex-wrap items-center justify-end gap-2">
+          <OrderTypeTabs value={type} onChange={setType} disabled={busy || !!form} />
           <button type="button" className={sllBtnPrimary} onClick={openNew} disabled={busy || !!form}>
             <Plus size={16} /> Criar novo status
           </button>
+          </div>
         )}
       />
       {/* table-fixed: as colunas mantem a largura ao criar/editar */}
@@ -285,7 +300,7 @@ export default function OrderStatusConfigPage() {
           minWidth="56rem"
         />
       </div>
-      <StatusTransitionsSection />
+      <StatusTransitionsSection type={type} onTypeChange={setType} />
     </div>
   );
 }
