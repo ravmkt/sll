@@ -296,7 +296,7 @@ export default function OrdersPage() {
       render: (r) => {
         const stage = fulfillmentOf(r);
         const st = resolveOrderStatus(r, statuses, stage);
-        if (st) return <OrderStatusTag name={st.name} tone={st.tone} />;
+        if (st) return <OrderStatusTag name={st.name} tone={st.tone} colorHex={st.color_hex} />;
         return <OrderStatusBadge status={stage} pickup={r.shipping_service === undefined ? undefined : /retir/i.test(String(r.shipping_service ?? ''))} />;
       },
     },

@@ -86,7 +86,7 @@ export default function OrderStatusDialog({ ids, onClose, onDone }: Props) {
                   : 'border-[color:var(--sll-border)] hover:border-[color:var(--sll-b-brand)]',
               )}
             >
-              <OrderStatusTag name={s.name} tone={s.tone} />
+              <OrderStatusTag name={s.name} tone={s.tone} colorHex={s.color_hex} />
               {statusId === s.id && <span className="text-xs font-bold text-[color:var(--sll-b-brand)]">Selecionado</span>}
             </button>
           ))}

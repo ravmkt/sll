@@ -18,6 +18,7 @@ import ChannelsConfigPage from './pages/ChannelsConfigPage';
 import EmpresaPage from './pages/EmpresaPage';
 import PdvConfigPage from './pages/PdvConfigPage';
 import LogisticaConfigPage from './pages/LogisticaConfigPage';
+import OrderStatusConfigPage from './pages/OrderStatusConfigPage';
 
 export default function GestorRoutes() {
   return (
@@ -42,6 +43,7 @@ export default function GestorRoutes() {
         <Route path="empresa" element={<EmpresaPage />} />
         <Route path="config-pdv" element={<PdvConfigPage />} />
         <Route path="config-logistica" element={<LogisticaConfigPage />} />
+        <Route path="config-status" element={<OrderStatusConfigPage />} />
         <Route path="pdv" element={<PdvPage />} />
         {secaoRoutes}
         <Route path="*" element={<Navigate to="/dashboard/modules/gestor" replace />} />
