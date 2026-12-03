@@ -4,6 +4,7 @@ import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { listShippingOptions } from '../services/logisticaFrete';
+import { carrierProps } from '../services/carrierStyle';
 import {
   SHIPPING_KINDS, deleteShippingMethod, getShippingCatalog, linkShippingAlias,
   listUnlinkedShipping, saveShippingMethod, unlinkShippingAlias,
@@ -40,14 +41,15 @@ const TONE_CLS: Record<Tone, string> = {
   warning: 'bg-[color:color-mix(in_srgb,var(--sll-warning)_16%,transparent)] text-[color:var(--sll-warning)]',
   neutral: 'border border-[color:var(--sll-b-card-bd)] text-[color:var(--sll-b-tx-400)]',
 };
-const KIND_TONE: Record<ShippingKind, Tone> = {
-  frete_simples: 'brand',
-  retirada: 'success',
-  correios: 'brand',
-  jt: 'brand',
-  melhor_envio: 'brand',
-  transportadora: 'neutral',
-  outro: 'neutral',
+const CHANNEL_LABEL: Record<string, string> = {
+  yampi: 'Yampi', pdv: 'PDV (Gestor)', manual: 'Gestor', gestor: 'Gestor',
+};
+// Origem = canal dos pedidos (orders.channel) + integracao Melhor Envio (servicos ME_*).
+const originOf = (r: { provider: string | null; service: string; channels: string | null }): string => {
+  const parts = (r.channels ?? '').split(',').map((c) => c.trim().toLowerCase()).filter(Boolean)
+    .map((c) => CHANNEL_LABEL[c] ?? c.charAt(0).toUpperCase() + c.slice(1));
+  if (/^me_/i.test(r.service) || /melhor/i.test(r.provider ?? '')) parts.push('Melhor Envio');
+  return parts.length ? Array.from(new Set(parts)).join(' \u00b7 ') : 'N\u00e3o identificada';
 };
 const mapGrid = 'grid grid-cols-[minmax(0,1.6fr)_9rem_minmax(0,1.2fr)_2.5rem] items-center gap-3';
 const rowBase = 'rounded-xl border bg-[color:var(--sll-b-bg-100)] px-3 py-2 ';
@@ -69,6 +71,10 @@ const emptyForm = (): ShippingMethodInput => ({
 
 function Tag({ tone, children }: { tone: Tone; children: string }) {
   return <span className={tagBase + TONE_CLS[tone]}>{children}</span>;
+}
+
+function CarrierTag({ name, carrier, label }: { name: string; carrier: string | null; label: string }) {
+  return <span {...carrierProps(name, carrier)}>{label}</span>;
 }
 
 export default function FretesVinculosCard({ storeId, canEdit }: Props) {
@@ -204,14 +210,14 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
               {rawText(r.provider, r.service)}
             </p>
             <p className="sll-caption truncate">
-              {[r.channels, `${r.pedidos} pedido(s)`, r.alias?.source].filter(Boolean).join(' · ')}
+              Origem: {originOf(r)}
             </p>
           </div>
 
           <div>
             {isPending
               ? <Tag tone="warning">Sem vínculo</Tag>
-              : <Tag tone={method ? KIND_TONE[method.kind] : 'neutral'}>{method ? kindLabel(method.kind) : '-'}</Tag>}
+              : method ? <CarrierTag name={method.name} carrier={method.carrier} label={kindLabel(method.kind)} /> : <Tag tone="neutral">-</Tag>}
           </div>
 
           <div className="flex items-center gap-2">
@@ -312,7 +318,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <Tag tone={KIND_TONE[m.kind]}>{kindLabel(m.kind)}</Tag>
+                    <CarrierTag name={m.name} carrier={m.carrier} label={kindLabel(m.kind)} />
                     <Tag tone={m.active ? 'success' : 'neutral'}>{m.active ? 'Ativo' : 'Inativo'}</Tag>
                   </div>
                   <div className="flex items-center justify-end gap-1">
