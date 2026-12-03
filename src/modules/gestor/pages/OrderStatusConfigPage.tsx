@@ -230,9 +230,11 @@ export default function OrderStatusConfigPage() {
         }
         return (
           <div className="flex items-center justify-center gap-0.5">
-            <button type="button" className={iconBtn} title="Editar" disabled={busy || !!form} onClick={() => openEdit(s)}>
+            {!s.is_system && (
+              <button type="button" className={iconBtn} title="Editar" disabled={busy || !!form} onClick={() => openEdit(s)}>
               <Pencil size={16} />
             </button>
+            )}
             {s.is_system ? (
               <span className="p-1.5 text-[color:var(--sll-text-muted)] opacity-60" title="Status padrão não pode ser removido">
                 <Lock size={16} />
@@ -259,7 +261,7 @@ export default function OrderStatusConfigPage() {
     <div className="space-y-4">
       <SllPageHeader
         title="Status dos pedidos"
-        subtitle="Defina os status usados na lista de pedidos. Os status padrão são protegidos: só a cor da tag pode ser alterada."
+        subtitle="Defina os status usados na lista de pedidos. Os status padrão são protegidos e não podem ser editados nem removidos."
         actions={(
           <button type="button" className={sllBtnPrimary} onClick={openNew} disabled={busy || !!form}>
             <Plus size={16} /> Criar novo status
