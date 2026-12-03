@@ -37,10 +37,10 @@ export function RoletaTemplatesCarousel({ onView }: { onView: (key: TemplateKey)
           const t = TEMPLATES[key];
           return (
             <div key={key} className="flex w-[290px] shrink-0 snap-start flex-col gap-2 sm:w-[320px]">
-              <span className="px-1 text-sm font-medium text-muted-foreground">{t.name}</span>
+              <span className="px-1 text-sm text-[color:var(--sll-p-text)]">{t.name}</span>
               <button
                 type="button" onClick={() => onView(key)}
-                className="relative flex aspect-[16/10] w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border shadow-sm transition-all hover:shadow-md"
+                className="relative flex aspect-[16/10] w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-border/60 shadow-sm transition-all hover:shadow-md"
                 style={{ background: t.style.bg, color: t.style.popup_text }}
               >
                 <span className="text-xs font-bold">{t.style.title}</span>
@@ -51,7 +51,7 @@ export function RoletaTemplatesCarousel({ onView }: { onView: (key: TemplateKey)
                 </div>
               </button>
               <div className="flex justify-center pt-1">
-                <button type="button" onClick={() => onView(key)} className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-[color:var(--sll-p-text)]">
+                <button type="button" onClick={() => onView(key)} className="inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:text-[color:var(--sll-p-text)]">
                   <Eye size={15} /> Visualizar
                 </button>
               </div>

@@ -13,12 +13,15 @@ import { WheelEditor } from './WheelEditor';
 
 interface Props {
   storeId: string;
-  /** Mantido por compatibilidade: o editor agora abre em modal aqui dentro. */
+  /** Mantido por compatibilidade: o editor abre em modal aqui dentro. */
   onOpen?: (id: string) => void;
 }
 
 const BTN_PRIMARY =
-  'inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[color:var(--sll-b-brand)] px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[color:var(--sll-b-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-md bg-[color:var(--sll-b-brand)] px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[color:var(--sll-b-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50';
+const TH = 'px-5 py-3 text-center text-xs font-semibold uppercase tracking-wide text-muted-foreground';
+const ICON_BTN =
+  'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-[color:var(--sll-p-text)] disabled:cursor-not-allowed disabled:opacity-40';
 
 function TemplatePreviewModal({ tplKey, busy, onClose, onUse }: { tplKey: TemplateKey; busy: boolean; onClose: () => void; onUse: () => void }) {
   const [device, setDevice] = useState<Device>('desktop');
@@ -107,62 +110,63 @@ export function WheelList({ storeId }: Props) {
   const closeEditor = () => { setEditingId(null); void load(); };
 
   return (
-    <div className="space-y-8 p-6">
+    <div className="mx-auto w-full max-w-6xl space-y-9 px-6 py-8">
       <div>
-        <h2 className="text-2xl font-bold text-[color:var(--sll-p-text)]">Roleta</h2>
-        <p className="text-muted-foreground">Crie roletas de prêmios, capture leads e entregue cupons.</p>
+        <h1 className="text-2xl font-bold tracking-tight text-[color:var(--sll-p-text)]">Roleta</h1>
+        <p className="text-sm text-muted-foreground">Crie roletas de prêmios, capture leads e entregue cupons.</p>
       </div>
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-lg font-bold text-[color:var(--sll-p-text)]">Suas Roletas</h3>
+      <section className="space-y-4">
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[color:var(--sll-p-text)]">Suas Roletas</h2>
+            <p className="text-sm text-muted-foreground">Roletas criadas e salvas por você.</p>
+          </div>
           <button type="button" disabled={busy} onClick={() => void handleCreate()} className={BTN_PRIMARY}>
             <Plus className="h-4 w-4" /> Criar Nova Roleta
           </button>
         </div>
 
-        <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
+        <div className="overflow-hidden rounded-xl border border-border/60 bg-card">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50">
               <tr>
-                <th className="px-5 py-3 font-semibold">Roleta</th>
-                <th className="px-5 py-3 font-semibold">Cor Principal</th>
-                <th className="px-5 py-3 font-semibold">Status</th>
-                <th className="px-5 py-3 text-right font-semibold">Ações</th>
+                <th className={TH}>Roleta</th>
+                <th className={TH}>Cor Principal</th>
+                <th className={TH}>Status</th>
+                <th className={TH}>Ações</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={4} className="px-5 py-6 text-muted-foreground">Carregando...</td></tr>
+                <tr><td colSpan={4} className="px-5 py-6 text-center text-muted-foreground">Carregando...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={4} className="px-5 py-6 text-muted-foreground">Nenhuma roleta criada ainda.</td></tr>
+                <tr><td colSpan={4} className="px-5 py-6 text-center text-muted-foreground">Nenhuma roleta criada ainda.</td></tr>
               ) : (
                 rows.map((w) => (
-                  <tr key={w.id} className="border-t">
-                    <td className="px-5 py-3">
-                      <p className="truncate font-semibold text-[color:var(--sll-p-text)]">{w.name}</p>
-                      <p className="text-xs text-muted-foreground">
+                  <tr key={w.id} className="border-t border-border/40">
+                    <td className="px-5 py-5 text-left">
+                      <p className="truncate font-bold text-[color:var(--sll-p-text)]">{w.name}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
                         Template {TEMPLATES[w.template_key]?.name ?? '-'} · criada em {new Date(w.created_at).toLocaleDateString('pt-BR')}
                       </p>
                     </td>
-                    <td className="px-5 py-3">
-                      <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                        <span className="h-5 w-5 rounded-full border" style={{ background: w.style.button_bg }} />
-                        <span className="font-mono uppercase">{w.style.button_bg}</span>
+                    <td className="px-5 py-5 text-center">
+                      <span className="inline-flex items-center gap-2 text-xs text-[color:var(--sll-p-text)]">
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: w.style.button_bg }} />
+                        {w.style.button_bg.toLowerCase()}
                       </span>
                     </td>
-                    <td className="px-5 py-3">
-                      <span className={'rounded-full border px-2.5 py-0.5 text-xs font-semibold ' + (w.status === 'active'
-                        ? 'border-[color:var(--sll-b-brand)] text-[color:var(--sll-b-brand)]'
-                        : 'bg-muted text-muted-foreground')}>
+                    <td className="px-5 py-5 text-center">
+                      <span className={'text-xs font-semibold ' + (w.status === 'active' ? 'text-[color:var(--sll-b-brand)]' : 'text-muted-foreground')}>
                         {STATUS_LABEL[w.status]}
                       </span>
                     </td>
-                    <td className="px-5 py-3">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button type="button" variant="ghost" size="icon" title="Editar" onClick={() => setEditingId(w.id)}><Pencil className="h-4 w-4" /></Button>
-                        <Button type="button" variant="ghost" size="icon" title="Duplicar" disabled={busy} onClick={() => void handleDuplicate(w.id)}><Copy className="h-4 w-4" /></Button>
-                        <Button type="button" variant="ghost" size="icon" title="Excluir" disabled={busy} onClick={() => setDeleteTarget(w)}><Trash2 className="h-4 w-4" /></Button>
+                    <td className="px-5 py-5">
+                      <div className="flex items-center justify-center gap-1">
+                        <button type="button" title="Editar" className={ICON_BTN} onClick={() => setEditingId(w.id)}><Pencil className="h-4 w-4" /></button>
+                        <button type="button" title="Duplicar" disabled={busy} className={ICON_BTN} onClick={() => void handleDuplicate(w.id)}><Copy className="h-4 w-4" /></button>
+                        <button type="button" title="Excluir" disabled={busy} className={ICON_BTN} onClick={() => setDeleteTarget(w)}><Trash2 className="h-4 w-4" /></button>
                       </div>
                     </td>
                   </tr>
@@ -174,10 +178,7 @@ export function WheelList({ storeId }: Props) {
       </section>
 
       <section className="space-y-2">
-        <div>
-          <h3 className="text-lg font-bold text-[color:var(--sll-p-text)]">Templates</h3>
-          <p className="text-sm text-muted-foreground">Visualize um modelo e use-o como ponto de partida.</p>
-        </div>
+        <h2 className="text-base font-bold text-[color:var(--sll-p-text)]">Templates</h2>
         <RoletaTemplatesCarousel onView={setPreviewKey} />
       </section>
 
