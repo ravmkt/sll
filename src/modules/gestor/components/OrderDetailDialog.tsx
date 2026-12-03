@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { FileText, Loader2, Plus } from 'lucide-react';
+import { FileText, Loader2, Plus, RotateCcw } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllTable } from '@/components/sll/SllTable';
@@ -29,6 +29,7 @@ import type { NfNota } from '../services/notas';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import { useSellerOnly } from '@/hooks/useSellerOnly';
 import OrderStatusBadge from './OrderStatusBadge';
+import ReopenOrderDialog from './ReopenOrderDialog';
 import { NotaDetailModal, NotaRegisterModal, StatusBadge } from './NotasModals';
 
 const sb: any = supabase;
@@ -76,6 +77,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
   const [reason, setReason] = useState('');
   const [nfRegister, setNfRegister] = useState(false);
   const [nfView, setNfView] = useState<string | null>(null);
+  const [reopenOpen, setReopenOpen] = useState(false);
 
   const canSeeNf = allow('notas_fiscais', 'ver');
   const canCreateNf = allow('notas_fiscais', 'criar');
@@ -274,6 +276,17 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
               </Card>
             )}
 
+            {canceled && allow('pedidos', 'editar') && (
+              <Card title="Reabertura">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-sm text-slate-500">Pedido cancelado. Reabra se o cliente decidiu prosseguir com a compra.</span>
+                  <button type="button" className={sllBtnPrimary} onClick={() => setReopenOpen(true)}>
+                    <RotateCcw size={15} /> Reabrir pedido
+                  </button>
+                </div>
+              </Card>
+            )}
+
             {!canceled && (allow('pedidos', 'excluir') || isSeller) && (
               <Card title="Cancelamento" tone="danger">
                 {!cancelOpen ? (
@@ -317,6 +330,14 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
           </div>
         )}
       </SllModal>
+
+      <ReopenOrderDialog
+        storeId={storeId}
+        orderId={reopenOpen ? orderId : null}
+        label={`#${num}`}
+        onClose={() => setReopenOpen(false)}
+        onDone={() => { void load(); void loadNota(); onChanged(); }}
+      />
 
       {nfRegister && o && data && (
         <NotaRegisterModal

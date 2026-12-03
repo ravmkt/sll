@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileText, Loader2, Printer, RefreshCw, Trash2, Store as StoreIcon } from 'lucide-react';
+import { FileText, Loader2, Printer, RefreshCw, RotateCcw, Trash2, Store as StoreIcon } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllPeriodFilter, PERIOD_ALL, periodRange } from '@/components/sll/SllPeriodFilter';
@@ -12,6 +12,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import OrderDetailDialog from '../components/OrderDetailDialog';
 import OrderStatusBadge from '../components/OrderStatusBadge';
 import OrderStatusDialog from '../components/OrderStatusDialog';
+import ReopenOrderDialog from '../components/ReopenOrderDialog';
 import { NotaDetailModal, NotaRegisterModal, StatusBadge } from '../components/NotasModals';
 import type { NfOrderPrefill } from '../components/NotasModals';
 import { NF_STATUS_LABEL, activeNotasByOrder, fmtNumber } from '../services/notas';
@@ -98,6 +99,7 @@ export default function OrdersPage() {
   const [printMode, setPrintMode] = useState<PrintMode>('page');
   const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [reopenRow, setReopenRow] = useState<{ id: string; label: string } | null>(null);
 
   const range = useMemo(() => periodRange(period), [period]);
 
@@ -282,6 +284,15 @@ export default function OrdersPage() {
                 )}
           </span>
           <span className={slot}>
+            {canEdit && r.canceled_at && (
+              <button
+                type="button"
+                title="Reabrir pedido"
+                aria-label="Reabrir pedido"
+                onClick={() => setReopenRow({ id: r.id, label: '#' + String(pick(r, 'number', 'external_id') ?? '') })}
+                className={act}
+              ><RotateCcw size={16} /></button>
+            )}
             {canEdit && !r.canceled_at && (
               <button type="button" title="Alterar status" aria-label="Alterar status" onClick={() => setStatusIds([r.id])} className={act}><RefreshCw size={16} /></button>
             )}
@@ -365,6 +376,14 @@ export default function OrdersPage() {
       <SllPager page={page} pages={pages} total={total} noun="pedido(s)" onPage={setPage} />
 
       {storeId && <OrderDetailDialog storeId={storeId} orderId={detail} onClose={() => setDetail(null)} onChanged={() => void reload()} />}
+
+      <ReopenOrderDialog
+        storeId={storeId ?? ''}
+        orderId={reopenRow?.id ?? null}
+        label={reopenRow?.label ?? ''}
+        onClose={() => setReopenRow(null)}
+        onDone={() => { void reload(); }}
+      />
 
       <OrderStatusDialog ids={statusIds} onClose={() => setStatusIds(null)} onDone={() => { setSelected(new Set()); void reload(); }} />
 

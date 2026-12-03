@@ -173,3 +173,28 @@ export async function cancelOrder(id: string, restock: boolean, reason: string):
   if (error) throw new Error(error.message);
   return (data || []) as RestockedItem[];
 }
+export type ReopenResult = {
+  ok: boolean;
+  unavailable: string[];
+  items: { sku: string; balance: number }[];
+  message: string | null;
+};
+
+export async function reopenOrder(id: string, reason: string): Promise<ReopenResult> {
+  const { data, error } = await sb.rpc('gestor_order_reopen', { p_order: id, p_reason: reason });
+  if (error) throw new Error(error.message);
+  const d: any = (Array.isArray(data) ? data[0] : data) ?? {};
+  const rawMissing: any = d.unavailable ?? d.missing ?? d.insufficient ?? d.skus_unavailable ?? [];
+  const unavailable: string[] = (Array.isArray(rawMissing) ? rawMissing : [])
+    .map((x: any) => (typeof x === 'string' ? x : String(x?.sku ?? x?.name ?? '')))
+    .filter(Boolean);
+  const items = (Array.isArray(d.items) ? d.items : [])
+    .filter((i: any) => i?.sku != null && i?.balance != null)
+    .map((i: any) => ({ sku: String(i.sku), balance: Number(i.balance) }));
+  return {
+    ok: d.ok !== false && unavailable.length === 0,
+    unavailable,
+    items,
+    message: typeof d.message === 'string' ? d.message : null,
+  };
+}

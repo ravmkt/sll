@@ -35,7 +35,7 @@ export default function CampaignList({ storeId, onNew, onEdit, onReuse }: Props)
   const remove = async (c: CampaignRow) => {
     if (!window.confirm(`Excluir a campanha "${c.name}"?`)) return;
     try {
-      await deleteCampaign(c.id);
+      await deleteCampaign(c.id, storeId);
       toast.success('Campanha excluída');
       setItems((l) => l.filter((x) => x.id !== c.id));
     } catch (e) {

@@ -79,6 +79,7 @@ export async function listCampaigns(storeId: string): Promise<CampaignRow[]> {
     .from('promo_campaigns')
     .select('id,name,ends_at,format,channels,template_key,art_mode,status,message_template,style,created_at,promo_campaign_items(count)')
     .eq('store_id', storeId)
+    .eq('campaign_type', 'standard')
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) throw error;
@@ -89,11 +90,12 @@ export async function listCampaigns(storeId: string): Promise<CampaignRow[]> {
   })) as CampaignRow[];
 }
 
-export async function getCampaignItems(campaignId: string): Promise<CampaignItemInput[]> {
+export async function getCampaignItems(campaignId: string, storeId: string): Promise<CampaignItemInput[]> {
   const { data, error } = await sb
     .from('promo_campaign_items')
     .select('product_id,original_price,discount_pct,promo_price')
-    .eq('campaign_id', campaignId);
+    .eq('campaign_id', campaignId)
+    .eq('store_id', storeId);
   if (error) throw error;
   return (data ?? []) as CampaignItemInput[];
 }
@@ -102,9 +104,14 @@ export async function updateCampaign(campaignId: string, storeId: string, c: Cam
   const { error } = await sb
     .from('promo_campaigns')
     .update({ ...c, status: 'generated', updated_at: new Date().toISOString() })
-    .eq('id', campaignId);
+    .eq('id', campaignId)
+    .eq('store_id', storeId);
   if (error) throw error;
-  const { error: d } = await sb.from('promo_campaign_items').delete().eq('campaign_id', campaignId);
+  const { error: d } = await sb
+    .from('promo_campaign_items')
+    .delete()
+    .eq('campaign_id', campaignId)
+    .eq('store_id', storeId);
   if (d) throw d;
   const rows = items.map((i) => ({ ...i, campaign_id: campaignId, store_id: storeId }));
   for (let i = 0; i < rows.length; i += 200) {
@@ -114,16 +121,27 @@ export async function updateCampaign(campaignId: string, storeId: string, c: Cam
   return campaignId;
 }
 
-export async function deleteCampaign(campaignId: string) {
-  const { error } = await sb.from('promo_campaigns').delete().eq('id', campaignId);
+export async function deleteCampaign(campaignId: string, storeId: string) {
+  const { error } = await sb
+    .from('promo_campaigns')
+    .delete()
+    .eq('id', campaignId)
+    .eq('store_id', storeId);
   if (error) throw error;
 }
-export async function patchCampaignStyle(campaignId: string, patch: Record<string, unknown>) {
-  const { data, error } = await sb.from('promo_campaigns').select('style').eq('id', campaignId).single();
+
+export async function patchCampaignStyle(campaignId: string, storeId: string, patch: Record<string, unknown>) {
+  const { data, error } = await sb
+    .from('promo_campaigns')
+    .select('style')
+    .eq('id', campaignId)
+    .eq('store_id', storeId)
+    .single();
   if (error) throw error;
   const { error: e } = await sb
     .from('promo_campaigns')
     .update({ style: { ...((data?.style as Record<string, unknown>) ?? {}), ...patch }, updated_at: new Date().toISOString() })
-    .eq('id', campaignId);
+    .eq('id', campaignId)
+    .eq('store_id', storeId);
   if (e) throw e;
 }

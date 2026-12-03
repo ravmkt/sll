@@ -77,7 +77,7 @@ const draftKey = `sll_studio_adjust_${store.id}_${mode}_${campaign?.id ?? 'new'}
     if (mode !== 'edit' || !campaign) { setSaveState('saved'); return; }
     setSaveState('saving');
     const t = setTimeout(() => {
-      patchCampaignStyle(campaign.id, { photoAdjust: adjust })
+      patchCampaignStyle(campaign.id, store.id, { photoAdjust: adjust })
         .then(() => setSaveState('saved'))
         .catch(() => setSaveState(''));
     }, 1000);
@@ -110,7 +110,7 @@ const draftKey = `sll_studio_adjust_${store.id}_${mode}_${campaign?.id ?? 'new'}
   // carrega itens da campanha ao editar/reaproveitar
   useEffect(() => {
     if (!campaign) return;
-    getCampaignItems(campaign.id)
+    getCampaignItems(campaign.id, store.id)
       .then((items) => {
         const m = new Map(items.map((i) => [i.product_id, i]));
         setRows((rs) => rs.map((r) => {
