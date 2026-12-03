@@ -1,22 +1,60 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { createWheel, deleteWheel, duplicateWheel, listWheels, STATUS_LABEL, type Wheel } from './roletaService';
-import { TEMPLATES } from './templates';
+import ConfirmDeleteModal from '@/components/common/ConfirmDeleteModal';
+import {
+  createWheel, deleteWheel, duplicateWheel, getWheel, listWheels, saveWheel, STATUS_LABEL, type Wheel,
+} from './roletaService';
+import { TEMPLATES, type TemplateKey } from './templates';
+import { DeviceToggle, RoletaPopupPreview, SAMPLE_LABELS, type Device } from './RoletaPopupPreview';
+import { RoletaTemplatesCarousel } from './RoletaTemplatesCarousel';
+import { WheelEditor } from './WheelEditor';
 
 interface Props {
   storeId: string;
-  onOpen: (id: string) => void;
+  /** Mantido por compatibilidade: o editor agora abre em modal aqui dentro. */
+  onOpen?: (id: string) => void;
 }
 
-export function WheelList({ storeId, onOpen }: Props) {
+const BTN_PRIMARY =
+  'inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-lg bg-[color:var(--sll-b-brand)] px-4 text-sm font-medium text-white shadow-sm transition-colors hover:bg-[color:var(--sll-b-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50';
+
+function TemplatePreviewModal({ tplKey, busy, onClose, onUse }: { tplKey: TemplateKey; busy: boolean; onClose: () => void; onUse: () => void }) {
+  const [device, setDevice] = useState<Device>('desktop');
+  const t = TEMPLATES[tplKey];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+      <div className="flex h-[90vh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border bg-card shadow-2xl">
+        <div className="flex items-center justify-between gap-3 px-6 py-4">
+          <div className="flex items-center gap-3">
+            <h2 className="text-xl font-extrabold text-[color:var(--sll-p-text)]">Visualizar Template: {t.name}</h2>
+            <span className="rounded-md border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-muted-foreground">Somente visualização</span>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="cursor-pointer text-muted-foreground hover:text-[color:var(--sll-p-text)]"><X size={24} /></button>
+        </div>
+        <div className="flex flex-1 flex-col items-center gap-4 overflow-y-auto border-y bg-muted/30 p-6">
+          <DeviceToggle value={device} onChange={setDevice} />
+          <RoletaPopupPreview style={t.style} labels={SAMPLE_LABELS} device={device} />
+        </div>
+        <div className="flex items-center justify-end gap-3 px-6 py-4">
+          <Button type="button" variant="outline" onClick={onClose}>Fechar</Button>
+          <button type="button" disabled={busy} onClick={onUse} className={BTN_PRIMARY}>
+            {busy ? 'Criando...' : 'Usar este template'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function WheelList({ storeId }: Props) {
   const [rows, setRows] = useState<Wheel[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [name, setName] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [previewKey, setPreviewKey] = useState<TemplateKey | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Wheel | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -39,77 +77,124 @@ export function WheelList({ storeId, onOpen }: Props) {
 
   const handleCreate = () =>
     run(async () => {
-      const w = await createWheel(storeId, name.trim() || 'Nova roleta');
-      setName('');
-      onOpen(w.id);
+      const w = await createWheel(storeId, 'Nova roleta');
+      setEditingId(w.id);
     }, 'Não foi possível criar a roleta.');
+
+  const handleUseTemplate = (key: TemplateKey) =>
+    run(async () => {
+      const w = await createWheel(storeId, `Roleta ${TEMPLATES[key].name}`);
+      const r = await getWheel(w.id, storeId);
+      await saveWheel({ ...r.wheel, template_key: key, style: { ...TEMPLATES[key].style } }, r.prizes);
+      setPreviewKey(null);
+      setEditingId(w.id);
+    }, 'Não foi possível criar a roleta com este template.');
 
   const handleDuplicate = (id: string) =>
     run(async () => { await duplicateWheel(id, storeId); toast.success('Roleta duplicada.'); await load(); }, 'Erro ao duplicar.');
 
-  const handleDelete = (w: Wheel) => {
-    if (!window.confirm(`Excluir a roleta "${w.name}"? Prêmios e histórico serão apagados.`)) return;
-    void run(async () => { await deleteWheel(w.id, storeId); toast.success('Roleta excluída.'); await load(); }, 'Erro ao excluir.');
+  const handleDelete = () => {
+    if (!deleteTarget) return;
+    const w = deleteTarget;
+    void run(async () => {
+      await deleteWheel(w.id, storeId);
+      toast.success('Roleta excluída.');
+      setDeleteTarget(null);
+      await load();
+    }, 'Erro ao excluir.');
   };
 
+  const closeEditor = () => { setEditingId(null); void load(); };
+
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-8 p-6">
       <div>
-        <h2 className="text-2xl font-bold text-[color:var(--sll-p-text)]">Roletas</h2>
+        <h2 className="text-2xl font-bold text-[color:var(--sll-p-text)]">Roleta</h2>
         <p className="text-muted-foreground">Crie roletas de prêmios, capture leads e entregue cupons.</p>
       </div>
 
-      <div className="flex max-w-xl gap-2">
-        <Input placeholder="Nome da nova roleta" value={name} onChange={(e) => setName(e.target.value)} />
-        <Button
-          type="button" disabled={busy} onClick={() => void handleCreate()}
-          className="bg-[color:var(--sll-b-brand)] text-white hover:bg-[color:var(--sll-b-brand-hover)]"
-        >
-          <Plus className="mr-2 h-4 w-4" /> Nova roleta
-        </Button>
-      </div>
-
-      {loading ? (
-        <p className="text-muted-foreground">Carregando...</p>
-      ) : rows.length === 0 ? (
-        <Card><CardContent className="p-6 text-muted-foreground">Nenhuma roleta criada ainda.</CardContent></Card>
-      ) : (
-        <div className="space-y-3">
-          {rows.map((w) => (
-            <Card key={w.id}>
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-[color:var(--sll-p-text)]">{w.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    Template {TEMPLATES[w.template_key].name} · criada em {new Date(w.created_at).toLocaleDateString('pt-BR')}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={
-                      'rounded-full border px-2 py-0.5 text-xs ' +
-                      (w.status === 'active'
-                        ? 'border-[color:var(--sll-b-brand)] text-[color:var(--sll-b-brand)]'
-                        : 'text-muted-foreground')
-                    }
-                  >
-                    {STATUS_LABEL[w.status]}
-                  </span>
-                  <Button type="button" variant="outline" size="sm" onClick={() => onOpen(w.id)}>
-                    <Pencil className="mr-1 h-4 w-4" /> Editar
-                  </Button>
-                  <Button type="button" variant="outline" size="icon" disabled={busy} title="Duplicar" onClick={() => void handleDuplicate(w.id)}>
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                  <Button type="button" variant="outline" size="icon" disabled={busy} title="Excluir" onClick={() => handleDelete(w)}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-lg font-bold text-[color:var(--sll-p-text)]">Suas Roletas</h3>
+          <button type="button" disabled={busy} onClick={() => void handleCreate()} className={BTN_PRIMARY}>
+            <Plus className="h-4 w-4" /> Criar Nova Roleta
+          </button>
         </div>
+
+        <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
+              <tr>
+                <th className="px-5 py-3 font-semibold">Roleta</th>
+                <th className="px-5 py-3 font-semibold">Cor Principal</th>
+                <th className="px-5 py-3 font-semibold">Status</th>
+                <th className="px-5 py-3 text-right font-semibold">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={4} className="px-5 py-6 text-muted-foreground">Carregando...</td></tr>
+              ) : rows.length === 0 ? (
+                <tr><td colSpan={4} className="px-5 py-6 text-muted-foreground">Nenhuma roleta criada ainda.</td></tr>
+              ) : (
+                rows.map((w) => (
+                  <tr key={w.id} className="border-t">
+                    <td className="px-5 py-3">
+                      <p className="truncate font-semibold text-[color:var(--sll-p-text)]">{w.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Template {TEMPLATES[w.template_key]?.name ?? '-'} · criada em {new Date(w.created_at).toLocaleDateString('pt-BR')}
+                      </p>
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                        <span className="h-5 w-5 rounded-full border" style={{ background: w.style.button_bg }} />
+                        <span className="font-mono uppercase">{w.style.button_bg}</span>
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className={'rounded-full border px-2.5 py-0.5 text-xs font-semibold ' + (w.status === 'active'
+                        ? 'border-[color:var(--sll-b-brand)] text-[color:var(--sll-b-brand)]'
+                        : 'bg-muted text-muted-foreground')}>
+                        {STATUS_LABEL[w.status]}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button type="button" variant="ghost" size="icon" title="Editar" onClick={() => setEditingId(w.id)}><Pencil className="h-4 w-4" /></Button>
+                        <Button type="button" variant="ghost" size="icon" title="Duplicar" disabled={busy} onClick={() => void handleDuplicate(w.id)}><Copy className="h-4 w-4" /></Button>
+                        <Button type="button" variant="ghost" size="icon" title="Excluir" disabled={busy} onClick={() => setDeleteTarget(w)}><Trash2 className="h-4 w-4" /></Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section className="space-y-2">
+        <div>
+          <h3 className="text-lg font-bold text-[color:var(--sll-p-text)]">Templates</h3>
+          <p className="text-sm text-muted-foreground">Visualize um modelo e use-o como ponto de partida.</p>
+        </div>
+        <RoletaTemplatesCarousel onView={setPreviewKey} />
+      </section>
+
+      {previewKey && (
+        <TemplatePreviewModal tplKey={previewKey} busy={busy} onClose={() => setPreviewKey(null)} onUse={() => void handleUseTemplate(previewKey)} />
       )}
+
+      {editingId && <WheelEditor wheelId={editingId} storeId={storeId} onBack={closeEditor} />}
+
+      <ConfirmDeleteModal
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+        title="EXCLUIR ROLETA"
+        itemName={deleteTarget?.name ?? ''}
+        isDeleting={busy}
+      />
     </div>
   );
 }
