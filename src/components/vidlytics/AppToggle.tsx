@@ -8,6 +8,7 @@ const HINT: Record<AppModuleKey, { on: string; off: string }> = {
   pulse: { on: 'Pulse ativo na sua loja', off: 'Pulse desativado na sua loja' },
   radar: { on: 'Radar ativo na sua loja', off: 'Radar desativado na sua loja' },
   builder: { on: 'Builder ativo na sua loja', off: 'Builder desativado na sua loja' },
+  promocoes: { on: 'Promoções ativo na sua loja', off: 'Promoções desativado na sua loja' },
 };
 
 export default function AppToggle({ moduleKey = 'vidlytics' }: { moduleKey?: AppModuleKey }) {

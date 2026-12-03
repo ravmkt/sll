@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { TopBar } from '@/components/layout/TopBar';
+import AppToggle from '@/components/vidlytics/AppToggle';
 import { AppFooter } from '@/components/layout/AppFooter';
 import { PromocoesSidebar } from './PromocoesSidebar';
 import { PROMOCOES_ITEMS, type PromocoesTab } from './promocoesNav';
@@ -26,11 +27,11 @@ export default function PromocoesLayout({
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800" style={{ paddingTop: 'calc(var(--trial-h, 0px) + var(--notice-h, 0px))' }}>
-      <TopBar />
+      <TopBar actions={<AppToggle moduleKey="promocoes" />} />
       <div className="flex flex-1">
         <PromocoesSidebar activeTab={tab} onTabChange={setTab} isCollapsed={collapsed} onToggle={toggle} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className={tab === 'roleta' ? 'mx-auto w-full max-w-[var(--sll-page-max-w)] flex-1 space-y-6 p-[var(--sll-page-pad)]' : 'mx-auto w-full max-w-7xl flex-1 space-y-6 p-6'}>
+          <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 p-6">
             {tab !== 'roleta' && (
             <header className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
