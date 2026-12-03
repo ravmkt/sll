@@ -1,3 +1,4 @@
+// SLL-STATUS-VISUAL-V1
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Loader2, Lock, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -30,12 +31,12 @@ const stageLabel = (s: OrderStatus): string =>
 
 type Form = {
   id: string | null; name: string; tone: StatusTone; stage: BaseStage; color: string;
-  description: string; active: boolean; system: boolean; isCancel: boolean;
+  description: string; active: boolean; isCancel: boolean;
 };
 
 const EMPTY: Form = {
   id: null, name: '', tone: 'blue', stage: 'pending', color: '', description: '',
-  active: true, system: false, isCancel: false,
+  active: true, isCancel: false,
 };
 
 const NEW_ID = '__new__';
@@ -44,6 +45,8 @@ const newRow = (): OrderStatus => ({
   active: true, position: 9999, color_hex: null, description: null,
 }) as unknown as OrderStatus;
 
+// Toda celula tem a mesma altura e fica centralizada: a linha nao muda de tamanho ao editar.
+const CELL = 'flex min-h-[2.5rem] items-center justify-center gap-2';
 const iconBtn =
   'cursor-pointer rounded-lg p-1.5 text-[color:var(--sll-text-muted)] transition-colors hover:bg-[color:var(--sll-primary-soft)] hover:text-[color:var(--sll-primary)] disabled:cursor-not-allowed disabled:opacity-30';
 const fieldCls = `${sllFieldCls} disabled:cursor-not-allowed disabled:opacity-60`;
@@ -71,18 +74,21 @@ export default function OrderStatusConfigPage() {
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
   const openNew = () => setForm({ ...EMPTY });
-  const openEdit = (s: OrderStatus) => setForm({
-    id: s.id, name: s.name, tone: s.tone, stage: s.base_stage ?? 'pending',
-    color: s.color_hex ?? '', description: s.description ?? '',
-    active: s.active, system: s.is_system, isCancel: s.is_cancel,
-  });
+  const openEdit = (s: OrderStatus) => {
+    if (s.is_system) return;
+    setForm({
+      id: s.id, name: s.name, tone: s.tone, stage: s.base_stage ?? 'pending',
+      color: s.color_hex ?? '', description: s.description ?? '',
+      active: s.active, isCancel: s.is_cancel,
+    });
+  };
   const patchForm = (p: Partial<Form>) => setForm((f) => (f ? { ...f, ...p } : f));
 
   const submit = async () => {
     if (!form || !storeId) return;
     const name = form.name.trim();
     const hex = form.color ? normalizeHex(form.color) : null;
-    if (!form.system && (name.length < 2 || name.length > 40)) {
+    if (name.length < 2 || name.length > 40) {
       showError('O nome deve ter entre 2 e 40 caracteres.');
       return;
     }
@@ -131,67 +137,66 @@ export default function OrderStatusConfigPage() {
 
   const columns: SllColumn<OrderStatus>[] = [
     {
-      key: 'name', header: 'Nome',
+      key: 'name', header: 'Nome', className: 'w-[38%]',
       render: (s) => {
         if (!form || !isEditing(s)) {
           return (
-            <div className={cn('mx-auto flex min-h-[2.75rem] w-[26rem] items-center justify-center', !s.active && 'opacity-50')}>
+            <div className={cn(CELL, !s.active && 'opacity-50')}>
               <OrderStatusTag name={s.name} tone={s.tone} colorHex={s.color_hex} />
             </div>
           );
         }
         return (
-          <div className="mx-auto flex min-h-[2.75rem] w-[26rem] items-center justify-center gap-2">
+          <div className={CELL}>
             <input
               type="color" aria-label="Escolher cor"
               value={previewHex ?? PICKER_FALLBACK}
               onChange={(e) => patchForm({ color: e.target.value })}
-              className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-[color:var(--sll-border)] bg-transparent"
+              className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-[color:var(--sll-b-input-border)] bg-transparent"
             />
             <input
-              autoFocus className={cn(fieldCls, 'min-w-0 flex-1')} value={form.name} maxLength={40}
-              disabled={form.system} placeholder="Nome do status"
+              autoFocus className={cn(fieldCls, 'min-w-[10rem] max-w-[10rem]')} value={form.name} maxLength={40}
+              placeholder="Nome do status"
               onChange={(e) => patchForm({ name: e.target.value })}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void submit();
                 if (e.key === 'Escape') setForm(null);
               }}
             />
-            {form.color && (
-              <button type="button" className={iconBtn} title="Usar cor padrão" onClick={() => patchForm({ color: '' })}>
-                <RotateCcw size={15} />
-              </button>
-            )}
-            <span className="shrink-0"><OrderStatusTag name={form.name.trim() || 'Status'} tone={form.tone} colorHex={previewHex} /></span>
+            <button
+              type="button" className={cn(iconBtn, !form.color && 'invisible')} tabIndex={form.color ? 0 : -1}
+              title="Usar cor padrão" onClick={() => patchForm({ color: '' })}
+            >
+              <RotateCcw size={15} />
+            </button>
+            <OrderStatusTag name={form.name.trim() || 'Status'} tone={form.tone} colorHex={previewHex} />
           </div>
         );
       },
     },
     {
-      key: 'stage', header: 'Etapa',
+      key: 'stage', header: 'Etapa', className: 'w-[26%]',
       render: (s) => {
         if (!form || !isEditing(s)) {
-          return (
-            <div className="mx-auto flex min-h-[2.75rem] w-44 items-center justify-center">
-              <span className="font-medium text-[color:var(--sll-text)]">{stageLabel(s)}</span>
-            </div>
-          );
+          return <div className={CELL}><span className="font-medium text-[color:var(--sll-text)]">{stageLabel(s)}</span></div>;
         }
         return (
-          <select
-            className={cn(fieldCls, 'mx-auto block w-44')} value={form.stage}
-            disabled={form.system || form.isCancel}
-            onChange={(e) => patchForm({ stage: e.target.value as BaseStage })}
-          >
-            {STAGES.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
-          </select>
+          <div className={CELL}>
+            <select
+              className={cn(fieldCls, 'min-w-[9rem] max-w-[12rem]')} value={form.stage}
+              disabled={form.isCancel}
+              onChange={(e) => patchForm({ stage: e.target.value as BaseStage })}
+            >
+              {STAGES.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+            </select>
+          </div>
         );
       },
     },
     {
-      key: 'type', header: 'Tipo',
+      key: 'type', header: 'Tipo', className: 'w-[20%]',
       render: (s) => (
-        <div className="flex flex-col items-center gap-0.5">
+        <div className={CELL}>
           {s.is_system ? (
             <span className="inline-flex items-center gap-1 font-semibold text-[color:var(--sll-text-muted)]">
               <Lock size={12} /> Padrão
@@ -199,7 +204,7 @@ export default function OrderStatusConfigPage() {
           ) : (
             <span className="font-semibold text-[color:var(--sll-text)]">Personalizado</span>
           )}
-          {form && isEditing(s) && !s.is_system ? (
+          {form && isEditing(s) ? (
             <label className="flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
               <input
                 type="checkbox" className="h-3.5 w-3.5 cursor-pointer accent-[color:var(--sll-b-brand)]"
@@ -214,11 +219,11 @@ export default function OrderStatusConfigPage() {
       ),
     },
     {
-      key: 'actions', header: 'Ações',
+      key: 'actions', header: 'Ações', className: 'w-[16%]',
       render: (s) => {
         if (form && isEditing(s)) {
           return (
-            <div className="flex items-center justify-center gap-0.5">
+            <div className={cn(CELL, 'gap-0.5')}>
               <button type="button" className={iconBtn} title="Salvar" disabled={busy} onClick={() => void submit()}>
                 {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
               </button>
@@ -228,25 +233,26 @@ export default function OrderStatusConfigPage() {
             </div>
           );
         }
-        return (
-          <div className="flex items-center justify-center gap-0.5">
-            {!s.is_system && (
-              <button type="button" className={iconBtn} title="Editar" disabled={busy || !!form} onClick={() => openEdit(s)}>
-              <Pencil size={16} />
-            </button>
-            )}
-            {s.is_system ? (
-              <span className="p-1.5 text-[color:var(--sll-text-muted)] opacity-60" title="Status padrão não pode ser removido">
+        if (s.is_system) {
+          return (
+            <div className={CELL}>
+              <span className="p-1.5 text-[color:var(--sll-text-muted)] opacity-60" title="Status padrão: protegido">
                 <Lock size={16} />
               </span>
-            ) : (
-              <button
-                type="button" className={cn(iconBtn, 'hover:text-[color:var(--sll-tag-red)]')}
-                title="Remover" disabled={busy || !!form} onClick={() => void remove(s)}
-              >
-                <Trash2 size={16} />
-              </button>
-            )}
+            </div>
+          );
+        }
+        return (
+          <div className={cn(CELL, 'gap-0.5')}>
+            <button type="button" className={iconBtn} title="Editar" disabled={busy || !!form} onClick={() => openEdit(s)}>
+              <Pencil size={16} />
+            </button>
+            <button
+              type="button" className={cn(iconBtn, 'hover:text-[color:var(--sll-tag-red)]')}
+              title="Remover" disabled={busy || !!form} onClick={() => void remove(s)}
+            >
+              <Trash2 size={16} />
+            </button>
           </div>
         );
       },
@@ -258,7 +264,7 @@ export default function OrderStatusConfigPage() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <SllPageHeader
         title="Status dos pedidos"
         subtitle="Defina os status usados na lista de pedidos. Os status padrão são protegidos e não podem ser editados nem removidos."
@@ -268,14 +274,17 @@ export default function OrderStatusConfigPage() {
           </button>
         )}
       />
-      <SllTable
-        columns={columns}
-        rows={rows}
-        rowKey={(s) => s.id}
-        loading={loading}
-        empty="Nenhum status cadastrado."
-        minWidth="56rem"
-      />
+      {/* table-fixed: as colunas mantem a largura ao criar/editar */}
+      <div className="[&_table]:table-fixed">
+        <SllTable
+          columns={columns}
+          rows={rows}
+          rowKey={(s) => s.id}
+          loading={loading}
+          empty="Nenhum status cadastrado."
+          minWidth="56rem"
+        />
+      </div>
       <StatusTransitionsSection />
     </div>
   );

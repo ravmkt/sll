@@ -1,7 +1,8 @@
+// SLL-STATUS-VISUAL-V1
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Check, ChevronDown, ChevronRight, Loader2, Pencil, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, ChevronRight, Loader2, Pencil } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
-import { sllBtnPrimary } from '@/components/sll/SllModal';
+import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { cn } from '@/lib/utils';
 import { showError, showSuccess } from '@/utils/toast';
 import OrderStatusTag from './OrderStatusTag';
@@ -12,11 +13,16 @@ import {
 } from '../services/statusTransitions';
 import type { OrderType, StatusTransition, TransitionConfig } from '../services/statusTransitions';
 
+// Mesmo padrao dos cartoes de Empresa/Canais, so com tokens.
+const cardCls =
+  'space-y-4 rounded-xl border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm';
+const boxCls = 'rounded-xl border border-[color:var(--sll-tbl-border)]';
+const lineCls = 'border-[color:var(--sll-tbl-border)]';
 const iconBtn =
   'cursor-pointer rounded-lg p-1.5 text-[color:var(--sll-text-muted)] transition-colors hover:bg-[color:var(--sll-primary-soft)] hover:text-[color:var(--sll-primary)] disabled:cursor-not-allowed disabled:opacity-30';
 const chipCls =
-  'rounded-md border border-[color:var(--sll-border)] px-1.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]';
-const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]';
+  'rounded-md border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-surface-2)] px-1.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]';
+const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 
 type Editing = { from: string; to: string; draft: TransitionConfig };
 
@@ -108,23 +114,23 @@ export default function StatusTransitionsSection() {
   ];
 
   return (
-    <section className="space-y-3">
+    <section className={cardCls}>
       <div>
-        <h2 className="text-lg font-bold text-[color:var(--sll-text)]">Transições de status</h2>
-        <p className="text-sm text-[color:var(--sll-text-muted)]">
+        <h2 className="sll-th">Transições de status</h2>
+        <p className="sll-caption mt-1">
           Para cada status de origem, defina o que acontece ao ir para outro status. Transição desativada deixa de ser sugerida, mas não bloqueia a mudança. As ações de estoque, contas e nota fiscal ficam salvas como configuração.
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-1 border-b border-[color:var(--sll-border)]">
+      <div className="flex flex-wrap gap-2">
         {ORDER_TYPES.map((t) => (
           <button
             key={t.value} type="button" onClick={() => changeType(t.value)}
             className={cn(
-              'cursor-pointer border-b-2 px-3 py-2 text-sm font-semibold transition-colors',
+              'inline-flex cursor-pointer items-center rounded-xl px-4 py-2 text-sm font-semibold transition-colors',
               type === t.value
-                ? 'border-[color:var(--sll-b-brand)] text-[color:var(--sll-text)]'
-                : 'border-transparent text-[color:var(--sll-text-muted)] hover:text-[color:var(--sll-text)]',
+                ? 'bg-[color:var(--sll-b-brand)] text-[color:var(--sll-on-primary)]'
+                : 'bg-[color:var(--sll-surface-2)] text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-b-bg-200)] hover:text-[color:var(--sll-text)]',
             )}
           >
             {t.label}
@@ -141,24 +147,26 @@ export default function StatusTransitionsSection() {
             const targets = statuses.filter((s) => s.id !== from.id);
             const off = targets.filter((s) => rows.get(transitionKey(from.id, s.id))?.active === false).length;
             return (
-              <div key={from.id} className="rounded-xl border border-[color:var(--sll-border)]">
+              <div key={from.id} className={cn(boxCls, 'overflow-hidden')}>
                 <button
                   type="button" onClick={() => toggleOpen(from.id)}
-                  className="flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left"
+                  className="flex w-full cursor-pointer items-center gap-3 bg-[color:var(--sll-tbl-head)] px-3 py-2.5 text-left transition-colors hover:bg-[color:var(--sll-primary-soft)]"
                 >
-                  {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                  <span className="text-xs font-semibold uppercase text-[color:var(--sll-text-muted)]">Quando estiver em</span>
+                  <span className="text-[color:var(--sll-text-muted)]">
+                    {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                  </span>
+                  <span className="sll-th">Quando estiver em</span>
                   <OrderStatusTag name={from.name} tone={from.tone} colorHex={from.color_hex} />
                   {off > 0 && <span className={chipCls}>{off} desativada(s)</span>}
                 </button>
                 {isOpen && (
-                  <ul>
+                  <ul className={cn('divide-y divide-[color:var(--sll-tbl-divider)] border-t', lineCls)}>
                     {targets.map((to) => {
                       const t = rows.get(transitionKey(from.id, to.id));
                       const cfg = cfgOf(t);
                       const editing = edit?.from === from.id && edit.to === to.id;
                       return (
-                        <li key={to.id} className="border-t border-[color:var(--sll-border)]">
+                        <li key={to.id}>
                           <div className="flex flex-wrap items-center gap-3 px-3 py-2">
                             <ArrowRight size={14} className="text-[color:var(--sll-text-muted)]" />
                             <div className={cn('w-44', !cfg.active && 'opacity-50')}>
@@ -182,11 +190,14 @@ export default function StatusTransitionsSection() {
                             </button>
                           </div>
                           {editing && edit && (
-                            <div className="space-y-3 border-t border-[color:var(--sll-border)] px-4 py-3">
-                              <p className="text-sm font-bold text-[color:var(--sll-text)]">Editar transição</p>
+                            <div className={cn('space-y-3 border-t bg-[color:var(--sll-b-bg-50)] px-4 py-3', lineCls)}>
+                              <p className="sll-card-title">Editar transição</p>
                               <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                                 {switches(edit.draft).map((s) => (
-                                  <label key={s.label} className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[color:var(--sll-border)] px-3 py-2 text-sm text-[color:var(--sll-text)]">
+                                  <label
+                                    key={s.label}
+                                    className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-bg)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
+                                  >
                                     {s.label}
                                     <input type="checkbox" className={checkCls} checked={s.on} onChange={(e) => s.set(e.target.checked)} />
                                   </label>
@@ -196,8 +207,8 @@ export default function StatusTransitionsSection() {
                                 <button type="button" className={sllBtnPrimary} disabled={busy} onClick={() => void persist(edit.from, edit.to, edit.draft)}>
                                   {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />} Salvar
                                 </button>
-                                <button type="button" className={iconBtn} title="Cancelar" disabled={busy} onClick={() => setEdit(null)}>
-                                  <X size={16} />
+                                <button type="button" className={sllBtnGhost} disabled={busy} onClick={() => setEdit(null)}>
+                                  Cancelar
                                 </button>
                               </div>
                             </div>
