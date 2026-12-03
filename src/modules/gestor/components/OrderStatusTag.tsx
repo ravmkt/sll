@@ -1,5 +1,6 @@
 import { cn } from '@/lib/utils';
 import type { OrderStatus, StatusTone } from '../services/orderStatuses';
+import { normalizeHex, readableTextColor } from '../services/statusColor';
 
 export const TONE_BG: Record<StatusTone, string> = {
   warning: 'bg-[color:var(--sll-tag-yellow)]',
@@ -25,9 +26,20 @@ export const TONE_ORDER: StatusTone[] = [
   'warning', 'orange', 'danger', 'pink', 'violet', 'blue', 'info', 'teal', 'success', 'lime', 'neutral', 'brand',
 ];
 
-type Props = { name: string; tone: StatusTone };
+type Props = { name: string; tone: StatusTone; colorHex?: string | null };
 
-export default function OrderStatusTag({ name, tone }: Props) {
+export default function OrderStatusTag({ name, tone, colorHex }: Props) {
+  const hex = normalizeHex(colorHex);
+  if (hex) {
+    return (
+      <span
+        className="inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+        style={{ backgroundColor: hex, color: readableTextColor(hex) }}
+      >
+        {name}
+      </span>
+    );
+  }
   return (
     <span className={cn('inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-on-primary)]', TONE_BG[tone] ?? TONE_BG.neutral)}>
       {name}

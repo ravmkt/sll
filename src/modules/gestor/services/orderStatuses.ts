@@ -18,6 +18,8 @@ export interface OrderStatus {
   is_system: boolean;
   active: boolean;
   position: number;
+  color_hex?: string | null;
+  description?: string | null;
 }
 
 export interface OrderStatusInput {
@@ -27,6 +29,8 @@ export interface OrderStatusInput {
   base_stage: BaseStage | null;
   is_cancel: boolean;
   active: boolean;
+  color_hex?: string | null;
+  description?: string | null;
 }
 
 export async function listOrderStatuses(storeId: string, onlyActive = false): Promise<OrderStatus[]> {
@@ -47,6 +51,8 @@ export async function saveOrderStatus(storeId: string, s: OrderStatusInput): Pro
     p_base_stage: s.is_cancel ? null : s.base_stage,
     p_is_cancel: s.is_cancel,
     p_active: s.active,
+    p_color_hex: s.color_hex ?? null,
+    p_description: s.description ?? null,
   });
   if (error) throw new Error(error.message);
 }

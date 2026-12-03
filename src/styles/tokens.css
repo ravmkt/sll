@@ -243,3 +243,10 @@
   --sll-tag-slate: #334155;
   --sll-tag-red: #dc2626;
 }
+
+
+/* SLL-CONTRAST-V1: texto sobre cor personalizada (dado do lojista). Igual nos dois temas. */
+:root {
+  --sll-contrast-dark: #0f172a;
+  --sll-contrast-light: #ffffff;
+}
