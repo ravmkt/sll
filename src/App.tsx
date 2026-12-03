@@ -45,6 +45,7 @@ const ExclusaoDadosPage = lazy(() => import('@/pages/legal/ExclusaoDadosPage'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const StudioArtesPage = lazy(() => import('@/modules/promocoes/studio-artes/StudioArtesPage'));
 const RoletaPage = lazy(() => import('@/modules/promocoes/pages/RoletaPage').then((m) => ({ default: m.RoletaPage })));
+const RoletaTestePage = lazy(() => import('@/modules/promocoes/roleta/RoletaTestePage').then((m) => ({ default: m.RoletaTestePage })));
 const TryOnPage = lazy(() => import('./pages/TryOn/TryOnPage'));
 const TryOnModule = lazy(() => import('./pages/TryOn/TryOnModule'));
 const BillingSuccess = lazy(() => import('./pages/checkout/BillingSuccess'));
@@ -401,6 +402,7 @@ function AppRoutes() {
         <Route path="/dashboard/modules/builder/templates" element={user ? <ModuleGate moduleKey="builder"><BuilderLayout><BuilderTemplatesPage /></BuilderLayout></ModuleGate> : <Navigate to="/auth" replace />} />
         <Route path="/dashboard/modules/builder/:id" element={user ? <ModuleGate moduleKey="builder"><BuilderLayout editor><BuilderEditorPage /></BuilderLayout></ModuleGate> : <Navigate to="/auth" replace />} />
         <Route path="/dashboard/modules/tryon" element={user ? (<SubscriptionGate><ModuleGate moduleKey="tryon"><TryOnModule /></ModuleGate></SubscriptionGate>) : <Navigate to="/auth" replace />} />
+        <Route path="/roleta-teste/:wheelId" element={user ? (<Suspense fallback={null}><RoletaTestePage /></Suspense>) : <Navigate to="/auth" replace />} />
         <Route path="/dashboard/modules/promocoes" element={user ? (<SubscriptionGate><ModuleGate moduleKey="promocoes"><PromocoesLayout>{(tab) => (tab === 'studio' ? <Suspense fallback={null}><StudioArtesPage /></Suspense> : tab === 'roleta' ? <Suspense fallback={null}><RoletaPage /></Suspense> : <PromocoesSoon />)}</PromocoesLayout></ModuleGate></SubscriptionGate>) : <Navigate to="/auth" replace />} />
         <Route path="/dashboard/modules/promocoes/studio-artes" element={<Navigate to="/dashboard/modules/promocoes" replace />} />
         <Route path="/medidas/botao" element={<MedidasBotao />} />
