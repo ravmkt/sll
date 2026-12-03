@@ -22,6 +22,8 @@ export interface StatusTransition {
   accounts_action: TransitionAction;
   generate_invoice: boolean;
   active: boolean;
+  /** Acoes especificas da categoria (ex.: consume_inputs, update_cost). So chaves true. */
+  extra: Record<string, boolean>;
 }
 
 export interface TransitionConfig {
@@ -29,6 +31,7 @@ export interface TransitionConfig {
   accounts_action: TransitionAction;
   generate_invoice: boolean;
   active: boolean;
+  extra: Record<string, boolean>;
 }
 
 /** Sem registro salvo = transicao ativa e sem acoes. */
@@ -37,6 +40,7 @@ export const DEFAULT_TRANSITION: TransitionConfig = {
   accounts_action: 'none',
   generate_invoice: false,
   active: true,
+  extra: {},
 };
 
 export const transitionKey = (from: string, to: string): string => `${from}:${to}`;
@@ -44,12 +48,17 @@ export const transitionKey = (from: string, to: string): string => `${from}:${to
 export async function listStatusTransitions(storeId: string, type: OrderType): Promise<StatusTransition[]> {
   const { data, error } = await sb.rpc('gestor_status_transitions_list', { p_store: storeId, p_type: type });
   if (error) throw new Error(error.message);
-  return Array.isArray(data) ? (data as StatusTransition[]) : [];
+  const list = Array.isArray(data) ? (data as StatusTransition[]) : [];
+  return list.map((t) => ({
+    ...t,
+    extra: t.extra && typeof t.extra === 'object' && !Array.isArray(t.extra) ? t.extra : {},
+  }));
 }
 
 export async function saveStatusTransition(
   storeId: string, type: OrderType, from: string, to: string, cfg: TransitionConfig,
 ): Promise<void> {
+  const extra = Object.fromEntries(Object.entries(cfg.extra ?? {}).filter(([, v]) => v === true));
   const { error } = await sb.rpc('gestor_status_transitions_save', {
     p_store: storeId,
     p_type: type,
@@ -59,6 +68,7 @@ export async function saveStatusTransition(
     p_accounts: cfg.accounts_action,
     p_invoice: cfg.generate_invoice,
     p_active: cfg.active,
+    p_extra: extra,
   });
   if (error) throw new Error(error.message);
 }
