@@ -27,6 +27,37 @@ export const DEFAULT_CAPTURE: CaptureConfig = {
   consent_text: 'Concordo em receber ofertas e comunicações da loja.',
 };
 
+export type DisplayPagesMode = 'all' | 'contains';
+export type DisplayFrequency = 'every_visit' | 'once_session' | 'once_day' | 'once_week' | 'once_ever';
+export type WidgetPosition = 'bottom-left' | 'bottom-right';
+
+export interface DisplayConfig {
+  delay_seconds: number;
+  pages_mode: DisplayPagesMode;
+  /** Palavras (minusculas) que a URL ou o titulo da pagina deve conter quando pages_mode = 'contains'. */
+  page_keywords: string[];
+  frequency: DisplayFrequency;
+  widget_enabled: boolean;
+  widget_position: WidgetPosition;
+}
+
+export const DEFAULT_DISPLAY: DisplayConfig = {
+  delay_seconds: 5,
+  pages_mode: 'all',
+  page_keywords: [],
+  frequency: 'once_day',
+  widget_enabled: true,
+  widget_position: 'bottom-right',
+};
+
+export const FREQUENCY_LABEL: Record<DisplayFrequency, string> = {
+  every_visit: 'A cada visita',
+  once_session: 'Uma vez por sessão',
+  once_day: 'Uma vez por dia',
+  once_week: 'Uma vez por semana',
+  once_ever: 'Uma única vez por visitante',
+};
+
 export interface Wheel {
   id: string;
   store_id: string;
@@ -36,6 +67,7 @@ export interface Wheel {
   template_key: TemplateKey;
   style: WheelStyle;
   capture: CaptureConfig;
+  display: DisplayConfig;
   created_at: string;
   updated_at: string;
 }
@@ -63,6 +95,15 @@ const DEFAULT_PRIZES: PrizeSeed[] = [
   { label: 'Não foi dessa vez', prize_type: 'no_prize', chance: 20, coupon_code: null, coupon_valid_days: null },
 ];
 
+function normalizeDisplay(raw: any): DisplayConfig {
+  const d = { ...DEFAULT_DISPLAY, ...(raw ?? {}) } as DisplayConfig;
+  d.page_keywords = Array.isArray(d.page_keywords)
+    ? d.page_keywords.map((k) => String(k).trim().toLowerCase()).filter(Boolean)
+    : [];
+  d.delay_seconds = Math.min(600, Math.max(0, Number(d.delay_seconds) || 0));
+  return d;
+}
+
 function toWheel(r: any): Wheel {
   const key: TemplateKey = r.template_key in TEMPLATES ? r.template_key : 'classico';
   return {
@@ -70,6 +111,7 @@ function toWheel(r: any): Wheel {
     template_key: key,
     style: { ...TEMPLATES[key].style, ...(r.style ?? {}) },
     capture: { ...DEFAULT_CAPTURE, ...(r.capture ?? {}) },
+    display: normalizeDisplay(r.display),
   } as Wheel;
 }
 
@@ -90,11 +132,11 @@ export async function getWheel(id: string, storeId: string): Promise<{ wheel: Wh
 }
 
 async function insertWheel(
-  storeId: string, name: string, base: Pick<Wheel, 'template_key' | 'style' | 'capture'>, seeds: PrizeSeed[],
+  storeId: string, name: string, base: Pick<Wheel, 'template_key' | 'style' | 'capture' | 'display'>, seeds: PrizeSeed[],
 ): Promise<Wheel> {
   const { data, error } = await db()
     .from('wheels')
-    .insert({ store_id: storeId, name, template_key: base.template_key, style: base.style, capture: base.capture })
+    .insert({ store_id: storeId, name, template_key: base.template_key, style: base.style, capture: base.capture, display: base.display })
     .select('*').single();
   if (error) throw error;
   const rows = seeds.map((s, i) => ({
@@ -112,7 +154,7 @@ async function insertWheel(
 export function createWheel(storeId: string, name: string): Promise<Wheel> {
   return insertWheel(
     storeId, name,
-    { template_key: 'classico', style: TEMPLATES.classico.style, capture: DEFAULT_CAPTURE },
+    { template_key: 'classico', style: TEMPLATES.classico.style, capture: DEFAULT_CAPTURE, display: DEFAULT_DISPLAY },
     DEFAULT_PRIZES,
   );
 }
@@ -130,7 +172,7 @@ export async function deleteWheel(id: string, storeId: string): Promise<void> {
 export async function saveWheel(w: Wheel, prizes: Prize[]): Promise<void> {
   const { error } = await db()
     .from('wheels')
-    .update({ name: w.name.trim(), status: w.status, template_key: w.template_key, style: w.style, capture: w.capture })
+    .update({ name: w.name.trim(), status: w.status, template_key: w.template_key, style: w.style, capture: w.capture, display: w.display })
     .eq('id', w.id).eq('store_id', w.store_id);
   if (error) throw error;
 
@@ -167,6 +209,9 @@ export function validateWheel(w: Wheel, prizes: Prize[]) {
   });
   if (w.capture.email === 'off' && w.capture.whatsapp === 'off') {
     blocking.push('Captura: peça e-mail ou WhatsApp.');
+  }
+  if (w.display.pages_mode === 'contains' && w.display.page_keywords.length === 0) {
+    blocking.push('Exibição: informe ao menos uma palavra para filtrar as páginas.');
   }
   const total = sumChance(prizes);
   if (total !== 100) publish.push(`As chances somam ${total}%, precisam fechar em 100%.`);
