@@ -51,7 +51,7 @@ const originOf = (r: { provider: string | null; service: string; channels: strin
   if (/^me_/i.test(r.service) || /melhor/i.test(r.provider ?? '')) parts.push('Melhor Envio');
   return parts.length ? Array.from(new Set(parts)).join(' \u00b7 ') : 'N\u00e3o identificada';
 };
-const mapGrid = 'grid grid-cols-[minmax(0,1.6fr)_9rem_minmax(0,1.2fr)_2.5rem] items-center gap-3';
+const mapGrid = 'grid grid-cols-[minmax(0,1.4fr)_13rem_minmax(0,1.2fr)_2.5rem] items-center gap-3';
 const rowBase = 'rounded-xl border bg-[color:var(--sll-b-bg-100)] px-3 py-2 ';
 const pillCls = (on: boolean) =>
   'inline-flex h-8 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition ' +
@@ -217,7 +217,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
           <div>
             {isPending
               ? <Tag tone="warning">Sem vínculo</Tag>
-              : method ? <CarrierTag name={method.name} carrier={method.carrier} label={kindLabel(method.kind)} /> : <Tag tone="neutral">-</Tag>}
+              : method ? <CarrierTag name={method.name} carrier={method.carrier} label={method.name} /> : <Tag tone="neutral">-</Tag>}
           </div>
 
           <div className="flex items-center gap-2">

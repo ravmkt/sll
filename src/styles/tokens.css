@@ -200,3 +200,15 @@
   .sll-stack { display: flex; flex-direction: column; gap: var(--sll-space-section); }
 }
 /* SLL:TYPO:END */
+
+/* SLL-CARRIER-TOKENS-V1: cores de marca das transportadoras (identidade de terceiros, iguais nos dois temas) */
+:root {
+  --sll-carrier-yellow: #FFCC00;
+  --sll-carrier-blue-dark: #003DA5;
+  --sll-carrier-red: #D6001C;
+  --sll-carrier-white: #FFFFFF;
+  --sll-carrier-jadlog: #D40511;
+  --sll-carrier-loggi: #1D6FF2;
+  --sll-carrier-orange: #F26F21;
+  --sll-carrier-navy: #0D2C54;
+}

@@ -98,7 +98,7 @@ const ageLabel = (h: number): string => (h < 1 ? 'agora' : h < 24 ? `há ${Math.
 const shippingLabelOf = (r: Row): string | null => (r as Row & { shipping_label?: string | null }).shipping_label ?? null;
 const carrierOf = (r: Row): string => {
   if (r.kind === 'counter') return 'Balcão';
-  if (r.kind === 'pickup') return 'Retirada na loja';
+  if (r.kind === 'pickup' && !shippingLabelOf(r)) return 'Retirada na loja';
   return shippingLabelOf(r) || r.shipping_provider || r.shipping_service || 'Sem transportadora';
 };
 

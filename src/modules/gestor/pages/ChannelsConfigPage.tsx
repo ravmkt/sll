@@ -14,7 +14,7 @@ import {
 } from '../services/canaisConfig';
 import type { ChannelsConfig, StatusRow } from '../services/canaisConfig';
 import PhysicalStoreModal from '../components/PhysicalStoreModal';
-import FretesVinculosCard from '../components/FretesVinculosCard';
+
 
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 
@@ -300,7 +300,7 @@ export default function ChannelsConfigPage() {
             </>
           )}
 
-          {storeId && <FretesVinculosCard storeId={storeId} canEdit={canEdit} />}
+          
 
           <SllModal
         open={!!confirm}
