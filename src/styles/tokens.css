@@ -272,3 +272,12 @@
   --sll-tbl-sub: #94a3b8;
   --sll-tbl-muted: #94a3b8;
 }
+
+/* SLL-PAGE-V1: padrao de pagina dos modulos (referencia: Vidlytics > Aparencia).
+   Uso no container da pagina:
+   mx-auto w-full max-w-[var(--sll-page-max-w)] p-[var(--sll-page-pad)] space-y-6 */
+:root {
+  --sll-page-max-w: 72rem;
+  --sll-page-pad: 1.5rem;
+  --sll-page-gap: 1.5rem;
+}

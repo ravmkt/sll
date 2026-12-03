@@ -30,7 +30,7 @@ export default function PromocoesLayout({
       <div className="flex flex-1">
         <PromocoesSidebar activeTab={tab} onTabChange={setTab} isCollapsed={collapsed} onToggle={toggle} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className={tab === 'roleta' ? 'mx-auto w-full max-w-6xl flex-1 space-y-6 p-6' : 'mx-auto w-full max-w-7xl flex-1 space-y-6 p-6'}>
+          <main className={tab === 'roleta' ? 'mx-auto w-full max-w-[var(--sll-page-max-w)] flex-1 space-y-6 p-[var(--sll-page-pad)]' : 'mx-auto w-full max-w-7xl flex-1 space-y-6 p-6'}>
             {tab !== 'roleta' && (
             <header className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
