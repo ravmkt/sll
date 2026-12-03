@@ -12,6 +12,7 @@ import OrderStatusTag from '../components/OrderStatusTag';
 import { listOrderStatuses, removeOrderStatus, saveOrderStatus } from '../services/orderStatuses';
 import type { BaseStage, OrderStatus, StatusTone } from '../services/orderStatuses';
 import { normalizeHex } from '../services/statusColor';
+import StatusTransitionsSection from '../components/StatusTransitionsSection';
 
 const STAGES: { value: BaseStage; label: string }[] = [
   { value: 'pending', label: 'Pendente' },
@@ -269,6 +270,7 @@ export default function OrderStatusConfigPage() {
         empty="Nenhum status cadastrado."
         minWidth="52rem"
       />
+      <StatusTransitionsSection />
     </div>
   );
 }
