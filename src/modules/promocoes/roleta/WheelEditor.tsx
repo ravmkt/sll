@@ -1,3 +1,4 @@
+import { NEW_SLICE_COLOR } from './templates';
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Plus, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -204,7 +205,7 @@ export function WheelEditor({ wheelId, storeId, onBack }: Props) {
                       </div>
                     ))}
                     <Button type="button" variant="outline" size="sm" disabled={s.palette.length >= 8}
-                      onClick={() => setStyle({ palette: [...s.palette, '#888888'] })}>
+                      onClick={() => setStyle({ palette: [...s.palette, NEW_SLICE_COLOR] })}>
                       <Plus className="h-4 w-4" />
                     </Button>
                   </div>

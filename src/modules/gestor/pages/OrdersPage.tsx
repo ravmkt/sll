@@ -11,6 +11,9 @@ import { ConfirmDangerModal } from '@/components/common/AppModal';
 import { showError, showSuccess } from '@/utils/toast';
 import OrderDetailDialog from '../components/OrderDetailDialog';
 import OrderStatusBadge from '../components/OrderStatusBadge';
+import OrderStatusTag, { resolveOrderStatus } from '../components/OrderStatusTag';
+import { listOrderStatuses } from '../services/orderStatuses';
+import type { OrderStatus } from '../services/orderStatuses';
 import OrderStatusDialog from '../components/OrderStatusDialog';
 import ReopenOrderDialog from '../components/ReopenOrderDialog';
 import { NotaDetailModal, NotaRegisterModal, StatusBadge } from '../components/NotasModals';
@@ -21,7 +24,7 @@ import ChannelFavicon, { normChannel } from '../components/ChannelFavicon';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import { useSellerOnly } from '@/hooks/useSellerOnly';
 import {
-  FULFILLMENT_LABEL, PAGE_SIZE, PAYMENT_LABEL, brl, customerName, fmtDate, fulfillmentOf, listOrders, orderFacets, pick,
+  FULFILLMENT_LABEL, PAGE_SIZE, brl, customerName, fmtDate, fulfillmentOf, listOrders, orderFacets, pick,
 } from '../services/pedidos';
 import type { Row } from '../services/pedidos';
 import { buildOrdersHtml, deleteOrders, fetchDetails } from '../services/pedidosBulk';
@@ -32,26 +35,6 @@ const act =
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]';
 const actDone =
   'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-emerald-600 transition-colors hover:bg-emerald-50 dark:hover:bg-emerald-500/10';
-
-const PAY_CLS: Record<string, string> = {
-  paid: 'bg-emerald-600 text-white',
-  approved: 'bg-emerald-600 text-white',
-  pending: 'bg-amber-600 text-white',
-  waiting_payment: 'bg-amber-600 text-white',
-  refused: 'bg-red-600 text-white',
-  refunded: 'bg-slate-500 text-white',
-  canceled: 'bg-slate-500 text-white',
-  cancelled: 'bg-slate-500 text-white',
-};
-
-function PayBadge({ status }: { status: string | null }) {
-  if (!status) return <span className="text-slate-300">-</span>;
-  return (
-    <span className={'inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ' + (PAY_CLS[status] ?? 'bg-slate-500 text-white')}>
-      {PAYMENT_LABEL[status] || status}
-    </span>
-  );
-}
 
 function ChannelCell({ value }: { value: string | null }) {
   const x = String(value || '').toLowerCase();
@@ -67,28 +50,45 @@ function ChannelCell({ value }: { value: string | null }) {
   return <span className="text-slate-400">{value || '-'}</span>;
 }
 
-function ShippingCell({ r }: { r: Row }) {
-  const provider = String(r.shipping_provider ?? '').trim();
-  const service = String(r.shipping_service ?? '').trim();
-  const code = String(r.tracking_code ?? '').trim();
-  const url = String(r.tracking_url ?? '').trim();
-  const cost = Number(r.shipping_cost ?? 0);
-  const main = 'text-xs font-semibold text-[color:var(--sll-p-text)]';
-  const sub = 'text-[11px] text-[color:var(--sll-b-tx-400)]';
-  if (/retir/i.test(service) || /retir/i.test(provider)) return <span className={main}>Retirada</span>;
-  if (!provider && !service && cost === 0 && !r.free_shipping) return <span className={sub}>-</span>;
-  const label = [provider, service].filter(Boolean).join(' · ') || 'Frete';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+
+function OrderRefCell({ r }: { r: Row }) {
+  const ext = String(r.external_id ?? '').trim();
+  const ch = String(r.channel ?? '').toLowerCase();
+  const isPdv = ch === 'pdv' || ch.startsWith('pdv-');
+  const showRef = !!ext && !isPdv && !UUID_RE.test(ext) && ext !== String(r.number ?? '');
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <span className={main}>{label}</span>
-      <span className={sub}>{r.free_shipping ? 'Frete grátis' : brl(cost)}</span>
-      {code && (url
-        ? <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="font-mono text-[11px] text-[color:var(--sll-b-brand)] hover:underline">{code}</a>
-        : <span className="font-mono text-[11px] text-[color:var(--sll-b-tx-400)]">{code}</span>)}
+    <div className="flex flex-col items-center leading-tight">
+      <span className="font-bold text-slate-800 dark:text-white">#{pick(r, 'number', 'external_id')}</span>
+      {showRef && <span className="text-[11px] text-[color:var(--sll-b-tx-400)]" title="Numero do pedido no canal de origem">Canal: #{ext}</span>}
     </div>
   );
 }
 
+function ShippingCell({ r }: { r: Row }) {
+  const provider = String(r.shipping_provider ?? '').trim();
+  const service = String(r.shipping_service ?? '').trim();
+  const cost = Number(r.shipping_cost ?? 0);
+  const label = [provider, service].filter(Boolean).join(' · ');
+  const sub = 'text-[11px] text-[color:var(--sll-b-tx-400)]';
+  const main = 'text-xs font-semibold text-slate-700 dark:text-slate-200';
+  if (/retir/i.test(service) || /retir/i.test(provider)) return <span className={main}>Retirada</span>;
+  if (r.free_shipping) {
+    return (
+      <div className="leading-tight">
+        <div className={main}>Frete grátis</div>
+        {label && <div className={sub}>{label}</div>}
+      </div>
+    );
+  }
+  if (!label && cost <= 0) return <span className="text-slate-300">-</span>;
+  return (
+    <div className="leading-tight">
+      <div className={main}>{label || 'Frete'}</div>
+      {cost > 0 && <div className={sub}>{brl(cost)}</div>}
+    </div>
+  );
+}
 export default function OrdersPage() {
   const { can: allow } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
@@ -122,6 +122,7 @@ export default function OrdersPage() {
   const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [reopenRow, setReopenRow] = useState<{ id: string; label: string } | null>(null);
+  const [statuses, setStatuses] = useState<OrderStatus[]>([]);
 
   const range = useMemo(() => periodRange(period), [period]);
 
@@ -133,6 +134,7 @@ export default function OrdersPage() {
   useEffect(() => {
     if (!storeId) return;
     orderFacets(storeId).then((f) => setChannels(f.channel)).catch(() => undefined);
+    listOrderStatuses(storeId).then(setStatuses).catch(() => undefined);
   }, [storeId]);
 
   useEffect(() => { setSelected(new Set()); }, [query, fulfillment, channel, range.from, range.to]);
@@ -285,17 +287,32 @@ export default function OrdersPage() {
         </label>
       ),
     },
-    { key: 'num', header: H('Pedido'), align: 'center', render: (r) => <span className="font-bold text-slate-800 dark:text-white">#{pick(r, 'number', 'external_id')}</span> },
+    { key: 'num', header: H('Pedido'), align: 'center', render: (r) => <OrderRefCell r={r} /> },
     { key: 'data', header: H('Data'), align: 'center', render: (r) => <span className="text-slate-500">{fmtDate(pick(r, 'created_at', 'ordered_at'))}</span> },
     { key: 'cli', header: H('Cliente'), align: 'left', render: (r) => <span className="text-sm font-semibold text-slate-800 dark:text-white">{customerName(r, r.customer)}</span> },
     { key: 'canal', header: H('Canal'), align: 'center', className: 'w-20', render: (r) => <ChannelCell value={r.channel} /> },
-    { key: 'status', header: H('Status'), align: 'center', render: (r) => <OrderStatusBadge status={fulfillmentOf(r)} pickup={r.shipping_service === undefined ? undefined : /retir/i.test(String(r.shipping_service ?? ''))} /> },
+    {
+      key: 'status', header: H('Status'), align: 'center',
+      render: (r) => {
+        const stage = fulfillmentOf(r);
+        const st = resolveOrderStatus(r, statuses, stage);
+        if (st) return <OrderStatusTag name={st.name} tone={st.tone} />;
+        return <OrderStatusBadge status={stage} pickup={r.shipping_service === undefined ? undefined : /retir/i.test(String(r.shipping_service ?? ''))} />;
+      },
+    },
         { key: 'frete', header: H('Frete'), align: 'left', render: (r) => <ShippingCell r={r} /> },
-        { key: 'pagto', header: H('Pagamento'), align: 'center', render: (r) => <PayBadge status={r.payment_status ?? null} /> },
     { key: 'total', header: H('Total'), align: 'center', render: (r) => <span className="font-mono font-bold">{brl(r.total)}</span> },
     {
       key: 'nf', header: H('NF'), align: 'center', className: 'w-28',
-      render: (r) => { const nf = nfNotes.get(r.id); return nf ? <StatusBadge s={nf.status} /> : <span className="text-slate-300">-</span>; },
+      render: (r) => {
+        const nf = nfNotes.get(r.id);
+        if (!nf) return <span className="text-slate-300">-</span>;
+        return (
+          <button type="button" title="Abrir nota fiscal" aria-label="Abrir nota fiscal" onClick={(e) => { e.stopPropagation(); setNfDetail(nf.id); }} className="cursor-pointer rounded-full transition-opacity hover:opacity-80">
+            <StatusBadge s={nf.status} />
+          </button>
+        );
+      },
     },
     {
       key: 'acoes', header: H('Ações'), align: 'center', className: 'w-44',

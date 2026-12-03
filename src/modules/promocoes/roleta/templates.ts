@@ -44,3 +44,6 @@ export const TEMPLATES: Record<TemplateKey, { name: string; style: WheelStyle }>
     },
   },
 };
+
+/** Cor padrao de uma fatia nova (dado da roleta do lojista, nao tema do hub). */
+export const NEW_SLICE_COLOR = '#888888';

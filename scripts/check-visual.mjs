@@ -5,7 +5,8 @@ const root = process.cwd();
 const baselineFile = path.join(root, "scripts", "visual-baseline.json");
 const update = process.argv.includes("--update");
 
-const IGNORAR = [/styles[\\/]tokens\.css$/, /components[\\/]sll[\\/]/, /[\\/]index\.css$/];
+// promocoes/roleta/templates.ts: paletas dos templates da roleta sao DADOS do lojista, nao tema do hub.
+const IGNORAR = [/styles[\\/]tokens\.css$/, /components[\\/]sll[\\/]/, /[\\/]index\.css$/, /promocoes[\\/]roleta[\\/]templates\.ts$/];
 
 const REGRAS = [
   { nome: "cor hex fixa (use var(--sll-*))", re: /#[0-9a-fA-F]{6}\b/g },

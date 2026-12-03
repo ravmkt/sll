@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils';
-import type { StatusTone } from '../services/orderStatuses';
+import type { OrderStatus, StatusTone } from '../services/orderStatuses';
 
 export const TONE_BG: Record<StatusTone, string> = {
   warning: 'bg-[color:var(--sll-tag-yellow)]',
@@ -33,4 +33,34 @@ export default function OrderStatusTag({ name, tone }: Props) {
       {name}
     </span>
   );
+}
+
+type OrderLike = {
+  canceled_at?: string | null;
+  order_status_id?: string | null;
+  shipping_service?: string | null;
+  payment_status?: string | null;
+};
+
+/**
+ * Status configurado pelo lojista para o pedido.
+ * 1) cancelado; 2) order_status_id; 3) status ativo cuja etapa base casa com a etapa do pedido.
+ */
+export function resolveOrderStatus(order: OrderLike, statuses: OrderStatus[], stage: string): OrderStatus | null {
+  if (statuses.length === 0) return null;
+  const active = statuses.filter((s) => s.active);
+  if (order.canceled_at || stage === 'canceled') return active.find((s) => s.is_cancel) ?? null;
+  if (order.order_status_id) {
+    const hit = statuses.find((s) => s.id === order.order_status_id);
+    if (hit) return hit;
+  }
+  const pool = active.filter((s) => !s.is_cancel && s.base_stage === stage);
+  if (pool.length === 0) return null;
+  const pickup = /retir/i.test(String(order.shipping_service ?? ''));
+  const paid = ['paid', 'approved'].includes(String(order.payment_status ?? ''));
+  let prefer: RegExp | null = null;
+  if (pickup && (stage === 'ready' || stage === 'delivered' || stage === 'completed')) prefer = /retir/i;
+  else if (stage === 'pending' && paid) prefer = /aprov/i;
+  const re = prefer;
+  return (re ? pool.find((s) => re.test(s.name)) : undefined) ?? pool[0];
 }
