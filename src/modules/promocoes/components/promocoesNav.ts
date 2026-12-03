@@ -60,7 +60,7 @@ export const PROMOCOES_SECTIONS: PromocoesNavSection[] = [
     ],
   },
   {
-    title: 'Resultados',,
+    title: 'Resultados',
     items: [
       { id: 'metricas', label: 'Métricas', icon: BarChart3, description: 'Desempenho das promoções e retorno sobre vendas.', ready: false },
     ],
