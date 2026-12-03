@@ -220,6 +220,18 @@ export function WheelEditor({ wheelId, storeId, onBack }: Props) {
             )}
 
             {tab === 'captura' && (
+              <div className="rounded-xl border bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+                <label className="flex cursor-pointer items-start gap-3 text-sm text-[color:var(--sll-b-tx-900)]">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+                    checked={wheel.capture.enabled !== false} onChange={(e) => setCapture({ enabled: e.target.checked })} />
+                  <span>
+                    <span className="block font-bold">Capturar contatos antes de girar</span>
+                    <span className="block text-xs text-[color:var(--sll-b-tx-500)]">Desmarcado, o visitante gira direto, sem formulário e sem virar lead. Cada navegador gira uma vez por roleta.</span>
+                  </span>
+                </label>
+              </div>
+            )}
+            {tab === 'captura' && wheel.capture.enabled !== false && (
               <>
                 <Section title="Campos do formulário" hint="É preciso pedir e-mail ou WhatsApp.">
                   <div className="grid grid-cols-3 gap-3">

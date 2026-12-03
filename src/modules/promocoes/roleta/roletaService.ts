@@ -16,6 +16,8 @@ export const PRIZE_TYPE_LABEL: Record<PrizeType, string> = {
 export const COUPON_TYPES: PrizeType[] = ['coupon_pct', 'coupon_value', 'free_shipping'];
 
 export interface CaptureConfig {
+  /** false = gira direto, sem formulario e sem lead. */
+  enabled: boolean;
   name: FieldMode;
   email: FieldMode;
   whatsapp: FieldMode;
@@ -23,6 +25,7 @@ export interface CaptureConfig {
 }
 
 export const DEFAULT_CAPTURE: CaptureConfig = {
+  enabled: true,
   name: 'required', email: 'required', whatsapp: 'optional',
   consent_text: 'Concordo em receber ofertas e comunicações da loja.',
 };
@@ -58,6 +61,13 @@ export const FREQUENCY_LABEL: Record<DisplayFrequency, string> = {
   once_ever: 'Uma única vez por visitante',
 };
 
+export type DeliveryMode = 'screen' | 'send' | 'both';
+export interface DeliveryConfig {
+  /** screen = cupom na tela; send = so envio (cupom nao volta ao navegador); both = os dois. */
+  mode: DeliveryMode;
+}
+export const DEFAULT_DELIVERY: DeliveryConfig = { mode: 'screen' };
+
 export interface Wheel {
   id: string;
   store_id: string;
@@ -68,6 +78,7 @@ export interface Wheel {
   style: WheelStyle;
   capture: CaptureConfig;
   display: DisplayConfig;
+  delivery: DeliveryConfig;
   created_at: string;
   updated_at: string;
 }
@@ -112,6 +123,7 @@ function toWheel(r: any): Wheel {
     style: { ...TEMPLATES[key].style, ...(r.style ?? {}) },
     capture: { ...DEFAULT_CAPTURE, ...(r.capture ?? {}) },
     display: normalizeDisplay(r.display),
+    delivery: { ...DEFAULT_DELIVERY, ...(r.delivery ?? {}) },
   } as Wheel;
 }
 
@@ -132,11 +144,11 @@ export async function getWheel(id: string, storeId: string): Promise<{ wheel: Wh
 }
 
 async function insertWheel(
-  storeId: string, name: string, base: Pick<Wheel, 'template_key' | 'style' | 'capture' | 'display'>, seeds: PrizeSeed[],
+  storeId: string, name: string, base: Pick<Wheel, 'template_key' | 'style' | 'capture' | 'display' | 'delivery'>, seeds: PrizeSeed[],
 ): Promise<Wheel> {
   const { data, error } = await db()
     .from('wheels')
-    .insert({ store_id: storeId, name, template_key: base.template_key, style: base.style, capture: base.capture, display: base.display })
+    .insert({ store_id: storeId, name, template_key: base.template_key, style: base.style, capture: base.capture, display: base.display, delivery: base.delivery })
     .select('*').single();
   if (error) throw error;
   const rows = seeds.map((s, i) => ({
@@ -154,7 +166,7 @@ async function insertWheel(
 export function createWheel(storeId: string, name: string): Promise<Wheel> {
   return insertWheel(
     storeId, name,
-    { template_key: 'classico', style: TEMPLATES.classico.style, capture: DEFAULT_CAPTURE, display: DEFAULT_DISPLAY },
+    { template_key: 'classico', style: TEMPLATES.classico.style, capture: DEFAULT_CAPTURE, display: DEFAULT_DISPLAY, delivery: DEFAULT_DELIVERY },
     DEFAULT_PRIZES,
   );
 }
@@ -172,7 +184,7 @@ export async function deleteWheel(id: string, storeId: string): Promise<void> {
 export async function saveWheel(w: Wheel, prizes: Prize[]): Promise<void> {
   const { error } = await db()
     .from('wheels')
-    .update({ name: w.name.trim(), status: w.status, template_key: w.template_key, style: w.style, capture: w.capture, display: w.display })
+    .update({ name: w.name.trim(), status: w.status, template_key: w.template_key, style: w.style, capture: w.capture, display: w.display, delivery: w.delivery })
     .eq('id', w.id).eq('store_id', w.store_id);
   if (error) throw error;
 
@@ -207,7 +219,10 @@ export function validateWheel(w: Wheel, prizes: Prize[]) {
     }
     if (p.chance < 0 || p.chance > 100) blocking.push(`Prêmio ${i + 1}: chance entre 0 e 100.`);
   });
-  if (w.capture.email === 'off' && w.capture.whatsapp === 'off') {
+  if (w.capture.enabled === false && w.delivery.mode === 'send') {
+    blocking.push('Entrega somente por envio exige captura de contatos.');
+  }
+  if (w.capture.enabled !== false && w.capture.email === 'off' && w.capture.whatsapp === 'off') {
     blocking.push('Captura: peça e-mail ou WhatsApp.');
   }
   if (w.display.pages_mode === 'contains' && w.display.page_keywords.length === 0) {

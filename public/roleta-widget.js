@@ -52,6 +52,32 @@
   function sset(st, k, v) { try { if (st) st.setItem(k, v); } catch (e) {} }
   function sdel(st, k) { try { if (st) st.removeItem(k); } catch (e) {} }
   function device() { return window.innerWidth < 768 ? "mobile" : "desktop"; }
+  var VID = null;
+  function vid() {
+    if (VID) return VID;
+    var stg = store("localStorage"), v = sget(stg, "sll_roleta_vid");
+    if (!v || v.length < 16) {
+      v = "";
+      try {
+        var u = new Uint8Array(16), cr = window.crypto || window.msCrypto;
+        cr.getRandomValues(u);
+        for (var i = 0; i < u.length; i++) v += (u[i] < 16 ? "0" : "") + u[i].toString(16);
+      } catch (e) { v = ""; }
+      while (v.length < 32) v += (Math.random().toString(16) + "00000000").slice(2, 10);
+      sset(stg, "sll_roleta_vid", v);
+    }
+    VID = v;
+    return v;
+  }
+  /* Fonte automatica: mesma formula de fitWheelText em WheelPreview.tsx */
+  function fitText(list, r) {
+    var n = Math.max(list.length, 1), longest = 1, i, l;
+    for (i = 0; i < list.length; i++) { l = String(list[i].label || "").length; if (l > longest) longest = l; }
+    var len = r * 0.78, arc = (2 * Math.PI * r * 0.6) / n;
+    var fs = Math.min(16, arc * 0.45, len / (0.52 * longest));
+    fs = Math.max(9, Math.round(fs * 2) / 2);
+    return { fs: fs, max: Math.max(6, Math.floor(len / (0.52 * fs))) };
+  }
 
   function rpc(fn, body, keep) {
     return fetch(BASE + "/rest/v1/rpc/" + fn, {
@@ -73,7 +99,7 @@
     for (k in raw) if (raw[k] != null) d[k] = raw[k];
     d.delay_seconds = Math.min(600, Math.max(0, Number(d.delay_seconds) || 0));
     var kws = Array.isArray(d.page_keywords) ? d.page_keywords : [];
-    var st = c.style || {}, cap = c.capture || {}, slug = c.slug, prizes = c.prizes;
+    var st = c.style || {}, cap = c.capture || {}, slug = c.slug, prizes = c.prizes, capOn = cap.enabled !== false;
     var pal = Array.isArray(st.palette) && st.palette.length ? st.palette : ["#222222", "#c24255", "#bddf43", "#fb923c"];
 
     function pageMatches() {
@@ -138,7 +164,7 @@
       var x = cv.getContext("2d");
       if (!x) return;
       x.scale(dpr, dpr);
-      var r = s / 2 - 4, n = prizes.length, a = 2 * Math.PI / n, lc = col(st.label_color, "#ffffff");
+      var r = s / 2 - 4, n = prizes.length, a = 2 * Math.PI / n, lc = col(st.label_color, "#ffffff"), ft = fitText(prizes, r);
       for (var i = 0; i < n; i++) {
         x.beginPath(); x.moveTo(s / 2, s / 2);
         x.arc(s / 2, s / 2, r, -Math.PI / 2 + i * a, -Math.PI / 2 + (i + 1) * a);
@@ -146,9 +172,9 @@
         x.fillStyle = col(prizes[i].color, col(pal[i % pal.length], "#444444"));
         x.fill();
         x.save(); x.translate(s / 2, s / 2); x.rotate(-Math.PI / 2 + (i + 0.5) * a);
-        x.textAlign = "right"; x.textBaseline = "middle"; x.fillStyle = lc; x.font = "bold 13px sans-serif";
+        x.textAlign = "right"; x.textBaseline = "middle"; x.fillStyle = lc; x.font = "bold " + ft.fs + "px sans-serif";
         var t = String(prizes[i].label || "");
-        x.fillText(t.length > 16 ? t.slice(0, 15) + "\u2026" : t, r - 12, 0);
+        x.fillText(t.length > ft.max ? t.slice(0, ft.max - 1) + "\u2026" : t, r - 12, 0);
         x.restore();
       }
       x.beginPath(); x.arc(s / 2, s / 2, r, 0, 2 * Math.PI);
@@ -207,7 +233,7 @@
       var form = el("form"), inputs = {};
       form.noValidate = false;
       function field(key, type, ph, ac) {
-        var mode = cap[key];
+        var mode = capOn ? cap[key] : "off";
         if (!mode || mode === "off") return;
         var i = el("input", "in");
         i.type = type; i.placeholder = ph + (mode === "optional" ? " (opcional)" : "");
@@ -219,7 +245,7 @@
       field("email", "email", "Seu e-mail", "email");
       field("whatsapp", "tel", "Seu WhatsApp", "tel");
       var consent = null;
-      if (typeof cap.consent_text === "string" && cap.consent_text.trim()) {
+      if (capOn && typeof cap.consent_text === "string" && cap.consent_text.trim()) {
         var lab = el("label", "cs");
         consent = document.createElement("input"); consent.type = "checkbox"; consent.required = true;
         lab.appendChild(consent); lab.appendChild(el("span", null, cap.consent_text)); form.appendChild(lab);
@@ -235,7 +261,7 @@
         function v(key) { return inputs[key] ? inputs[key].value : ""; }
         rpc("roleta_spin", {
           p_slug: slug, p_name: v("name"), p_email: v("email"), p_whatsapp: v("whatsapp"),
-          p_consent: !!(consent && consent.checked), p_page_url: location.href.slice(0, 500), p_device: device()
+          p_consent: !!(consent && consent.checked), p_page_url: location.href.slice(0, 500), p_device: device(), p_visitor: vid()
         }).then(function (r) {
           var p = r && r.prize;
           if (!p) throw new Error("invalid response");
