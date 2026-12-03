@@ -281,3 +281,7 @@
   --sll-page-pad: 1.5rem;
   --sll-page-gap: 1.5rem;
 }
+
+
+/* SLL-MODAL: cor de borda padrao dentro de modais de modulo */
+:where(.sll-modal-scope) :is(div, button, input, select, textarea, span, label, p) { border-color: var(--sll-b-bd-200); }
