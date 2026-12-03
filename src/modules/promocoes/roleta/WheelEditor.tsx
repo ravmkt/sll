@@ -2,18 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ExternalLink, Plus, Save, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  COUPON_TYPES, PRIZE_TYPE_LABEL, STATUS_LABEL, getWheel, saveWheel, sumChance, validateWheel,
-  type FieldMode, type Prize, type PrizeType, type Wheel, type WheelStatus,
+  COUPON_TYPES, FREQUENCY_LABEL, PRIZE_TYPE_LABEL, STATUS_LABEL, getWheel, saveWheel, sumChance, validateWheel,
+  type DisplayConfig, type DisplayFrequency, type DisplayPagesMode, type FieldMode, type Prize, type WidgetPosition, type PrizeType, type Wheel, type WheelStatus,
 } from './roletaService';
 import { AccordionGroup, Button, Input, Label, Section } from './roletaUi';
 import { TEMPLATES, type TemplateKey, type WheelStyle } from './templates';
 import { DeviceToggle, RoletaPopupPreview, type Device } from './RoletaPopupPreview';
 
-type Tab = 'premios' | 'visual' | 'captura';
+type Tab = 'premios' | 'visual' | 'captura' | 'exibicao';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'premios', label: 'Prêmios' },
   { id: 'visual', label: 'Visual' },
   { id: 'captura', label: 'Captura' },
+  { id: 'exibicao', label: 'Exibição' },
 ];
 const FIELD = 'h-10 w-full rounded-lg border bg-[color:var(--sll-b-input-bg)] px-3 text-sm text-[color:var(--sll-b-tx-900)]';
 
@@ -38,11 +39,12 @@ export function WheelEditor({ wheelId, storeId, onBack }: Props) {
   const [tab, setTab] = useState<Tab>('premios');
   const [device, setDevice] = useState<Device>('mobile');
   const [saving, setSaving] = useState(false);
+  const [kwText, setKwText] = useState('');
 
   useEffect(() => {
     let alive = true;
     getWheel(wheelId, storeId)
-      .then((r) => { if (alive) { setWheel(r.wheel); setPrizes(r.prizes); } })
+      .then((r) => { if (alive) { setWheel(r.wheel); setPrizes(r.prizes); setKwText(r.wheel.display.page_keywords.join(', ')); } })
       .catch((err) => { console.error(err); toast.error('Erro ao carregar a roleta.'); });
     return () => { alive = false; };
   }, [wheelId, storeId]);
@@ -65,6 +67,11 @@ export function WheelEditor({ wheelId, storeId, onBack }: Props) {
 
   const setStyle = (patch: Partial<WheelStyle>) => setWheel({ ...wheel, style: { ...wheel.style, ...patch } });
   const setCapture = (patch: Partial<Wheel['capture']>) => setWheel({ ...wheel, capture: { ...wheel.capture, ...patch } });
+  const setDisplay = (patch: Partial<DisplayConfig>) => setWheel({ ...wheel, display: { ...wheel.display, ...patch } });
+  const setKeywords = (text: string) => {
+    setKwText(text);
+    setDisplay({ page_keywords: text.split(/[,\n]/).map((x) => x.trim().toLowerCase()).filter(Boolean) });
+  };
   const updatePrize = (id: string, patch: Partial<Prize>) => setPrizes((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   const intOrNull = (v: string): number | null => (v === '' ? null : Number(v));
   const pickTemplate = (key: TemplateKey) => setWheel({ ...wheel, template_key: key, style: { ...TEMPLATES[key].style } });
@@ -90,6 +97,7 @@ export function WheelEditor({ wheelId, storeId, onBack }: Props) {
   };
 
   const s = wheel.style;
+  const d = wheel.display;
   const total = sumChance(prizes);
   const diff = Math.round((100 - total) * 100) / 100;
   const pending = [...check.blocking, ...check.publish];
@@ -234,7 +242,66 @@ export function WheelEditor({ wheelId, storeId, onBack }: Props) {
                 </Section>
               </>
             )}
-          </AccordionGroup>
+            {tab === 'exibicao' && (
+              <>
+                <Section title="Atraso e frequência" hint="Quando o popup aparece para o visitante.">
+                  <div className="grid gap-1.5">
+                    <Label>Atraso para aparecer (segundos, 0 a 600)</Label>
+                    <Input type="number" min={0} max={600} step={1} value={d.delay_seconds}
+                      onChange={(e) => setDisplay({ delay_seconds: Math.min(600, Math.max(0, Math.floor(Number(e.target.value) || 0))) })} />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label>Frequência</Label>
+                    <select className={FIELD} value={d.frequency} onChange={(e) => setDisplay({ frequency: e.target.value as DisplayFrequency })}>
+                      {(Object.keys(FREQUENCY_LABEL) as DisplayFrequency[]).map((k) => <option key={k} value={k}>{FREQUENCY_LABEL[k]}</option>)}
+                    </select>
+                  </div>
+                </Section>
+
+                <Section title="Páginas" hint="Em quais páginas da loja a roleta pode aparecer.">
+                  <div className="grid gap-1.5">
+                    <Label>Exibir em</Label>
+                    <select className={FIELD} value={d.pages_mode} onChange={(e) => setDisplay({ pages_mode: e.target.value as DisplayPagesMode })}>
+                      <option value="all">Todas as páginas</option>
+                      <option value="contains">Somente páginas que contenham as palavras</option>
+                    </select>
+                  </div>
+                  {d.pages_mode === 'contains' && (
+                    <div className="grid gap-1.5">
+                      <Label>Palavras na URL (separe por vírgula)</Label>
+                      <Input value={kwText} placeholder="ex.: produto, colecao, oferta" onChange={(e) => setKeywords(e.target.value)} />
+                      {d.page_keywords.length === 0 ? (
+                        <p className="text-xs font-semibold text-[color:var(--sll-danger)]">Informe ao menos uma palavra para poder salvar.</p>
+                      ) : (
+                        <p className="text-xs text-[color:var(--sll-b-tx-500)]">A roleta aparece quando o endereço da página contém qualquer uma delas.</p>
+                      )}
+                    </div>
+                  )}
+                </Section>
+
+                <Section title="Widget flutuante" hint="Botão fixo no canto da tela para reabrir a roleta.">
+                  <label className="flex cursor-pointer items-center gap-3 text-sm text-[color:var(--sll-b-tx-900)]">
+                    <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" checked={d.widget_enabled}
+                      onChange={(e) => setDisplay({ widget_enabled: e.target.checked })} />
+                    Mostrar widget flutuante
+                  </label>
+                  {d.widget_enabled && (
+                    <div className="grid gap-1.5">
+                      <Label>Posição</Label>
+                      <div className="grid grid-cols-2 gap-2">
+                        {([['bottom-left', 'Canto esquerdo'], ['bottom-right', 'Canto direito']] as [WidgetPosition, string][]).map(([k, lbl]) => (
+                          <button key={k} type="button" onClick={() => setDisplay({ widget_position: k })}
+                            className={'cursor-pointer rounded-lg border px-4 py-2 text-sm font-semibold ' +
+                              (d.widget_position === k ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white' : 'bg-[color:var(--sll-b-input-bg)] text-[color:var(--sll-b-tx-900)]')}>
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </Section>
+              </>
+            )}          </AccordionGroup>
 
           {/* DIREITA: prévia */}
           <div className="hidden flex-1 flex-col items-center gap-4 overflow-y-auto p-6 lg:flex">
