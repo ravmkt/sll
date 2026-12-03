@@ -228,3 +228,18 @@
   --sll-teal: #2dd4bf;
   --sll-blue: #60a5fa;
 }
+
+/* SLL-TAGS-V1: cores das tags de status (iguais nos dois temas, texto branco) */
+:root {
+  --sll-tag-yellow: #ca8a04;
+  --sll-tag-blue: #2563eb;
+  --sll-tag-orange: #ea580c;
+  --sll-tag-violet: #7c3aed;
+  --sll-tag-pink: #db2777;
+  --sll-tag-cyan: #0891b2;
+  --sll-tag-lime: #65a30d;
+  --sll-tag-green: #16a34a;
+  --sll-tag-teal: #0f766e;
+  --sll-tag-slate: #334155;
+  --sll-tag-red: #dc2626;
+}

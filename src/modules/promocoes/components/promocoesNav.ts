@@ -1,14 +1,14 @@
 import type { ElementType } from 'react';
 import {
   LayoutDashboard, Megaphone, CalendarClock, Tag, Ticket, Package,
-  Palette, MessageSquareText, Images, BarChart3, Paintbrush, Code2,
+  Palette, MessageSquareText, Images, BarChart3, Paintbrush, Code2, Gift,
 } from 'lucide-react';
 
 export type PromocoesTab =
   | 'painel' | 'campanhas' | 'cronograma'
   | 'precos' | 'cupons' | 'combos'
   | 'studio' | 'mensagens' | 'biblioteca'
-  | 'metricas' | 'marca' | 'instalacao';
+  | 'metricas' | 'marca' | 'instalacao' | 'roleta';
 
 export interface PromocoesNavItem {
   id: PromocoesTab;
@@ -54,7 +54,13 @@ export const PROMOCOES_SECTIONS: PromocoesNavSection[] = [
     ],
   },
   {
-    title: 'Resultados',
+    title: 'Gamifica\u00E7\u00E3o',
+    items: [
+      { id: 'roleta', label: 'Roleta', icon: Gift, description: 'Configure a roleta de pr\u00EAmios e as probabilidades de cada sorteio.', ready: true },
+    ],
+  },
+  {
+    title: 'Resultados',,
     items: [
       { id: 'metricas', label: 'Métricas', icon: BarChart3, description: 'Desempenho das promoções e retorno sobre vendas.', ready: false },
     ],

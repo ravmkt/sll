@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
-export type StatusTone = 'warning' | 'danger' | 'info' | 'brand' | 'success';
+export type StatusTone = 'warning' | 'danger' | 'info' | 'brand' | 'success' | 'neutral' | 'blue' | 'orange' | 'violet' | 'pink' | 'lime' | 'teal';
 
 export type BaseStage =
   | 'pending' | 'production' | 'separating' | 'ready'
