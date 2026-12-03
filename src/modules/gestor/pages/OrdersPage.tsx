@@ -188,6 +188,21 @@ export default function OrdersPage() {
     return false;
   };
 
+  // "Alterar status" com pedido cancelado selecionado abre o modal de reabertura
+  const openStatusFromSelection = () => {
+    if (needSelection()) return;
+    const ids = [...selected];
+    const canceled = rows.filter((r) => selected.has(r.id) && r.canceled_at);
+    if (canceled.length === 0) { setStatusIds(ids); return; }
+    if (canceled.length !== ids.length) {
+      showError('Selecione só pedidos cancelados (para reabrir) ou só pedidos ativos (para alterar o status).');
+      return;
+    }
+    if (canceled.length > 1) { showError('Reabra um pedido cancelado por vez.'); return; }
+    const r = canceled[0];
+    setReopenRow({ id: r.id, label: '#' + String(pick(r, 'number', 'external_id') ?? '') });
+  };
+
   const printOrders = async (ids: string[], mode: PrintMode = 'page') => {
     const w = window.open('', '_blank');
     if (!w) { showError('Libere os pop-ups para imprimir.'); return; }
@@ -332,7 +347,7 @@ export default function OrdersPage() {
             </button>
           )}
           {canEdit && (
-            <button type="button" onClick={() => { if (!needSelection()) setStatusIds([...selected]); }} className={sllBtnPrimary}>
+            <button type="button" onClick={openStatusFromSelection} className={sllBtnPrimary}>
               <RefreshCw size={16} /> Alterar status
             </button>
           )}
@@ -356,12 +371,23 @@ export default function OrdersPage() {
         </SllField>
       </SllFilterBar>
 
-      {selected.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-4 py-2 text-sm">
-          <span><b>{selected.size}</b> pedido(s) selecionado(s)</span>
-          <button type="button" onClick={() => setSelected(new Set())} className="cursor-pointer font-semibold text-[color:var(--sll-b-brand)] hover:underline">Limpar seleção</button>
-        </div>
-      )}
+      <div
+        aria-live="polite"
+        className={`flex h-11 items-center justify-between gap-2 rounded-xl border px-4 text-sm ${
+          selected.size > 0
+            ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]'
+            : 'border-[color:var(--sll-b-card-bd)] text-[color:var(--sll-b-tx-400)]'
+        }`}
+      >
+        {selected.size > 0 ? (
+          <>
+            <span><b>{selected.size}</b> pedido(s) selecionado(s)</span>
+            <button type="button" onClick={() => setSelected(new Set())} className="cursor-pointer font-semibold text-[color:var(--sll-b-brand)] hover:underline">Limpar seleção</button>
+          </>
+        ) : (
+          <span>Nenhum pedido selecionado</span>
+        )}
+      </div>
 
       <SllTable
         columns={columns}
