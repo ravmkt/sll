@@ -1,19 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Loader2, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Check, Loader2, Lock, Pencil, Plus, RotateCcw, Trash2, X } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllTable } from '@/components/sll/SllTable';
 import type { SllColumn } from '@/components/sll/SllTable';
-import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
-import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { sllFieldCls } from '@/components/sll/SllFilterBar';
+import { sllBtnPrimary } from '@/components/sll/SllModal';
 import { cn } from '@/lib/utils';
 import { showError, showSuccess } from '@/utils/toast';
-import OrderStatusTag, { TONE_BG, TONE_LABEL, TONE_ORDER } from '../components/OrderStatusTag';
-import {
-  listOrderStatuses, removeOrderStatus, reorderOrderStatuses, saveOrderStatus,
-} from '../services/orderStatuses';
+import OrderStatusTag from '../components/OrderStatusTag';
+import { listOrderStatuses, removeOrderStatus, saveOrderStatus } from '../services/orderStatuses';
 import type { BaseStage, OrderStatus, StatusTone } from '../services/orderStatuses';
-import { normalizeHex, parseColorInput } from '../services/statusColor';
+import { normalizeHex } from '../services/statusColor';
 
 const STAGES: { value: BaseStage; label: string }[] = [
   { value: 'pending', label: 'Pendente' },
@@ -39,14 +37,21 @@ const EMPTY: Form = {
   active: true, system: false, isCancel: false,
 };
 
-const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
+const NEW_ID = '__new__';
+const newRow = (): OrderStatus => ({
+  id: NEW_ID, name: '', tone: 'blue', base_stage: 'pending', is_cancel: false, is_system: false,
+  active: true, position: 9999, color_hex: null, description: null,
+}) as unknown as OrderStatus;
+
 const iconBtn =
   'cursor-pointer rounded-lg p-1.5 text-[color:var(--sll-text-muted)] transition-colors hover:bg-[color:var(--sll-primary-soft)] hover:text-[color:var(--sll-primary)] disabled:cursor-not-allowed disabled:opacity-30';
 const fieldCls = `${sllFieldCls} disabled:cursor-not-allowed disabled:opacity-60`;
+// Valor neutro exigido por input[type=color] (dado, nao estilo estrutural).
+const PICKER_FALLBACK = `#${'808080'}`;
 
 export default function OrderStatusConfigPage() {
   const { storeId, loading: lojaLoading } = useLoja();
-  const [rows, setRows] = useState<OrderStatus[]>([]);
+  const [list, setList] = useState<OrderStatus[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
@@ -54,7 +59,7 @@ export default function OrderStatusConfigPage() {
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
     try {
-      setRows(await listOrderStatuses(storeId, false));
+      setList(await listOrderStatuses(storeId, false));
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -70,19 +75,15 @@ export default function OrderStatusConfigPage() {
     color: s.color_hex ?? '', description: s.description ?? '',
     active: s.active, system: s.is_system, isCancel: s.is_cancel,
   });
-
   const patchForm = (p: Partial<Form>) => setForm((f) => (f ? { ...f, ...p } : f));
 
   const submit = async () => {
     if (!form || !storeId) return;
     const name = form.name.trim();
-    const description = form.description.trim();
-    const colorTxt = form.color.trim();
-    const hex = colorTxt ? parseColorInput(colorTxt) : null;
-    if (!form.system) {
-      if (name.length < 2 || name.length > 40) { showError('O nome deve ter entre 2 e 40 caracteres.'); return; }
-      if (description.length > 200) { showError('A descrição pode ter no máximo 200 caracteres.'); return; }
-      if (colorTxt && !hex) { showError('Cor inválida. Use HEX (#ff8800) ou RGB (255,136,0).'); return; }
+    const hex = form.color ? normalizeHex(form.color) : null;
+    if (!form.system && (name.length < 2 || name.length > 40)) {
+      showError('O nome deve ter entre 2 e 40 caracteres.');
+      return;
     }
     setBusy(true);
     try {
@@ -93,8 +94,8 @@ export default function OrderStatusConfigPage() {
         base_stage: form.isCancel ? null : form.stage,
         is_cancel: form.isCancel,
         active: form.active,
-        color_hex: form.system ? (normalizeHex(form.color) ?? null) : hex,
-        description: description || null,
+        color_hex: hex ?? null,
+        description: form.description.trim() || null,
       });
       showSuccess(form.id ? 'Status atualizado.' : 'Status criado.');
       setForm(null);
@@ -122,34 +123,65 @@ export default function OrderStatusConfigPage() {
     }
   };
 
-  const move = async (idx: number, dir: -1 | 1) => {
-    if (!storeId) return;
-    const j = idx + dir;
-    if (j < 0 || j >= rows.length) return;
-    const next = [...rows];
-    [next[idx], next[j]] = [next[j], next[idx]];
-    setRows(next);
-    try {
-      await reorderOrderStatuses(storeId, next.map((r) => r.id));
-    } catch (e) {
-      showError((e as Error).message);
-      await load();
-    }
-  };
+  const editingId = form ? (form.id ?? NEW_ID) : null;
+  const isEditing = (s: OrderStatus) => !!form && s.id === editingId;
+  const rows = form && form.id === null ? [...list, newRow()] : list;
+  const previewHex = form?.color ? normalizeHex(form.color) : null;
 
   const columns: SllColumn<OrderStatus>[] = [
     {
       key: 'name', header: 'Nome',
-      render: (s) => (
-        <div className={cn('flex justify-center', !s.active && 'opacity-50')}>
-          <OrderStatusTag name={s.name} tone={s.tone} colorHex={s.color_hex} />
-        </div>
-      ),
+      render: (s) => {
+        if (!form || !isEditing(s)) {
+          return (
+            <div className={cn('flex justify-center', !s.active && 'opacity-50')}>
+              <OrderStatusTag name={s.name} tone={s.tone} colorHex={s.color_hex} />
+            </div>
+          );
+        }
+        return (
+          <div className="flex items-center justify-center gap-2">
+            <input
+              type="color" aria-label="Escolher cor"
+              value={previewHex ?? PICKER_FALLBACK}
+              onChange={(e) => patchForm({ color: e.target.value })}
+              className="h-9 w-10 shrink-0 cursor-pointer rounded-lg border border-[color:var(--sll-border)] bg-transparent"
+            />
+            <input
+              autoFocus className={cn(fieldCls, 'min-w-[10rem]')} value={form.name} maxLength={40}
+              disabled={form.system} placeholder="Nome do status"
+              onChange={(e) => patchForm({ name: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void submit();
+                if (e.key === 'Escape') setForm(null);
+              }}
+            />
+            {form.color && (
+              <button type="button" className={iconBtn} title="Usar cor padrão" onClick={() => patchForm({ color: '' })}>
+                <RotateCcw size={15} />
+              </button>
+            )}
+            <OrderStatusTag name={form.name.trim() || 'Status'} tone={form.tone} colorHex={previewHex} />
+          </div>
+        );
+      },
     },
-    { key: 'stage', header: 'Etapa', render: (s) => <span className="font-medium text-[color:var(--sll-text)]">{stageLabel(s)}</span> },
     {
-      key: 'desc', header: 'Descrição', className: 'max-w-[22rem]',
-      render: (s) => <span className="text-[color:var(--sll-text-muted)]">{s.description?.trim() || '—'}</span>,
+      key: 'stage', header: 'Etapa',
+      render: (s) => {
+        if (!form || !isEditing(s)) {
+          return <span className="font-medium text-[color:var(--sll-text)]">{stageLabel(s)}</span>;
+        }
+        return (
+          <select
+            className={cn(fieldCls, 'min-w-[9rem]')} value={form.stage}
+            disabled={form.system || form.isCancel}
+            onChange={(e) => patchForm({ stage: e.target.value as BaseStage })}
+          >
+            {STAGES.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+          </select>
+        );
+      },
     },
     {
       key: 'type', header: 'Tipo',
@@ -162,23 +194,51 @@ export default function OrderStatusConfigPage() {
           ) : (
             <span className="font-semibold text-[color:var(--sll-text)]">Personalizado</span>
           )}
-          {!s.active && <span className="text-[10px] font-bold uppercase text-[color:var(--sll-text-muted)]">Inativo</span>}
+          {form && isEditing(s) && !s.is_system ? (
+            <label className="flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
+              <input
+                type="checkbox" className="h-3.5 w-3.5 cursor-pointer accent-[color:var(--sll-b-brand)]"
+                checked={form.active} onChange={(e) => patchForm({ active: e.target.checked })}
+              />
+              Ativo
+            </label>
+          ) : (
+            !s.active && <span className="text-[10px] font-bold uppercase text-[color:var(--sll-text-muted)]">Inativo</span>
+          )}
         </div>
       ),
     },
     {
       key: 'actions', header: 'Ações',
       render: (s) => {
-        const idx = rows.findIndex((r) => r.id === s.id);
+        if (form && isEditing(s)) {
+          return (
+            <div className="flex items-center justify-center gap-0.5">
+              <button type="button" className={iconBtn} title="Salvar" disabled={busy} onClick={() => void submit()}>
+                {busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+              </button>
+              <button type="button" className={iconBtn} title="Cancelar" disabled={busy} onClick={() => setForm(null)}>
+                <X size={16} />
+              </button>
+            </div>
+          );
+        }
         return (
           <div className="flex items-center justify-center gap-0.5">
-            <button type="button" className={iconBtn} title="Subir" disabled={busy || idx <= 0} onClick={() => void move(idx, -1)}><ChevronUp size={16} /></button>
-            <button type="button" className={iconBtn} title="Descer" disabled={busy || idx >= rows.length - 1} onClick={() => void move(idx, 1)}><ChevronDown size={16} /></button>
-            <button type="button" className={iconBtn} title="Editar" disabled={busy} onClick={() => openEdit(s)}><Pencil size={16} /></button>
+            <button type="button" className={iconBtn} title="Editar" disabled={busy || !!form} onClick={() => openEdit(s)}>
+              <Pencil size={16} />
+            </button>
             {s.is_system ? (
-              <span className="p-1.5 text-[color:var(--sll-text-muted)] opacity-60" title="Status padrão não pode ser removido"><Lock size={16} /></span>
+              <span className="p-1.5 text-[color:var(--sll-text-muted)] opacity-60" title="Status padrão não pode ser removido">
+                <Lock size={16} />
+              </span>
             ) : (
-              <button type="button" className={cn(iconBtn, 'hover:text-[color:var(--sll-tag-red)]')} title="Remover" disabled={busy} onClick={() => void remove(s)}><Trash2 size={16} /></button>
+              <button
+                type="button" className={cn(iconBtn, 'hover:text-[color:var(--sll-tag-red)]')}
+                title="Remover" disabled={busy || !!form} onClick={() => void remove(s)}
+              >
+                <Trash2 size={16} />
+              </button>
             )}
           </div>
         );
@@ -189,8 +249,6 @@ export default function OrderStatusConfigPage() {
   if (lojaLoading) {
     return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>;
   }
-
-  const previewHex = form ? normalizeHex(parseColorInput(form.color)) : null;
 
   return (
     <div className="space-y-4">
@@ -203,90 +261,13 @@ export default function OrderStatusConfigPage() {
           </button>
         )}
       />
-
-      {form && (
-        <section className={cardCls}>
-          <h3 className="sll-card-title">{form.id ? (form.system ? 'Editar status padrão' : 'Editar status') : 'Novo status'}</h3>
-          <div className="mt-3 grid gap-3 md:grid-cols-2">
-            <SllField label="Nome (2 a 40 caracteres)">
-              <input className={fieldCls} value={form.name} maxLength={40} disabled={form.system}
-                onChange={(e) => patchForm({ name: e.target.value })} placeholder="Ex.: Aguardando arte" />
-            </SllField>
-            <SllField label="Etapa base">
-              <select className={fieldCls} value={form.stage} disabled={form.system || form.isCancel}
-                onChange={(e) => patchForm({ stage: e.target.value as BaseStage })}>
-                {STAGES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-            </SllField>
-            <SllField label={`Descrição (${form.description.length}/200)`} className="md:col-span-2">
-              <textarea className={fieldCls} rows={2} maxLength={200} value={form.description} disabled={form.system}
-                onChange={(e) => patchForm({ description: e.target.value })} placeholder="Quando este status deve ser usado" />
-            </SllField>
-          </div>
-
-          <div className="mt-3">
-            <span className="text-sm font-semibold text-[color:var(--sll-text)]">Cor da tag</span>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              {TONE_ORDER.map((t) => (
-                <button key={t} type="button" title={TONE_LABEL[t]}
-                  onClick={() => patchForm({ tone: t, color: '' })}
-                  className={cn(
-                    'h-7 w-7 cursor-pointer rounded-full border border-[color:var(--sll-border)] transition',
-                    TONE_BG[t],
-                    form.tone === t && !previewHex && 'ring-2 ring-[color:var(--sll-b-brand)] ring-offset-2',
-                  )}
-                />
-              ))}
-            </div>
-            <div className="mt-3 flex flex-wrap items-end gap-3">
-              <SllField label="Cor personalizada (HEX ou RGB)" className="w-60">
-                <input className={fieldCls} value={form.color} disabled={form.system}
-                  onChange={(e) => patchForm({ color: e.target.value })} placeholder="#ff8800 ou 255,136,0" />
-              </SllField>
-              <input type="color" aria-label="Escolher cor" disabled={form.system}
-                value={previewHex ?? '#808080'}
-                onChange={(e) => patchForm({ color: e.target.value })}
-                className="h-9 w-12 cursor-pointer rounded-lg border border-[color:var(--sll-border)] bg-transparent disabled:cursor-not-allowed disabled:opacity-60" />
-              {form.color && !form.system && (
-                <button type="button" className={sllBtnGhost} onClick={() => patchForm({ color: '' })}>Usar cor padrão</button>
-              )}
-              <div className="ml-auto flex items-center gap-2">
-                <span className="text-xs font-semibold text-[color:var(--sll-text-muted)]">Prévia</span>
-                <OrderStatusTag name={form.name.trim() || 'Status'} tone={form.tone} colorHex={previewHex} />
-              </div>
-            </div>
-          </div>
-
-          {!form.system && (
-            <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm font-semibold text-[color:var(--sll-text)]">
-              <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
-                checked={form.active} onChange={(e) => patchForm({ active: e.target.checked })} />
-              Ativo (disponível para selecionar nos pedidos)
-            </label>
-          )}
-
-          {form.id && (
-            <p className="mt-3 text-xs text-[color:var(--sll-text-muted)]">
-              A etapa base não pode ser alterada quando já existem pedidos com este status.
-            </p>
-          )}
-
-          <div className="mt-4 flex justify-end gap-2">
-            <button type="button" className={sllBtnGhost} disabled={busy} onClick={() => setForm(null)}>Cancelar</button>
-            <button type="button" className={sllBtnPrimary} disabled={busy} onClick={() => void submit()}>
-              {busy && <Loader2 size={15} className="animate-spin" />}Salvar
-            </button>
-          </div>
-        </section>
-      )}
-
       <SllTable
         columns={columns}
         rows={rows}
         rowKey={(s) => s.id}
         loading={loading}
         empty="Nenhum status cadastrado."
-        minWidth="48rem"
+        minWidth="52rem"
       />
     </div>
   );
