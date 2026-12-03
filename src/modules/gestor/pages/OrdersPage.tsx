@@ -67,6 +67,28 @@ function ChannelCell({ value }: { value: string | null }) {
   return <span className="text-slate-400">{value || '-'}</span>;
 }
 
+function ShippingCell({ r }: { r: Row }) {
+  const provider = String(r.shipping_provider ?? '').trim();
+  const service = String(r.shipping_service ?? '').trim();
+  const code = String(r.tracking_code ?? '').trim();
+  const url = String(r.tracking_url ?? '').trim();
+  const cost = Number(r.shipping_cost ?? 0);
+  const main = 'text-xs font-semibold text-[color:var(--sll-p-text)]';
+  const sub = 'text-[11px] text-[color:var(--sll-b-tx-400)]';
+  if (/retir/i.test(service) || /retir/i.test(provider)) return <span className={main}>Retirada</span>;
+  if (!provider && !service && cost === 0 && !r.free_shipping) return <span className={sub}>-</span>;
+  const label = [provider, service].filter(Boolean).join(' · ') || 'Frete';
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className={main}>{label}</span>
+      <span className={sub}>{r.free_shipping ? 'Frete grátis' : brl(cost)}</span>
+      {code && (url
+        ? <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="font-mono text-[11px] text-[color:var(--sll-b-brand)] hover:underline">{code}</a>
+        : <span className="font-mono text-[11px] text-[color:var(--sll-b-tx-400)]">{code}</span>)}
+    </div>
+  );
+}
+
 export default function OrdersPage() {
   const { can: allow } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
@@ -268,6 +290,7 @@ export default function OrdersPage() {
     { key: 'cli', header: H('Cliente'), align: 'left', render: (r) => <span className="text-sm font-semibold text-slate-800 dark:text-white">{customerName(r, r.customer)}</span> },
     { key: 'canal', header: H('Canal'), align: 'center', className: 'w-20', render: (r) => <ChannelCell value={r.channel} /> },
     { key: 'status', header: H('Status'), align: 'center', render: (r) => <OrderStatusBadge status={fulfillmentOf(r)} pickup={r.shipping_service === undefined ? undefined : /retir/i.test(String(r.shipping_service ?? ''))} /> },
+        { key: 'frete', header: H('Frete'), align: 'left', render: (r) => <ShippingCell r={r} /> },
         { key: 'pagto', header: H('Pagamento'), align: 'center', render: (r) => <PayBadge status={r.payment_status ?? null} /> },
     { key: 'total', header: H('Total'), align: 'center', render: (r) => <span className="font-mono font-bold">{brl(r.total)}</span> },
     {
@@ -396,7 +419,7 @@ export default function OrdersPage() {
         onRowClick={(r) => setDetail(r.id)}
         loading={loading}
         empty="Nenhum pedido encontrado."
-        minWidth="64rem"
+        minWidth="76rem"
       />
 
       <SllPager page={page} pages={pages} total={total} noun="pedido(s)" onPage={setPage} />
