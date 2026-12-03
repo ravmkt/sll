@@ -2,12 +2,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowRight, Check, ChevronDown, ChevronRight, Loader2, Pencil } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
-import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { cn } from '@/lib/utils';
 import { showError, showSuccess } from '@/utils/toast';
 import OrderStatusTag from './OrderStatusTag';
-import OrderTypeTabs from './OrderTypeTabs';
 import { listOrderStatuses } from '../services/orderStatuses';
 import type { OrderStatus } from '../services/orderStatuses';
 import {
@@ -46,9 +44,9 @@ const chipsOf = (c: TransitionConfig): string[] => {
   return out;
 };
 
-type Props = { type: OrderType; onTypeChange: (t: OrderType) => void };
+type Props = { type: OrderType };
 
-export default function StatusTransitionsSection({ type, onTypeChange }: Props) {
+export default function StatusTransitionsSection({ type }: Props) {
   const { storeId, loading: lojaLoading } = useLoja();
   const [statuses, setStatuses] = useState<OrderStatus[]>([]);
   const [rows, setRows] = useState<Map<string, StatusTransition>>(new Map());
@@ -114,11 +112,6 @@ export default function StatusTransitionsSection({ type, onTypeChange }: Props) 
 
   return (
     <div className="space-y-4">
-      <SllPageHeader
-        title="Transições de status"
-        subtitle="Para cada status de origem, defina o que acontece ao ir para outro status. Transição desativada deixa de ser sugerida, mas não bloqueia a mudança. As ações de estoque, contas e nota fiscal ficam salvas como configuração."
-        actions={<OrderTypeTabs value={type} onChange={onTypeChange} disabled={busy || !!edit} />}
-      />
       <section className={cardCls}>
       {loading ? (
         <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>
