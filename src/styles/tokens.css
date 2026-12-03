@@ -212,3 +212,19 @@
   --sll-carrier-orange: #F26F21;
   --sll-carrier-navy: #0D2C54;
 }
+
+/* SLL-TONES-V1: cores dos status personalizados (alem de success, warning, danger e primary). */
+:root {
+  --sll-info: #0891b2;
+  --sll-violet: #7c3aed;
+  --sll-orange: #ea580c;
+  --sll-teal: #0d9488;
+  --sll-blue: #2563eb;
+}
+.dark {
+  --sll-info: #22d3ee;
+  --sll-violet: #a78bfa;
+  --sll-orange: #fb923c;
+  --sll-teal: #2dd4bf;
+  --sll-blue: #60a5fa;
+}
