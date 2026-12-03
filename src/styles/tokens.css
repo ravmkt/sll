@@ -250,3 +250,25 @@
   --sll-contrast-dark: #0f172a;
   --sll-contrast-light: #ffffff;
 }
+
+/* SLL-TABLE-V1: tabelas e listagens (padrao Vidlytics > Aparencia) */
+:root {
+  --sll-tbl-bg: #ffffff;
+  --sll-tbl-border: #e2e8f0;
+  --sll-tbl-head: #f8fafc;
+  --sll-tbl-divider: #f1f5f9;
+  --sll-tbl-hover: #f8fafc;
+  --sll-tbl-text: #475569;
+  --sll-tbl-sub: #64748b;
+  --sll-tbl-muted: #94a3b8;
+}
+.dark {
+  --sll-tbl-bg: #0f172a;
+  --sll-tbl-border: #1e293b;
+  --sll-tbl-head: #1e293b;
+  --sll-tbl-divider: #1e293b;
+  --sll-tbl-hover: rgba(30, 41, 59, 0.5);
+  --sll-tbl-text: #cbd5e1;
+  --sll-tbl-sub: #94a3b8;
+  --sll-tbl-muted: #94a3b8;
+}
