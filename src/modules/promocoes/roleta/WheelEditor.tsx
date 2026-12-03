@@ -79,7 +79,7 @@ export function WheelEditor({ wheelId, storeId, onBack }: Props) {
     if (check.blocking.length) { toast.error(check.blocking[0]); return; }
     if (wheel.status === 'active' && check.publish.length) { toast.error(check.publish[0]); return; }
     setSaving(true);
-    try { await saveWheel(wheel, prizes); toast.success('Roleta salva.'); }
+    try { await saveWheel(wheel, prizes); toast.success('Roleta salva.'); onBack(); }
     catch (err) { console.error(err); toast.error('Erro ao salvar a roleta.'); }
     finally { setSaving(false); }
   };
