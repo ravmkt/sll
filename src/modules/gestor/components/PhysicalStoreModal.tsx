@@ -18,7 +18,7 @@ type Props = {
 export default function PhysicalStoreModal({ storeId, channels, warehouses, onClose, onCreated }: Props) {
   const sources = channels.filter((c) => !c.inherit_from);
   const [name, setName] = useState('');
-  const [inherit, setInherit] = useState(sources.find((c) => c.channel === 'yampi')?.channel ?? sources[0]?.channel ?? 'yampi');
+  const [inherit, setInherit] = useState(sources.find((c) => c.is_fin_base)?.channel ?? sources[0]?.channel ?? '');
   const [wh, setWh] = useState('');
   const [busy, setBusy] = useState(false);
 

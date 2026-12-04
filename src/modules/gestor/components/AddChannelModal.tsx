@@ -63,7 +63,7 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
   const [busy, setBusy] = useState(false);
 
   const base = useMemo(
-    () => channels.find((c) => c.channel === 'yampi' && !c.inherit_from)?.channel
+    () => channels.find((c) => c.is_fin_base)?.channel
       ?? channels.find((c) => !c.inherit_from)?.channel ?? null,
     [channels],
   );

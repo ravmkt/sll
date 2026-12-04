@@ -23,13 +23,13 @@ export interface FinSettings {
 }
 export interface FinFee { method: 'debit' | 'credit'; installments: number; fee_pct: number }
 export interface FinGateway { provider: string; enabled: boolean; mode: 'test' | 'live'; has_secret: boolean }
-export interface FinMap { platform: string; platform_method: string; method: FinMethodKey }
+export interface FinMap { platform: string; platform_method: string; method: FinMethodKey; installments?: number | null }
 export interface FinPayload {
   settings: FinSettings; methods: FinMethod[]; fees: FinFee[]; gateways: FinGateway[]; platform_map: FinMap[];
 }
 export interface FinConfig extends FinPayload { can_edit: boolean; inherits_from: string | null; effective_channel: string }
 
-export async function getFinConfig(storeId: string, channel = 'yampi'): Promise<FinConfig> {
+export async function getFinConfig(storeId: string, channel: string): Promise<FinConfig> {
   const { data, error } = await sb.rpc('gestor_fin_get', { p_store: storeId, p_channel: channel });
   if (error) throw new Error(error.message);
   const d: any = data || {};
@@ -52,11 +52,11 @@ export async function getFinConfig(storeId: string, channel = 'yampi'): Promise<
     })),
     fees: ((d.fees || []) as any[]).map((f) => ({ method: f.method, installments: Number(f.installments), fee_pct: Number(f.fee_pct) })),
     gateways: ((d.gateways || []) as any[]).map((g) => ({ provider: g.provider, enabled: !!g.enabled, mode: g.mode, has_secret: !!g.has_secret })),
-    platform_map: ((d.platform_map || []) as any[]).map((p) => ({ platform: p.platform ?? channel, platform_method: p.platform_method, method: p.method })),
+    platform_map: ((d.platform_map || []) as any[]).map((p) => ({ platform: p.platform ?? channel, platform_method: p.platform_method, method: p.method, installments: p.installments == null ? null : Number(p.installments) })),
   };
 }
 
-export async function saveFinConfig(storeId: string, payload: FinPayload, channel = 'yampi'): Promise<void> {
+export async function saveFinConfig(storeId: string, payload: FinPayload, channel: string): Promise<void> {
   const { error } = await sb.rpc('gestor_fin_save', { p_store: storeId, p_data: payload, p_channel: channel });
   if (error) throw new Error(error.message);
 }

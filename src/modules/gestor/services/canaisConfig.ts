@@ -5,7 +5,7 @@ const sb: any = supabase;
 export type ChannelKind = 'ecommerce' | 'physical' | 'marketplace';
 export interface ChannelRow {
   channel: string; active: boolean; warehouse_id: string | null; inherit_from: string | null;
-  kind: ChannelKind; label: string | null;
+  kind: ChannelKind; label: string | null; is_fin_base?: boolean;
 }
 export interface StatusRow { external_status: string; gestor_status: string; payment_status: string; returns_stock: boolean }
 export interface WarehouseOpt { id: string; name: string; is_ecommerce?: boolean }
@@ -28,9 +28,11 @@ export const CHANNEL_LABEL: Record<string, string> = {
 export const KNOWN_CHANNELS = Object.keys(CHANNEL_LABEL);
 export const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
 
-/** Canal-base dos pagamentos (chave tecnica 'yampi'). Na tela aparece como "Padrao (Financeiro)". */
-export const FIN_BASE_CHANNEL = 'yampi';
-export const sourceName = (c: string) => (c === FIN_BASE_CHANNEL ? 'Padrão (Financeiro)' : channelName(c));
+/** Canal-base dos pagamentos (vem do banco: is_fin_base). Na tela aparece como "Padrao (Financeiro)". */
+let finBaseKey: string | null = null;
+/** Chave do canal-base dos pagamentos da loja (preenchida por getChannelsConfig). */
+export const getFinBaseChannel = (): string | null => finBaseKey;
+export const sourceName = (c: string) => (finBaseKey && c === finBaseKey ? 'Padrão (Financeiro)' : channelName(c));
 
 export const GESTOR_STATUS: { value: string; label: string }[] = [
   { value: 'pending', label: 'Pendente' },
@@ -59,11 +61,12 @@ export async function getChannelsConfig(storeId: string): Promise<ChannelsConfig
     }
   } catch { /* sem nome salvo: usa a chave do canal */ }
   const d: any = data || {};
+  finBaseKey = (((d.channels || []) as any[]).find((c) => c.is_fin_base)?.channel ?? null) as string | null;
   return {
     can_edit: !!d.can_edit,
     channels: ((d.channels || []) as any[]).map((c) => ({
       channel: c.channel, active: !!c.active, warehouse_id: c.warehouse_id ?? null, inherit_from: c.inherit_from ?? null,
-      kind: (c.kind ?? 'ecommerce') as ChannelKind, label: (c.label ?? null) as string | null,
+      kind: (c.kind ?? 'ecommerce') as ChannelKind, label: (c.label ?? null) as string | null, is_fin_base: !!c.is_fin_base,
     })),
     status_map: ((d.status_map || []) as any[]).map((m) => ({
       channel: m.channel, external_status: m.external_status, gestor_status: m.gestor_status,

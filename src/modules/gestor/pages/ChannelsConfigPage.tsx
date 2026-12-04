@@ -10,7 +10,7 @@ import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import {
-  FIN_BASE_CHANNEL, GESTOR_STATUS, PAYMENT_STATUS, createChannel, getChannelsConfig, saveChannel,
+  GESTOR_STATUS, PAYMENT_STATUS, channelName, createChannel, getChannelsConfig, getFinBaseChannel, saveChannel,
   saveStatusMap, setChannelInherit, sourceName,
 } from '../services/canaisConfig';
 import type { ChannelRow, ChannelsConfig, StatusRow } from '../services/canaisConfig';
@@ -24,7 +24,7 @@ import DeleteChannelModal from '../components/DeleteChannelModal';
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 
 const isPhysicalRow = (c: Pick<ChannelRow, 'channel' | 'kind'>) => c.kind === 'physical' || c.channel.startsWith('pdv');
-const tabLabel = (c: ChannelRow) => (c.channel === FIN_BASE_CHANNEL ? 'Yampi' : c.label || sourceName(c.channel));
+const tabLabel = (c: ChannelRow) => (c.is_fin_base ? (c.label || channelName(c.channel)) : c.label || sourceName(c.channel));
 
 type InstallInfo = { required: boolean; installed: boolean; method: string | null };
 
@@ -89,7 +89,7 @@ export default function ChannelsConfigPage() {
 
   const canEdit = !!cfg?.can_edit;
   const sources = useMemo(
-    () => (cfg?.channels ?? []).filter((c) => c.channel !== sel && c.channel !== FIN_BASE_CHANNEL && !c.inherit_from),
+    () => (cfg?.channels ?? []).filter((c) => c.channel !== sel && !c.is_fin_base && !c.inherit_from),
     [cfg, sel],
   );
 
@@ -160,13 +160,14 @@ export default function ChannelsConfigPage() {
   const needInstall = !!info?.required && !info.installed;
   /** Deposito padrao = o do e-commerce ou o primeiro. Evita duas opcoes (Deposito Padrao + Padrao). */
   const defWh = (cfg.warehouses.find((w) => w.is_ecommerce) ?? cfg.warehouses[0])?.id ?? '';
-  const isBase = ch?.channel === FIN_BASE_CHANNEL;
+  const finBase = cfg.channels.find((c) => c.is_fin_base)?.channel ?? null;
+  const isBase = !!ch?.is_fin_base;
   /** Canais do sistema (yampi = base de pagamentos, pdv = loja principal) nao podem ser excluidos. */
-  const isProtected = ch?.channel === FIN_BASE_CHANNEL || ch?.channel === 'pdv';
-  const followsBase = ch?.inherit_from === FIN_BASE_CHANNEL;
-  const hasBase = cfg.channels.some((c) => c.channel === FIN_BASE_CHANNEL);
+  const isProtected = !!ch?.is_fin_base || ch?.channel === 'pdv';
+  const followsBase = !!finBase && ch?.inherit_from === finBase;
+  const hasBase = !!finBase;
   /** Marcar Padrao = seguir os pagamentos do canal-base. Desmarcar = copiar e editar separado. */
-  const togglePadrao = (on: boolean) => setConfirm({ from: on ? FIN_BASE_CHANNEL : null });
+  const togglePadrao = (on: boolean) => setConfirm({ from: on ? finBase : null });
 
   return (
     <div className="space-y-4">
@@ -393,7 +394,7 @@ export default function ChannelsConfigPage() {
       <SllModal
         open={!!confirm}
         onOpenChange={(o) => { if (!o) setConfirm(null); }}
-        title={confirm?.from === FIN_BASE_CHANNEL ? 'Usar a forma de pagamento Padrão?' : confirm?.from ? 'Seguir outro canal?' : 'Desvincular canal?'}
+        title={!!confirm?.from && confirm.from === getFinBaseChannel() ? 'Usar a forma de pagamento Padrão?' : confirm?.from ? 'Seguir outro canal?' : 'Desvincular canal?'}
         size="md"
         footer={(
           <>

@@ -86,6 +86,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
   const [manageOpen, setManageOpen] = useState(false);
   const [filter, setFilter] = useState<MapFilter>('all');
   const [busy, setBusy] = useState<string | null>(null);
+  const [manual, setManual] = useState<{ provider: string; service: string; methodId: string } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -164,6 +165,24 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     try {
       await linkShippingAlias(storeId, methodId, r.provider ?? '', r.service);
       showSuccess(r.alias ? 'Vínculo atualizado.' : 'Vínculo criado.');
+      await load();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const submitManual = async () => {
+    if (!manual) return;
+    const service = manual.service.trim();
+    if (!service) { showError('Informe o nome do frete como ele chega do canal.'); return; }
+    if (!manual.methodId) { showError('Escolha o frete no Gestor.'); return; }
+    setBusy('manual');
+    try {
+      await linkShippingAlias(storeId, manual.methodId, manual.provider.trim(), service);
+      showSuccess('Vínculo criado.');
+      setManual(null);
       await load();
     } catch (e) {
       showError((e as Error).message);
@@ -268,6 +287,11 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
         <button type="button" className={pillCls(filter === 'all')} onClick={() => setFilter('all')}>Todos ({mapRows.length})</button>
         <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({unlinked.length})</button>
         <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({mapRows.length - unlinked.length})</button>
+        {editable && (
+          <button type="button" className={sllBtnGhost + ' ml-auto'} onClick={() => setManual({ provider: '', service: '', methodId: '' })}>
+            <Plus size={15} /> Novo vínculo
+          </button>
+        )}
       </div>
 
       <div className="overflow-x-auto">
@@ -288,6 +312,52 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
           </div>
         </div>
       </div>
+
+      {manual && (
+        <div className={overlayCls} onClick={(e) => { if (e.target === e.currentTarget && busy !== 'manual') setManual(null); }}>
+          <div className={panelCls}>
+            <div className="mb-4 flex items-center justify-between gap-2 border-b border-[color:var(--sll-b-bd-200)] pb-3">
+              <h3 className="text-lg font-semibold text-[color:var(--sll-b-tx-100)]">Novo vínculo de frete</h3>
+              <button type="button" aria-label="Fechar" className={iconBtn} onClick={() => setManual(null)}><X size={18} /></button>
+            </div>
+            <p className="sll-caption mb-3">
+              Cadastre antes da primeira venda: informe o frete como ele chega do canal e escolha qual frete do Gestor ele representa.
+            </p>
+            <div className="space-y-3">
+              <div>
+                <label className={labelCls}>Transportadora / provedor no canal (opcional)</label>
+                <input
+                  className={sllFieldCls} placeholder="Ex.: JT" value={manual.provider}
+                  onChange={(e) => setManual((m) => (m ? { ...m, provider: e.target.value } : m))}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Nome do frete no canal</label>
+                <input
+                  className={sllFieldCls} placeholder="Ex.: Frete promocional" value={manual.service}
+                  onChange={(e) => setManual((m) => (m ? { ...m, service: e.target.value } : m))}
+                />
+              </div>
+              <div>
+                <label className={labelCls}>Frete no Gestor</label>
+                <select
+                  className={sllFieldCls} value={manual.methodId}
+                  onChange={(e) => setManual((m) => (m ? { ...m, methodId: e.target.value } : m))}
+                >
+                  <option value="">Escolher frete…</option>
+                  {methods.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" disabled={busy === 'manual'} className={sllBtnGhost} onClick={() => setManual(null)}>Cancelar</button>
+              <button type="button" disabled={busy === 'manual'} className={sllBtnPrimary} onClick={() => void submitManual()}>
+                {busy === 'manual' && <Loader2 size={15} className="animate-spin" />}Criar vínculo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {manageOpen && (
         <div className={overlayCls} onClick={(e) => { if (e.target === e.currentTarget && !form) setManageOpen(false); }}>

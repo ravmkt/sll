@@ -13,6 +13,7 @@ import {
 } from '../services/financeiro';
 import type { FinConfig, FinMethodKey, FinPayload, FinScope } from '../services/financeiro';
 import { channelName } from '../services/canaisConfig';
+import { getChannelsConfig } from '../services/canaisConfig';
 
 type Form = {
   settings: { max_installments: string; max_interest_free: string; min_installment_value: string; pix_key_type: string; pix_key: string; pix_receiver_name: string; pix_city: string };
@@ -20,7 +21,7 @@ type Form = {
   debitFee: string;
   creditFees: Record<number, string>;
   gateway: { enabled: boolean; mode: 'test' | 'live'; has_secret: boolean };
-  map: { platform_method: string; method: FinMethodKey }[];
+  map: { platform_method: string; method: FinMethodKey; installments?: number | null }[];
 };
 
 const TABS = [
@@ -62,7 +63,7 @@ function toForm(c: FinConfig): Form {
     debitFee: str(c.fees.find((f) => f.method === 'debit' && f.installments === 1)?.fee_pct ?? 0),
     creditFees,
     gateway: { enabled: g?.enabled ?? false, mode: g?.mode ?? 'test', has_secret: g?.has_secret ?? false },
-    map: c.platform_map.map((p) => ({ platform_method: p.platform_method, method: p.method })),
+    map: c.platform_map.map((p) => ({ platform_method: p.platform_method, method: p.method, installments: p.installments ?? null })),
   };
 }
 
@@ -127,7 +128,7 @@ function build(f: Form): { error: string } | { payload: FinPayload } {
     if (!pm) continue;
     if (seen.has(pm.toLowerCase())) return { error: `A forma "${pm}" da Yampi está repetida.` };
     seen.add(pm.toLowerCase());
-    map.push({ platform: 'yampi', platform_method: pm, method: r.method });
+    map.push({ platform: 'yampi', platform_method: pm, method: r.method, installments: r.method === 'credit' ? (r.installments ?? null) : null });
   }
 
   if (f.gateway.enabled && !f.gateway.has_secret) return { error: 'Cadastre a chave do Pagar.me antes de ativar.' };
@@ -161,7 +162,9 @@ const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disab
 export default function FinanceiroConfigPage() {
   const { storeId, loading: lojaLoading } = useLoja();
   const [qs] = useSearchParams();
-  const canal = qs.get('canal') || 'yampi';
+  const canalQs = qs.get('canal');
+  const [canalBase, setCanalBase] = useState<string | null>(null);
+  const canal = canalQs || canalBase || '';
   const [base, setBase] = useState<Form | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [canEdit, setCanEdit] = useState(false);
@@ -173,8 +176,23 @@ export default function FinanceiroConfigPage() {
   const [keyVal, setKeyVal] = useState('');
   const [keyBusy, setKeyBusy] = useState(false);
 
+  /** Sem ?canal= na URL: usa o canal-base de pagamentos (is_fin_base). Se nao houver, cai no pdv. */
+  useEffect(() => {
+    if (canalQs || !storeId) return;
+    let off = false;
+    void getChannelsConfig(storeId)
+      .then((cfg) => {
+        if (off) return;
+        const b = cfg.channels.find((c) => (c as unknown as { is_fin_base?: boolean }).is_fin_base);
+        setCanalBase(b?.channel ?? 'pdv');
+      })
+      .catch((e: Error) => { if (!off) { setCanalBase('pdv'); showError(e.message || 'Erro ao localizar o canal-base.'); } });
+    return () => { off = true; };
+  }, [storeId, canalQs]);
+
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
+    if (!canal) return; // aguardando resolver o canal-base
     try {
       const c = await getFinConfig(storeId, canal);
       const f = toForm(c);
@@ -420,6 +438,20 @@ export default function FinanceiroConfigPage() {
                 <div key={i} className="flex flex-wrap items-center gap-2">
                   <input className={sllFieldCls + ' max-w-[16rem]'} disabled={ro} placeholder={'Nome em ' + channelName(canal) + ' (ex.: credit_card)'} value={r.platform_method}
                     onChange={(e) => set((f) => ({ ...f, map: f.map.map((x, j) => (j === i ? { ...x, platform_method: e.target.value } : x)) }))} />
+                {r.method === 'credit' && (
+                  <input
+                    type="number" min={1} max={24}
+                    className={sllFieldCls + ' w-28'}
+                    disabled={ro}
+                    placeholder="Parcelas"
+                    title="Parcelas fixas (opcional). Deixe em branco para usar as parcelas da venda."
+                    value={r.installments ?? ''}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      set((f) => ({ ...f, map: f.map.map((x, j) => (j === i ? { ...x, installments: v === '' ? null : Math.max(1, Math.min(24, Number(v))) } : x)) }));
+                    }}
+                  />
+                )}
                   <span className="text-xs text-slate-400">vira</span>
                   <select className={sllFieldCls + ' max-w-[14rem] cursor-pointer'} disabled={ro} value={r.method}
                     onChange={(e) => set((f) => ({ ...f, map: f.map.map((x, j) => (j === i ? { ...x, method: e.target.value as FinMethodKey } : x)) }))}>
