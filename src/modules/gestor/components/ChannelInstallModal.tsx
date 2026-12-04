@@ -1,30 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
+import { CheckCircle2, Loader2, RefreshCw, Zap } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import PlatformConnectCard from '@/components/configuracoes/PlatformConnectCard';
 import { supabase } from '@/lib/supabase';
-import { showSuccess } from '@/utils/toast';
+import { showError, showSuccess } from '@/utils/toast';
 import ChannelLogo from './ChannelLogo';
+import InstallInstructions from './InstallInstructions';
 
 type Props = {
   storeId: string;
   channel: string;
   label: string;
+  /** Quem pode editar canais pode forcar a ativacao (o banco valida de novo). */
+  canEdit?: boolean;
   /** Recarrega a lista de canais quando a instalacao for confirmada. */
   onChanged: () => void | Promise<void>;
   onClose: () => void;
 };
 
-type InstallState = Record<string, { required?: boolean; installed?: boolean }>;
+type InstallState = Record<string, { required?: boolean; installed?: boolean; forced?: boolean }>;
 
 const POLL_MS = 8000;
-const GTM_INSTRUCTIONS_ROUTE = '/dashboard/instalacao';
 
-export default function ChannelInstallModal({ storeId, channel, label, onChanged, onClose }: Props) {
+export default function ChannelInstallModal({ storeId, channel, label, canEdit = false, onChanged, onClose }: Props) {
   const isYampi = channel === 'yampi';
   const [installed, setInstalled] = useState<boolean | null>(null);
+  const [forced, setForced] = useState(false);
   const [checking, setChecking] = useState(false);
-  const first = useRef(true);
+  const [forcing, setForcing] = useState(false);
+  const was = useRef<boolean | null>(null);
+  const quiet = useRef(false);
   const changedRef = useRef(onChanged);
   changedRef.current = onChanged;
 
@@ -32,13 +37,14 @@ export default function ChannelInstallModal({ storeId, channel, label, onChanged
     setChecking(true);
     try {
       const { data } = await (supabase as any).rpc('gestor_channels_sync', { p_store: storeId });
-      const ok = !!(data as InstallState | null)?.[channel]?.installed;
-      setInstalled((prev) => {
-        if (ok && prev === false && !first.current) showSuccess('Instalação confirmada. Canal ativado.');
-        return ok;
-      });
+      const st = (data as InstallState | null)?.[channel];
+      const ok = !!st?.installed;
+      const prev = was.current;
+      was.current = ok;
+      setInstalled(ok);
+      setForced(!!st?.forced);
+      if (ok && prev === false && !quiet.current) showSuccess('Instalação confirmada. Canal ativado.');
       if (ok) await changedRef.current();
-      first.current = false;
     } catch { /* tenta de novo no proximo ciclo */ }
     finally { setChecking(false); }
   }, [storeId, channel]);
@@ -49,46 +55,82 @@ export default function ChannelInstallModal({ storeId, channel, label, onChanged
     return () => window.clearInterval(id);
   }, [check]);
 
+  const force = async () => {
+    if (!window.confirm(`Ativar o canal ${label} sem a confirmação automática do script?\n\nUse só se o script já está instalado e a verificação ainda não detectou. Sem o script, a loja não envia dados deste canal.`)) return;
+    setForcing(true);
+    quiet.current = true;
+    try {
+      const { error } = await (supabase as any).rpc('gestor_channel_force_activate', { p_store: storeId, p_channel: channel });
+      if (error) throw new Error(error.message);
+      showSuccess('Canal ativado manualmente.');
+      await check();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      quiet.current = false;
+      setForcing(false);
+    }
+  };
+
+  const showForce = !isYampi && installed === false && canEdit;
+
   return (
     <SllModal
       open
       onOpenChange={(v) => { if (!v) onClose(); }}
       title={isYampi ? 'Yampi' : `${label} (via GTM)`}
-      size="md"
+      size={isYampi ? 'md' : 'lg'}
       footer={(
         <>
           {!isYampi && (
-            <button type="button" disabled={checking} onClick={() => void check()} className={sllBtnGhost}>
+            <button type="button" disabled={checking || forcing} onClick={() => void check()} className={sllBtnGhost}>
               {checking ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}Verificar agora
+            </button>
+          )}
+          {showForce && (
+            <button type="button" disabled={forcing} onClick={() => void force()} className={sllBtnGhost}>
+              {forcing ? <Loader2 size={15} className="animate-spin" /> : <Zap size={15} />}Forçar ativação
             </button>
           )}
           <button type="button" onClick={onClose} className={sllBtnPrimary}>Fechar</button>
         </>
       )}
     >
-      <div className="space-y-4 text-[color:var(--sll-p-text)]">
+      <div className="space-y-4 text-[color:var(--sll-text)]">
         <div className="flex items-center gap-3">
           <ChannelLogo channel={channel} label={label} size={40} />
           <div className="flex-1">
             <p className="text-sm font-bold">{label}</p>
-            <p className="text-xs opacity-70">
+            <p className="text-xs text-[color:var(--sll-text-muted)]">
               {installed
                 ? 'Instalação confirmada. O canal já está ativo.'
                 : 'Aguardando a instalação. O canal ativa sozinho assim que ela for confirmada.'}
             </p>
           </div>
-          {installed && <CheckCircle2 size={22} className="text-[color:var(--sll-b-brand)]" />}
+          {installed && <CheckCircle2 size={22} className="text-[color:var(--sll-success)]" />}
         </div>
 
         {isYampi ? (
           <PlatformConnectCard storeId={storeId} />
-        ) : (
-          <div className="space-y-3 rounded-xl border border-[color:var(--sll-b-card-bd)] p-4 text-sm">
-            <p>Instale o script do SLL no Google Tag Manager da loja {label}. A verificação é automática: assim que o script carregar na loja, esta tela detecta sozinha.</p>
-            <a href={GTM_INSTRUCTIONS_ROUTE} target="_blank" rel="noreferrer" className={sllBtnGhost}>
-              <ExternalLink size={15} /> Abrir instruções de instalação
-            </a>
+        ) : installed === null ? (
+          <div className="flex justify-center py-6"><Loader2 size={20} className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
+        ) : installed ? (
+          <div className="space-y-3">
+            <div className="rounded-xl border border-[color:var(--sll-success)] px-4 py-3 text-sm">
+              <p className="font-semibold text-[color:var(--sll-success)]">Tudo certo</p>
+              <p className="text-[color:var(--sll-text-muted)]">
+                {forced
+                  ? 'Canal ativado manualmente. Quando o script SLL for detectado na loja, a verificação passa a ser automática.'
+                  : 'O script SLL já está instalado e verificado nesta loja.'}
+              </p>
+            </div>
+            <details className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-4 py-2">
+              <summary className="cursor-pointer text-sm font-semibold">Ver instruções de instalação</summary>
+              <div className="mt-3"><InstallInstructions storeId={storeId} label={label} /></div>
+            </details>
           </div>
+        ) : (
+          <InstallInstructions storeId={storeId} label={label} />
         )}
       </div>
     </SllModal>

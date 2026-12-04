@@ -362,6 +362,7 @@ export default function ChannelsConfigPage() {
           channel={installFor}
           label={(() => { const c = cfg.channels.find((x) => x.channel === installFor); return c ? tabLabel(c) : installFor; })()}
           onChanged={load}
+          canEdit={canEdit}
           onClose={() => setInstallFor(null)}
         />
       )}
