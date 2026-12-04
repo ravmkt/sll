@@ -1,11 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ExternalLink, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { showError } from '@/utils/toast';
 import type { ChannelRow, WarehouseOpt } from '../services/canaisConfig';
 import ChannelLogo from './ChannelLogo';
+
+/** Telas de integracao ja existentes no Hub. */
+const YAMPI_ROUTE = '/dashboard/integracao';
+const GTM_ROUTE = '/dashboard/instalacao';
 
 export type AddChannelKind = 'physical' | 'ecommerce';
 export type AddChannelPayload = {
@@ -21,7 +26,7 @@ export type AddChannelPayload = {
 type Tab = 'physical' | 'ecommerce' | 'marketplace';
 type Opt = { key: string; label: string };
 
-const ECOMMERCE: Opt[] = [
+const OTHER_PLATFORMS: Opt[] = [
   { key: 'nuvemshop', label: 'Nuvemshop' },
   { key: 'shopify', label: 'Shopify' },
   { key: 'woocommerce', label: 'WooCommerce' },
@@ -53,6 +58,7 @@ type Props = {
 };
 
 export default function AddChannelModal({ channels, warehouses, onSubmit, onClose }: Props) {
+  const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>('physical');
   const [name, setName] = useState('');
   const [pick, setPick] = useState('');
@@ -68,6 +74,13 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
   const taken = (k: string) => channels.some((c) => c.channel === k);
   const selCls = 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]';
   const idleCls = 'border-transparent hover:border-[color:var(--sll-b-brand)]';
+  const showFields = tab === 'physical' || (tab === 'ecommerce' && !!pick);
+
+  function goYampi() {
+    if (busy) return;
+    onClose();
+    navigate(YAMPI_ROUTE);
+  }
 
   async function submit() {
     const inherit = follow && base ? base : null;
@@ -77,16 +90,22 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
       if (!name.trim()) { showError('Informe o nome da loja.'); return; }
       payload = { kind: 'physical', key: null, label: name.trim(), warehouseId, inherit };
     } else if (tab === 'ecommerce') {
-      const o = ECOMMERCE.find((x) => x.key === pick);
+      const o = OTHER_PLATFORMS.find((x) => x.key === pick);
       if (!o) { showError('Escolha a plataforma.'); return; }
       payload = { kind: 'ecommerce', key: o.key, label: o.label, warehouseId, inherit };
     } else {
       return;
     }
     setBusy(true);
-    try { await onSubmit(payload); onClose(); }
-    catch (e) { showError((e as Error).message); }
-    finally { setBusy(false); }
+    try {
+      await onSubmit(payload);
+      onClose();
+      if (payload.kind === 'ecommerce') navigate(GTM_ROUTE);
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -98,7 +117,12 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
       footer={(
         <>
           <button type="button" disabled={busy} onClick={onClose} className={sllBtnGhost}>Cancelar</button>
-          <button type="button" disabled={busy || tab === 'marketplace'} onClick={() => void submit()} className={sllBtnPrimary}>
+          <button
+            type="button"
+            disabled={busy || tab === 'marketplace' || (tab === 'ecommerce' && !pick)}
+            onClick={() => void submit()}
+            className={sllBtnPrimary}
+          >
             {busy && <Loader2 size={15} className="animate-spin" />}Adicionar
           </button>
         </>
@@ -123,20 +147,40 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
         )}
 
         {tab === 'ecommerce' && (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {ECOMMERCE.map((o) => {
-              const used = taken(o.key);
-              return (
-                <button
-                  key={o.key} type="button" disabled={used} onClick={() => setPick(o.key)}
-                  className={cn('flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40', pick === o.key ? selCls : idleCls)}
-                >
-                  <ChannelLogo channel={o.key} label={o.label} size={36} />
-                  {o.label}
-                  {used && <span className="text-[10px] font-bold uppercase opacity-70">Já adicionado</span>}
-                </button>
-              );
-            })}
+          <div className="space-y-4">
+            <button
+              type="button" disabled={busy} onClick={goYampi}
+              className={cn('flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition disabled:cursor-not-allowed disabled:opacity-40', idleCls)}
+            >
+              <ChannelLogo channel="yampi" label="Yampi" size={40} />
+              <span className="flex-1">
+                <span className="block text-sm font-bold">Yampi</span>
+                <span className="block text-xs opacity-70">Integração direta: conecte sua conta e o canal é criado automaticamente.</span>
+              </span>
+              <ExternalLink size={16} className="opacity-60" />
+            </button>
+
+            <div>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider opacity-70">Outras plataformas</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {OTHER_PLATFORMS.map((o) => {
+                  const used = taken(o.key);
+                  return (
+                    <button
+                      key={o.key} type="button" disabled={used} onClick={() => setPick(o.key)}
+                      className={cn('flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40', pick === o.key ? selCls : idleCls)}
+                    >
+                      <ChannelLogo channel={o.key} label={o.label} size={36} />
+                      {o.label}
+                      {used && <span className="text-[10px] font-bold uppercase opacity-70">Já adicionado</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs opacity-70">
+                Integração via Google Tag Manager: ao adicionar, você é levado às instruções de instalação.
+              </p>
+            </div>
           </div>
         )}
 
@@ -155,22 +199,22 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
           </>
         )}
 
-        {tab !== 'marketplace' && (
+        {showFields && (
           <>
             {base && (
               <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
-                Pagamentos seguem o Padrão (Financeiro)
+                Forma de Pagamento Padrão
               </label>
             )}
             <SllField label="Depósito">
               <select className={sllFieldCls + ' cursor-pointer'} value={wh} onChange={(e) => setWh(e.target.value)}>
-                <option value="">{tab === 'physical' ? 'Automático (cria um depósito com o nome da loja)' : 'Depósito padrão da loja (e-commerce)'}</option>
+                <option value="">Depósito Padrão</option>
                 {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
             </SllField>
             <p className="text-[11px] opacity-70">
-              {tab === 'ecommerce' ? 'O canal nasce inativo. Ative na tela de Canais depois de configurar a integração.' : 'Depois de criada, a loja aparece em Canais.'}
+              {tab === 'ecommerce' ? 'Depois de adicionar, instale o script na loja pelo Google Tag Manager.' : 'Depois de criada, a loja aparece em Canais.'}
             </p>
           </>
         )}

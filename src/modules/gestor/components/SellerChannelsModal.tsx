@@ -59,7 +59,7 @@ export default function SellerChannelsModal({ storeId, userId, name, onClose }: 
         <div className="flex justify-center py-8"><Loader2 className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
       ) : (
         <div className="space-y-3">
-          <p className="text-xs text-slate-500">Escolha em quais lojas físicas este vendedor pode vender. Sem nenhuma marcada, ele vende em todas. O e-commerce não é afetado.</p>
+          <p className="text-xs text-slate-500">Escolha em quais lojas físicas este vendedor pode vender. Deixe em branco para todos terem acesso. O e-commerce não é afetado.</p>
           <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-sm font-semibold dark:border-slate-700 dark:bg-slate-800/50">
             <input type="checkbox" className={checkCls} checked={all} onChange={() => setSel([])} />
             Todas as lojas

@@ -21,7 +21,7 @@ import ChannelLogo from '../components/ChannelLogo';
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 
 const isPhysicalRow = (c: Pick<ChannelRow, 'channel' | 'kind'>) => c.kind === 'physical' || c.channel.startsWith('pdv');
-const tabLabel = (c: ChannelRow) => (c.channel === FIN_BASE_CHANNEL ? sourceName(c.channel) : c.label || sourceName(c.channel));
+const tabLabel = (c: ChannelRow) => (c.channel === FIN_BASE_CHANNEL ? 'Yampi' : c.label || sourceName(c.channel));
 
 function Card({ title, hint, actions, children }: { title: string; hint?: string; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -76,7 +76,7 @@ export default function ChannelsConfigPage() {
 
   const canEdit = !!cfg?.can_edit;
   const sources = useMemo(
-    () => (cfg?.channels ?? []).filter((c) => c.channel !== sel && !c.inherit_from),
+    () => (cfg?.channels ?? []).filter((c) => c.channel !== sel && c.channel !== FIN_BASE_CHANNEL && !c.inherit_from),
     [cfg, sel],
   );
 
@@ -142,6 +142,11 @@ export default function ChannelsConfigPage() {
 
   const physical = ch ? isPhysicalRow(ch) : false;
   const bn = busy !== null;
+  const isBase = ch?.channel === FIN_BASE_CHANNEL;
+  const followsBase = ch?.inherit_from === FIN_BASE_CHANNEL;
+  const hasBase = cfg.channels.some((c) => c.channel === FIN_BASE_CHANNEL);
+  /** Marcar Padrao = seguir os pagamentos do canal-base. Desmarcar = copiar e editar separado. */
+  const togglePadrao = (on: boolean) => setConfirm({ from: on ? FIN_BASE_CHANNEL : null });
 
   return (
     <div className="space-y-4">
@@ -186,7 +191,7 @@ export default function ChannelsConfigPage() {
               </label>
               <SllField label="Depósito do canal">
                 <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit || bn} value={wh} onChange={(e) => autoSave(active, e.target.value)}>
-                  <option value="">Depósito padrão da loja (e-commerce)</option>
+                  <option value="">Depósito Padrão</option>
                   {cfg.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                 </select>
               </SllField>
@@ -196,17 +201,35 @@ export default function ChannelsConfigPage() {
 
           <Card
             title="Pagamentos"
-            hint={ch.inherit_from
-              ? `Este canal usa as formas de pagamento, parcelas e taxas de ${sourceName(ch.inherit_from)}. O Pix é o mesmo em toda a loja.`
-              : 'Este canal tem configuração própria de formas de pagamento, parcelas, taxas e descontos. O Pix é o mesmo em toda a loja.'}
+            hint={isBase
+              ? 'Esta é a Forma de Pagamento Padrão da loja. Todo canal marcado como Padrão segue estas regras. O Pix é o mesmo em toda a loja.'
+              : followsBase
+                ? 'Este canal usa a Forma de Pagamento Padrão da loja (formas de pagamento, parcelas e taxas). O Pix é o mesmo em toda a loja.'
+                : ch.inherit_from
+                  ? `Este canal usa as formas de pagamento, parcelas e taxas de ${sourceName(ch.inherit_from)}. O Pix é o mesmo em toda a loja.`
+                  : 'Este canal tem configuração própria de formas de pagamento, parcelas, taxas e descontos. O Pix é o mesmo em toda a loja.'}
             actions={(
               <Link to={`/dashboard/modules/gestor/config-financeiro?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnGhost}>
                 <Wallet size={15} /> {ch.inherit_from || !canEdit ? 'Ver pagamentos' : 'Editar pagamentos'}
               </Link>
             )}
           >
-            <div className="flex flex-wrap items-center gap-2">
-              {ch.inherit_from ? (
+            <div className="flex flex-wrap items-center gap-3">
+              {(isBase || followsBase) && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]">
+                  <Link2 size={13} /> PADRÃO
+                </span>
+              )}
+              {!isBase && hasBase && (
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[color:var(--sll-b-brand-border)] px-3 py-2 text-sm font-semibold">
+                  <input
+                    type="checkbox" className={checkCls} disabled={!canEdit || bn}
+                    checked={followsBase} onChange={(e) => togglePadrao(e.target.checked)}
+                  />
+                  Padrão
+                </label>
+              )}
+              {ch.inherit_from && !followsBase && (
                 <>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]">
                     <Link2 size={13} /> Herda de {sourceName(ch.inherit_from)}
@@ -215,29 +238,27 @@ export default function ChannelsConfigPage() {
                     <button type="button" disabled={bn} onClick={() => setConfirm({ from: null })} className={sllBtnGhost}>Desvincular e editar separado</button>
                   )}
                 </>
-              ) : (
-                <>
-                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Configuração própria</span>
-                  {canEdit && sources.length > 0 && (
-                    <select
-                      className={sllFieldCls + ' w-64 cursor-pointer'} disabled={bn} value=""
-                      onChange={(e) => { if (e.target.value) setConfirm({ from: e.target.value }); }}
-                    >
-                      <option value="">Passar a seguir outro canal...</option>
-                      {sources.map((s) => <option key={s.channel} value={s.channel}>{sourceName(s.channel)}</option>)}
-                    </select>
-                  )}
-                </>
+              )}
+              {!ch.inherit_from && !isBase && (
+                <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-tx-400)]">Configuração própria</span>
+              )}
+              {canEdit && !isBase && !followsBase && sources.length > 0 && (
+                <select
+                  className={sllFieldCls + ' w-64 cursor-pointer'} disabled={bn} value=""
+                  onChange={(e) => { if (e.target.value) setConfirm({ from: e.target.value }); }}
+                >
+                  <option value="">Passar a seguir outro canal...</option>
+                  {sources.map((s) => <option key={s.channel} value={s.channel}>{tabLabel(s)}</option>)}
+                </select>
               )}
             </div>
             {!physical && !ch.inherit_from && (
-              <p className="mt-3 text-xs text-slate-500">
-                Como {sourceName(ch.channel)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
+              <p className="mt-3 text-xs text-[color:var(--sll-b-tx-400)]">
+                Como {tabLabel(ch)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
                 <Link to={`/dashboard/modules/gestor/config-financeiro?canal=${encodeURIComponent(ch.channel)}&aba=integracoes`} className="font-semibold text-[color:var(--sll-b-brand)] hover:underline">traduzir formas de pagamento</Link>.
               </p>
             )}
           </Card>
-
           {!physical && (
             <details className="group">
               <summary className="cursor-pointer select-none rounded-xl px-1 py-2 text-sm font-semibold text-slate-600 hover:text-[color:var(--sll-b-brand)] dark:text-slate-300">Avançado: status dos pedidos</summary>
@@ -309,7 +330,7 @@ export default function ChannelsConfigPage() {
       <SllModal
         open={!!confirm}
         onOpenChange={(o) => { if (!o) setConfirm(null); }}
-        title={confirm?.from ? 'Seguir outro canal?' : 'Desvincular canal?'}
+        title={confirm?.from === FIN_BASE_CHANNEL ? 'Usar a forma de pagamento Padrão?' : confirm?.from ? 'Seguir outro canal?' : 'Desvincular canal?'}
         size="md"
         footer={(
           <>
