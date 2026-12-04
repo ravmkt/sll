@@ -37,7 +37,7 @@ export async function getCompany(storeId: string): Promise<{ company: Company; c
 
 export async function saveCompany(storeId: string, c: Company): Promise<void> {
   const dg = (v: string) => v.replace(/\D/g, '');
-  const payload = { ...c, cnpj: dg(c.cnpj), zip: dg(c.zip), cnae: dg(c.cnae), ibge_code: dg(c.ibge_code) };
+  const payload = { ...c, ie: c.ie_exempt ? '' : c.ie.trim(), cnpj: dg(c.cnpj), zip: dg(c.zip), cnae: dg(c.cnae), ibge_code: dg(c.ibge_code) };
   const { error } = await sb.rpc('gestor_company_save', { p_store: storeId, p_data: payload });
   if (error) throw new Error(error.message);
 }
