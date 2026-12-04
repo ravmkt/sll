@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -7,10 +6,6 @@ import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { showError } from '@/utils/toast';
 import type { ChannelRow, WarehouseOpt } from '../services/canaisConfig';
 import ChannelLogo from './ChannelLogo';
-
-/** Telas de integracao ja existentes no Hub. */
-const YAMPI_ROUTE = '/dashboard/integracao';
-const GTM_ROUTE = '/dashboard/instalacao';
 
 export type AddChannelKind = 'physical' | 'ecommerce';
 export type AddChannelPayload = {
@@ -55,10 +50,11 @@ type Props = {
   warehouses: WarehouseOpt[];
   onSubmit: (p: AddChannelPayload) => Promise<void>;
   onClose: () => void;
+  /** Abre o modal de instalacao do canal (Yampi / GTM) dentro da pagina Canais. */
+  onInstall?: (channel: string) => void;
 };
 
-export default function AddChannelModal({ channels, warehouses, onSubmit, onClose }: Props) {
-  const navigate = useNavigate();
+export default function AddChannelModal({ channels, warehouses, onSubmit, onClose, onInstall }: Props) {
   const [tab, setTab] = useState<Tab>('physical');
   const [name, setName] = useState('');
   const [pick, setPick] = useState('');
@@ -72,6 +68,7 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
     [channels],
   );
   const taken = (k: string) => channels.some((c) => c.channel === k);
+  const defWh = (warehouses.find((w) => w.is_ecommerce) ?? warehouses[0])?.id ?? '';
   const selCls = 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]';
   const idleCls = 'border-transparent hover:border-[color:var(--sll-b-brand)]';
   const showFields = tab === 'physical' || (tab === 'ecommerce' && !!pick);
@@ -79,7 +76,7 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
   function goYampi() {
     if (busy) return;
     onClose();
-    navigate(YAMPI_ROUTE);
+    onInstall?.('yampi');
   }
 
   async function submit() {
@@ -100,7 +97,7 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
     try {
       await onSubmit(payload);
       onClose();
-      if (payload.kind === 'ecommerce') navigate(GTM_ROUTE);
+      if (payload.kind === 'ecommerce' && payload.key) onInstall?.(payload.key);
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -161,7 +158,7 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
             </button>
 
             <div>
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider opacity-70">Outras plataformas</p>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider opacity-70">Outras plataformas <span className="normal-case">(via GTM)</span></p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {OTHER_PLATFORMS.map((o) => {
                   const used = taken(o.key);
@@ -178,7 +175,7 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
                 })}
               </div>
               <p className="mt-2 text-xs opacity-70">
-                Integração via Google Tag Manager: ao adicionar, você é levado às instruções de instalação.
+                Integração via Google Tag Manager: ao adicionar, abrem as instruções de instalação e o canal ativa sozinho quando a instalação for confirmada.
               </p>
             </div>
           </div>
@@ -208,8 +205,8 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
               </label>
             )}
             <SllField label="Depósito">
-              <select className={sllFieldCls + ' cursor-pointer'} value={wh} onChange={(e) => setWh(e.target.value)}>
-                <option value="">Depósito Padrão</option>
+              <select className={sllFieldCls + ' cursor-pointer'} value={wh || defWh} onChange={(e) => setWh(e.target.value)}>
+                {warehouses.length === 0 && <option value="">Depósito Padrão</option>}
                 {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
             </SllField>

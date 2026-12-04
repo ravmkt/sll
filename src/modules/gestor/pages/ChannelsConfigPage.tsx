@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Link2, Loader2, Plus, Trash2, Wallet } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
+import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -17,11 +18,14 @@ import { createPhysicalStore } from '../services/canaisVenda';
 import AddChannelModal from '../components/AddChannelModal';
 import type { AddChannelPayload } from '../components/AddChannelModal';
 import ChannelLogo from '../components/ChannelLogo';
+import ChannelInstallModal from '../components/ChannelInstallModal';
 
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 
 const isPhysicalRow = (c: Pick<ChannelRow, 'channel' | 'kind'>) => c.kind === 'physical' || c.channel.startsWith('pdv');
 const tabLabel = (c: ChannelRow) => (c.channel === FIN_BASE_CHANNEL ? 'Yampi' : c.label || sourceName(c.channel));
+
+type InstallInfo = { required: boolean; installed: boolean; method: string | null };
 
 function Card({ title, hint, actions, children }: { title: string; hint?: string; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -49,10 +53,17 @@ export default function ChannelsConfigPage() {
   const [rows, setRows] = useState<StatusRow[]>([]);
   const [confirm, setConfirm] = useState<{ from: string | null } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [inst, setInst] = useState<Record<string, InstallInfo>>({});
+  const [installFor, setInstallFor] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
     try {
+      // Reconcilia a instalacao: canal instalado ativa sozinho (RPC gestor_channels_sync)
+      try {
+        const { data: st } = await (supabase as any).rpc('gestor_channels_sync', { p_store: storeId });
+        setInst((st ?? {}) as Record<string, InstallInfo>);
+      } catch { /* sem status de instalacao */ }
       const c = await getChannelsConfig(storeId);
       setCfg(c);
       setSel((cur) => (cur && c.channels.some((x) => x.channel === cur) ? cur : c.channels[0]?.channel ?? ''));
@@ -142,6 +153,11 @@ export default function ChannelsConfigPage() {
 
   const physical = ch ? isPhysicalRow(ch) : false;
   const bn = busy !== null;
+  const info = ch ? inst[ch.channel] : undefined;
+  /** Canal que exige instalacao e ainda nao esta instalado: nao pode ser ativado na mao. */
+  const needInstall = !!info?.required && !info.installed;
+  /** Deposito padrao = o do e-commerce ou o primeiro. Evita duas opcoes (Deposito Padrao + Padrao). */
+  const defWh = (cfg.warehouses.find((w) => w.is_ecommerce) ?? cfg.warehouses[0])?.id ?? '';
   const isBase = ch?.channel === FIN_BASE_CHANNEL;
   const followsBase = ch?.inherit_from === FIN_BASE_CHANNEL;
   const hasBase = cfg.channels.some((c) => c.channel === FIN_BASE_CHANNEL);
@@ -186,17 +202,30 @@ export default function ChannelsConfigPage() {
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm font-semibold">
-                <input type="checkbox" className={checkCls} disabled={!canEdit || bn} checked={active} onChange={(e) => autoSave(e.target.checked, wh)} />
+                <input type="checkbox" className={checkCls} disabled={!canEdit || bn || (needInstall && !active)} checked={active} onChange={(e) => autoSave(e.target.checked, wh)} />
                 Canal ativo
               </label>
               <SllField label="Depósito do canal">
-                <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit || bn} value={wh} onChange={(e) => autoSave(active, e.target.value)}>
-                  <option value="">Depósito Padrão</option>
+                <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit || bn} value={wh || defWh} onChange={(e) => autoSave(active, e.target.value)}>
+                  {cfg.warehouses.length === 0 && <option value="">Depósito Padrão</option>}
                   {cfg.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                 </select>
               </SllField>
             </div>
             <p className="mt-2 text-[11px] text-slate-400">O depósito fica gravado para a baixa de estoque dos pedidos do canal.</p>
+            {info?.required && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-sm">
+                <span className={cn('h-2 w-2 rounded-full', info.installed ? 'bg-emerald-400' : 'bg-slate-400')} />
+                <span className="flex-1 text-[color:var(--sll-p-text)]">
+                  {info.installed ? 'Instalação confirmada.' : 'Instalação pendente. O canal ativa sozinho assim que a instalação for confirmada.'}
+                </span>
+                {canEdit && (
+                  <button type="button" onClick={() => setInstallFor(ch.channel)} className={sllBtnGhost}>
+                    {info.installed ? 'Ver instalação' : 'Instalar'}
+                  </button>
+                )}
+              </div>
+            )}
           </Card>
 
           <Card
@@ -324,7 +353,17 @@ export default function ChannelsConfigPage() {
       )}
 
       {addOpen && (
-        <AddChannelModal channels={cfg.channels} warehouses={cfg.warehouses} onSubmit={submitNew} onClose={() => setAddOpen(false)} />
+        <AddChannelModal channels={cfg.channels} warehouses={cfg.warehouses} onSubmit={submitNew} onClose={() => setAddOpen(false)} onInstall={(k) => setInstallFor(k)} />
+      )}
+
+      {installFor && storeId && (
+        <ChannelInstallModal
+          storeId={storeId}
+          channel={installFor}
+          label={(() => { const c = cfg.channels.find((x) => x.channel === installFor); return c ? tabLabel(c) : installFor; })()}
+          onChanged={load}
+          onClose={() => setInstallFor(null)}
+        />
       )}
 
       <SllModal
