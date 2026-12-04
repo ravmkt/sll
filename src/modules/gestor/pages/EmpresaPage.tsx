@@ -6,8 +6,8 @@ import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
-import { EMPTY_COMPANY, REGIMES, getCompany, saveCompany, uploadStoreLogo } from '../services/empresa';
-import type { Company } from '../services/empresa';
+import { EMPTY_COMPANY, IE_INDICATORS, REGIMES, getCompany, saveCompany, uploadStoreLogo, validateCompany } from '../services/empresa';
+import type { Company, CompanyErrors } from '../services/empresa';
 import { fetchCep, fetchCnpj, fmtCep, fmtCnpjCpf, isValidCnpj, onlyDigits } from '../services/fornecedoresLookup';
 
 const fmt = (c: Company): Company => ({ ...c, cnpj: fmtCnpjCpf(c.cnpj), zip: fmtCep(c.zip) });
@@ -40,7 +40,7 @@ export default function EmpresaPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [lookup, setLookup] = useState<'cnpj' | 'cep' | null>(null);
-  const [ieError, setIeError] = useState(false);
+  const [errors, setErrors] = useState<CompanyErrors>({});
   const [logoBusy, setLogoBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -60,6 +60,7 @@ export default function EmpresaPage() {
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(base), [form, base]);
+  const hasIssues = useMemo(() => Object.keys(validateCompany(form)).length > 0, [form]);
 
 
   useEffect(() => {
@@ -69,18 +70,24 @@ export default function EmpresaPage() {
     return () => window.removeEventListener('beforeunload', h);
   }, [dirty]);
 
-  const set = <K extends keyof Company>(k: K, v: Company[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const set = <K extends keyof Company>(k: K, v: Company[K]) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors((e) => { if (!e[k]) return e; const n = { ...e }; delete n[k]; return n; });
+  };
+  const errCls = (k: keyof Company) => (errors[k] ? ' !border-rose-500' : '');
+  const errMsg = (k: keyof Company): ReactNode => (errors[k] ? <p className="mt-1 text-xs font-semibold text-rose-600">{errors[k]}</p> : null);
   const ro = !canEdit;
 
   const txt = (label: string, k: keyof Company, cls = '', extra: { max?: number; placeholder?: string; type?: string } = {}) => (
     <SllField label={label} className={cls}>
       <input
         type={extra.type ?? 'text'} maxLength={extra.max} placeholder={extra.placeholder} disabled={ro}
-        className={sllFieldCls} value={String(form[k] ?? '')} onChange={(e) => set(k, e.target.value as never)}
+        className={sllFieldCls + errCls(k)} data-invalid={errors[k] ? 'true' : undefined}
+        value={String(form[k] ?? '')} onChange={(e) => set(k, e.target.value as never)}
       />
+      {errMsg(k)}
     </SllField>
   );
-
   const cepLookup = async (raw: string) => {
     if (onlyDigits(raw).length !== 8) return;
     setLookup('cep');
@@ -142,16 +149,13 @@ export default function EmpresaPage() {
 
   const save = async () => {
     if (!storeId) return;
-    if (!form.ie_exempt && !form.ie.trim()) {
-      setIeError(true);
-      showError('Preencha a inscrição estadual ou marque "Isento de IE" para salvar.');
+    const errs = validateCompany(form);
+    if (Object.keys(errs).length > 0) {
+      setErrors(errs);
+      showError('Confira os campos marcados em vermelho.');
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-invalid="true"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
       return;
     }
-    if (form.cnpj.trim() && !isValidCnpj(form.cnpj)) { showError('CNPJ inválido.'); return; }
-    if (form.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(form.email.trim())) { showError('E-mail inválido.'); return; }
-    if (form.zip.trim() && onlyDigits(form.zip).length !== 8) { showError('CEP deve ter 8 dígitos.'); return; }
-    if (form.cnae.trim() && onlyDigits(form.cnae).length !== 7) { showError('CNAE deve ter 7 dígitos.'); return; }
-    if (form.state.trim() && form.state.trim().length !== 2) { showError('UF deve ter 2 letras.'); return; }
     setSaving(true);
     try {
       await saveCompany(storeId, { ...form, state: form.state.trim().toUpperCase() });
@@ -175,8 +179,8 @@ export default function EmpresaPage() {
         subtitle="Dados usados em notas fiscais, etiquetas, propostas e no envio ao contador. Preencha uma vez só."
         actions={canEdit ? (
           <>
-            {dirty && <button type="button" disabled={saving} onClick={() => setForm(base)} className={sllBtnGhost}>Descartar</button>}
-            <button type="button" disabled={(!dirty && saved) || saving} onClick={() => void save()} className={sllBtnPrimary}>
+            {dirty && <button type="button" disabled={saving} onClick={() => { setForm(base); setErrors({}); }} className={sllBtnGhost}>Descartar</button>}
+            <button type="button" disabled={saving || (!dirty && saved && !hasIssues)} title={!dirty && saved && !hasIssues ? 'Nenhuma alteração para salvar' : undefined} onClick={() => void save()} className={sllBtnPrimary}>
               {saving && <Loader2 size={15} className="animate-spin" />}Salvar
             </button>
           </>
@@ -214,7 +218,7 @@ export default function EmpresaPage() {
           <SllField label="CNPJ">
             <div className="flex gap-2">
               <input
-                className={sllFieldCls} disabled={ro} value={form.cnpj} placeholder="00.000.000/0000-00"
+                className={sllFieldCls + errCls('cnpj')} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="00.000.000/0000-00"
                 inputMode="numeric" maxLength={18}
                 onChange={(e) => set('cnpj', maskCnpj(e.target.value))}
                 onKeyDown={(e) => { if (e.key === 'Enter' && canEdit) { e.preventDefault(); void cnpjLookup(); } }}
@@ -225,6 +229,7 @@ export default function EmpresaPage() {
                 </button>
               )}
             </div>
+          {errMsg('cnpj')}
           </SllField>
           {txt('Razão social', 'legal_name', 'sm:col-span-2')}
           {txt('Nome fantasia', 'trade_name', 'sm:col-span-2')}
@@ -234,13 +239,26 @@ export default function EmpresaPage() {
               {REGIMES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
           </SllField>
-          <SllField label="Inscrição estadual *">
-            <input className={sllFieldCls + (ieError ? ' !border-rose-500' : '')} disabled={ro || form.ie_exempt} value={form.ie_exempt ? '' : form.ie} placeholder={form.ie_exempt ? 'Isento' : ''} onChange={(e) => { set('ie', e.target.value); setIeError(false); }} />
-            {ieError && <p className="mt-1 text-xs font-semibold text-rose-600">Preencha a inscrição estadual ou marque Isento de IE.</p>}
-            <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <input type="checkbox" disabled={ro} checked={form.ie_exempt} onChange={(e) => { set('ie_exempt', e.target.checked); setIeError(false); }} className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" />
-              Isento de IE
-            </label>
+          <SllField label="Contribuinte *">
+            <select
+              className={sllFieldCls + ' cursor-pointer' + errCls('ie_indicator')} data-invalid={errors.ie_indicator ? 'true' : undefined}
+              disabled={ro} value={form.ie_indicator}
+              onChange={(e) => { set('ie_indicator', e.target.value as Company['ie_indicator']); setErrors((x) => { const n = { ...x }; delete n.ie; return n; }); }}
+            >
+              <option value="">Selecione</option>
+              {IE_INDICATORS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            {errMsg('ie_indicator')}
+            {form.ie_indicator && !errors.ie_indicator && <p className="mt-1 text-xs text-slate-500">{IE_INDICATORS.find((o) => o.value === form.ie_indicator)?.hint}</p>}
+          </SllField>
+          <SllField label={form.ie_indicator === '1' ? 'Inscrição estadual *' : 'Inscrição estadual'}>
+            <input
+              className={sllFieldCls + errCls('ie')} data-invalid={errors.ie ? 'true' : undefined}
+              disabled={ro || form.ie_indicator === '2'} value={form.ie_indicator === '2' ? '' : form.ie}
+              placeholder={form.ie_indicator === '2' ? 'Isento' : form.ie_indicator === '9' ? 'Opcional' : ''}
+              onChange={(e) => set('ie', e.target.value)}
+            />
+            {errMsg('ie')}
           </SllField>
           {txt('Inscrição municipal', 'im')}
           {txt('CNAE (7 dígitos)', 'cnae', '', { max: 9, placeholder: '0000000' })}
@@ -260,13 +278,14 @@ export default function EmpresaPage() {
           <SllField label="CEP" className="sm:col-span-2">
             <div className="relative">
               <input
-                className={sllFieldCls} disabled={ro} value={form.zip} maxLength={9} placeholder="00000-000"
+                className={sllFieldCls + errCls('zip')} data-invalid={errors.zip ? 'true' : undefined} disabled={ro} value={form.zip} maxLength={9} placeholder="00000-000"
                 inputMode="numeric"
                 onChange={(e) => { const m = maskCep(e.target.value); set('zip', m); if (onlyDigits(m).length === 8) void cepLookup(m); }}
                 onBlur={() => set('zip', fmtCep(form.zip))}
               />
               {lookup === 'cep' && <Loader2 size={15} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-[color:var(--sll-b-brand)]" />}
             </div>
+          {errMsg('zip')}
           </SllField>
           {txt('Rua', 'street', 'sm:col-span-4')}
           {txt('Número', 'number', 'sm:col-span-2')}
