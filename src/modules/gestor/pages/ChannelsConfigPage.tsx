@@ -19,6 +19,7 @@ import AddChannelModal from '../components/AddChannelModal';
 import type { AddChannelPayload } from '../components/AddChannelModal';
 import ChannelLogo from '../components/ChannelLogo';
 import ChannelInstallModal from '../components/ChannelInstallModal';
+import DeleteChannelModal from '../components/DeleteChannelModal';
 
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 
@@ -55,6 +56,7 @@ export default function ChannelsConfigPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [inst, setInst] = useState<Record<string, InstallInfo>>({});
   const [installFor, setInstallFor] = useState<string | null>(null);
+  const [deleteFor, setDeleteFor] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -159,6 +161,8 @@ export default function ChannelsConfigPage() {
   /** Deposito padrao = o do e-commerce ou o primeiro. Evita duas opcoes (Deposito Padrao + Padrao). */
   const defWh = (cfg.warehouses.find((w) => w.is_ecommerce) ?? cfg.warehouses[0])?.id ?? '';
   const isBase = ch?.channel === FIN_BASE_CHANNEL;
+  /** Canais do sistema (yampi = base de pagamentos, pdv = loja principal) nao podem ser excluidos. */
+  const isProtected = ch?.channel === FIN_BASE_CHANNEL || ch?.channel === 'pdv';
   const followsBase = ch?.inherit_from === FIN_BASE_CHANNEL;
   const hasBase = cfg.channels.some((c) => c.channel === FIN_BASE_CHANNEL);
   /** Marcar Padrao = seguir os pagamentos do canal-base. Desmarcar = copiar e editar separado. */
@@ -198,7 +202,16 @@ export default function ChannelsConfigPage() {
           <Card
             title="Conexão e depósito"
             hint="Canal inativo não recebe pedidos nem estoque. As alterações aqui são salvas automaticamente."
-            actions={busy === 'geral' ? <Loader2 size={16} className="animate-spin text-[color:var(--sll-b-brand)]" /> : undefined}
+            actions={(
+              <div className="flex items-center gap-2">
+                {busy === 'geral' && <Loader2 size={16} className="animate-spin text-[color:var(--sll-b-brand)]" />}
+                {canEdit && !isProtected && (
+                  <button type="button" disabled={bn} onClick={() => setDeleteFor(ch.channel)} className={sllBtnGhost + ' !text-[color:var(--sll-danger)]'}>
+                    <Trash2 size={15} /> Excluir canal
+                  </button>
+                )}
+              </div>
+            )}
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm font-semibold">
@@ -364,6 +377,16 @@ export default function ChannelsConfigPage() {
           onChanged={load}
           canEdit={canEdit}
           onClose={() => setInstallFor(null)}
+        />
+      )}
+
+      {deleteFor && storeId && (
+        <DeleteChannelModal
+          storeId={storeId}
+          channel={deleteFor}
+          label={(() => { const c = cfg.channels.find((x) => x.channel === deleteFor); return c ? tabLabel(c) : deleteFor; })()}
+          onDeleted={load}
+          onClose={() => setDeleteFor(null)}
         />
       )}
 

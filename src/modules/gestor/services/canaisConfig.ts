@@ -107,3 +107,21 @@ export async function saveStatusMap(storeId: string, channel: string, rows: Stat
   });
   if (error) throw new Error(error.message);
 }
+export interface ChannelDeleteCheck { can_delete: boolean; reasons: string[]; config: Record<string, number> }
+
+/** Diz se o canal pode ser excluido e o que sera apagado junto (configuracao). */
+export async function checkChannelDelete(storeId: string, channel: string): Promise<ChannelDeleteCheck> {
+  const { data, error } = await sb.rpc('gestor_channel_delete_check', { p_store: storeId, p_channel: channel });
+  if (error) throw new Error(error.message);
+  const d: any = data ?? {};
+  return {
+    can_delete: !!d.can_delete,
+    reasons: Array.isArray(d.reasons) ? d.reasons.map(String) : [],
+    config: (d.config ?? {}) as Record<string, number>,
+  };
+}
+
+export async function deleteChannel(storeId: string, channel: string): Promise<void> {
+  const { error } = await sb.rpc('gestor_channel_delete', { p_store: storeId, p_channel: channel });
+  if (error) throw new Error(error.message);
+}
