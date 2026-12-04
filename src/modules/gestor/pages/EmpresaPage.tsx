@@ -6,7 +6,7 @@ import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
-import { EMPTY_COMPANY, IE_INDICATORS, REGIMES, getCompany, saveCompany, uploadStoreLogo, validateCompany } from '../services/empresa';
+import { EMPTY_COMPANY, IE_INDICATORS, REGIMES, getCompany, saveCompany, requiredFields, uploadStoreLogo, validateCompany } from '../services/empresa';
 import type { Company, CompanyErrors } from '../services/empresa';
 import { fetchCep, fetchCnpj, fmtCep, fmtCnpjCpf, isValidCnpj, onlyDigits } from '../services/fornecedoresLookup';
 
@@ -61,6 +61,7 @@ export default function EmpresaPage() {
 
   const dirty = useMemo(() => JSON.stringify(form) !== JSON.stringify(base), [form, base]);
   const hasIssues = useMemo(() => Object.keys(validateCompany(form)).length > 0, [form]);
+  const required = useMemo(() => new Set<keyof Company>(requiredFields(form)), [form]);
 
 
   useEffect(() => {
@@ -79,7 +80,7 @@ export default function EmpresaPage() {
   const ro = !canEdit;
 
   const txt = (label: string, k: keyof Company, cls = '', extra: { max?: number; placeholder?: string; type?: string } = {}) => (
-    <SllField label={label} className={cls}>
+    <SllField label={label + (required.has(k) ? ' *' : '')} className={cls}>
       <input
         type={extra.type ?? 'text'} maxLength={extra.max} placeholder={extra.placeholder} disabled={ro}
         className={sllFieldCls + errCls(k)} data-invalid={errors[k] ? 'true' : undefined}
@@ -215,7 +216,7 @@ export default function EmpresaPage() {
 
       <Card title="Dados da empresa" hint="Digite o CNPJ e clique em Buscar: razão social, endereço e regime vêm da Receita.">
         <div className="grid gap-3 sm:grid-cols-3">
-          <SllField label="CNPJ">
+          <SllField label="CNPJ *">
             <div className="flex gap-2">
               <input
                 className={sllFieldCls + errCls('cnpj')} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="00.000.000/0000-00"
@@ -233,11 +234,12 @@ export default function EmpresaPage() {
           </SllField>
           {txt('Razão social', 'legal_name', 'sm:col-span-2')}
           {txt('Nome fantasia', 'trade_name', 'sm:col-span-2')}
-          <SllField label="Regime tributário">
-            <select className={sllFieldCls + ' cursor-pointer'} disabled={ro} value={form.tax_regime} onChange={(e) => set('tax_regime', e.target.value)}>
+          <SllField label="Regime tributário *">
+            <select className={sllFieldCls + ' cursor-pointer' + errCls('tax_regime')} data-invalid={errors.tax_regime ? 'true' : undefined} disabled={ro} value={form.tax_regime} onChange={(e) => set('tax_regime', e.target.value)}>
               <option value="">Selecione</option>
               {REGIMES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
+            {errMsg('tax_regime')}
           </SllField>
           <SllField label="Contribuinte *">
             <select
@@ -275,7 +277,7 @@ export default function EmpresaPage() {
 
       <Card title="Endereço" hint="Digite o CEP e o endereço é preenchido sozinho.">
         <div className="grid gap-3 sm:grid-cols-6">
-          <SllField label="CEP" className="sm:col-span-2">
+          <SllField label="CEP *" className="sm:col-span-2">
             <div className="relative">
               <input
                 className={sllFieldCls + errCls('zip')} data-invalid={errors.zip ? 'true' : undefined} disabled={ro} value={form.zip} maxLength={9} placeholder="00000-000"

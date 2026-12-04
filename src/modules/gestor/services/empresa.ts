@@ -60,39 +60,50 @@ export async function uploadStoreLogo(storeId: string, file: File): Promise<stri
 
 /** O que ainda falta para a empresa poder emitir nota fiscal. */
 export function missingFields(c: Company): string[] {
-  const out: string[] = [];
-  if (!c.legal_name.trim()) out.push('Razão social');
-  if (c.cnpj.replace(/\D/g, '').length !== 14) out.push('CNPJ');
-  if (!c.tax_regime) out.push('Regime tributário');
-  if (!c.ie_indicator) out.push('Tipo de contribuinte');
-  else if (c.ie_indicator === '1' && !c.ie.trim()) out.push('Inscrição estadual');
-  if (c.zip.replace(/\D/g, '').length !== 8) out.push('CEP');
-  if (!c.street.trim()) out.push('Rua');
-  if (!c.number.trim()) out.push('Número');
-  if (!c.district.trim()) out.push('Bairro');
-  if (!c.city.trim()) out.push('Cidade');
-  if (c.state.trim().length !== 2) out.push('UF');
-  if (!c.email.trim()) out.push('E-mail');
-  return out;
+  return (Object.keys(validateCompany(c)) as (keyof Company)[]).map((k) => FIELD_LABELS[k] ?? String(k));
 }
 
+/** Nomes na tela. O valor guardado (1, 2, 9) e o codigo exigido pelo leiaute da NF-e. */
 export const IE_INDICATORS: { value: Exclude<IeIndicator, ''>; label: string; hint: string }[] = [
-  { value: '1', label: '1 - Contribuinte ICMS', hint: 'Tem inscrição estadual. Informe o número.' },
-  { value: '2', label: '2 - Contribuinte isento de Inscrição no Cadastro de Contribuintes', hint: 'Dispensado de inscrição. A IE fica vazia.' },
-  { value: '9', label: '9 - Não contribuinte, que pode ou não possuir Inscrição Estadual no Cadastro de Contribuintes', hint: 'Ex.: só presta serviços (ISS) ou MEI sem ICMS. A IE é opcional.' },
+  { value: '1', label: 'Contribuinte de ICMS', hint: 'Tem inscrição estadual (vende produtos). Informe o número.' },
+  { value: '2', label: 'Contribuinte isento de inscrição', hint: 'Contribuinte dispensado de ter inscrição estadual. A IE fica vazia.' },
+  { value: '9', label: 'Não contribuinte', hint: 'Não recolhe ICMS (ex.: só presta serviços ou MEI sem ICMS). A IE é opcional; informe a inscrição municipal e o CNAE.' },
 ];
 
 export type CompanyErrors = Partial<Record<keyof Company, string>>;
 
+const FIELD_LABELS: Partial<Record<keyof Company, string>> = {
+  ie_indicator: 'Tipo de contribuinte', legal_name: 'Razão social', cnpj: 'CNPJ', tax_regime: 'Regime tributário',
+  ie: 'Inscrição estadual', im: 'Inscrição municipal', cnae: 'CNAE', email: 'E-mail', zip: 'CEP', street: 'Rua',
+  number: 'Número', district: 'Bairro', city: 'Cidade', state: 'UF',
+};
+
+const REQUIRED_MSG: Partial<Record<keyof Company, string>> = {
+  ie_indicator: 'Selecione o tipo de contribuinte.',
+  tax_regime: 'Selecione o regime tributário.',
+  ie: 'Informe a inscrição estadual (contribuinte de ICMS).',
+};
+
+/** Campos obrigatorios conforme o tipo de contribuinte. */
+export function requiredFields(c: Company): (keyof Company)[] {
+  const list: (keyof Company)[] = [
+    'ie_indicator', 'legal_name', 'cnpj', 'tax_regime', 'email', 'zip', 'street', 'number', 'district', 'city', 'state',
+  ];
+  if (c.ie_indicator === '1') list.push('ie');
+  if (c.ie_indicator === '9') list.push('im', 'cnae');
+  return list;
+}
+
 /** Erros por campo, usados para marcar em vermelho na tela e para bloquear o salvamento. */
 export function validateCompany(c: Company): CompanyErrors {
   const e: CompanyErrors = {};
-  if (!c.ie_indicator) e.ie_indicator = 'Selecione o tipo de contribuinte.';
-  else if (c.ie_indicator === '1' && !c.ie.trim()) e.ie = 'Informe a inscrição estadual (contribuinte de ICMS).';
-  if (c.cnpj.trim() && !isValidCnpj(c.cnpj)) e.cnpj = 'CNPJ inválido.';
-  if (c.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email.trim())) e.email = 'E-mail inválido.';
-  if (c.zip.trim() && c.zip.replace(/\D/g, '').length !== 8) e.zip = 'CEP deve ter 8 dígitos.';
-  if (c.cnae.trim() && c.cnae.replace(/\D/g, '').length !== 7) e.cnae = 'CNAE deve ter 7 dígitos.';
-  if (c.state.trim() && c.state.trim().length !== 2) e.state = 'UF deve ter 2 letras.';
+  for (const k of requiredFields(c)) {
+    if (!String(c[k] ?? '').trim()) e[k] = REQUIRED_MSG[k] ?? 'Campo obrigatório.';
+  }
+  if (!e.cnpj && c.cnpj.trim() && !isValidCnpj(c.cnpj)) e.cnpj = 'CNPJ inválido.';
+  if (!e.email && c.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email.trim())) e.email = 'E-mail inválido.';
+  if (!e.zip && c.zip.trim() && c.zip.replace(/\D/g, '').length !== 8) e.zip = 'CEP deve ter 8 dígitos.';
+  if (!e.cnae && c.cnae.trim() && c.cnae.replace(/\D/g, '').length !== 7) e.cnae = 'CNAE deve ter 7 dígitos.';
+  if (!e.state && c.state.trim() && c.state.trim().length !== 2) e.state = 'UF deve ter 2 letras.';
   return e;
 }
