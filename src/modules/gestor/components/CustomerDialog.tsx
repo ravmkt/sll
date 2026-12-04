@@ -29,8 +29,8 @@ const toForm = (c: CustomerFull): Form => ({
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/50">
-      <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</h3>
+    <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+      <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">{title}</h3>
       {children}
     </section>
   );
@@ -39,8 +39,8 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
 function Info({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
     <div className={wide ? 'sm:col-span-2' : ''}>
-      <dt className="text-[11px] font-bold text-slate-400">{label}</dt>
-      <dd className="text-sm text-slate-800 dark:text-slate-100">{children}</dd>
+      <dt className="text-[11px] font-bold text-[color:var(--sll-b-tx-400)]">{label}</dt>
+      <dd className="text-sm text-[color:var(--sll-p-text)]">{children}</dd>
     </div>
   );
 }
@@ -50,22 +50,22 @@ const PRODUCT_COLS: SllColumn<CustomerProduct>[] = [
     key: 'p', header: 'Produto', align: 'left',
     render: (p) => (
       <>
-        <span className="font-bold text-slate-800 dark:text-white">{p.name}</span>
-        {p.sku && <span className="ml-1 text-[11px] text-slate-400">{p.sku}</span>}
+        <span className="font-bold text-[color:var(--sll-p-text)]">{p.name}</span>
+        {p.sku && <span className="ml-1 text-[11px] text-[color:var(--sll-b-tx-400)]">{p.sku}</span>}
       </>
     ),
   },
   { key: 'q', header: 'Qtd', align: 'right', render: (p) => <span className="font-mono">{p.qty}</span> },
   { key: 'o', header: 'Pedidos', align: 'right', render: (p) => <span className="font-mono">{p.orders_count}</span> },
   { key: 't', header: 'Total', align: 'right', render: (p) => <span className="font-mono font-bold">{brl(p.total)}</span> },
-  { key: 'u', header: 'Última', render: (p) => <span className="text-slate-500">{fmtDate(p.last_purchase_at)}</span> },
+  { key: 'u', header: 'Última', render: (p) => <span className="text-[color:var(--sll-text-muted)]">{fmtDate(p.last_purchase_at)}</span> },
 ];
 
 const ORDER_COLS: SllColumn<CustomerOrder>[] = [
   { key: 'n', header: 'Pedido', render: (o) => <span className="font-bold">#{o.number ?? '-'}</span> },
-  { key: 'd', header: 'Data', render: (o) => <span className="text-slate-500">{fmtDate(o.created_at)}</span> },
+  { key: 'd', header: 'Data', render: (o) => <span className="text-[color:var(--sll-text-muted)]">{fmtDate(o.created_at)}</span> },
   { key: 's', header: 'Status', render: (o) => <span>{o.canceled_at ? 'cancelado' : o.status ?? '-'}</span> },
-  { key: 'pg', header: 'Pagamento', render: (o) => <span className="text-slate-500">{o.payment_status ?? '-'}</span> },
+  { key: 'pg', header: 'Pagamento', render: (o) => <span className="text-[color:var(--sll-text-muted)]">{o.payment_status ?? '-'}</span> },
   { key: 't', header: 'Total', align: 'right', render: (o) => <span className="font-mono font-bold">{brl(o.total)}</span> },
 ];
 
@@ -162,7 +162,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   return (
     <SllModal open={open} onOpenChange={(v) => { if (!v) onClose(); }} title={title} size="lg" footer={footer}>
       <div className="space-y-4">
-        {err && <p className="rounded-xl bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700">{err}</p>}
+        {err && <p className="rounded-xl border border-[color:var(--sll-danger)] bg-[color:var(--sll-surface-2)] px-4 py-2 text-sm font-medium text-[color:var(--sll-danger)]">{err}</p>}
 
         {editing ? (
           <>
@@ -249,11 +249,11 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
               </dl>
             </Card>
             <div>
-              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">O que ele compra</h3>
+              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">O que ele compra</h3>
               <SllTable columns={PRODUCT_COLS} rows={products} rowKey={(p) => (p.sku ?? '') + p.name} empty="Nenhuma compra paga ainda." minWidth="32rem" />
             </div>
             <div>
-              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Pedidos</h3>
+              <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Pedidos</h3>
               <SllTable columns={ORDER_COLS} rows={orders} rowKey={(o) => o.id} empty="Sem pedidos." minWidth="32rem" />
             </div>
           </>
