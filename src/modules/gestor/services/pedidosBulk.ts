@@ -72,7 +72,8 @@ export function buildOrdersHtml(list: OrderDetail[], mode: PrintMode = 'page'): 
       `<div class="tl"><span>Produtos</span><span>${esc(brl(o.subtotal))}</span></div>` +
       (discount > 0 ? `<div class="tl"><span>Desconto</span><span>-${esc(brl(discount))}</span></div>` : '') +
       (shipping > 0 ? `<div class="tl"><span>Frete</span><span>${esc(brl(shipping))}</span></div>` : '') +
-      `<div class="tl tot"><span>TOTAL</span><span>${esc(brl(o.total))}</span></div>`;
+      (Number(o.interest_total || 0) > 0 ? `<div class="tl"><span>Juros</span><span>${esc(brl(o.interest_total))}</span></div>` : '') +
+  `<div class="tl tot"><span>TOTAL</span><span>${esc(brl(Number(o.total || 0) + Number(o.interest_total || 0)))}</span></div>`;
 
     return `<section>
 <h1>Pedido #${esc(pick(o, 'number', 'external_id'))} <small>${esc(o.channel || '')}</small></h1>

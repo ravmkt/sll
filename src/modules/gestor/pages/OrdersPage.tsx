@@ -301,7 +301,7 @@ export default function OrdersPage() {
       },
     },
         { key: 'frete', header: H('Frete'), align: 'left', render: (r) => <ShippingCell r={r} /> },
-    { key: 'total', header: H('Total'), align: 'center', render: (r) => <span className="font-mono font-bold">{brl(r.total)}</span> },
+    { key: 'total', header: H('Total'), align: 'center', render: (r) => <span className="font-mono font-bold" title={Number(r.interest_total || 0) > 0 ? `Inclui ${brl(r.interest_total)} de juros` : undefined}>{brl(Number(r.paid_total ?? (Number(r.total || 0) + Number(r.interest_total || 0))))}</span> },
     {
       key: 'nf', header: H('NF'), align: 'center', className: 'w-28',
       render: (r) => {

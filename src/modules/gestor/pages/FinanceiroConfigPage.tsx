@@ -14,6 +14,8 @@ import {
 import type { FinConfig, FinMethodKey, FinPayload, FinScope } from '../services/financeiro';
 import { channelName } from '../services/canaisConfig';
 import { getChannelsConfig } from '../services/canaisConfig';
+import GatewayFeesPanel from '../components/GatewayFeesPanel';
+import GatewaysPanel from '../components/GatewaysPanel';
 
 type Form = {
   settings: { max_installments: string; max_interest_free: string; min_installment_value: string; pix_key_type: string; pix_key: string; pix_receiver_name: string; pix_city: string };
@@ -175,6 +177,7 @@ export default function FinanceiroConfigPage() {
   const [keyOpen, setKeyOpen] = useState(false);
   const [keyVal, setKeyVal] = useState('');
   const [keyBusy, setKeyBusy] = useState(false);
+  const [gwKey, setGwKey] = useState(0);
 
   /** Sem ?canal= na URL: usa o canal-base de pagamentos (is_fin_base). Se nao houver, cai no pdv. */
   useEffect(() => {
@@ -384,6 +387,10 @@ export default function FinanceiroConfigPage() {
             </div>
           </Card>
 
+          <Card title="Taxas por gateway" hint="Cada gateway tem o seu conjunto de taxas. O canal que usa o gateway aplica estas taxas; canal sem gateway segue as taxas do cartão acima.">
+            <GatewayFeesPanel storeId={storeId} canEdit={canEdit} maxN={maxN} reloadKey={gwKey} />
+          </Card>
+
           <Card title="Simulação">
             <div className="mb-3 max-w-[12rem]">
               <SllField label="Valor da venda (R$)">
@@ -474,6 +481,10 @@ export default function FinanceiroConfigPage() {
                 })}>Usar sugeridas da Yampi</button>
               </div>
             )}
+          </Card>
+
+          <Card title="Gateways cadastrados" hint="Cadastre os gateways da loja. As taxas ficam em Parcelamento e taxas e o gateway de cada canal é escolhido em Canais.">
+            <GatewaysPanel storeId={storeId} canEdit={canEdit} onChanged={() => setGwKey((k) => k + 1)} />
           </Card>
 
           <Card title="Gateway de pagamento: Pagar.me" hint="A chave secreta é testada no Pagar.me e guardada em cofre. Ela nunca aparece nesta tela depois de salva.">

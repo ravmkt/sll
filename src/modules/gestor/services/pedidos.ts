@@ -19,6 +19,10 @@ export interface OrderDetail {
   order: Row;
   customer: Row | null;
   items: Row[];
+  payments?: Row[];
+  paid_total?: number;
+  fee_total?: number;
+  net_received?: number;
 }
 
 export interface RestockedItem {
@@ -80,6 +84,10 @@ export const PAYMENT_LABEL: Record<string, string> = {
 
 export const brl = (n: number | string | null | undefined) =>
   Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** Valor efetivamente pago pelo cliente: produtos + frete - desconto + juros do parcelamento. */
+export const paidTotal = (o: Row): number =>
+  Number(o.paid_total ?? (Number(o.total || 0) + Number(o.interest_total || 0)));
 
 export const fmtDate = (v: string | null | undefined) =>
   v ? new Date(v).toLocaleString('pt-BR') : '-';

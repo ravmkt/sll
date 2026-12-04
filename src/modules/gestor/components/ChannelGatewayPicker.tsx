@@ -1,0 +1,68 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { sllFieldCls } from '@/components/sll/SllFilterBar';
+import { showError, showSuccess } from '@/utils/toast';
+import { gatewayName, getChannelGateways, listGateways, setChannelGateway } from '../services/financeiroGateways';
+import type { StoreGateway } from '../services/financeiroGateways';
+
+interface Props {
+  storeId: string | null;
+  channel: string;
+  /** Canal de quem este herda os pagamentos (mostra o gateway dele, sem editar). */
+  inheritFrom: string | null;
+  canEdit: boolean;
+  disabled?: boolean;
+}
+
+export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, canEdit, disabled }: Props) {
+  const [gws, setGws] = useState<StoreGateway[]>([]);
+  const [map, setMap] = useState<Record<string, string | null>>({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!storeId) { setLoading(false); return; }
+    try {
+      const [g, m] = await Promise.all([listGateways(storeId), getChannelGateways(storeId)]);
+      setGws(g); setMap(m);
+    } catch (e) { showError((e as Error).message || 'Erro ao carregar o gateway do canal.'); }
+    finally { setLoading(false); }
+  }, [storeId]);
+
+  useEffect(() => { void load(); }, [load, channel]);
+
+  if (loading) return <Loader2 size={16} className="mt-3 animate-spin text-[color:var(--sll-b-brand)]" />;
+  if (gws.length === 0) return null;
+
+  if (inheritFrom) {
+    const g = map[inheritFrom] ?? null;
+    return (
+      <p className="mt-3 text-xs text-[color:var(--sll-b-tx-400)]">
+        Gateway: {g ? gatewayName(g) : 'nenhum (usa as taxas do cartão do canal)'}, igual ao do canal de origem.
+      </p>
+    );
+  }
+
+  const cur = map[channel] ?? '';
+  const change = async (v: string) => {
+    if (!storeId) return;
+    setBusy(true);
+    try {
+      await setChannelGateway(storeId, channel, v || null);
+      showSuccess(v ? `Gateway do canal: ${gatewayName(v)}.` : 'Canal sem gateway: usa as taxas do cartão.');
+      await load();
+    } catch (e) { showError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-3">
+      <span className="text-sm font-semibold text-[color:var(--sll-p-text)]">Gateway deste canal</span>
+      <select className={sllFieldCls + ' w-64 cursor-pointer'} disabled={!canEdit || busy || !!disabled} value={cur} onChange={(e) => void change(e.target.value)}>
+        <option value="">Nenhum (taxas do cartão do canal)</option>
+        {gws.map((g) => <option key={g.provider} value={g.provider}>{gatewayName(g.provider)}</option>)}
+      </select>
+      {busy && <Loader2 size={16} className="animate-spin text-[color:var(--sll-b-brand)]" />}
+    </div>
+  );
+}

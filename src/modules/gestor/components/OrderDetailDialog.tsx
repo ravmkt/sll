@@ -188,7 +188,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
               <OrderStatusBadge status={state} pickup={pickup} />
               <Pill>{PAYMENT_LABEL[o.payment_status] || o.payment_status || 'Sem pagamento'}</Pill>
               {o.channel && <Pill>{o.channel}</Pill>}
-              <span className="ml-auto text-lg font-extrabold text-slate-800 dark:text-white">{brl(o.total)}</span>
+              <span className="ml-auto text-lg font-extrabold text-slate-800 dark:text-white">{brl(data.paid_total ?? (Number(o.total || 0) + Number(o.interest_total || 0)))}</span>
             </div>
 
             <Card title="Cliente e pagamento">
@@ -206,6 +206,47 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
                   <div className="text-xs text-slate-500">Criado em {fmtDate(pick(o, 'created_at', 'ordered_at'))}</div>
                 </div>
               </div>
+            </Card>
+
+            <Card title="Valores">
+              {(() => {
+                const n = (v: unknown) => Number(v ?? 0);
+                const interest = n(o.interest_total);
+                const fee = n(data.fee_total);
+                const paid = data.paid_total ?? n(o.total) + interest;
+                const net = data.net_received ?? paid - fee;
+                const line = 'flex items-center justify-between';
+                const mut = 'text-[color:var(--sll-text-muted)]';
+                const METHOD: Record<string, string> = {
+                  cash: 'Dinheiro', pix: 'Pix', debit: 'Cartão de débito', credit: 'Cartão de crédito',
+                  transfer: 'Transferência / boleto', receivable: 'A prazo',
+                };
+                return (
+                  <div className="space-y-1 text-sm text-[color:var(--sll-text)]">
+                    <div className={line}><span className={mut}>Produtos</span><span>{brl(o.subtotal)}</span></div>
+                    {n(o.discount) > 0 && <div className={line}><span className={mut}>Desconto</span><span>-{brl(o.discount)}</span></div>}
+                    {n(o.shipping_cost) > 0 && <div className={line}><span className={mut}>Frete</span><span>{brl(o.shipping_cost)}</span></div>}
+                    {interest > 0 && <div className={line}><span className={mut}>Juros do parcelamento</span><span>{brl(interest)}</span></div>}
+                    <div className={line + ' border-t border-[color:var(--sll-tbl-border)] pt-1 font-bold'}><span>Total pago</span><span>{brl(paid)}</span></div>
+                    {fee > 0 && <div className={line}><span className={mut}>Taxa da operadora</span><span>-{brl(fee)}</span></div>}
+                    {fee > 0 && <div className={line + ' font-semibold'}><span>Líquido a receber</span><span>{brl(net)}</span></div>}
+                    {(data.payments ?? []).length > 0 && (
+                      <div className="mt-2 space-y-0.5 border-t border-[color:var(--sll-tbl-border)] pt-2 text-xs">
+                        {(data.payments ?? []).map((p, idx) => (
+                          <div key={String(p.id ?? idx)} className={line}>
+                            <span className={mut}>
+                              {METHOD[String(p.method)] ?? String(p.method ?? '-')}
+                              {Number(p.installments) > 1 ? ` ${p.installments}x` : ''}
+                              {Number(p.fee_pct) > 0 ? ` · taxa ${p.fee_pct}%` : ''}
+                            </span>
+                            <span>{brl(p.charged_amount ?? p.amount)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </Card>
 
             <Card title="Itens">

@@ -18,6 +18,7 @@ import { createPhysicalStore } from '../services/canaisVenda';
 import AddChannelModal from '../components/AddChannelModal';
 import type { AddChannelPayload } from '../components/AddChannelModal';
 import ChannelLogo from '../components/ChannelLogo';
+import ChannelGatewayPicker from '../components/ChannelGatewayPicker';
 import ChannelInstallModal from '../components/ChannelInstallModal';
 import DeleteChannelModal from '../components/DeleteChannelModal';
 
@@ -295,6 +296,7 @@ export default function ChannelsConfigPage() {
                 </select>
               )}
             </div>
+            <ChannelGatewayPicker storeId={storeId} channel={ch.channel} inheritFrom={ch.inherit_from} canEdit={canEdit} disabled={bn} />
             {!physical && !ch.inherit_from && (
               <p className="mt-3 text-xs text-[color:var(--sll-b-tx-400)]">
                 Como {tabLabel(ch)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
