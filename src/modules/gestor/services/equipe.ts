@@ -55,7 +55,7 @@ export async function updateMember(
   if (error) throw new Error(error.message);
 }
 
-export type MemberAction = "create" | "reset_password" | "change_own_password";
+export type MemberAction = "create" | "reset_password" | "change_own_password" | "update_email";
 
 export async function callMemberFn<T = Record<string, unknown>>(
   action: MemberAction,

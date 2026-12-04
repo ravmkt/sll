@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Copy, KeyRound, Loader2, Pencil, Plus, Settings2, Store as StoreIcon, Wand2 } from 'lucide-react';
+import { Copy, KeyRound, Loader2, Mail, Pencil, Plus, Settings2, Store as StoreIcon, Wand2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -63,6 +63,8 @@ export default function TeamPage() {
 
   const [resetFor, setResetFor] = useState<TeamMember | null>(null);
   const [resetPwd, setResetPwd] = useState('');
+  const [emailFor, setEmailFor] = useState<TeamMember | null>(null);
+  const [newEmail, setNewEmail] = useState('');
   const [creds, setCreds] = useState<{ title: string; email: string; password: string } | null>(null);
 
   const isOwner = access?.role === 'owner';
@@ -211,6 +213,25 @@ export default function TeamPage() {
     }
   }
 
+  async function doChangeEmail() {
+    if (!storeId || !emailFor) return;
+    const email = newEmail.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { showError('E-mail inválido.'); return; }
+    if (email === (emailFor.email || '').toLowerCase()) { showError('Este já é o e-mail atual.'); return; }
+    setSaving(true);
+    try {
+      await callMemberFn('update_email', { store_id: storeId, user_id: emailFor.user_id, email });
+      showSuccess('E-mail alterado. O usuário passa a entrar com o novo e-mail e a mesma senha.');
+      setEmailFor(null);
+      setNewEmail('');
+      await reload();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function copy(text: string) {
     try { await navigator.clipboard.writeText(text); showSuccess('Copiado.'); }
     catch { showError('Não foi possível copiar.'); }
@@ -251,6 +272,7 @@ export default function TeamPage() {
         <div className="flex items-center justify-center gap-1">
           <button type="button" title="Editar" aria-label="Editar usuário" onClick={() => openEdit(m)} className={actionBtn}><Pencil size={15} /></button>
           <button type="button" title="Redefinir senha" aria-label="Redefinir senha" onClick={() => { setResetFor(m); setResetPwd(generatePassword()); }} className={actionBtn}><KeyRound size={15} /></button>
+          <button type="button" title="Alterar e-mail" aria-label="Alterar e-mail" onClick={() => { setEmailFor(m); setNewEmail(''); }} className={actionBtn}><Mail size={15} /></button>
               {m.role === 'vendedor' && (
                 <button type="button" title="Lojas em que pode vender" aria-label="Lojas em que pode vender" onClick={() => setStoresFor(m)} className={actionBtn}><StoreIcon size={15} /></button>
               )}
@@ -327,7 +349,14 @@ export default function TeamPage() {
           <Card title="Dados">
             <div className="grid gap-3 sm:grid-cols-2">
               <SllField label="Nome *"><input className={sllFieldCls} value={form.name} onChange={(e) => set('name', e.target.value)} /></SllField>
-              <SllField label="E-mail *"><input className={sllFieldCls} type="email" value={form.email} disabled={!!editing} onChange={(e) => set('email', e.target.value)} /></SllField>
+              <SllField label="E-mail *">
+                <div className="flex gap-2">
+                  <input className={sllFieldCls} type="email" value={form.email} disabled={!!editing} onChange={(e) => set('email', e.target.value)} />
+                  {editing && (
+                    <button type="button" title="Alterar e-mail" aria-label="Alterar e-mail" onClick={() => { setOpen(false); setEmailFor(editing); setNewEmail(''); }} className={sllBtnGhost + ' shrink-0 !px-3 !py-2'}><Mail size={15} /></button>
+                  )}
+                </div>
+              </SllField>
               <SllField label="Telefone / WhatsApp"><input className={sllFieldCls} inputMode="tel" value={form.phone} onChange={(e) => set('phone', e.target.value)} /></SllField>
               {!editing && (
                 <SllField label="Senha provisória * (trocada no 1º acesso)">
@@ -384,6 +413,35 @@ export default function TeamPage() {
               </>
             )}
           </Card>
+        </div>
+      </SllModal>
+
+      <SllModal
+        open={!!emailFor}
+        onOpenChange={(v) => { if (!v && !saving) setEmailFor(null); }}
+        title={`Alterar e-mail de ${emailFor?.display_name || emailFor?.email || ''}`}
+        size="md"
+        footer={(
+          <>
+            <button type="button" disabled={saving} onClick={() => setEmailFor(null)} className={sllBtnGhost}>Cancelar</button>
+            <button type="button" disabled={saving} onClick={() => void doChangeEmail()} className={sllBtnPrimary}>
+              {saving && <Loader2 size={15} className="animate-spin" />}Alterar e-mail
+            </button>
+          </>
+        )}
+      >
+        <div className="space-y-3">
+          <SllField label="E-mail atual"><input className={sllFieldCls} value={emailFor?.email || ''} disabled readOnly /></SllField>
+          <SllField label="Novo e-mail *">
+            <input
+              className={sllFieldCls} type="email" autoFocus value={newEmail} placeholder="novo@email.com"
+              onChange={(e) => setNewEmail(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void doChangeEmail(); } }}
+            />
+          </SllField>
+          <p className="rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3 py-2 text-xs font-medium text-[color:var(--sll-b-brand)]">
+            O usuário passa a entrar com o novo e-mail e a mesma senha. Nenhum e-mail é enviado. Confira o endereço antes de confirmar.
+          </p>
         </div>
       </SllModal>
 

@@ -98,6 +98,56 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    if (action === 'update_email') {
+      const userId = String(body.user_id || '');
+      const newEmail = String(body.email || '').trim().toLowerCase();
+      if (!userId) return json({ error: 'user_id obrigatório' }, 400);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(newEmail)) return json({ error: 'E-mail inválido' }, 400);
+      if (userId === caller.id) return json({ error: 'Você não pode alterar o seu próprio e-mail por aqui' }, 403);
+
+      const { data: m } = await admin.from('store_members').select('role').eq('store_id', storeId).eq('user_id', userId).maybeSingle();
+      if (!m) return json({ error: 'Usuário não pertence a esta loja' }, 404);
+      if (m.role === 'owner' || (m.role === 'admin' && !isOwner)) return json({ error: 'Sem permissão para este usuário' }, 403);
+
+      // Trava: quem acessa outra loja (como membro ou dono) nao tem o e-mail trocado por aqui
+      const { count: otherMem } = await admin.from('store_members').select('id', { count: 'exact', head: true }).eq('user_id', userId).neq('store_id', storeId);
+      const { count: otherOwn } = await admin.from('stores').select('id', { count: 'exact', head: true }).eq('owner_user_id', userId);
+      if ((otherMem ?? 0) > 0 || (otherOwn ?? 0) > 0) {
+        return json({ error: 'Este usuário também acessa outra loja. Não é possível alterar o e-mail por aqui.' }, 403);
+      }
+
+      const { data: cur, error: eGet } = await admin.auth.admin.getUserById(userId);
+      if (eGet || !cur?.user) return json({ error: 'Usuário não encontrado' }, 404);
+      const oldEmail = (cur.user.email || '').toLowerCase();
+      if (oldEmail === newEmail) return json({ error: 'Este já é o e-mail atual' }, 400);
+
+      const { error: eAuth } = await admin.auth.admin.updateUserById(userId, { email: newEmail, email_confirm: true });
+      if (eAuth) {
+        const msg = eAuth.message || 'Falha ao alterar o e-mail';
+        return json({ error: /already|registered|exists|duplicate/i.test(msg) ? 'Este e-mail já tem cadastro no SLL.' : msg }, 400);
+      }
+
+      const nowIso = new Date().toISOString();
+      const { error: eProf } = await admin.from('profiles').update({ email: newEmail, updated_at: nowIso }).or(`id.eq.${userId},user_id.eq.${userId}`);
+      const { error: eMem } = await admin.from('store_members').update({ email: newEmail, updated_at: nowIso }).eq('store_id', storeId).eq('user_id', userId);
+      if (eProf || eMem) {
+        // desfaz tudo para nao ficar login e cadastro com e-mails diferentes
+        await admin.auth.admin.updateUserById(userId, { email: oldEmail, email_confirm: true });
+        await admin.from('profiles').update({ email: oldEmail }).or(`id.eq.${userId},user_id.eq.${userId}`);
+        await admin.from('store_members').update({ email: oldEmail }).eq('store_id', storeId).eq('user_id', userId);
+        return json({ error: 'Falha ao atualizar o cadastro: ' + (eProf || eMem)!.message }, 400);
+      }
+
+      const { error: eLog } = await admin.from('audit_logs').insert({
+        store_id: storeId,
+        action: 'member_email_changed',
+        details: { target_user_id: userId, old_email: oldEmail, new_email: newEmail, changed_by: caller.id },
+      });
+      if (eLog) console.error('[update_email] auditoria nao gravada:', eLog.message);
+
+      return json({ ok: true, email: newEmail });
+    }
+
     return json({ error: 'Ação inválida' }, 400);
   } catch (e) {
     return json({ error: String((e as Error)?.message || e) }, 500);
