@@ -1,0 +1,180 @@
+import { useMemo, useState } from 'react';
+import { Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
+import { showError } from '@/utils/toast';
+import type { ChannelRow, WarehouseOpt } from '../services/canaisConfig';
+import ChannelLogo from './ChannelLogo';
+
+export type AddChannelKind = 'physical' | 'ecommerce';
+export type AddChannelPayload = {
+  kind: AddChannelKind;
+  /** null = o servidor gera a chave (loja fisica). */
+  key: string | null;
+  label: string;
+  warehouseId: string | null;
+  /** Canal de pagamentos que o novo canal segue; null = configuracao propria. */
+  inherit: string | null;
+};
+
+type Tab = 'physical' | 'ecommerce' | 'marketplace';
+type Opt = { key: string; label: string };
+
+const ECOMMERCE: Opt[] = [
+  { key: 'nuvemshop', label: 'Nuvemshop' },
+  { key: 'shopify', label: 'Shopify' },
+  { key: 'woocommerce', label: 'WooCommerce' },
+  { key: 'tray', label: 'Tray' },
+  { key: 'vtex', label: 'VTEX' },
+  { key: 'bagy', label: 'Bagy' },
+  { key: 'cartpanda', label: 'CartPanda' },
+  { key: 'irroba', label: 'Irroba' },
+  { key: 'lojaintegrada', label: 'Loja Integrada' },
+];
+const MARKETPLACE: Opt[] = [
+  { key: 'mercadolivre', label: 'Mercado Livre' },
+  { key: 'shopee', label: 'Shopee' },
+  { key: 'amazon', label: 'Amazon' },
+  { key: 'tiktok', label: 'TikTok Shop' },
+];
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'physical', label: 'PDV (loja física)' },
+  { id: 'ecommerce', label: 'E-commerce' },
+  { id: 'marketplace', label: 'Marketplace' },
+];
+
+type Props = {
+  channels: ChannelRow[];
+  warehouses: WarehouseOpt[];
+  onSubmit: (p: AddChannelPayload) => Promise<void>;
+  onClose: () => void;
+};
+
+export default function AddChannelModal({ channels, warehouses, onSubmit, onClose }: Props) {
+  const [tab, setTab] = useState<Tab>('physical');
+  const [name, setName] = useState('');
+  const [pick, setPick] = useState('');
+  const [follow, setFollow] = useState(true);
+  const [wh, setWh] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const base = useMemo(
+    () => channels.find((c) => c.channel === 'yampi' && !c.inherit_from)?.channel
+      ?? channels.find((c) => !c.inherit_from)?.channel ?? null,
+    [channels],
+  );
+  const taken = (k: string) => channels.some((c) => c.channel === k);
+  const selCls = 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]';
+  const idleCls = 'border-transparent hover:border-[color:var(--sll-b-brand)]';
+
+  async function submit() {
+    const inherit = follow && base ? base : null;
+    const warehouseId = wh || null;
+    let payload: AddChannelPayload;
+    if (tab === 'physical') {
+      if (!name.trim()) { showError('Informe o nome da loja.'); return; }
+      payload = { kind: 'physical', key: null, label: name.trim(), warehouseId, inherit };
+    } else if (tab === 'ecommerce') {
+      const o = ECOMMERCE.find((x) => x.key === pick);
+      if (!o) { showError('Escolha a plataforma.'); return; }
+      payload = { kind: 'ecommerce', key: o.key, label: o.label, warehouseId, inherit };
+    } else {
+      return;
+    }
+    setBusy(true);
+    try { await onSubmit(payload); onClose(); }
+    catch (e) { showError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  return (
+    <SllModal
+      open
+      onOpenChange={(v) => { if (!v && !busy) onClose(); }}
+      title="Adicionar canal"
+      size="md"
+      footer={(
+        <>
+          <button type="button" disabled={busy} onClick={onClose} className={sllBtnGhost}>Cancelar</button>
+          <button type="button" disabled={busy || tab === 'marketplace'} onClick={() => void submit()} className={sllBtnPrimary}>
+            {busy && <Loader2 size={15} className="animate-spin" />}Adicionar
+          </button>
+        </>
+      )}
+    >
+      <div className="space-y-4 text-[color:var(--sll-p-text)]">
+        <div className="flex flex-wrap gap-2">
+          {TABS.map((t) => (
+            <button
+              key={t.id} type="button" onClick={() => setTab(t.id)}
+              className={cn('cursor-pointer rounded-xl border px-3 py-1.5 text-sm font-semibold transition', tab === t.id ? selCls : idleCls)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'physical' && (
+          <SllField label="Nome da loja *">
+            <input className={sllFieldCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex.: Loja Centro" autoFocus />
+          </SllField>
+        )}
+
+        {tab === 'ecommerce' && (
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {ECOMMERCE.map((o) => {
+              const used = taken(o.key);
+              return (
+                <button
+                  key={o.key} type="button" disabled={used} onClick={() => setPick(o.key)}
+                  className={cn('flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border p-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40', pick === o.key ? selCls : idleCls)}
+                >
+                  <ChannelLogo channel={o.key} label={o.label} size={36} />
+                  {o.label}
+                  {used && <span className="text-[10px] font-bold uppercase opacity-70">Já adicionado</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {tab === 'marketplace' && (
+          <>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {MARKETPLACE.map((o) => (
+                <div key={o.key} className="flex flex-col items-center gap-1.5 rounded-xl border border-transparent p-3 text-xs font-semibold opacity-50">
+                  <ChannelLogo channel={o.key} label={o.label} size={36} />
+                  {o.label}
+                  <span className="text-[10px] font-bold uppercase">Em breve</span>
+                </div>
+              ))}
+            </div>
+            <p className="text-xs opacity-70">As integrações com marketplaces ainda estão em desenvolvimento.</p>
+          </>
+        )}
+
+        {tab !== 'marketplace' && (
+          <>
+            {base && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
+                Pagamentos seguem o Padrão (Financeiro)
+              </label>
+            )}
+            <SllField label="Depósito">
+              <select className={sllFieldCls + ' cursor-pointer'} value={wh} onChange={(e) => setWh(e.target.value)}>
+                <option value="">{tab === 'physical' ? 'Automático (cria um depósito com o nome da loja)' : 'Depósito padrão da loja (e-commerce)'}</option>
+                {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>
+            </SllField>
+            <p className="text-[11px] opacity-70">
+              {tab === 'ecommerce' ? 'O canal nasce inativo. Ative na tela de Canais depois de configurar a integração.' : 'Depois de criada, a loja aparece em Canais.'}
+            </p>
+          </>
+        )}
+      </div>
+    </SllModal>
+  );
+}

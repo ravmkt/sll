@@ -76,7 +76,7 @@ export async function sellerChannelsSet(storeId: string, userId: string, channel
 }
 
 export async function createPhysicalStore(
-  storeId: string, name: string, inherit: string, warehouseId: string | null,
+  storeId: string, name: string, inherit: string | null, warehouseId: string | null,
 ): Promise<Record<string, unknown>> {
   const { data, error } = await sb.rpc('gestor_physical_store_create', {
     p_store: storeId, p_name: name, p_inherit: inherit, p_warehouse: warehouseId,

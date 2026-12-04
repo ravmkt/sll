@@ -9,14 +9,19 @@ import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import {
-  GESTOR_STATUS, KNOWN_CHANNELS, PAYMENT_STATUS, channelName, getChannelsConfig, saveChannel,
-  saveStatusMap, setChannelInherit,
+  FIN_BASE_CHANNEL, GESTOR_STATUS, PAYMENT_STATUS, createChannel, getChannelsConfig, saveChannel,
+  saveStatusMap, setChannelInherit, sourceName,
 } from '../services/canaisConfig';
-import type { ChannelsConfig, StatusRow } from '../services/canaisConfig';
-import PhysicalStoreModal from '../components/PhysicalStoreModal';
-
+import type { ChannelRow, ChannelsConfig, StatusRow } from '../services/canaisConfig';
+import { createPhysicalStore } from '../services/canaisVenda';
+import AddChannelModal from '../components/AddChannelModal';
+import type { AddChannelPayload } from '../components/AddChannelModal';
+import ChannelLogo from '../components/ChannelLogo';
 
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
+
+const isPhysicalRow = (c: Pick<ChannelRow, 'channel' | 'kind'>) => c.kind === 'physical' || c.channel.startsWith('pdv');
+const tabLabel = (c: ChannelRow) => (c.channel === FIN_BASE_CHANNEL ? sourceName(c.channel) : c.label || sourceName(c.channel));
 
 function Card({ title, hint, actions, children }: { title: string; hint?: string; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -42,9 +47,8 @@ export default function ChannelsConfigPage() {
   const [active, setActive] = useState(false);
   const [wh, setWh] = useState('');
   const [rows, setRows] = useState<StatusRow[]>([]);
-  const [newKey, setNewKey] = useState('');
   const [confirm, setConfirm] = useState<{ from: string | null } | null>(null);
-  const [newStoreOpen, setNewStoreOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -71,7 +75,6 @@ export default function ChannelsConfigPage() {
   }, [cfg, ch]);
 
   const canEdit = !!cfg?.can_edit;
-  const free = useMemo(() => KNOWN_CHANNELS.filter((k) => !cfg?.channels.some((c) => c.channel === k)), [cfg]);
   const sources = useMemo(
     () => (cfg?.channels ?? []).filter((c) => c.channel !== sel && !c.inherit_from),
     [cfg, sel],
@@ -84,15 +87,30 @@ export default function ChannelsConfigPage() {
     finally { setBusy(null); }
   };
 
-  const addChannel = () => {
-    if (!storeId || !newKey) return;
-    const k = newKey;
-    void run('add', async () => { await saveChannel(storeId, k, false, null); setSel(k); setNewKey(''); }, `${channelName(k)} adicionado.`);
+  /** Ativar/desativar e trocar o deposito salvam na hora. Se falhar, recarrega o valor do servidor. */
+  const autoSave = (nextActive: boolean, nextWh: string) => {
+    if (!storeId || !ch) return;
+    setActive(nextActive);
+    setWh(nextWh);
+    setBusy('geral');
+    void saveChannel(storeId, ch.channel, nextActive, nextWh || null)
+      .then(async () => { showSuccess('Canal salvo.'); await load(); })
+      .catch(async (e) => { showError((e as Error).message); await load(); })
+      .finally(() => setBusy(null));
   };
 
-  const saveGeneral = () => {
-    if (!storeId || !ch) return;
-    void run('geral', () => saveChannel(storeId, ch.channel, active, wh || null), 'Canal salvo.');
+  const submitNew = async (p: AddChannelPayload) => {
+    if (!storeId) return;
+    let key = p.key ?? '';
+    if (p.kind === 'physical') {
+      const r = await createPhysicalStore(storeId, p.label, p.inherit, p.warehouseId);
+      key = typeof r.channel === 'string' ? r.channel : '';
+    } else {
+      await createChannel(storeId, key, 'ecommerce', p.label, p.warehouseId, p.inherit);
+    }
+    if (key) setSel(key);
+    showSuccess(`${p.label} adicionado.`);
+    await load();
   };
 
   const doInherit = () => {
@@ -100,7 +118,7 @@ export default function ChannelsConfigPage() {
     const from = confirm.from;
     setConfirm(null);
     void run('inherit', () => setChannelInherit(storeId, ch.channel, from),
-      from ? `Pagamentos de ${channelName(ch.channel)} agora seguem ${channelName(from)}.` : 'Canal desvinculado. A configuração foi copiada e já pode ser editada.');
+      from ? `Pagamentos de ${sourceName(ch.channel)} agora seguem ${sourceName(from)}.` : 'Canal desvinculado. A configuração foi copiada e já pode ser editada.');
   };
 
   const saveStatus = () => {
@@ -122,7 +140,7 @@ export default function ChannelsConfigPage() {
   }
   if (!cfg) return null;
 
-  const isPdv = sel === 'pdv';
+  const physical = ch ? isPhysicalRow(ch) : false;
   const bn = busy !== null;
 
   return (
@@ -130,36 +148,24 @@ export default function ChannelsConfigPage() {
       <SllPageHeader
         title="Canais"
         subtitle="Ative cada canal de venda, escolha o depósito e configure as formas de pagamento de cada um."
-        actions={canEdit && free.length > 0 ? (
-          <div className="flex items-center gap-2">
-            <select className={sllFieldCls + ' w-48 cursor-pointer'} value={newKey} onChange={(e) => setNewKey(e.target.value)}>
-              <option value="">Adicionar canal...</option>
-              {free.map((k) => <option key={k} value={k}>{channelName(k)}</option>)}
-            </select>
-            <button type="button" disabled={!newKey || bn} onClick={addChannel} className={sllBtnPrimary}><Plus size={15} /> Adicionar</button>
-          </div>
+        actions={canEdit ? (
+          <button type="button" disabled={bn} onClick={() => setAddOpen(true)} className={sllBtnPrimary}>
+            <Plus size={15} /> Adicionar canal
+          </button>
         ) : undefined}
       />
 
       {!canEdit && <p className="rounded-xl bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">Você pode ver os canais, mas só o dono e quem tem permissão de edição em Configurações altera.</p>}
 
-      {canEdit && (
-            <div>
-              <button type="button" onClick={() => setNewStoreOpen(true)} className={sllBtnGhost}><Plus size={15} /> Nova loja física</button>
-            </div>
-          )}
-          {newStoreOpen && storeId && (
-            <PhysicalStoreModal storeId={storeId} channels={cfg.channels} warehouses={cfg.warehouses} onClose={() => setNewStoreOpen(false)} onCreated={() => void load()} />
-          )}
-
-          <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         {cfg.channels.map((c) => (
           <button
             key={c.channel} type="button" onClick={() => setSel(c.channel)}
-            className={cn('inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition',
+            className={cn('inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition',
               sel === c.channel ? 'bg-[color:var(--sll-b-brand)] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700')}
           >
-            {channelName(c.channel)}
+            <ChannelLogo channel={c.channel} label={tabLabel(c)} kind={c.kind} size={22} />
+            {tabLabel(c)}
             <span className={cn('h-2 w-2 rounded-full', c.active ? 'bg-emerald-400' : 'bg-slate-400')} />
           </button>
         ))}
@@ -170,32 +176,28 @@ export default function ChannelsConfigPage() {
         <>
           <Card
             title="Conexão e depósito"
-            hint="Canal inativo não recebe pedidos nem estoque."
-            actions={canEdit ? (
-              <button type="button" disabled={bn} onClick={saveGeneral} className={sllBtnPrimary}>
-                {busy === 'geral' && <Loader2 size={15} className="animate-spin" />}Salvar
-              </button>
-            ) : undefined}
+            hint="Canal inativo não recebe pedidos nem estoque. As alterações aqui são salvas automaticamente."
+            actions={busy === 'geral' ? <Loader2 size={16} className="animate-spin text-[color:var(--sll-b-brand)]" /> : undefined}
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm font-semibold">
-                <input type="checkbox" className={checkCls} disabled={!canEdit} checked={active} onChange={(e) => setActive(e.target.checked)} />
+                <input type="checkbox" className={checkCls} disabled={!canEdit || bn} checked={active} onChange={(e) => autoSave(e.target.checked, wh)} />
                 Canal ativo
               </label>
               <SllField label="Depósito do canal">
-                <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit} value={wh} onChange={(e) => setWh(e.target.value)}>
+                <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit || bn} value={wh} onChange={(e) => autoSave(active, e.target.value)}>
                   <option value="">Depósito padrão da loja (e-commerce)</option>
                   {cfg.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                 </select>
               </SllField>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">O depósito fica gravado para a baixa de estoque dos pedidos do canal. A ligação com os pedidos entra na próxima etapa.</p>
+            <p className="mt-2 text-[11px] text-slate-400">O depósito fica gravado para a baixa de estoque dos pedidos do canal.</p>
           </Card>
 
           <Card
             title="Pagamentos"
             hint={ch.inherit_from
-              ? `Este canal usa as formas de pagamento, parcelas e taxas de ${channelName(ch.inherit_from)}. O Pix é o mesmo em toda a loja.`
+              ? `Este canal usa as formas de pagamento, parcelas e taxas de ${sourceName(ch.inherit_from)}. O Pix é o mesmo em toda a loja.`
               : 'Este canal tem configuração própria de formas de pagamento, parcelas, taxas e descontos. O Pix é o mesmo em toda a loja.'}
             actions={(
               <Link to={`/dashboard/modules/gestor/config-financeiro?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnGhost}>
@@ -207,7 +209,7 @@ export default function ChannelsConfigPage() {
               {ch.inherit_from ? (
                 <>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]">
-                    <Link2 size={13} /> Herda de {channelName(ch.inherit_from)}
+                    <Link2 size={13} /> Herda de {sourceName(ch.inherit_from)}
                   </span>
                   {canEdit && (
                     <button type="button" disabled={bn} onClick={() => setConfirm({ from: null })} className={sllBtnGhost}>Desvincular e editar separado</button>
@@ -222,87 +224,89 @@ export default function ChannelsConfigPage() {
                       onChange={(e) => { if (e.target.value) setConfirm({ from: e.target.value }); }}
                     >
                       <option value="">Passar a seguir outro canal...</option>
-                      {sources.map((s) => <option key={s.channel} value={s.channel}>{channelName(s.channel)}</option>)}
+                      {sources.map((s) => <option key={s.channel} value={s.channel}>{sourceName(s.channel)}</option>)}
                     </select>
                   )}
                 </>
               )}
             </div>
-              {!isPdv && !ch.inherit_from && (
-                <p className="mt-3 text-xs text-slate-500">
-                  Como {channelName(ch.channel)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
-                  <Link to={`/dashboard/modules/gestor/config-financeiro?canal=${encodeURIComponent(ch.channel)}&aba=integracoes`} className="font-semibold text-[color:var(--sll-b-brand)] hover:underline">traduzir formas de pagamento</Link>.
-                </p>
-              )}
-              </Card>
+            {!physical && !ch.inherit_from && (
+              <p className="mt-3 text-xs text-slate-500">
+                Como {sourceName(ch.channel)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
+                <Link to={`/dashboard/modules/gestor/config-financeiro?canal=${encodeURIComponent(ch.channel)}&aba=integracoes`} className="font-semibold text-[color:var(--sll-b-brand)] hover:underline">traduzir formas de pagamento</Link>.
+              </p>
+            )}
+          </Card>
 
-              {!isPdv && (
-                <details className="group">
-                  <summary className="cursor-pointer select-none rounded-xl px-1 py-2 text-sm font-semibold text-slate-600 hover:text-[color:var(--sll-b-brand)] dark:text-slate-300">Avançado: status dos pedidos</summary>
-                  <div className="mt-2">
+          {!physical && (
+            <details className="group">
+              <summary className="cursor-pointer select-none rounded-xl px-1 py-2 text-sm font-semibold text-slate-600 hover:text-[color:var(--sll-b-brand)] dark:text-slate-300">Avançado: status dos pedidos</summary>
+              <div className="mt-2">
                 <Card
                   title="Status dos pedidos"
-              hint="Como cada status que chega do canal vira status do pedido no Gestor. Linhas marcadas com “devolve estoque” repõem o saldo quando o Gestor controla o estoque do canal."
-              actions={canEdit ? (
-                <button type="button" disabled={bn} onClick={saveStatus} className={sllBtnPrimary}>
-                  {busy === 'status' && <Loader2 size={15} className="animate-spin" />}Salvar mapa
-                </button>
-              ) : undefined}
-            >
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[44rem] text-sm">
-                  <thead>
-                    <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      <th className="py-2 text-left">Status no canal</th><th className="py-2">Status no Gestor</th>
-                      <th className="py-2">Pagamento</th><th className="py-2">Devolve estoque</th><th className="w-10" />
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                    {rows.map((r, i) => (
-                      <tr key={i}>
-                        <td className="py-2 pr-2">
-                          <input className={sllFieldCls} disabled={!canEdit} placeholder="ex.: waiting_payment" value={r.external_status} onChange={(e) => setRow(i, { external_status: e.target.value })} />
-                        </td>
-                        <td className="px-2 py-2">
-                          <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit} value={r.gestor_status} onChange={(e) => setRow(i, { gestor_status: e.target.value })}>
-                            {GESTOR_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                          </select>
-                        </td>
-                        <td className="px-2 py-2">
-                          <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit} value={r.payment_status} onChange={(e) => setRow(i, { payment_status: e.target.value })}>
-                            {PAYMENT_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                          </select>
-                        </td>
-                        <td className="py-2 text-center">
-                          <input type="checkbox" className={checkCls} disabled={!canEdit} checked={r.returns_stock} onChange={(e) => setRow(i, { returns_stock: e.target.checked })} />
-                        </td>
-                        <td className="py-2 text-center">
-                          {canEdit && (
-                            <button type="button" title="Remover" onClick={() => setRows((p) => p.filter((_, j) => j !== i))}
-                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/30"><Trash2 size={15} /></button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                    {rows.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-sm text-slate-400">Nenhum status mapeado para este canal.</td></tr>}
-                  </tbody>
-                </table>
-              </div>
-              {canEdit && (
-                <button type="button" className={sllBtnGhost + ' mt-3'} onClick={() => setRows((p) => [...p, { external_status: '', gestor_status: 'pending', payment_status: '', returns_stock: false }])}>
-                  <Plus size={15} /> Adicionar status
-                </button>
-              )}
-            </Card>
+                  hint="Como cada status que chega do canal vira status do pedido no Gestor. Linhas marcadas com “devolve estoque” repõem o saldo quando o Gestor controla o estoque do canal."
+                  actions={canEdit ? (
+                    <button type="button" disabled={bn} onClick={saveStatus} className={sllBtnPrimary}>
+                      {busy === 'status' && <Loader2 size={15} className="animate-spin" />}Salvar mapa
+                    </button>
+                  ) : undefined}
+                >
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[44rem] text-sm">
+                      <thead>
+                        <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          <th className="py-2 text-left">Status no canal</th><th className="py-2">Status no Gestor</th>
+                          <th className="py-2">Pagamento</th><th className="py-2">Devolve estoque</th><th className="w-10" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                        {rows.map((r, i) => (
+                          <tr key={i}>
+                            <td className="py-2 pr-2">
+                              <input className={sllFieldCls} disabled={!canEdit} placeholder="ex.: waiting_payment" value={r.external_status} onChange={(e) => setRow(i, { external_status: e.target.value })} />
+                            </td>
+                            <td className="px-2 py-2">
+                              <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit} value={r.gestor_status} onChange={(e) => setRow(i, { gestor_status: e.target.value })}>
+                                {GESTOR_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                              </select>
+                            </td>
+                            <td className="px-2 py-2">
+                              <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit} value={r.payment_status} onChange={(e) => setRow(i, { payment_status: e.target.value })}>
+                                {PAYMENT_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                              </select>
+                            </td>
+                            <td className="py-2 text-center">
+                              <input type="checkbox" className={checkCls} disabled={!canEdit} checked={r.returns_stock} onChange={(e) => setRow(i, { returns_stock: e.target.checked })} />
+                            </td>
+                            <td className="py-2 text-center">
+                              {canEdit && (
+                                <button type="button" title="Remover" onClick={() => setRows((p) => p.filter((_, j) => j !== i))}
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/30"><Trash2 size={15} /></button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                        {rows.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-sm text-slate-400">Nenhum status mapeado para este canal.</td></tr>}
+                      </tbody>
+                    </table>
                   </div>
-                </details>
-              )}
-            </>
+                  {canEdit && (
+                    <button type="button" className={sllBtnGhost + ' mt-3'} onClick={() => setRows((p) => [...p, { external_status: '', gestor_status: 'pending', payment_status: '', returns_stock: false }])}>
+                      <Plus size={15} /> Adicionar status
+                    </button>
+                  )}
+                </Card>
+              </div>
+            </details>
           )}
+        </>
+      )}
 
-          
+      {addOpen && (
+        <AddChannelModal channels={cfg.channels} warehouses={cfg.warehouses} onSubmit={submitNew} onClose={() => setAddOpen(false)} />
+      )}
 
-          <SllModal
+      <SllModal
         open={!!confirm}
         onOpenChange={(o) => { if (!o) setConfirm(null); }}
         title={confirm?.from ? 'Seguir outro canal?' : 'Desvincular canal?'}
@@ -316,11 +320,11 @@ export default function ChannelsConfigPage() {
       >
         {confirm?.from ? (
           <p className="text-sm text-slate-700 dark:text-slate-200">
-            {channelName(sel)} vai passar a usar os pagamentos de <strong>{channelName(confirm.from)}</strong>. A configuração própria atual fica guardada, mas deixa de valer enquanto o vínculo existir.
+            {sourceName(sel)} vai passar a usar os pagamentos de <strong>{sourceName(confirm.from)}</strong>. A configuração própria atual fica guardada, mas deixa de valer enquanto o vínculo existir.
           </p>
         ) : (
           <p className="text-sm text-slate-700 dark:text-slate-200">
-            A configuração de pagamentos que {channelName(sel)} usa hoje será <strong>copiada</strong> para ele, e daí em diante ele pode ser editado separado, sem afetar o canal de origem.
+            A configuração de pagamentos que {sourceName(sel)} usa hoje será <strong>copiada</strong> para ele, e daí em diante ele pode ser editado separado, sem afetar o canal de origem.
           </p>
         )}
       </SllModal>

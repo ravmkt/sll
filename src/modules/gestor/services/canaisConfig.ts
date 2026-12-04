@@ -2,7 +2,11 @@ import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
-export interface ChannelRow { channel: string; active: boolean; warehouse_id: string | null; inherit_from: string | null }
+export type ChannelKind = 'ecommerce' | 'physical' | 'marketplace';
+export interface ChannelRow {
+  channel: string; active: boolean; warehouse_id: string | null; inherit_from: string | null;
+  kind: ChannelKind; label: string | null;
+}
 export interface StatusRow { external_status: string; gestor_status: string; payment_status: string; returns_stock: boolean }
 export interface WarehouseOpt { id: string; name: string; is_ecommerce?: boolean }
 export interface ChannelsConfig {
@@ -23,6 +27,10 @@ export const CHANNEL_LABEL: Record<string, string> = {
 };
 export const KNOWN_CHANNELS = Object.keys(CHANNEL_LABEL);
 export const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
+
+/** Canal-base dos pagamentos (chave tecnica 'yampi'). Na tela aparece como "Padrao (Financeiro)". */
+export const FIN_BASE_CHANNEL = 'yampi';
+export const sourceName = (c: string) => (c === FIN_BASE_CHANNEL ? 'Padrão (Financeiro)' : channelName(c));
 
 export const GESTOR_STATUS: { value: string; label: string }[] = [
   { value: 'pending', label: 'Pendente' },
@@ -55,6 +63,7 @@ export async function getChannelsConfig(storeId: string): Promise<ChannelsConfig
     can_edit: !!d.can_edit,
     channels: ((d.channels || []) as any[]).map((c) => ({
       channel: c.channel, active: !!c.active, warehouse_id: c.warehouse_id ?? null, inherit_from: c.inherit_from ?? null,
+      kind: (c.kind ?? 'ecommerce') as ChannelKind, label: (c.label ?? null) as string | null,
     })),
     status_map: ((d.status_map || []) as any[]).map((m) => ({
       channel: m.channel, external_status: m.external_status, gestor_status: m.gestor_status,
@@ -69,6 +78,18 @@ export async function saveChannel(storeId: string, channel: string, active: bool
     p_store: storeId, p_channel: channel, p_active: active, p_warehouse: warehouseId,
   });
   if (error) throw new Error(error.message);
+}
+
+export async function createChannel(
+  storeId: string, channel: string, kind: ChannelKind, label: string,
+  warehouseId: string | null, inherit: string | null,
+): Promise<Record<string, unknown>> {
+  const { data, error } = await sb.rpc('gestor_channel_create', {
+    p_store: storeId, p_channel: channel, p_kind: kind, p_label: label,
+    p_warehouse: warehouseId, p_inherit: inherit,
+  });
+  if (error) throw new Error(error.message);
+  return (data ?? {}) as Record<string, unknown>;
 }
 
 export async function setChannelInherit(storeId: string, channel: string, from: string | null): Promise<void> {
