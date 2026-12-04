@@ -27,7 +27,12 @@ export interface FinMap { platform: string; platform_method: string; method: Fin
 export interface FinPayload {
   settings: FinSettings; methods: FinMethod[]; fees: FinFee[]; gateways: FinGateway[]; platform_map: FinMap[];
 }
-export interface FinConfig extends FinPayload { can_edit: boolean; inherits_from: string | null; effective_channel: string }
+export interface FinConfig extends FinPayload {
+  can_edit: boolean; inherits_from: string | null; effective_channel: string;
+  gateway_provider?: string | null;
+  /** Taxas que valem na cobranca (gateway do canal, se houver). Cache antigo pode nao ter. */
+  effective_fees?: FinFee[];
+}
 
 export async function getFinConfig(storeId: string, channel: string): Promise<FinConfig> {
   const { data, error } = await sb.rpc('gestor_fin_get', { p_store: storeId, p_channel: channel });
@@ -38,6 +43,8 @@ export async function getFinConfig(storeId: string, channel: string): Promise<Fi
     can_edit: !!d.can_edit,
     inherits_from: d.inherits_from ?? null,
     effective_channel: d.effective_channel ?? channel,
+    gateway_provider: d.gateway_provider ?? null,
+    effective_fees: ((d.effective_fees ?? d.fees ?? []) as any[]).map((f) => ({ method: f.method, installments: Number(f.installments), fee_pct: Number(f.fee_pct) })),
     settings: {
       max_installments: Number(s.max_installments ?? 12),
       max_interest_free: Number(s.max_interest_free ?? 1),

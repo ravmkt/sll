@@ -324,7 +324,7 @@ export default function PdvPage() {
     if (!fin || method !== 'credit') return [];
     return installmentOptions(
       total > 0 ? total : 0, fin.settings.max_installments, fin.settings.max_interest_free,
-      fin.settings.min_installment_value, fin.fees.filter((f) => f.method === 'credit'),
+      fin.settings.min_installment_value, (fin.effective_fees ?? fin.fees).filter((f) => f.method === 'credit'),
     );
   }, [fin, method, total]);
 
