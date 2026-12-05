@@ -32,6 +32,8 @@ import type { SaleOrigin } from '../services/canaisVenda';
 import PdvChannelPicker from '../components/PdvChannelPicker';
 import PdvFreightQuote, { type FreightPick } from '../components/PdvFreightQuote';
 import PdvCustomerAddress from '../components/PdvCustomerAddress';
+import PdvPixQr from '../components/PdvPixQr';
+import { pixEffectiveCached } from '../services/pdvPix';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   CUSTOMER_FIELD_LABEL, canDiscount, canNote, canShipping, freeShipping, maxDiscount, missingCustomerFields, usePdvRules,
@@ -209,6 +211,12 @@ export default function PdvPage() {
     cashCurrent(storeId, channel)
       .then((s) => saveCache(cacheKeys.cash(storeId), s ? { id: s.id } : null))
       .catch(() => undefined);
+  }, [storeId, channel, source, net.contingency]);
+
+  // guarda a chave Pix do canal neste aparelho: o QR funciona offline
+  useEffect(() => {
+    if (!storeId || !channel || net.contingency) return;
+    void pixEffectiveCached(storeId, channel).catch(() => undefined);
   }, [storeId, channel, source, net.contingency]);
 
   // saldo por variação do depósito escolhido (base das travas offline)
@@ -734,6 +742,10 @@ export default function PdvPage() {
                 value={given} onChange={(e) => setGiven(e.target.value)}
               />
             </SllField>
+          )}
+
+          {method === 'pix' && storeId && channel && total > 0 && (
+            <PdvPixQr storeId={storeId} channel={channel} amount={total} />
           )}
         </div>
       )}
