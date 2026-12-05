@@ -19,6 +19,8 @@ import AddChannelModal from '../components/AddChannelModal';
 import type { AddChannelPayload } from '../components/AddChannelModal';
 import ChannelLogo from '../components/ChannelLogo';
 import ChannelGatewayPicker from '../components/ChannelGatewayPicker';
+import ChannelShippingCard from '../components/ChannelShippingCard';
+import ChannelPixCard from '../components/ChannelPixCard';
 import ChannelInstallModal from '../components/ChannelInstallModal';
 import DeleteChannelModal from '../components/DeleteChannelModal';
 
@@ -304,6 +306,22 @@ export default function ChannelsConfigPage() {
               </p>
             )}
           </Card>
+                    {physical && (
+            <Card
+              title="Fretes do canal"
+              hint="Escolha quais fretes simples aparecem na cotação do PDV deste canal. As alterações são salvas na hora."
+            >
+              <ChannelShippingCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
+            </Card>
+          )}
+          {physical && (
+            <Card
+              title="Chave Pix"
+              hint="Use a chave geral da loja ou uma chave própria só para este canal."
+            >
+              <ChannelPixCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
+            </Card>
+          )}
           {!physical && (
             <details className="group">
               <summary className="cursor-pointer select-none rounded-xl px-1 py-2 text-sm font-semibold text-slate-600 hover:text-[color:var(--sll-b-brand)] dark:text-slate-300">Avançado: status dos pedidos</summary>

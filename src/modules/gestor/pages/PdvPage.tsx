@@ -668,6 +668,7 @@ export default function PdvPage() {
         {showShip && !net.contingency && storeId && (
           <PdvFreightQuote
             storeId={storeId}
+            channel={channel || null}
             items={quoteItems}
             presetZip={custZip}
             disabled={busy}

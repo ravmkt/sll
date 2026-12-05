@@ -128,3 +128,73 @@ export async function deleteChannel(storeId: string, channel: string): Promise<v
   const { error } = await sb.rpc('gestor_channel_delete', { p_store: storeId, p_channel: channel });
   if (error) throw new Error(error.message);
 }
+
+// ---------- Fretes e Pix por canal (PDV) ----------
+export interface ChannelShippingOption {
+  id: string; label: string; kind: string; value: number;
+  days_min: number | null; days_max: number | null; enabled: boolean;
+}
+export interface ChannelShippingData { can_edit: boolean; options: ChannelShippingOption[] }
+
+export async function getChannelShipping(storeId: string, channel: string): Promise<ChannelShippingData> {
+  const { data, error } = await sb.rpc('gestor_channel_shipping_get', { p_store: storeId, p_channel: channel });
+  if (error) throw new Error(error.message);
+  const d: any = data ?? {};
+  const list: any[] = Array.isArray(d.options) ? d.options : [];
+  return {
+    can_edit: d.can_edit === true,
+    options: list.map((o) => ({
+      id: String(o.id),
+      label: String(o.label ?? ''),
+      kind: String(o.kind ?? 'fixed'),
+      value: Number(o.value ?? 0),
+      days_min: o.days_min == null ? null : Number(o.days_min),
+      days_max: o.days_max == null ? null : Number(o.days_max),
+      enabled: o.enabled !== false,
+    })),
+  };
+}
+
+/** Recebe os ids DESATIVADOS neste canal. Lista vazia = todos ativos. */
+export async function setChannelShipping(storeId: string, channel: string, disabledIds: string[]): Promise<void> {
+  const { error } = await sb.rpc('gestor_channel_shipping_set', { p_store: storeId, p_channel: channel, p_disabled: disabledIds });
+  if (error) throw new Error(error.message);
+}
+
+export type PixKeyType = 'cpf' | 'cnpj' | 'email' | 'phone' | 'random';
+export interface PixInfo {
+  pix_key_type: string | null; pix_key: string | null; pix_receiver_name: string | null; pix_city: string | null;
+}
+export interface ChannelPixData { can_edit: boolean; is_base: boolean; own: boolean; general: PixInfo; effective: PixInfo }
+
+const pixInfo = (o: any): PixInfo => ({
+  pix_key_type: o?.pix_key_type ?? null,
+  pix_key: o?.pix_key ?? null,
+  pix_receiver_name: o?.pix_receiver_name ?? null,
+  pix_city: o?.pix_city ?? null,
+});
+
+export async function getChannelPix(storeId: string, channel: string): Promise<ChannelPixData> {
+  const { data, error } = await sb.rpc('gestor_channel_pix_get', { p_store: storeId, p_channel: channel });
+  if (error) throw new Error(error.message);
+  const d: any = data ?? {};
+  return {
+    can_edit: d.can_edit === true,
+    is_base: d.is_base === true,
+    own: d.own === true,
+    general: pixInfo(d.general),
+    effective: pixInfo(d.effective),
+  };
+}
+
+/** pix_key vazio = volta para a chave geral da loja. */
+export async function setChannelPix(storeId: string, channel: string, info: PixInfo): Promise<void> {
+  const { error } = await sb.rpc('gestor_channel_pix_set', {
+    p_store: storeId, p_channel: channel,
+    p_data: {
+      pix_key_type: info.pix_key_type, pix_key: info.pix_key,
+      pix_receiver_name: info.pix_receiver_name, pix_city: info.pix_city,
+    },
+  });
+  if (error) throw new Error(error.message);
+}

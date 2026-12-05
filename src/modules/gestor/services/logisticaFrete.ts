@@ -71,8 +71,8 @@ export async function saveShippingOptions(storeId: string, options: ShippingOpti
 }
 
 /** Leitura para o PDV: qualquer membro ativo da loja recebe somente as opcoes ativas. */
-export async function listPdvShippingOptions(storeId: string): Promise<ShippingOptionsData> {
-  const { data, error } = await sb.rpc('gestor_shipping_options_pdv_list', { p_store: storeId });
+export async function listPdvShippingOptions(storeId: string, channel?: string | null): Promise<ShippingOptionsData> {
+  const { data, error } = await sb.rpc('gestor_shipping_options_pdv_list', { p_store: storeId, p_channel: channel ?? null });
   if (error) throw new Error(error.message);
   return normalize(data);
 }

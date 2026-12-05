@@ -73,8 +73,9 @@ async function fetchMelhorEnvio(
   };
 }
 
-export default function PdvFreightQuote({ storeId, items, disabled, onSelect, presetZip }: {
+export default function PdvFreightQuote({ storeId, channel, items, disabled, onSelect, presetZip }: {
   storeId: string;
+  channel?: string | null;
   items: QuoteItem[];
   disabled?: boolean;
   onSelect: (price: number | null, pick?: FreightPick | null) => void;
@@ -91,7 +92,7 @@ export default function PdvFreightQuote({ storeId, items, disabled, onSelect, pr
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
-  const signature = JSON.stringify(items);
+  const signature = JSON.stringify({ items, channel: channel ?? '' });
 
   // carrinho mudou: a cotação anterior deixa de valer
   useEffect(() => {
@@ -120,7 +121,7 @@ export default function PdvFreightQuote({ storeId, items, disabled, onSelect, pr
     try {
       const [meRes, simpleRes] = await Promise.allSettled([
         fetchMelhorEnvio(storeId, zipDigits, items),
-        listPdvShippingOptions(storeId),
+        listPdvShippingOptions(storeId, channel),
       ]);
 
       const simpleRows: Row[] = simpleRes.status === 'fulfilled'
