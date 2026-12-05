@@ -527,30 +527,38 @@ export default function FinanceiroConfigPage() {
             <div className="space-y-2">
               {form.map.map((r, i) => (
                 <div key={i} className="flex flex-wrap items-center gap-2">
-                  <input className={sllFieldCls + ' max-w-[16rem]'} disabled={ro} placeholder={'Nome em ' + channelName(canal) + ' (ex.: credit_card)'} value={r.platform_method}
-                    onChange={(e) => set((f) => ({ ...f, map: f.map.map((x, j) => (j === i ? { ...x, platform_method: e.target.value } : x)) }))} />
-                  {r.method === 'credit' && (
-                    <input
-                      type="number" min={1} max={24}
-                      className={sllFieldCls + ' w-28'}
-                      disabled={ro}
-                      placeholder="Parcelas"
-                      title="Parcelas fixas (opcional). Deixe em branco para usar as parcelas da venda."
-                      value={r.installments ?? ''}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        set((f) => ({ ...f, map: f.map.map((x, j) => (j === i ? { ...x, installments: v === '' ? null : Math.max(1, Math.min(24, Number(v))) } : x)) }));
-                      }}
-                    />
+                  <div className="w-full sm:w-64">
+                    <input className={sllFieldCls} disabled={ro} placeholder={'Nome em ' + channelName(canal) + ' (ex.: credit_card)'} value={r.platform_method}
+                      onChange={(e) => set((f) => ({ ...f, map: f.map.map((x, j) => (j === i ? { ...x, platform_method: e.target.value } : x)) }))} />
+                  </div>
+                  {r.method === 'credit' ? (
+                    <div className="w-28 shrink-0">
+                      <input
+                        type="number" min={1} max={24}
+                        className={sllFieldCls}
+                        disabled={ro}
+                        placeholder="Parcelas"
+                        title="Parcelas fixas (opcional). Deixe em branco para usar as parcelas da venda."
+                        value={r.installments ?? ''}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          set((f) => ({ ...f, map: f.map.map((x, j) => (j === i ? { ...x, installments: v === '' ? null : Math.max(1, Math.min(24, Number(v))) } : x)) }));
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="hidden w-28 shrink-0 sm:block" aria-hidden="true" />
                   )}
-                  <span className="text-xs text-[color:var(--sll-text-muted)]">vira</span>
-                  <select className={sllFieldCls + ' max-w-[14rem] cursor-pointer'} disabled={ro} value={r.method}
-                    onChange={(e) => set((f) => ({ ...f, map: f.map.map((x, j) => (j === i ? { ...x, method: e.target.value as FinMethodKey } : x)) }))}>
-                    {METHOD_ORDER.map((k) => <option key={k} value={k}>{METHOD_LABEL[k]}</option>)}
-                  </select>
+                  <span className="shrink-0 text-xs text-[color:var(--sll-text-muted)]">vira</span>
+                  <div className="w-full sm:w-56">
+                    <select className={sllFieldCls + ' cursor-pointer'} disabled={ro} value={r.method}
+                      onChange={(e) => set((f) => ({ ...f, map: f.map.map((x, j) => (j === i ? { ...x, method: e.target.value as FinMethodKey } : x)) }))}>
+                      {METHOD_ORDER.map((k) => <option key={k} value={k}>{METHOD_LABEL[k]}</option>)}
+                    </select>
+                  </div>
                   {canEdit && (
                     <button type="button" title="Remover" onClick={() => set((f) => ({ ...f, map: f.map.filter((_, j) => j !== i) }))}
-                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]"><Trash2 size={15} /></button>
+                      className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]"><Trash2 size={15} /></button>
                   )}
                 </div>
               ))}
