@@ -320,7 +320,7 @@ export default function PdvPage() {
   const total = r2(subtotal - disc + ship);
 
   const methods = useMemo<FinMethodKey[]>(
-    () => (fin?.methods ?? []).filter((m) => m.enabled && m.scope !== 'ecommerce').map((m) => m.method),
+    () => (fin?.methods ?? []).filter((m) => m.enabled && m.scope !== 'ecommerce' && m.method !== 'boleto').map((m) => m.method),
     [fin],
   );
 

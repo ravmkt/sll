@@ -68,7 +68,7 @@ export default function GatewaysPanel({ storeId, canEdit, onChanged }: Props) {
         </div>
       )}
       <p className="text-xs text-[color:var(--sll-b-tx-400)]">
-        Hoje só o Pagar.me conecta por chave. Os demais servem para cadastrar as taxas e escolher o gateway de cada canal.
+        Hoje só o Pagar.me e o Asaas conectam por chave. Os demais servem para cadastrar as taxas e escolher o gateway de cada canal.
       </p>
     </div>
   );

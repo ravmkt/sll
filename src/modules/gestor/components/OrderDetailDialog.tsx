@@ -219,7 +219,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
                 const mut = 'text-[color:var(--sll-text-muted)]';
                 const METHOD: Record<string, string> = {
                   cash: 'Dinheiro', pix: 'Pix', debit: 'Cartão de débito', credit: 'Cartão de crédito',
-                  transfer: 'Transferência / boleto', receivable: 'A prazo',
+                  transfer: 'Transferência', boleto: 'Boleto', receivable: 'A prazo',
                 };
                 return (
                   <div className="space-y-1 text-sm text-[color:var(--sll-text)]">

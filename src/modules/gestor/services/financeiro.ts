@@ -2,17 +2,18 @@ import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
-export type FinMethodKey = 'cash' | 'pix' | 'debit' | 'credit' | 'transfer' | 'receivable';
+export type FinMethodKey = 'cash' | 'pix' | 'debit' | 'credit' | 'transfer' | 'receivable' | 'boleto';
 export type FinScope = 'pdv' | 'ecommerce' | 'both';
 
-export const METHOD_ORDER: FinMethodKey[] = ['cash', 'pix', 'debit', 'credit', 'transfer', 'receivable'];
+export const METHOD_ORDER: FinMethodKey[] = ['cash', 'pix', 'debit', 'credit', 'transfer', 'receivable', 'boleto'];
 export const METHOD_LABEL: Record<FinMethodKey, string> = {
   cash: 'Dinheiro',
   pix: 'Pix',
   debit: 'Cartão de débito',
   credit: 'Cartão de crédito',
-  transfer: 'Transferência / boleto',
+  transfer: 'Transferência',
   receivable: 'A prazo (fiado)',
+  boleto: 'Boleto',
 };
 export const SCOPE_LABEL: Record<FinScope, string> = { both: 'PDV e e-commerce', pdv: 'Só PDV', ecommerce: 'Só e-commerce' };
 
