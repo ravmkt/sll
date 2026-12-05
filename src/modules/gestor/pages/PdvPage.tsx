@@ -33,6 +33,9 @@ import PdvChannelPicker from '../components/PdvChannelPicker';
 import PdvFreightQuote, { type FreightPick } from '../components/PdvFreightQuote';
 import PdvCustomerAddress from '../components/PdvCustomerAddress';
 import PdvPixQr from '../components/PdvPixQr';
+import PdvAsaasChargeModal from '../components/PdvAsaasChargeModal';
+import { startAsaasSale } from '../services/asaasCharge';
+import type { AsaasPending } from '../services/asaasCharge';
 import { pixEffectiveCached } from '../services/pdvPix';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
@@ -111,6 +114,7 @@ export default function PdvPage() {
   const [given, setGiven] = useState('');
   const [toExp, setToExp] = useState(false);
   const [freightPick, setFreightPick] = useState<FreightPick | null>(null);
+  const [asaasCharge, setAsaasCharge] = useState<AsaasPending | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Receipt | null>(null);
@@ -345,6 +349,10 @@ export default function PdvPage() {
   const charged = picked ? picked.total : total;
   const interest = r2(charged - total);
   const givenN = parseMoney(given);
+  // canal com gateway Asaas ativo: Pix e crédito viram cobrança (pedido pendente + baixa pelo webhook). Exige internet.
+  const asaasReady = !!fin && fin.gateway_provider === 'asaas'
+    && fin.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret);
+  const useAsaas = asaasReady && !net.contingency && (method === 'pix' || method === 'credit');
   const change = method === 'cash' && givenN > 0 ? r2(Math.max(givenN - total, 0)) : 0;
 
   const clearSale = () => {
@@ -384,6 +392,73 @@ export default function PdvPage() {
     }
   };
 
+  // ---------- cobranca Asaas (Pix / credito): pedido pendente, baixa pelo webhook ----------
+  const startAsaas = async (saleNote: string | null) => {
+    const m = method;
+    if (!storeId || (m !== 'pix' && m !== 'credit')) return;
+    try {
+      const pend = await startAsaasSale({
+        storeId,
+        customerId: customer?.id ?? null,
+        items: cart.map((l) => ({ variant_id: l.variantId, qty: l.qty, unit_price: l.price, discount: 0 })),
+        discount: disc,
+        shipping: ship,
+        method: m,
+        installments: m === 'credit' ? inst : 1,
+        sendToExpedition: toExp || ship > 0 || (shipping !== '' && freightPick != null),
+        shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
+        shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
+        shippingServiceId: shipping !== '' ? (freightPick?.serviceId ?? null) : null,
+        warehouseId: warehouse,
+        note: saleNote,
+        idemKey: idem.current,
+        channel,
+        origin,
+        payer: {
+          name: (customer?.name ?? pendingCust?.name ?? '').trim() || null,
+          cpfCnpj: (customer?.document ?? pendingCust?.document ?? '').replace(/\D/g, '') || null,
+        },
+      });
+      setAsaasCharge(pend);
+    } catch (e) {
+      idem.current = newSaleKey(); // o pedido pendente (se existiu) foi cancelado
+      throw e;
+    }
+  };
+
+  const onAsaasPaid = async () => {
+    const p = asaasCharge;
+    if (!p || !storeId) return;
+    const company = await companyBriefCached(storeId);
+    setDone({
+      number: p.number,
+      date: new Date(),
+      company,
+      customer: customer
+        ? { name: customer.name, phone: customer.phone, document: customer.document }
+        : pendingCust
+          ? { name: pendingCust.name, phone: pendingCust.phone || null, document: pendingCust.document || null }
+          : null,
+      items: cart.map((l) => ({ name: l.name, sku: l.sku, qty: l.qty, unit: l.price })),
+      subtotal, discount: disc, shipping: ship, total, interest: p.interest,
+      payment: { label: METHOD_LABEL[p.method], installments: p.installments, charged: p.charged, given: null, change: 0 },
+      note: note.trim(),
+    } as Receipt);
+    setDoneInfo({ queued: false, provisional: null });
+    showSuccess(`Pagamento confirmado · pedido #${String(p.number).padStart(4, '0')}`);
+    idem.current = newSaleKey();
+    setAsaasCharge(null);
+    clearSale();
+    void load().then(() => setTick((t) => t + 1));
+  };
+
+  const onAsaasClosed = (msg: string, tone: 'info' | 'error') => {
+    setAsaasCharge(null);
+    idem.current = newSaleKey();
+    if (tone === 'error') showError(msg); else showSuccess(msg);
+    void load().then(() => setTick((t) => t + 1));
+  };
+
   // ---------- finalizar ----------
   const finalize = async () => {
     if (!storeId || busy) return;
@@ -411,6 +486,10 @@ export default function PdvPage() {
 
     setBusy(true);
     try {
+      if (useAsaas) {
+        await startAsaas(saleNote);
+        return;
+      }
       const res = await createPdvSale({
         storeId,
         customerId: customer?.id ?? null,
@@ -744,7 +823,12 @@ export default function PdvPage() {
             </SllField>
           )}
 
-          {method === 'pix' && storeId && channel && total > 0 && (
+          {useAsaas && (
+            <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-400)]">
+              Cobrança pelo Asaas: ao finalizar, o estoque é reservado e {method === 'pix' ? 'o QR Pix' : 'o link de pagamento'} aparece na tela. O pedido é baixado sozinho quando o pagamento confirmar.
+            </p>
+          )}
+          {method === 'pix' && !useAsaas && storeId && channel && total > 0 && (
             <PdvPixQr storeId={storeId} channel={channel} amount={total} />
           )}
         </div>
@@ -779,7 +863,7 @@ export default function PdvPage() {
       <div className="mt-3 flex gap-2">
         <button type="button" disabled={busy} onClick={clearSale} className={sllBtnGhost + ' flex-1'}>Limpar</button>
         <button type="button" disabled={busy || cart.length === 0} onClick={() => void finalize()} className={sllBtnPrimary + ' flex-[2] !py-3 !text-base'}>
-          {busy && <Loader2 size={15} className="animate-spin" />}Finalizar venda
+          {busy && <Loader2 size={15} className="animate-spin" />}{useAsaas ? 'Gerar cobrança' : 'Finalizar venda'}
         </button>
       </div>
     </Card>
@@ -834,6 +918,8 @@ export default function PdvPage() {
       )}
 
       {!mgr && <div className="hidden">{picker}</div>}
+
+      <PdvAsaasChargeModal charge={asaasCharge} onPaid={() => void onAsaasPaid()} onClosed={onAsaasClosed} />
 
       <div className={cn(mgr ? 'grid gap-4 xl:grid-cols-[1fr_26rem]' : 'grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_24rem]')}>
         <div className={cn(mgr ? 'space-y-4' : 'flex min-h-0 flex-col gap-2')}>

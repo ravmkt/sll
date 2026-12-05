@@ -45,3 +45,9 @@ verify_jwt = false
 
 [functions.gestor-me-label]
 verify_jwt = false
+
+[functions.gestor-asaas-webhook]
+verify_jwt = false
+
+[functions.gestor-asaas-sweeper]
+verify_jwt = false

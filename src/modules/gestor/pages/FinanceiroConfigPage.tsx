@@ -16,6 +16,7 @@ import type { FinConfig, FinMethodKey, FinPayload, FinScope } from '../services/
 import { channelName, getChannelsConfig } from '../services/canaisConfig';
 import GatewayFeesPanel from '../components/GatewayFeesPanel';
 import GatewaysPanel from '../components/GatewaysPanel';
+import AsaasWebhookPanel from '../components/AsaasWebhookPanel';
 
 type GwKey = 'pagarme' | 'asaas';
 type GwState = { exists: boolean; enabled: boolean; mode: 'test' | 'live'; has_secret: boolean };
@@ -605,6 +606,7 @@ export default function FinanceiroConfigPage() {
               </Card>
             );
           })}
+          {form.gateways.asaas.has_secret && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}
           <p className="sll-caption">Mercado Pago e Stripe: em breve.</p>
         </>
       )}
