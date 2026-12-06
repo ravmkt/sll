@@ -3,8 +3,8 @@ import { Loader2 } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
-import { listWarehouses, saveWarehouse } from '../services/lookups';
-import type { Warehouse } from '../services/lookups';
+import { listWarehouses, saveWarehouse } from '@/shared/products/lookups';
+import type { Warehouse } from '@/shared/products/lookups';
 
 const NEW_OPT = '__new__';
 
