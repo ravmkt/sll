@@ -324,7 +324,7 @@ export default function PdvPage() {
   const total = r2(subtotal - disc + ship);
 
   const methods = useMemo<FinMethodKey[]>(
-    () => (fin?.methods ?? []).filter((m) => m.enabled && m.scope !== 'ecommerce' && m.method !== 'boleto').map((m) => m.method),
+    () => (fin?.methods ?? []).filter((m) => m.enabled && m.scope !== 'ecommerce' && (m.method !== 'boleto' || (fin?.gateway_provider === 'asaas' && !!fin?.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret)))).map((m) => m.method),
     [fin],
   );
 
@@ -352,7 +352,7 @@ export default function PdvPage() {
   // canal com gateway Asaas ativo: Pix e crédito viram cobrança (pedido pendente + baixa pelo webhook). Exige internet.
   const asaasReady = !!fin && fin.gateway_provider === 'asaas'
     && fin.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret);
-  const useAsaas = asaasReady && !net.contingency && (method === 'pix' || method === 'credit');
+  const useAsaas = asaasReady && !net.contingency && (method === 'pix' || method === 'credit' || method === 'boleto');
   const change = method === 'cash' && givenN > 0 ? r2(Math.max(givenN - total, 0)) : 0;
 
   const clearSale = () => {
@@ -395,7 +395,12 @@ export default function PdvPage() {
   // ---------- cobranca Asaas (Pix / credito): pedido pendente, baixa pelo webhook ----------
   const startAsaas = async (saleNote: string | null) => {
     const m = method;
-    if (!storeId || (m !== 'pix' && m !== 'credit')) return;
+    if (!storeId || (m !== 'pix' && m !== 'credit' && m !== 'boleto')) return;
+    if (m === 'boleto') {
+      const docDigits = (customer?.document ?? pendingCust?.document ?? '').replace(/\D/g, '');
+      if (docDigits.length !== 11 && docDigits.length !== 14) throw new Error('Boleto exige cliente com CPF ou CNPJ válido.');
+      if (total < 5) throw new Error('Boleto exige valor mínimo de R$ 5,00.');
+    }
     try {
       const pend = await startAsaasSale({
         storeId,
@@ -449,6 +454,15 @@ export default function PdvPage() {
     idem.current = newSaleKey();
     setAsaasCharge(null);
     clearSale();
+    void load().then(() => setTick((t) => t + 1));
+  };
+
+  // boleto: o operador conclui a venda e o pedido segue pendente (estoque reservado) ate o pagamento
+  const onAsaasKeep = (msg: string) => {
+    setAsaasCharge(null);
+    idem.current = newSaleKey();
+    clearSale();
+    showSuccess(msg);
     void load().then(() => setTick((t) => t + 1));
   };
 
@@ -825,7 +839,7 @@ export default function PdvPage() {
 
           {useAsaas && (
             <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-400)]">
-              Cobrança pelo Asaas: ao finalizar, o estoque é reservado e {method === 'pix' ? 'o QR Pix' : 'o link de pagamento'} aparece na tela. O pedido é baixado sozinho quando o pagamento confirmar.
+              Cobrança pelo Asaas: ao finalizar, o estoque é reservado e {method === 'pix' ? 'o QR Pix' : method === 'boleto' ? 'o boleto' : 'o link de pagamento'} aparece na tela. O pedido é baixado sozinho quando o pagamento confirmar.
             </p>
           )}
           {method === 'pix' && !useAsaas && storeId && channel && total > 0 && (
@@ -919,7 +933,7 @@ export default function PdvPage() {
 
       {!mgr && <div className="hidden">{picker}</div>}
 
-      <PdvAsaasChargeModal charge={asaasCharge} onPaid={() => void onAsaasPaid()} onClosed={onAsaasClosed} />
+      <PdvAsaasChargeModal charge={asaasCharge} onPaid={() => void onAsaasPaid()} onClosed={onAsaasClosed} onKeep={onAsaasKeep} />
 
       <div className={cn(mgr ? 'grid gap-4 xl:grid-cols-[1fr_26rem]' : 'grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_24rem]')}>
         <div className={cn(mgr ? 'space-y-4' : 'flex min-h-0 flex-col gap-2')}>

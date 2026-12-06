@@ -11,6 +11,8 @@ type Props = {
   charge: AsaasPending | null;
   onPaid: () => void;
   onClosed: (msg: string, tone: 'info' | 'error') => void;
+  /** Boleto: concluir a venda deixando o pedido pendente (nao cancela a cobranca). */
+  onKeep: (msg: string) => void;
 };
 
 type Tone = 'info' | 'error';
@@ -27,7 +29,14 @@ const clock = (s: number): string => {
   return `${m}:${String(sec).padStart(2, '0')}`;
 };
 
-export default function PdvAsaasChargeModal({ charge, onPaid, onClosed }: Props) {
+const dueLabel = (iso: string | null): string | null => {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'America/Sao_Paulo' }).format(d);
+};
+
+export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }: Props) {
   const [qr, setQr] = useState<string | null>(null);
   const [status, setStatus] = useState<AsaasChargeStatus>('pending');
   const [left, setLeft] = useState<number | null>(null);
@@ -35,13 +44,16 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed }: Props)
   const [confirmOpen, setConfirmOpen] = useState(false);
   const finished = useRef(false);
   const expiring = useRef(false);
-  const cb = useRef({ onPaid, onClosed });
-  cb.current = { onPaid, onClosed };
+  const cb = useRef({ onPaid, onClosed, onKeep });
+  cb.current = { onPaid, onClosed, onKeep };
 
   const chargeId = charge?.chargeId ?? null;
   const dueAt = charge?.dueAt ?? null;
   const isPix = charge?.method === 'pix';
-  const code = charge ? (isPix ? charge.pixPayload : charge.url) : null;
+  const isBoleto = charge?.method === 'boleto';
+  const boletoRef = useRef(false);
+  boletoRef.current = !!isBoleto;
+  const code = !charge || isBoleto ? null : (isPix ? charge.pixPayload : charge.url);
 
   // consulta a cobranca ate pagar / cancelar / expirar
   useEffect(() => {
@@ -59,7 +71,7 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed }: Props)
         if (r.status === 'received' || r.status === 'confirmed') {
           finished.current = true;
           cb.current.onPaid();
-        } else if (r.status === 'canceled' || r.status === 'overdue' || r.status === 'refunded') {
+        } else if (r.status === 'canceled' || r.status === 'refunded' || (r.status === 'overdue' && !boletoRef.current)) {
           finished.current = true;
           cb.current.onClosed('Cobrança expirada ou cancelada. O estoque reservado foi devolvido.', 'error');
         }
@@ -70,14 +82,14 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed }: Props)
     return () => window.clearInterval(h);
   }, [chargeId]);
 
-  // contagem regressiva
+  // contagem regressiva (so Pix e cartao)
   useEffect(() => {
-    if (!chargeId || !dueAt) { setLeft(null); return; }
+    if (!chargeId || !dueAt || isBoleto) { setLeft(null); return; }
     const calc = () => Math.max(0, Math.floor((new Date(dueAt).getTime() - Date.now()) / 1000));
     setLeft(calc());
     const h = window.setInterval(() => setLeft(calc()), 1000);
     return () => window.clearInterval(h);
-  }, [chargeId, dueAt]);
+  }, [chargeId, dueAt, isBoleto]);
 
   // QR (preto sobre branco: contraste fixo para o app do banco / camera)
   useEffect(() => {
@@ -114,24 +126,44 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed }: Props)
   const doCancelRef = useRef(doCancel);
   doCancelRef.current = doCancel;
 
-  // tempo esgotado: cancela sozinho
+  // tempo esgotado (Pix e cartao): cancela sozinho. Boleto nunca cancela por tempo aqui.
   useEffect(() => {
-    if (left !== 0 || finished.current || expiring.current) return;
+    if (isBoleto || left !== 0 || finished.current || expiring.current) return;
     expiring.current = true;
     void doCancelRef.current('Tempo esgotado. A cobrança foi cancelada e o estoque reservado foi devolvido.', 'error');
-  }, [left]);
+  }, [left, isBoleto]);
+
+  // boleto: concluir a venda e deixar o pedido pendente
+  const keep = () => {
+    if (!charge || busy || finished.current) return;
+    finished.current = true;
+    cb.current.onKeep(`Boleto gerado. O pedido #${String(charge.number).padStart(4, '0')} fica pendente e o estoque segue reservado até o pagamento.`);
+  };
 
   if (!charge) return null;
+
+  const slipUrl = charge.bankSlipUrl ?? charge.url;
+  const due = dueLabel(dueAt);
+  const title = isPix ? 'Pagamento via Pix (Asaas)' : isBoleto ? 'Boleto (Asaas)' : 'Pagamento no cartão (Asaas)';
 
   return (
     <>
       <SllModal
         open
-        // X, Esc e clique fora pedem confirmacao em vez de fechar direto
-        onOpenChange={(o) => { if (!o && !busy) setConfirmOpen(true); }}
-        title={isPix ? 'Pagamento via Pix (Asaas)' : 'Pagamento no cartão (Asaas)'}
+        // X, Esc e clique fora: boleto conclui deixando pendente; Pix/cartao pedem confirmacao
+        onOpenChange={(o) => { if (!o && !busy) { if (isBoleto) keep(); else setConfirmOpen(true); } }}
+        title={title}
         size="md"
-        footer={(
+        footer={isBoleto ? (
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" disabled={busy} onClick={() => setConfirmOpen(true)} className={sllBtnGhost}>
+              {busy && <Loader2 size={15} className="animate-spin" />}Cancelar cobrança
+            </button>
+            <button type="button" disabled={busy} onClick={keep} className={sllBtnPrimary}>
+              Concluir e deixar pendente
+            </button>
+          </div>
+        ) : (
           <button type="button" disabled={busy} onClick={() => setConfirmOpen(true)} className={sllBtnGhost}>
             {busy && <Loader2 size={15} className="animate-spin" />}Cancelar cobrança
           </button>
@@ -141,18 +173,18 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed }: Props)
           <div>
             <p className="text-xs text-[color:var(--sll-b-tx-400)]">Pedido #{String(charge.number).padStart(4, '0')}</p>
             <p className="font-mono text-3xl font-black text-[color:var(--sll-p-text)]">{brl(charge.charged)}</p>
-            {!isPix && charge.installments > 1 && (
+            {!isPix && !isBoleto && charge.installments > 1 && (
               <p className="text-xs text-[color:var(--sll-b-tx-400)]">{charge.installments}x de {brl(charge.charged / charge.installments)}</p>
             )}
           </div>
 
-          {qr ? (
+          {!isBoleto && (qr ? (
             <img src={qr} alt={isPix ? 'QR Code Pix' : 'QR Code do link de pagamento'} className="mx-auto h-56 w-56 rounded-xl" />
           ) : (
             <div className="flex h-56 items-center justify-center">
               <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
             </div>
-          )}
+          ))}
 
           {isPix && charge.pixPayload && (
             <button type="button" className={sllBtnGhost} onClick={() => void copy(charge.pixPayload as string, 'Código Pix copiado.')}>
@@ -160,7 +192,35 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed }: Props)
             </button>
           )}
 
-          {!isPix && charge.url && (
+          {isBoleto && (
+            <div className="space-y-3">
+              {charge.boletoLine ? (
+                <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] p-3 text-left">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">Linha digitável</p>
+                  <p className="mt-1 break-all font-mono text-sm text-[color:var(--sll-p-text)]">{charge.boletoLine}</p>
+                </div>
+              ) : (
+                <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-400)]">
+                  A linha digitável ainda não está disponível. Abra o boleto em PDF.
+                </p>
+              )}
+              <div className="flex flex-wrap justify-center gap-2">
+                {charge.boletoLine && (
+                  <button type="button" className={sllBtnGhost} onClick={() => void copy(charge.boletoLine as string, 'Linha digitável copiada.')}>
+                    <Copy size={15} /> Copiar linha digitável
+                  </button>
+                )}
+                {slipUrl && (
+                  <button type="button" className={sllBtnPrimary} onClick={() => window.open(slipUrl, '_blank', 'noopener,noreferrer')}>
+                    <ExternalLink size={15} /> Abrir boleto (PDF)
+                  </button>
+                )}
+              </div>
+              {due && <p className="text-sm text-[color:var(--sll-p-text)]">Vencimento: <b>{due}</b></p>}
+            </div>
+          )}
+
+          {!isPix && !isBoleto && charge.url && (
             <div className="space-y-2">
               <p className="text-xs text-[color:var(--sll-b-tx-400)]">
                 O cliente lê o QR com o celular, ou você abre o link e digita os dados do cartão.
@@ -182,10 +242,14 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed }: Props)
             ) : (
               <p className="flex items-center justify-center gap-2 font-semibold text-[color:var(--sll-p-text)]">
                 <Loader2 size={15} className="animate-spin text-[color:var(--sll-b-brand)]" />
-                Aguardando o pagamento...
+                {isBoleto ? 'Aguardando o pagamento do boleto...' : 'Aguardando o pagamento...'}
               </p>
             )}
-            {left != null && (
+            {isBoleto ? (
+              <p className="mt-1 text-xs text-[color:var(--sll-b-tx-400)]">
+                A compensação pode levar até 3 dias úteis. O pedido é baixado sozinho quando o pagamento confirmar. Se não for pago, a cobrança é cancelada 3 dias após o vencimento e o estoque volta.
+              </p>
+            ) : left != null && (
               <p className="mt-1 text-xs text-[color:var(--sll-b-tx-400)]">
                 {left > 0 ? `Expira em ${clock(left)}` : 'Expirando...'} · o pedido é baixado sozinho quando o pagamento confirmar.
               </p>
@@ -202,7 +266,7 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed }: Props)
         footer={(
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" disabled={busy} onClick={() => setConfirmOpen(false)} className={sllBtnGhost}>
-              Voltar ao QR Code
+              {isBoleto ? 'Voltar ao boleto' : 'Voltar ao QR Code'}
             </button>
             <button
               type="button"

@@ -4,7 +4,7 @@ import type { SaleOrigin } from './canaisVenda';
 
 const sb: any = supabase;
 
-export type AsaasMethod = 'pix' | 'credit';
+export type AsaasMethod = 'pix' | 'credit' | 'boleto';
 export type AsaasChargeStatus = 'pending' | 'confirmed' | 'received' | 'overdue' | 'refunded' | 'canceled' | 'failed';
 export type AsaasWebhookStatus = 'pending' | 'active' | 'error';
 
@@ -40,6 +40,8 @@ export interface AsaasPending {
   installments: number;
   dueAt: string | null;
   pixPayload: string | null;
+  boletoLine: string | null;
+  bankSlipUrl: string | null;
   url: string | null;
 }
 
@@ -69,6 +71,8 @@ interface CreateResult {
   pix_payload: string | null;
   expires_at: string | null;
   reused?: boolean;
+  boleto_line?: string | null;
+  bank_slip_url?: string | null;
 }
 
 async function callCharge<T>(body: Record<string, unknown>): Promise<T> {
@@ -161,6 +165,8 @@ export async function startAsaasSale(i: AsaasSaleInput): Promise<AsaasPending> {
     installments: i.method === 'credit' ? i.installments : 1,
     dueAt,
     pixPayload: created.pix_payload ?? null,
+    boletoLine: created.boleto_line ?? null,
+    bankSlipUrl: created.bank_slip_url ?? null,
     url: created.url ?? null,
   };
 }

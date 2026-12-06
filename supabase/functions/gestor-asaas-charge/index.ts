@@ -98,6 +98,16 @@ async function ensureCustomer(base: string, key: string, store: string, customer
   return created.id as string;
 }
 
+async function fetchBoletoLine(base: string, key: string, paymentId: string): Promise<string | null> {
+  for (let i = 0; i < 3; i++) {
+    try {
+      const r = await asaas(base, key, "GET", `/payments/${paymentId}/identificationField`);
+      if (r?.identificationField) return String(r.identificationField);
+    } catch { /* boleto ainda registrando: tenta de novo */ }
+    await new Promise((res) => setTimeout(res, 1200));
+  }
+  return null;
+}
 async function createCharge(user: SupabaseClient, body: any) {
   const ch = await loadCharge(String(body.charge_id ?? ""));
   await assertCan(user, "gestor_fin_can_sell", ch.store_id);
@@ -106,7 +116,7 @@ async function createCharge(user: SupabaseClient, body: any) {
 
   // retry/reabertura: ja criada no Asaas
   if (ch.external_id) {
-    return { charge_id: ch.id, external_id: ch.external_id, url: ch.external_url, pix_payload: ch.pix_payload, expires_at: ch.due_at, reused: true };
+    return { charge_id: ch.id, external_id: ch.external_id, url: ch.external_url, pix_payload: ch.pix_payload, boleto_line: ch.raw?.boleto_line ?? null, bank_slip_url: ch.raw?.bank_slip_url ?? null, expires_at: ch.due_at, reused: true };
   }
 
   const { key, base } = await creds(ch.store_id);
@@ -115,16 +125,17 @@ async function createCharge(user: SupabaseClient, body: any) {
 
   const customer = await ensureCustomer(base, key, ch.store_id, order.customer_id, body.customer);
   const isPix = ch.method === "pix";
+  const isBoleto = ch.method === "boleto";
   const n = Number(ch.installments ?? 1);
   const gross = Number(ch.gross_amount);
   const pay: Record<string, unknown> = {
     customer,
-    billingType: isPix ? "PIX" : "CREDIT_CARD",
+    billingType: isPix ? "PIX" : isBoleto ? "BOLETO" : "CREDIT_CARD",
     dueDate: dueDate(ch.due_at),
     description: `Pedido #${order.number}`,
     externalReference: ch.id,
   };
-  if (!isPix && n > 1) { pay.installmentCount = n; pay.totalValue = gross; } else { pay.value = gross; }
+  if (!isPix && !isBoleto && n > 1) { pay.installmentCount = n; pay.totalValue = gross; } else { pay.value = gross; }
 
   const p = await asaas(base, key, "POST", "/payments", pay);
   const extId: string = p.installment ?? p.id;
@@ -136,13 +147,15 @@ async function createCharge(user: SupabaseClient, body: any) {
     payload = qr?.payload ?? null;
     image = qr?.encodedImage ?? null;
   }
+  let boletoLine: string | null = null;
+  if (isBoleto) boletoLine = await fetchBoletoLine(base, key, p.id);
   const { error } = await admin.rpc("gestor_fin_charge_attach", {
     p_charge: ch.id, p_external_id: extId, p_external_url: p.invoiceUrl ?? null, p_pix_payload: payload,
-    p_raw: { asaas_payment_id: p.id, asaas_installment_id: p.installment ?? null },
+    p_raw: { asaas_payment_id: p.id, asaas_installment_id: p.installment ?? null, ...(isBoleto ? { boleto_line: boletoLine, bank_slip_url: p.bankSlipUrl ?? null, boleto_due: p.dueDate ?? null } : {}) },
   });
   if (error) throw new HttpError(500, "Cobrança criada no Asaas, mas falhou ao gravar: " + error.message);
 
-  return { charge_id: ch.id, external_id: extId, url: p.invoiceUrl ?? null, pix_payload: payload, pix_image: image, expires_at: ch.due_at };
+  return { charge_id: ch.id, external_id: extId, url: p.invoiceUrl ?? null, pix_payload: payload, pix_image: image, boleto_line: boletoLine, bank_slip_url: isBoleto ? (p.bankSlipUrl ?? null) : null, expires_at: ch.due_at };
 }
 
 async function cancelRemote(user: SupabaseClient, body: any) {
