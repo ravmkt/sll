@@ -20,7 +20,8 @@ import type { AddChannelPayload } from '../components/AddChannelModal';
 import ChannelLogo from '../components/ChannelLogo';
 import ChannelGatewayPicker from '../components/ChannelGatewayPicker';
 import ChannelShippingCard from '../components/ChannelShippingCard';
-import ChannelPixCard from '../components/ChannelPixCard';
+import ChannelPaymentsModal from '../components/ChannelPaymentsModal';
+import ChannelPixChip from '../components/ChannelPixChip';
 import ChannelInstallModal from '../components/ChannelInstallModal';
 import DeleteChannelModal from '../components/DeleteChannelModal';
 
@@ -60,6 +61,8 @@ export default function ChannelsConfigPage() {
   const [inst, setInst] = useState<Record<string, InstallInfo>>({});
   const [installFor, setInstallFor] = useState<string | null>(null);
   const [deleteFor, setDeleteFor] = useState<string | null>(null);
+  const [payOpen, setPayOpen] = useState(false);
+  const [pixRev, setPixRev] = useState(0);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -248,16 +251,22 @@ export default function ChannelsConfigPage() {
           <Card
             title="Pagamentos"
             hint={isBase
-              ? 'Esta é a Forma de Pagamento Padrão da loja. Todo canal marcado como Padrão segue estas regras. O Pix é configurado por canal, no card de Pix.'
+              ? 'Esta é a Forma de Pagamento Padrão da loja. Todo canal marcado como Padrão segue estas regras. O Pix é configurado por canal, em Editar pagamentos, aba Chave Pix.'
               : followsBase
-                ? 'Este canal usa a Forma de Pagamento Padrão da loja (formas de pagamento, parcelas e taxas). O Pix é configurado por canal, no card de Pix.'
+                ? 'Este canal usa a Forma de Pagamento Padrão da loja (formas de pagamento, parcelas e taxas). O Pix é configurado por canal, em Editar pagamentos, aba Chave Pix.'
                 : ch.inherit_from
-                  ? `Este canal usa as formas de pagamento, parcelas e taxas de ${sourceName(ch.inherit_from)}. O Pix é configurado por canal, no card de Pix.`
-                  : 'Este canal tem configuração própria de formas de pagamento, parcelas, taxas e descontos. O Pix é configurado por canal, no card de Pix.'}
+                  ? `Este canal usa as formas de pagamento, parcelas e taxas de ${sourceName(ch.inherit_from)}. O Pix é configurado por canal, em Editar pagamentos, aba Chave Pix.`
+                  : 'Este canal tem configuração própria de formas de pagamento, parcelas, taxas e descontos. O Pix é configurado por canal, em Editar pagamentos, aba Chave Pix.'}
             actions={(
-              <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnGhost}>
-                <Wallet size={15} /> {ch.inherit_from || !canEdit ? 'Ver pagamentos' : 'Editar pagamentos'}
-              </Link>
+              physical ? (
+                <button type="button" onClick={() => setPayOpen(true)} className={sllBtnGhost}>
+                  <Wallet size={15} /> {ch.inherit_from || !canEdit ? 'Ver pagamentos' : 'Editar pagamentos'}
+                </button>
+              ) : (
+                <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnGhost}>
+                  <Wallet size={15} /> {ch.inherit_from || !canEdit ? 'Ver pagamentos' : 'Editar pagamentos'}
+                </Link>
+              )
             )}
           >
             <div className="flex flex-wrap items-center gap-3">
@@ -299,6 +308,7 @@ export default function ChannelsConfigPage() {
               )}
             </div>
             <ChannelGatewayPicker storeId={storeId} channel={ch.channel} inheritFrom={ch.inherit_from} canEdit={canEdit} disabled={bn} />
+            {physical && <ChannelPixChip key={`${ch.channel}-${pixRev}`} storeId={storeId} channel={ch.channel} />}
             {!physical && !ch.inherit_from && (
               <p className="mt-3 text-xs text-[color:var(--sll-b-tx-400)]">
                 Como {tabLabel(ch)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
@@ -314,14 +324,7 @@ export default function ChannelsConfigPage() {
               <ChannelShippingCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
             </Card>
           )}
-          {physical && (
-            <Card
-              title="Chave Pix"
-              hint="Use a chave geral da loja ou uma chave própria só para este canal."
-            >
-              <ChannelPixCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
-            </Card>
-          )}
+          
           {!physical && (
             <details className="group">
               <summary className="cursor-pointer select-none rounded-xl px-1 py-2 text-sm font-semibold text-slate-600 hover:text-[color:var(--sll-b-brand)] dark:text-slate-300">Avançado: status dos pedidos</summary>
@@ -384,6 +387,16 @@ export default function ChannelsConfigPage() {
             </details>
           )}
         </>
+      )}
+
+      {payOpen && storeId && ch && (
+        <ChannelPaymentsModal
+          storeId={storeId}
+          channel={ch.channel}
+          label={tabLabel(ch)}
+          canEdit={canEdit}
+          onClose={() => { setPayOpen(false); setPixRev((n) => n + 1); }}
+        />
       )}
 
       {addOpen && (
