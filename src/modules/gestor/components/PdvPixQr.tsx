@@ -1,3 +1,4 @@
+import { QR_DARK, QR_LIGHT } from '../services/qrColors';
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Copy, Loader2 } from 'lucide-react';
@@ -45,7 +46,7 @@ export default function PdvPixQr({ storeId, channel, amount }: Props) {
         name: pix.pix_receiver_name, city: pix.pix_city, amount,
       });
       // QR precisa de contraste fixo (preto sobre branco) para ser lido pelo app do banco.
-      QRCode.toDataURL(code, { errorCorrectionLevel: 'M', margin: 2, width: 240, color: { dark: '#000000', light: '#ffffff' } })
+      QRCode.toDataURL(code, { errorCorrectionLevel: 'M', margin: 2, width: 240, color: { dark: QR_DARK, light: QR_LIGHT } })
         .then((img) => { if (on) setView({ s: 'ok', code, img, receiver: pix.pix_receiver_name ?? '' }); })
         .catch(() => { if (on) setView({ s: 'missing', msg: 'Não foi possível gerar o QR Code.' }); });
     } catch (e) {

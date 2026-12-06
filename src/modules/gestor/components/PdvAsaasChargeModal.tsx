@@ -1,3 +1,4 @@
+import { QR_DARK, QR_LIGHT } from '../services/qrColors';
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { Copy, ExternalLink, Loader2 } from 'lucide-react';
@@ -95,7 +96,7 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
   useEffect(() => {
     if (!code) { setQr(null); return; }
     let on = true;
-    QRCode.toDataURL(code, { errorCorrectionLevel: 'M', margin: 2, width: 240, color: { dark: '#000000', light: '#ffffff' } })
+    QRCode.toDataURL(code, { errorCorrectionLevel: 'M', margin: 2, width: 240, color: { dark: QR_DARK, light: QR_LIGHT } })
       .then((img) => { if (on) setQr(img); })
       .catch(() => { if (on) setQr(null); });
     return () => { on = false; };

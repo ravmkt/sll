@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Link2, Loader2, Plus, Trash2, Wallet } from 'lucide-react';
+import { Link2, Loader2, Package, Plus, Trash2, Truck, Users, Wallet } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
@@ -22,23 +22,33 @@ import ChannelGatewayPicker from '../components/ChannelGatewayPicker';
 import ChannelShippingCard from '../components/ChannelShippingCard';
 import ChannelPaymentsModal from '../components/ChannelPaymentsModal';
 import ChannelPixChip from '../components/ChannelPixChip';
+import ChannelPaymentChips from '../components/ChannelPaymentChips';
+import ChannelUsersCard from '../components/ChannelUsersCard';
 import ChannelInstallModal from '../components/ChannelInstallModal';
 import DeleteChannelModal from '../components/DeleteChannelModal';
 
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
+const boxCls = 'rounded-2xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-4 shadow-sm';
 
 const isPhysicalRow = (c: Pick<ChannelRow, 'channel' | 'kind'>) => c.kind === 'physical' || c.channel.startsWith('pdv');
 const tabLabel = (c: ChannelRow) => (c.is_fin_base ? (c.label || channelName(c.channel)) : c.label || sourceName(c.channel));
 
 type InstallInfo = { required: boolean; installed: boolean; method: string | null };
 
-function Card({ title, hint, actions, children }: { title: string; hint?: string; actions?: ReactNode; children: ReactNode }) {
+function Card({ icon, title, hint, actions, children }: { icon?: ReactNode; title: string; hint?: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/50">
+    <section className={boxCls}>
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</h3>
-          {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+        <div className="flex items-start gap-3">
+          {icon && (
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
+              {icon}
+            </span>
+          )}
+          <div>
+            <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">{title}</h3>
+            {hint && <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">{hint}</p>}
+          </div>
         </div>
         {actions}
       </div>
@@ -62,7 +72,7 @@ export default function ChannelsConfigPage() {
   const [installFor, setInstallFor] = useState<string | null>(null);
   const [deleteFor, setDeleteFor] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
-  const [pixRev, setPixRev] = useState(0);
+  const [pixKey, setPixKey] = useState(0);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -164,7 +174,7 @@ export default function ChannelsConfigPage() {
   const info = ch ? inst[ch.channel] : undefined;
   /** Canal que exige instalacao e ainda nao esta instalado: nao pode ser ativado na mao. */
   const needInstall = !!info?.required && !info.installed;
-  /** Deposito padrao = o do e-commerce ou o primeiro. Evita duas opcoes (Deposito Padrao + Padrao). */
+  /** Deposito padrao = o do e-commerce ou o primeiro. */
   const defWh = (cfg.warehouses.find((w) => w.is_ecommerce) ?? cfg.warehouses[0])?.id ?? '';
   const finBase = cfg.channels.find((c) => c.is_fin_base)?.channel ?? null;
   const isBase = !!ch?.is_fin_base;
@@ -174,6 +184,8 @@ export default function ChannelsConfigPage() {
   const hasBase = !!finBase;
   /** Marcar Padrao = seguir os pagamentos do canal-base. Desmarcar = copiar e editar separado. */
   const togglePadrao = (on: boolean) => setConfirm({ from: on ? finBase : null });
+  const viewOnly = !canEdit || !!ch?.inherit_from;
+  const payBtnLabel = viewOnly ? 'Ver pagamentos' : 'Editar pagamentos';
 
   return (
     <div className="space-y-4">
@@ -187,18 +199,18 @@ export default function ChannelsConfigPage() {
         ) : undefined}
       />
 
-      {!canEdit && <p className="rounded-xl bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">Você pode ver os canais, mas só o dono e quem tem permissão de edição em Configurações altera.</p>}
+      {!canEdit && <p className="rounded-xl bg-[color:color-mix(in_srgb,var(--sll-warning)_15%,transparent)] px-4 py-2 text-sm font-medium text-[color:var(--sll-text)]">Você pode ver os canais, mas só o dono e quem tem permissão de edição em Configurações altera.</p>}
 
       <div className="flex flex-wrap gap-2">
         {cfg.channels.map((c) => (
           <button
             key={c.channel} type="button" onClick={() => setSel(c.channel)}
             className={cn('inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition',
-              sel === c.channel ? 'bg-[color:var(--sll-b-brand)] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700')}
+              sel === c.channel ? 'border border-transparent bg-[color:var(--sll-b-brand)] text-[color:var(--sll-on-primary)]' : 'border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)] hover:bg-[color:var(--sll-surface-2)]')}
           >
             <ChannelLogo channel={c.channel} label={tabLabel(c)} kind={c.kind} size={22} />
             {tabLabel(c)}
-            <span className={cn('h-2 w-2 rounded-full', c.active ? 'bg-emerald-400' : 'bg-slate-400')} />
+            <span className={cn('h-2 w-2 rounded-full', c.active ? 'bg-[color:var(--sll-success)]' : 'bg-[color:var(--sll-text-muted)]')} />
           </button>
         ))}
         {cfg.channels.length === 0 && <p className="text-sm text-slate-400">Nenhum canal cadastrado.</p>}
@@ -206,10 +218,15 @@ export default function ChannelsConfigPage() {
 
       {ch && (
         <>
-          <Card
-            title="Conexão e depósito"
-            hint="Canal inativo não recebe pedidos nem estoque. As alterações aqui são salvas automaticamente."
-            actions={(
+          {/* Cabecalho do canal: nome, estado e chave Canal ativado */}
+          <section className={boxCls}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-[color:var(--sll-p-text)]">{tabLabel(ch)}</h2>
+                <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">
+                  {active ? 'Canal recebendo vendas.' : 'Canal inativo não recebe pedidos nem estoque.'} Alterações salvas automaticamente.
+                </p>
+              </div>
               <div className="flex items-center gap-2">
                 {busy === 'geral' && <Loader2 size={16} className="animate-spin text-[color:var(--sll-b-brand)]" />}
                 {canEdit && !isProtected && (
@@ -217,25 +234,26 @@ export default function ChannelsConfigPage() {
                     <Trash2 size={15} /> Excluir canal
                   </button>
                 )}
+                <button
+                  type="button" role="switch" aria-checked={active}
+                  disabled={!canEdit || bn || (needInstall && !active)}
+                  onClick={() => autoSave(!active, wh)}
+                  className={cn('inline-flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60',
+                    active
+                      ? 'border-[color:var(--sll-success)] bg-[color:color-mix(in_srgb,var(--sll-success)_10%,transparent)] text-[color:var(--sll-text)]'
+                      : 'border-[color:var(--sll-b-card-bd)] text-[color:var(--sll-b-tx-400)]')}
+                >
+                  <span className={cn('h-2 w-2 rounded-full', active ? 'bg-[color:var(--sll-success)]' : 'bg-[color:var(--sll-text-muted)]')} />
+                  {active ? 'Canal ativado' : 'Canal desativado'}
+                  <span className={cn('relative h-6 w-11 rounded-full transition', active ? 'bg-[color:var(--sll-b-brand)]' : 'bg-[color:var(--sll-b-card-bd)]')}>
+                    <span className={cn('absolute top-0.5 h-5 w-5 rounded-full bg-[color:var(--sll-on-primary)] transition-all', active ? 'left-[22px]' : 'left-0.5')} />
+                  </span>
+                </button>
               </div>
-            )}
-          >
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm font-semibold">
-                <input type="checkbox" className={checkCls} disabled={!canEdit || bn || (needInstall && !active)} checked={active} onChange={(e) => autoSave(e.target.checked, wh)} />
-                Canal ativo
-              </label>
-              <SllField label="Depósito do canal">
-                <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit || bn} value={wh || defWh} onChange={(e) => autoSave(active, e.target.value)}>
-                  {cfg.warehouses.length === 0 && <option value="">Depósito Padrão</option>}
-                  {cfg.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-                </select>
-              </SllField>
             </div>
-            <p className="mt-2 text-[11px] text-slate-400">O depósito fica gravado para a baixa de estoque dos pedidos do canal.</p>
             {info?.required && (
               <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-sm">
-                <span className={cn('h-2 w-2 rounded-full', info.installed ? 'bg-emerald-400' : 'bg-slate-400')} />
+                <span className={cn('h-2 w-2 rounded-full', info.installed ? 'bg-[color:var(--sll-success)]' : 'bg-[color:var(--sll-text-muted)]')} />
                 <span className="flex-1 text-[color:var(--sll-p-text)]">
                   {info.installed ? 'Instalação confirmada.' : 'Instalação pendente. O canal ativa sozinho assim que a instalação for confirmada.'}
                 </span>
@@ -246,91 +264,99 @@ export default function ChannelsConfigPage() {
                 )}
               </div>
             )}
-          </Card>
+          </section>
 
-          <Card
-            title="Pagamentos"
-            hint={isBase
-              ? 'Esta é a Forma de Pagamento Padrão da loja. Todo canal marcado como Padrão segue estas regras. O Pix é configurado por canal, em Editar pagamentos, aba Chave Pix.'
-              : followsBase
-                ? 'Este canal usa a Forma de Pagamento Padrão da loja (formas de pagamento, parcelas e taxas). O Pix é configurado por canal, em Editar pagamentos, aba Chave Pix.'
-                : ch.inherit_from
-                  ? `Este canal usa as formas de pagamento, parcelas e taxas de ${sourceName(ch.inherit_from)}. O Pix é configurado por canal, em Editar pagamentos, aba Chave Pix.`
-                  : 'Este canal tem configuração própria de formas de pagamento, parcelas, taxas e descontos. O Pix é configurado por canal, em Editar pagamentos, aba Chave Pix.'}
-            actions={(
-              physical ? (
-                <button type="button" onClick={() => setPayOpen(true)} className={sllBtnGhost}>
-                  <Wallet size={15} /> {ch.inherit_from || !canEdit ? 'Ver pagamentos' : 'Editar pagamentos'}
-                </button>
-              ) : (
-                <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnGhost}>
-                  <Wallet size={15} /> {ch.inherit_from || !canEdit ? 'Ver pagamentos' : 'Editar pagamentos'}
-                </Link>
-              )
-            )}
-          >
-            <div className="flex flex-wrap items-center gap-3">
-              {(isBase || followsBase) && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]">
-                  <Link2 size={13} /> PADRÃO
-                </span>
-              )}
-              {!isBase && hasBase && (
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[color:var(--sll-b-brand-border)] px-3 py-2 text-sm font-semibold">
-                  <input
-                    type="checkbox" className={checkCls} disabled={!canEdit || bn}
-                    checked={followsBase} onChange={(e) => togglePadrao(e.target.checked)}
-                  />
-                  Padrão
-                </label>
-              )}
-              {ch.inherit_from && !followsBase && (
-                <>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]">
-                    <Link2 size={13} /> Herda de {sourceName(ch.inherit_from)}
-                  </span>
-                  {canEdit && (
-                    <button type="button" disabled={bn} onClick={() => setConfirm({ from: null })} className={sllBtnGhost}>Desvincular e editar separado</button>
-                  )}
-                </>
-              )}
-              {!ch.inherit_from && !isBase && (
-                <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-tx-400)]">Configuração própria</span>
-              )}
-              {canEdit && !isBase && !followsBase && sources.length > 0 && (
-                <select
-                  className={sllFieldCls + ' w-64 cursor-pointer'} disabled={bn} value=""
-                  onChange={(e) => { if (e.target.value) setConfirm({ from: e.target.value }); }}
-                >
-                  <option value="">Passar a seguir outro canal...</option>
-                  {sources.map((s) => <option key={s.channel} value={s.channel}>{tabLabel(s)}</option>)}
-                </select>
-              )}
-            </div>
-            <ChannelGatewayPicker storeId={storeId} channel={ch.channel} inheritFrom={ch.inherit_from} canEdit={canEdit} disabled={bn} />
-            {physical && <ChannelPixChip key={`${ch.channel}-${pixRev}`} storeId={storeId} channel={ch.channel} />}
-            {!physical && !ch.inherit_from && (
-              <p className="mt-3 text-xs text-[color:var(--sll-b-tx-400)]">
-                Como {tabLabel(ch)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
-                <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}&aba=integracoes`} className="font-semibold text-[color:var(--sll-b-brand)] hover:underline">traduzir formas de pagamento</Link>.
-              </p>
-            )}
-          </Card>
-                    {physical && (
-            <Card
-              title="Fretes do canal"
-              hint="Escolha quais fretes simples aparecem na cotação do PDV deste canal. As alterações são salvas na hora."
-            >
-              <ChannelShippingCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
+          <div className="grid items-stretch gap-4 md:grid-cols-2">
+            <Card icon={<Package size={18} />} title="Depósito" hint="De onde sai o estoque das vendas deste canal.">
+              <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit || bn} value={wh || defWh} onChange={(e) => autoSave(active, e.target.value)}>
+                {cfg.warehouses.length === 0 && <option value="">Depósito Padrão</option>}
+                {cfg.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+              </select>
             </Card>
-          )}
-          
+
+            <Card icon={<Wallet size={18} />} title="Pagamentos" hint="Gateway que processa as cobranças deste canal.">
+              <div className="mb-3 flex flex-wrap items-center gap-3 empty:hidden">
+                {(isBase || followsBase) && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]">
+                    <Link2 size={13} /> PADRÃO
+                  </span>
+                )}
+                {!isBase && hasBase && (
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[color:var(--sll-b-brand-border)] px-3 py-1.5 text-sm font-semibold">
+                    <input
+                      type="checkbox" className={checkCls} disabled={!canEdit || bn}
+                      checked={followsBase} onChange={(e) => togglePadrao(e.target.checked)}
+                    />
+                    Padrão
+                  </label>
+                )}
+                {ch.inherit_from && !followsBase && (
+                  <>
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]">
+                      <Link2 size={13} /> Herda de {sourceName(ch.inherit_from)}
+                    </span>
+                    {canEdit && (
+                      <button type="button" disabled={bn} onClick={() => setConfirm({ from: null })} className={sllBtnGhost}>Desvincular e editar separado</button>
+                    )}
+                  </>
+                )}
+                {!ch.inherit_from && !isBase && !physical && (
+                  <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-tx-400)]">Configuração própria</span>
+                )}
+                {canEdit && !isBase && !followsBase && sources.length > 0 && (
+                  <select
+                    className={sllFieldCls + ' w-56 cursor-pointer'} disabled={bn} value=""
+                    onChange={(e) => { if (e.target.value) setConfirm({ from: e.target.value }); }}
+                  >
+                    <option value="">Passar a seguir outro canal...</option>
+                    {sources.map((s) => <option key={s.channel} value={s.channel}>{tabLabel(s)}</option>)}
+                  </select>
+                )}
+              </div>
+
+              <div className="flex items-start gap-3">
+                <div className="min-w-0 flex-1">
+                  <ChannelGatewayPicker storeId={storeId} channel={ch.channel} inheritFrom={ch.inherit_from} canEdit={canEdit} disabled={bn} />
+                </div>
+                {physical ? (
+                  <button type="button" onClick={() => setPayOpen(true)} className={sllBtnPrimary + ' mt-6 shrink-0'}>{payBtnLabel}</button>
+                ) : (
+                  <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnPrimary + ' mt-6 shrink-0'}>{payBtnLabel}</Link>
+                )}
+              </div>
+
+              {physical && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <ChannelPaymentChips storeId={storeId} channel={ch.channel} physical={physical} refreshKey={pixKey} />
+                  <ChannelPixChip storeId={storeId} channel={ch.channel} refreshKey={pixKey} />
+                </div>
+              )}
+
+              {!physical && !ch.inherit_from && (
+                <p className="mt-3 text-xs text-[color:var(--sll-b-tx-400)]">
+                  Como {tabLabel(ch)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
+                  <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}&aba=integracoes`} className="font-semibold text-[color:var(--sll-b-brand)] hover:underline">traduzir formas de pagamento</Link>.
+                </p>
+              )}
+            </Card>
+
+            {physical && (
+              <>
+                <Card icon={<Truck size={18} />} title="Fretes do canal" hint="Quais fretes aparecem na cotação do PDV.">
+                  <ChannelShippingCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
+                </Card>
+                <Card icon={<Users size={18} />} title="Usuários com acesso" hint="Quem pode vender e operar neste canal.">
+                  <ChannelUsersCard storeId={storeId} channel={ch.channel} />
+                </Card>
+              </>
+            )}
+          </div>
+
           {!physical && (
-            <details className="group">
-              <summary className="cursor-pointer select-none rounded-xl px-1 py-2 text-sm font-semibold text-slate-600 hover:text-[color:var(--sll-b-brand)] dark:text-slate-300">Avançado: status dos pedidos</summary>
+            <div className="space-y-4" data-sll="status-map">
               <div className="mt-2">
                 <Card
-                  title="Status dos pedidos"
+                  title="Mapeamento de status"
                   hint="Como cada status que chega do canal vira status do pedido no Gestor. Linhas marcadas com “devolve estoque” repõem o saldo quando o Gestor controla o estoque do canal."
                   actions={canEdit ? (
                     <button type="button" disabled={bn} onClick={saveStatus} className={sllBtnPrimary}>
@@ -341,12 +367,12 @@ export default function ChannelsConfigPage() {
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[44rem] text-sm">
                       <thead>
-                        <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <tr className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
                           <th className="py-2 text-left">Status no canal</th><th className="py-2">Status no Gestor</th>
                           <th className="py-2">Pagamento</th><th className="py-2">Devolve estoque</th><th className="w-10" />
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
+                      <tbody className="divide-y divide-[color:var(--sll-border)]">
                         {rows.map((r, i) => (
                           <tr key={i}>
                             <td className="py-2 pr-2">
@@ -384,19 +410,9 @@ export default function ChannelsConfigPage() {
                   )}
                 </Card>
               </div>
-            </details>
+            </div>
           )}
         </>
-      )}
-
-      {payOpen && storeId && ch && (
-        <ChannelPaymentsModal
-          storeId={storeId}
-          channel={ch.channel}
-          label={tabLabel(ch)}
-          canEdit={canEdit}
-          onClose={() => { setPayOpen(false); setPixRev((n) => n + 1); }}
-        />
       )}
 
       {addOpen && (
@@ -421,6 +437,17 @@ export default function ChannelsConfigPage() {
           label={(() => { const c = cfg.channels.find((x) => x.channel === deleteFor); return c ? tabLabel(c) : deleteFor; })()}
           onDeleted={load}
           onClose={() => setDeleteFor(null)}
+        />
+      )}
+
+      {payOpen && storeId && ch && (
+        <ChannelPaymentsModal
+          storeId={storeId}
+          channel={ch.channel}
+          label={tabLabel(ch)}
+          readOnly={viewOnly}
+          onClose={() => setPayOpen(false)}
+          onSaved={() => setPixKey((k) => k + 1)}
         />
       )}
 
