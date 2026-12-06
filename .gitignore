@@ -24,3 +24,8 @@ diag-*
 _bak-*/
 sql-*.sql
 diag-*.txt
+
+# Arquivos temporarios locais (backups, diagnosticos e SQL avulso)
+backup-*
+bkp-*
+/sql-*.sql
