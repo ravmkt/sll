@@ -64,7 +64,7 @@ const GROUPS: Group[] = [
       { label: 'Empresa', to: `${BASE}/empresa` },
       { label: 'Usuários', to: `${BASE}/usuarios` },
       { label: 'Canais', to: `${BASE}/canais` },
-      { label: 'Financeiro', to: `${BASE}/config-financeiro` },
+      { label: 'Meios de pagamento', to: `${BASE}/config-meios-pagamento` },
       { label: 'PDV', to: `${BASE}/config-pdv` },
       { label: 'Status', to: `${BASE}/config-status` },
       { label: 'Notas fiscais' },

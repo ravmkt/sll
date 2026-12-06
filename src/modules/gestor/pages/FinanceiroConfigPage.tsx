@@ -17,6 +17,9 @@ import { channelName, getChannelsConfig } from '../services/canaisConfig';
 import GatewayFeesPanel from '../components/GatewayFeesPanel';
 import GatewaysPanel from '../components/GatewaysPanel';
 import AsaasWebhookPanel from '../components/AsaasWebhookPanel';
+import ExpirationCard from '../components/ExpirationCard';
+import { expiryError, getPaymentExpiry, savePaymentExpiry } from '../services/financeiro';
+import type { PayExpiry } from '../services/financeiro';
 
 type GwKey = 'pagarme' | 'asaas';
 type GwState = { exists: boolean; enabled: boolean; mode: 'test' | 'live'; has_secret: boolean };
@@ -205,6 +208,8 @@ export default function FinanceiroConfigPage() {
   const [keyVal, setKeyVal] = useState('');
   const [keyBusy, setKeyBusy] = useState(false);
   const [gwKey, setGwKey] = useState(0);
+  const [exp, setExp] = useState<PayExpiry | null>(null);
+  const [expBase, setExpBase] = useState<PayExpiry | null>(null);
 
   /** Sem ?canal= na URL: usa o canal-base de pagamentos (is_fin_base). Se nao houver, cai no pdv. */
   useEffect(() => {
@@ -227,6 +232,7 @@ export default function FinanceiroConfigPage() {
       const c = await getFinConfig(storeId, canal);
       const f = toForm(c);
       setBase(f); setForm(f); setCanEdit(c.can_edit);
+      try { const x = await getPaymentExpiry(storeId, canal); setExp(x); setExpBase(x); } catch { setExp(null); setExpBase(null); }
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar o financeiro.');
     } finally {
@@ -236,7 +242,9 @@ export default function FinanceiroConfigPage() {
 
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
-  const dirty = useMemo(() => !!form && !!base && JSON.stringify(form) !== JSON.stringify(base), [form, base]);
+  const finDirty = useMemo(() => !!form && !!base && JSON.stringify(form) !== JSON.stringify(base), [form, base]);
+  const expDirty = useMemo(() => !!exp && !!expBase && JSON.stringify(exp) !== JSON.stringify(expBase), [exp, expBase]);
+  const dirty = finDirty || expDirty;
 
   useEffect(() => {
     if (!dirty) return;
@@ -282,12 +290,15 @@ export default function FinanceiroConfigPage() {
 
   const save = async () => {
     if (!storeId || !form) return;
-    const r = build(form);
-    if ('error' in r) { showError(r.error); return; }
+    const r = finDirty && canEdit ? build(form) : null;
+    if (r && 'error' in r) { showError(r.error); return; }
+    const expErr = expDirty && exp?.can_edit ? expiryError(exp) : null;
+    if (expErr) { showError(expErr); return; }
     setSaving(true);
     try {
-      await saveFinConfig(storeId, r.payload, canal);
-      showSuccess('Configurações financeiras salvas.');
+      if (r) await saveFinConfig(storeId, r.payload, canal);
+      if (expDirty && exp?.can_edit) await savePaymentExpiry(storeId, canal, exp);
+      showSuccess('Configurações salvas.');
       await load();
       setGwKey((k) => k + 1);
     } catch (e) {
@@ -348,11 +359,11 @@ export default function FinanceiroConfigPage() {
   return (
     <div className="space-y-4">
       <SllPageHeader
-        title="Financeiro"
-        subtitle={'Canal: ' + channelName(canal) + '. Meios de pagamento, cartão, Pix, boleto e integrações.'}
-        actions={canEdit ? (
+        title="Meios de pagamento"
+        subtitle={'Canal: ' + channelName(canal) + '. Formas aceitas, cartão, Pix, boleto e integrações.'}
+        actions={(canEdit || !!exp?.can_edit) ? (
           <>
-            {dirty && <button type="button" disabled={saving} onClick={() => setForm(base)} className={sllBtnGhost}>Descartar</button>}
+            {dirty && <button type="button" disabled={saving} onClick={() => { setForm(base); setExp(expBase); }} className={sllBtnGhost}>Descartar</button>}
             <button type="button" disabled={!dirty || saving} onClick={() => void save()} className={sllBtnPrimary}>
               {saving && <Loader2 size={15} className="animate-spin" />}Salvar alterações
             </button>
@@ -416,6 +427,15 @@ export default function FinanceiroConfigPage() {
               </SllField>
             </div>
           </Card>
+
+          {exp && (
+            <ExpirationCard
+              title="Validade do link de pagamento (cartão)"
+              hint="Tempo que o cliente tem para pagar pelo link de cartão do gateway. Depois disso a cobrança expira. Sem Asaas conectado, este prazo não tem efeito."
+              minutes={exp.card_min} disabled={!exp.can_edit}
+              onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))}
+            />
+          )}
 
           <Card title="Taxas do cartão" hint="Acima das parcelas sem juros, a taxa vira juros para o cliente: valor ÷ (1 − taxa). No débito e nas parcelas sem juros, a taxa é custo da loja.">
             <div className="mb-3 max-w-[12rem]">
@@ -481,6 +501,15 @@ export default function FinanceiroConfigPage() {
             </SllField>
           </div>
         </Card>
+      )}
+
+      {tab === 'pix' && exp && (
+        <ExpirationCard
+          title="Validade da cobrança Pix"
+          hint="Tempo que o cliente tem para pagar o Pix gerado pelo gateway. Depois disso a cobrança expira e a reserva de estoque é liberada. Sem Asaas conectado, este prazo não tem efeito."
+          minutes={exp.pix_min} disabled={!exp.can_edit}
+          onChange={(m) => setExp((x) => (x ? { ...x, pix_min: m } : x))}
+        />
       )}
 
       {tab === 'boleto' && (

@@ -255,7 +255,7 @@ export default function ChannelsConfigPage() {
                   ? `Este canal usa as formas de pagamento, parcelas e taxas de ${sourceName(ch.inherit_from)}. O Pix é o mesmo em toda a loja.`
                   : 'Este canal tem configuração própria de formas de pagamento, parcelas, taxas e descontos. O Pix é o mesmo em toda a loja.'}
             actions={(
-              <Link to={`/dashboard/modules/gestor/config-financeiro?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnGhost}>
+              <Link to={`/dashboard/modules/gestor/config-meios-pagamento?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnGhost}>
                 <Wallet size={15} /> {ch.inherit_from || !canEdit ? 'Ver pagamentos' : 'Editar pagamentos'}
               </Link>
             )}
@@ -302,7 +302,7 @@ export default function ChannelsConfigPage() {
             {!physical && !ch.inherit_from && (
               <p className="mt-3 text-xs text-[color:var(--sll-b-tx-400)]">
                 Como {tabLabel(ch)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
-                <Link to={`/dashboard/modules/gestor/config-financeiro?canal=${encodeURIComponent(ch.channel)}&aba=integracoes`} className="font-semibold text-[color:var(--sll-b-brand)] hover:underline">traduzir formas de pagamento</Link>.
+                <Link to={`/dashboard/modules/gestor/config-meios-pagamento?canal=${encodeURIComponent(ch.channel)}&aba=integracoes`} className="font-semibold text-[color:var(--sll-b-brand)] hover:underline">traduzir formas de pagamento</Link>.
               </p>
             )}
           </Card>

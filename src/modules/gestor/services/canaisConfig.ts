@@ -32,7 +32,7 @@ export const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
 let finBaseKey: string | null = null;
 /** Chave do canal-base dos pagamentos da loja (preenchida por getChannelsConfig). */
 export const getFinBaseChannel = (): string | null => finBaseKey;
-export const sourceName = (c: string) => (finBaseKey && c === finBaseKey ? 'Padrão (Financeiro)' : channelName(c));
+export const sourceName = (c: string) => (finBaseKey && c === finBaseKey ? 'Padrão (Meios de pagamento)' : channelName(c));
 
 export const GESTOR_STATUS: { value: string; label: string }[] = [
   { value: 'pending', label: 'Pendente' },

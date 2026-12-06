@@ -129,6 +129,12 @@ export async function startAsaasSale(i: AsaasSaleInput): Promise<AsaasPending> {
   if (i.payer.name) payer.name = i.payer.name;
   if (i.payer.cpfCnpj) payer.cpfCnpj = i.payer.cpfCnpj;
 
+  // aplica a validade configurada no canal (Pix / cartao); falha aqui nao bloqueia a venda
+  if (!r.duplicate) {
+    const exp = await sb.rpc('gestor_fin_charge_apply_expiration', { p_charge: r.charge_id });
+    if (exp.error) console.warn('[PDV] validade da cobranca nao aplicada:', exp.error.message);
+  }
+
   let created: CreateResult;
   try {
     created = await callCharge<CreateResult>({ action: 'create', charge_id: r.charge_id, customer: payer });
@@ -168,14 +174,9 @@ export async function cancelAsaasCharge(chargeId: string): Promise<void> {
 }
 
 export async function getAsaasWebhookStatus(storeId: string): Promise<AsaasWebhookStatus | null> {
-  const { data, error } = await sb
-    .from('gestor_fin_provider_settings')
-    .select('webhook_status')
-    .eq('store_id', storeId)
-    .eq('provider', 'asaas')
-    .maybeSingle();
+  const { data, error } = await sb.rpc('gestor_fin_webhook_status_get', { p_store: storeId, p_provider: 'asaas' });
   if (error) throw new Error(error.message);
-  return ((data as { webhook_status?: AsaasWebhookStatus } | null)?.webhook_status ?? null);
+  return (data as AsaasWebhookStatus | null) ?? null;
 }
 
 export async function setupAsaasWebhook(storeId: string): Promise<void> {

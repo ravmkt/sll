@@ -13,6 +13,7 @@ import { secaoRoutes } from './pages/secaoRoutes';
 import ExpedicaoPage from './pages/ExpedicaoPage';
 import TeamPage from './pages/TeamPage';
 import FinanceiroConfigPage from './pages/FinanceiroConfigPage';
+import RedirectKeepSearch from './components/RedirectKeepSearch';
 import PdvPage from './pages/PdvPage';
 import ChannelsConfigPage from './pages/ChannelsConfigPage';
 import EmpresaPage from './pages/EmpresaPage';
@@ -38,7 +39,8 @@ export default function GestorRoutes() {
             <Route path="vendedores" element={<Navigate to="../usuarios" relative="path" replace />} />
         <Route path="notas-fiscais" element={<NotasFiscaisPage />} />
             <Route path="propostas" element={<ProposalsPage />} />
-        <Route path="config-financeiro" element={<FinanceiroConfigPage />} />
+        <Route path="config-meios-pagamento" element={<FinanceiroConfigPage />} />
+<Route path="config-financeiro" element={<RedirectKeepSearch to="/dashboard/modules/gestor/config-meios-pagamento" />} />
         <Route path="canais" element={<ChannelsConfigPage />} />
         <Route path="empresa" element={<EmpresaPage />} />
         <Route path="config-pdv" element={<PdvConfigPage />} />
