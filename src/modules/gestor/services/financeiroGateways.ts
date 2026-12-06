@@ -18,13 +18,9 @@ export interface StoreGateway { provider: string; enabled: boolean; mode: 'test'
 export interface GatewayFee { method: 'debit' | 'credit'; installments: number; fee_pct: number }
 
 export async function listGateways(storeId: string): Promise<StoreGateway[]> {
-  const { data, error } = await sb
-    .from('gestor_fin_gateways')
-    .select('provider,enabled,mode,has_secret')
-    .eq('store_id', storeId)
-    .order('provider');
+  const { data, error } = await sb.rpc('gestor_fin_gateways_list', { p_store: storeId });
   if (error) throw new Error(error.message);
-  return ((data ?? []) as any[]).map((g) => ({
+  return ((Array.isArray(data) ? data : []) as any[]).map((g) => ({
     provider: String(g.provider),
     enabled: !!g.enabled,
     mode: (g.mode === 'live' ? 'live' : 'test') as 'test' | 'live',
@@ -54,10 +50,10 @@ export async function saveGatewayFees(storeId: string, provider: string, fees: G
 
 /** channel -> gateway escolhido (null = nenhum). */
 export async function getChannelGateways(storeId: string): Promise<Record<string, string | null>> {
-  const { data, error } = await sb.from('gestor_channels').select('channel,gateway_provider').eq('store_id', storeId);
+  const { data, error } = await sb.rpc('gestor_channel_gateways_get', { p_store: storeId });
   if (error) throw new Error(error.message);
   const out: Record<string, string | null> = {};
-  for (const r of (data ?? []) as { channel: string; gateway_provider: string | null }[]) out[r.channel] = r.gateway_provider ?? null;
+  for (const r of (Array.isArray(data) ? data : []) as { channel: string; gateway_provider: string | null }[]) out[r.channel] = r.gateway_provider ?? null;
   return out;
 }
 
