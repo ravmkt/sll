@@ -24,6 +24,7 @@ import ChannelPaymentsModal from '../components/ChannelPaymentsModal';
 import ChannelPixChip from '../components/ChannelPixChip';
 import ChannelPaymentChips from '../components/ChannelPaymentChips';
 import ChannelUsersCard from '../components/ChannelUsersCard';
+import ChannelPaymentMapCard from '../components/ChannelPaymentMapCard';
 import ChannelInstallModal from '../components/ChannelInstallModal';
 import DeleteChannelModal from '../components/DeleteChannelModal';
 
@@ -32,6 +33,16 @@ const boxCls = 'rounded-2xl border border-[color:var(--sll-border)] bg-[color:va
 
 const isPhysicalRow = (c: Pick<ChannelRow, 'channel' | 'kind'>) => c.kind === 'physical' || c.channel.startsWith('pdv');
 const tabLabel = (c: ChannelRow) => (c.is_fin_base ? (c.label || channelName(c.channel)) : c.label || sourceName(c.channel));
+
+/** Sugestao inicial (a conferir): aliases de status que a ingestao da Yampi usa + waiting_payment/canceled. */
+const SUGGESTED_STATUS: StatusRow[] = [
+  { external_status: 'waiting_payment', gestor_status: 'pending', payment_status: 'pending', returns_stock: false },
+  { external_status: 'paid', gestor_status: 'paid', payment_status: 'paid', returns_stock: false },
+  { external_status: 'handling_products', gestor_status: 'processing', payment_status: '', returns_stock: false },
+  { external_status: 'shipped', gestor_status: 'shipped', payment_status: '', returns_stock: false },
+  { external_status: 'delivered', gestor_status: 'delivered', payment_status: '', returns_stock: false },
+  { external_status: 'canceled', gestor_status: 'canceled', payment_status: '', returns_stock: true },
+];
 
 type InstallInfo = { required: boolean; installed: boolean; method: string | null };
 
@@ -164,6 +175,11 @@ export default function ChannelsConfigPage() {
 
   const setRow = (i: number, patch: Partial<StatusRow>) => setRows((p) => p.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
+  const addSuggestedStatus = () => setRows((p) => {
+    const have = new Set(p.map((r) => r.external_status.trim().toLowerCase()));
+    return [...p, ...SUGGESTED_STATUS.filter((s) => !have.has(s.external_status))];
+  });
+
   if (loading || lojaLoading) {
     return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>;
   }
@@ -186,6 +202,7 @@ export default function ChannelsConfigPage() {
   const togglePadrao = (on: boolean) => setConfirm({ from: on ? finBase : null });
   const viewOnly = !canEdit || !!ch?.inherit_from;
   const payBtnLabel = viewOnly ? 'Ver pagamentos' : 'Editar pagamentos';
+  const physicalKeys = cfg.channels.filter(isPhysicalRow).map((c) => c.channel);
 
   return (
     <div className="space-y-4">
@@ -213,7 +230,7 @@ export default function ChannelsConfigPage() {
             <span className={cn('h-2 w-2 rounded-full', c.active ? 'bg-[color:var(--sll-success)]' : 'bg-[color:var(--sll-text-muted)]')} />
           </button>
         ))}
-        {cfg.channels.length === 0 && <p className="text-sm text-slate-400">Nenhum canal cadastrado.</p>}
+        {cfg.channels.length === 0 && <p className="text-sm text-[color:var(--sll-text-muted)]">Nenhum canal cadastrado.</p>}
       </div>
 
       {ch && (
@@ -346,7 +363,7 @@ export default function ChannelsConfigPage() {
                   <ChannelShippingCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
                 </Card>
                 <Card icon={<Users size={18} />} title="Usuários com acesso" hint="Quem pode vender e operar neste canal.">
-                  <ChannelUsersCard storeId={storeId} channel={ch.channel} />
+                  <ChannelUsersCard storeId={storeId} channel={ch.channel} canEdit={canEdit} physicalChannels={physicalKeys} />
                 </Card>
               </>
             )}
@@ -354,6 +371,9 @@ export default function ChannelsConfigPage() {
 
           {!physical && (
             <div className="space-y-4" data-sll="status-map">
+              <div className="mt-2">
+                <ChannelPaymentMapCard storeId={storeId} channel={ch.channel} label={tabLabel(ch)} canEdit={canEdit} />
+              </div>
               <div className="mt-2">
                 <Card
                   title="Mapeamento de status"
@@ -394,12 +414,12 @@ export default function ChannelsConfigPage() {
                             <td className="py-2 text-center">
                               {canEdit && (
                                 <button type="button" title="Remover" onClick={() => setRows((p) => p.filter((_, j) => j !== i))}
-                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/30"><Trash2 size={15} /></button>
+                                  className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]"><Trash2 size={15} /></button>
                               )}
                             </td>
                           </tr>
                         ))}
-                        {rows.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-sm text-slate-400">Nenhum status mapeado para este canal.</td></tr>}
+                        {rows.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-sm text-[color:var(--sll-text-muted)]">Nenhum status mapeado para este canal.{canEdit && <button type="button" className={sllBtnGhost + ' ml-2'} onClick={addSuggestedStatus}>Usar status sugeridos</button>}</td></tr>}
                       </tbody>
                     </table>
                   </div>
@@ -464,11 +484,11 @@ export default function ChannelsConfigPage() {
         )}
       >
         {confirm?.from ? (
-          <p className="text-sm text-slate-700 dark:text-slate-200">
+          <p className="text-sm text-[color:var(--sll-text)]">
             {sourceName(sel)} vai passar a usar os pagamentos de <strong>{sourceName(confirm.from)}</strong>. A configuração própria atual fica guardada, mas deixa de valer enquanto o vínculo existir.
           </p>
         ) : (
-          <p className="text-sm text-slate-700 dark:text-slate-200">
+          <p className="text-sm text-[color:var(--sll-text)]">
             A configuração de pagamentos que {sourceName(sel)} usa hoje será <strong>copiada</strong> para ele, e daí em diante ele pode ser editado separado, sem afetar o canal de origem.
           </p>
         )}
