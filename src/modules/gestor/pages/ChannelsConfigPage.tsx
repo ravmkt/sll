@@ -446,6 +446,7 @@ export default function ChannelsConfigPage() {
           channel={ch.channel}
           label={tabLabel(ch)}
           readOnly={viewOnly}
+          onChanged={() => { void load(); setPixKey((k) => k + 1); }}
           onClose={() => setPayOpen(false)}
           onSaved={() => setPixKey((k) => k + 1)}
         />

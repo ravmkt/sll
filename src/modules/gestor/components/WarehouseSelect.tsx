@@ -26,7 +26,7 @@ export default function WarehouseSelect({ storeId, value, onChange, disabled }: 
   const load = useCallback(async (): Promise<Warehouse[]> => {
     if (!storeId) { setLoading(false); return []; }
     try {
-      const l = (await listWarehouses(storeId)).filter((w) => w.active);
+      const l = (await listWarehouses(storeId)).filter((w) => w.active && !(w as Warehouse & { is_ecommerce?: boolean }).is_ecommerce);
       setList(l);
       return l;
     } catch (e) {

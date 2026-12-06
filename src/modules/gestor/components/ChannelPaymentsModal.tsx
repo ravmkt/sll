@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -9,12 +8,14 @@ import { getChannelPix, setChannelPix } from '../services/canaisConfig';
 import type { ChannelPixData, PixInfo } from '../services/canaisConfig';
 import { getFinConfig, getPaymentExpiry, savePaymentExpiry } from '../services/financeiro';
 import type { PayExpiry } from '../services/financeiro';
+import ChannelMethodsPanel from './ChannelMethodsPanel';
 
 type Tab = 'meios' | 'pix';
-type Option = 'gateway' | 'own';
+type Option = 'gateway' | 'general' | 'own';
 
 const GW_LABEL: Record<string, string> = { asaas: 'Asaas', pagarme: 'Pagar.me' };
 const EMPTY: PixInfo = { pix_key_type: 'cpf', pix_key: '', pix_receiver_name: '', pix_city: '' };
+const CLEAR: PixInfo = { pix_key_type: null, pix_key: '', pix_receiver_name: null, pix_city: null };
 
 /** O tipo da chave sai da propria chave: o formulario tem um unico campo. */
 function inferType(k: string): string {
@@ -45,9 +46,10 @@ type Props = {
   pixEnabled?: boolean;
   onClose: () => void;
   onSaved: () => void;
+  onChanged?: () => void;
 };
 
-export default function ChannelPaymentsModal({ storeId, channel, label, readOnly, pixEnabled = true, onClose, onSaved }: Props) {
+export default function ChannelPaymentsModal({ storeId, channel, label, readOnly, pixEnabled = true, onClose, onSaved, onChanged }: Props) {
   const [tab, setTab] = useState<Tab>('meios');
   const [data, setData] = useState<ChannelPixData | null>(null);
   const [pay, setPay] = useState<PayExpiry | null>(null);
@@ -70,7 +72,7 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
         ? f.gateway_provider : null;
       setData(d); setPay(p); setGateway(gw);
       setPixOn(f.methods.find((m) => m.method === 'pix')?.enabled !== false);
-      setPick(gw && p.pix_mode === 'gateway' ? 'gateway' : 'own');
+      setPick(gw && p.pix_mode === 'gateway' ? 'gateway' : (d.own && !d.is_base ? 'own' : 'general'));
       setForm(d.own
         ? { ...EMPTY, ...d.effective }
         : { ...EMPTY, pix_receiver_name: d.general.pix_receiver_name ?? '', pix_city: d.general.pix_city ?? '' });
@@ -84,26 +86,22 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
 
   const editable = !readOnly && !!pay?.can_edit;
   const ownAllowed = !!data && !data.is_base && data.can_edit;
+  const generalKey = (data?.general.pix_key ?? '').trim();
+  const generalOk = generalKey !== '';
   const gwName = gateway ? (GW_LABEL[gateway] ?? gateway) : null;
-
-  // Marcar uma caixa desmarca a outra.
-  const toggle = (opt: Option, checked: boolean) => {
-    const next: Option = (opt === 'gateway') === checked ? 'gateway' : 'own';
-    if (next === 'gateway' && !gateway) return;
-    setPick(next);
-  };
 
   const save = async () => {
     if (!data || !pay) return;
     const key = (form.pix_key ?? '').trim();
-    if (pick === 'own' && ownAllowed && !key) { showError('Informe a chave Pix.'); return; }
+    if (pick === 'own' && !key) { showError('Informe a chave Pix do canal.'); return; }
+    if (pick === 'general' && !generalOk) { showError('Nenhuma chave geral cadastrada. Cadastre em Financeiro.'); return; }
     setBusy(true);
     try {
       if (pick === 'gateway') {
         await savePaymentExpiry(storeId, channel, { ...pay, pix_mode: 'gateway' });
       } else {
         if (pay.pix_mode !== 'static') await savePaymentExpiry(storeId, channel, { ...pay, pix_mode: 'static' });
-        if (ownAllowed) {
+        if (pick === 'own' && ownAllowed) {
           const type = inferType(key);
           await setChannelPix(storeId, channel, {
             ...form,
@@ -112,6 +110,9 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
             pix_receiver_name: (form.pix_receiver_name ?? '').trim() || 'LOJA',
             pix_city: (form.pix_city ?? '').trim() || 'BRASIL',
           });
+        } else if (pick === 'general' && ownAllowed && data.own) {
+          // chave vazia = volta para a chave geral da loja
+          await setChannelPix(storeId, channel, CLEAR);
         }
       }
       showSuccess('Pix do canal salvo.');
@@ -129,18 +130,15 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
     (on ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]' : 'border-[color:var(--sll-b-card-bd)]') +
     (off ? ' cursor-not-allowed opacity-50' : ' cursor-pointer');
   const chipCls = 'shrink-0 rounded-full border border-[color:var(--sll-b-brand)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]';
-  const chkCls = 'mt-0.5 h-[18px] w-[18px] shrink-0 cursor-pointer accent-[color:var(--sll-b-brand)]';
+  const radioCls = 'mt-0.5 h-[18px] w-[18px] shrink-0 cursor-pointer accent-[color:var(--sll-b-brand)]';
   const tabCls = (on: boolean) => cn(
     'cursor-pointer border-b-2 px-4 py-2 text-sm font-semibold transition',
     on ? 'border-[color:var(--sll-b-brand)] text-[color:var(--sll-b-brand)]' : 'border-transparent text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]',
   );
 
-  const ownTitle = ownAllowed ? 'Pix próprio do canal' : 'Chave Pix geral da loja';
-  const ownDesc = ownAllowed
-    ? 'Os Pix deste canal caem em outra conta, com a chave que você informar.'
-    : data?.general.pix_key
-      ? `${data.general.pix_key}. Para alterar, vá em Financeiro.`
-      : 'Nenhuma chave geral cadastrada. Cadastre em Financeiro.';
+  const generalDesc = generalOk
+    ? `${generalKey}. Para alterar, vá em Financeiro.`
+    : 'Nenhuma chave geral cadastrada. Cadastre em Financeiro.';
 
   return (
     <SllModal
@@ -165,18 +163,12 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
       </div>
 
       {tab === 'meios' && (
-        <div className="space-y-3 text-sm text-[color:var(--sll-p-text)]">
-          <p className="text-xs text-[color:var(--sll-b-tx-400)]">
-            Formas aceitas, parcelas, taxas e descontos de {label} ficam em Meios de pagamento.
-          </p>
-          <Link
-            to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(channel)}`}
-            onClick={onClose}
-            className={sllBtnGhost}
-          >
-            Abrir Meios de pagamento
-          </Link>
-        </div>
+        <ChannelMethodsPanel
+          storeId={storeId}
+          channel={channel}
+          readOnly={readOnly}
+          onChanged={() => { void load(); onChanged?.(); }}
+        />
       )}
 
       {tab === 'pix' && (
@@ -186,8 +178,8 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
           <div className="space-y-3">
             <p className="text-xs text-[color:var(--sll-b-tx-400)]">
               {gateway
-                ? `Por padrão o Pix é gerado pelo gateway (${gwName}). Para receber em outra conta, escolha o Pix próprio do canal.`
-                : 'Este canal não tem gateway ativo.'}
+                ? `Escolha como o Pix de ${label} é cobrado: pelo gateway (${gwName}), pela chave geral da loja ou por uma chave só deste canal.`
+                : 'Este canal não tem gateway ativo. Use a chave geral da loja ou uma chave só deste canal.'}
             </p>
 
             {!(pixEnabled && pixOn) && (
@@ -198,9 +190,9 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
 
             <label className={itemCls(pick === 'gateway', !gateway || !editable)}>
               <span className="flex items-start gap-2">
-                <input type="checkbox" className={chkCls} checked={pick === 'gateway'} disabled={!gateway || !editable || busy} onChange={(e) => toggle('gateway', e.target.checked)} />
+                <input type="radio" name="pix-opt" className={radioCls} checked={pick === 'gateway'} disabled={!gateway || !editable || busy} onChange={() => setPick('gateway')} />
                 <span>
-                  <span className="font-bold">Pix do gateway de pagamento (padrão)</span>
+                  <span className="font-bold">Pix do gateway de pagamento</span>
                   <span className="block text-xs text-[color:var(--sll-b-tx-400)]">
                     {gateway ? `Cobranças Pix geradas pelo ${gwName}, com conciliação automática.` : 'Indisponível: o canal não tem gateway ativo.'}
                   </span>
@@ -209,19 +201,32 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
               {pick === 'gateway' && <span className={chipCls}>Em uso</span>}
             </label>
 
-            <label className={itemCls(pick === 'own', !editable || !ownAllowed)}>
+            <label className={itemCls(pick === 'general', !editable || !generalOk)}>
               <span className="flex items-start gap-2">
-                <input type="checkbox" className={chkCls} checked={pick === 'own'} disabled={!editable || !ownAllowed || busy} onChange={(e) => toggle('own', e.target.checked)} />
+                <input type="radio" name="pix-opt" className={radioCls} checked={pick === 'general'} disabled={!editable || !generalOk || busy} onChange={() => setPick('general')} />
                 <span>
-                  <span className="font-bold">{ownTitle}</span>
-                  <span className="block text-xs text-[color:var(--sll-b-tx-400)]">{ownDesc}</span>
+                  <span className="font-bold">Chave Pix geral da loja</span>
+                  <span className="block text-xs text-[color:var(--sll-b-tx-400)]">{generalDesc}</span>
                 </span>
               </span>
-              {pick === 'own' && <span className={chipCls}>Em uso</span>}
+              {pick === 'general' && <span className={chipCls}>Em uso</span>}
             </label>
 
+            {ownAllowed && (
+              <label className={itemCls(pick === 'own', !editable)}>
+                <span className="flex items-start gap-2">
+                  <input type="radio" name="pix-opt" className={radioCls} checked={pick === 'own'} disabled={!editable || busy} onChange={() => setPick('own')} />
+                  <span>
+                    <span className="font-bold">Chave Pix exclusiva do canal</span>
+                    <span className="block text-xs text-[color:var(--sll-b-tx-400)]">Os Pix deste canal caem em outra conta, com a chave que você informar.</span>
+                  </span>
+                </span>
+                {pick === 'own' && <span className={chipCls}>Em uso</span>}
+              </label>
+            )}
+
             {pick === 'own' && ownAllowed && (
-              <SllField label="Chave Pix">
+              <SllField label="Chave Pix do canal">
                 <input
                   className={sllFieldCls}
                   disabled={!editable || busy}
