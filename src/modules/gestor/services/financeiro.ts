@@ -91,17 +91,18 @@ export async function clearGatewayKey(storeId: string, provider: string): Promis
 }
 
 // ---- Validade das cobrancas (Pix/cartao) por canal ----
-export interface PayExpiry { pix_mode: 'static' | 'gateway'; has_terminal: boolean; pix_min: number; card_min: number; can_edit: boolean }
+export interface PayExpiry { pix_mode: 'static' | 'gateway'; has_terminal: boolean; pix_min: number; card_min: number; boleto_days: number; can_edit: boolean }
 
 export async function getPaymentExpiry(storeId: string, channel: string): Promise<PayExpiry> {
   const { data, error } = await sb.rpc('gestor_channel_payment_get', { p_store: storeId, p_channel: channel });
   if (error) throw new Error(error.message);
-  const d = (data ?? {}) as Partial<PayExpiry>;
+  const d = (data ?? {}) as Partial<PayExpiry> & { boleto_expiration_days?: number };
   return {
     pix_mode: d.pix_mode === 'gateway' ? 'gateway' : 'static',
     has_terminal: !!d.has_terminal,
     pix_min: Number(d.pix_min ?? 10),
     card_min: Number(d.card_min ?? 60),
+    boleto_days: Number(d.boleto_days ?? d.boleto_expiration_days ?? 3),
     can_edit: !!d.can_edit,
   };
 }
@@ -109,6 +110,7 @@ export async function getPaymentExpiry(storeId: string, channel: string): Promis
 export function expiryError(e: PayExpiry): string | null {
   const ok = (m: number) => Number.isInteger(m) && m >= 5 && m <= 43200;
   if (!ok(e.pix_min)) return 'Validade do Pix: use de 5 minutos a 30 dias.';
+  if (!Number.isInteger(e.boleto_days) || e.boleto_days < 1 || e.boleto_days > 30) return 'Validade do boleto: use de 1 a 30 dias.';
   if (!ok(e.card_min)) return 'Validade do cartão: use de 5 minutos a 30 dias.';
   return null;
 }
@@ -116,7 +118,7 @@ export function expiryError(e: PayExpiry): string | null {
 export async function savePaymentExpiry(storeId: string, channel: string, e: PayExpiry): Promise<void> {
   const { error } = await sb.rpc('gestor_channel_payment_set', {
     p_store: storeId, p_channel: channel, p_pix_mode: e.pix_mode, p_has_terminal: e.has_terminal,
-    p_pix_exp_minutes: e.pix_min, p_card_exp_minutes: e.card_min,
+    p_pix_exp_minutes: e.pix_min, p_card_exp_minutes: e.card_min, p_boleto_exp_days: e.boleto_days,
   });
   if (error) throw new Error(error.message);
 }

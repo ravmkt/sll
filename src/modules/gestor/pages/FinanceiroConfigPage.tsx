@@ -536,6 +536,24 @@ export default function FinanceiroConfigPage() {
             </div>
           </Card>
 
+          {exp && (
+            <Card title="Validade do boleto" hint="Prazo em dias para o cliente pagar o boleto gerado pelo gateway. O boleto vence às 23:59 do último dia e, depois disso, a cobrança é cancelada e a reserva de estoque é liberada. Sem Asaas conectado, este prazo não tem efeito.">
+              <div className="max-w-[12rem]">
+                <SllField label="Prazo (1 a 30 dias)">
+                  <input
+                    className={sllFieldCls + ' text-center'} inputMode="numeric" maxLength={2}
+                    disabled={!exp.can_edit}
+                    value={exp.boleto_days > 0 ? String(exp.boleto_days) : ''}
+                    onChange={(e) => {
+                      const v = Number(e.target.value.replace(/\D/g, '') || 0);
+                      setExp((x) => (x ? { ...x, boleto_days: v } : x));
+                    }}
+                  />
+                </SllField>
+              </div>
+            </Card>
+          )}
+
           <Card title="Emissão do boleto" hint="Os pedidos da Yampi pagos em boleto (billet) já entram como Boleto, se a forma estiver vinculada em Integrações. A emissão de boleto no PDV depende de um gateway conectado e ainda não está disponível.">
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span className="text-[color:var(--sll-text-muted)]">Gateways conectados:</span>
