@@ -97,14 +97,14 @@ export default function OrderStatusConfigPage() {
           title="Status de pedido"
           description="Crie e edite os status de cada tipo de pedido."
           items={STATUS_FEATURES}
-          onClick={() => setModal('status')}
+          onClick={() => { setType('sale'); setModal('status'); }}
         />
         <HubCard
           icon={<GitBranch size={20} />}
           title="Transições de status"
           description="Defina o que acontece ao ir de um status para outro."
           items={TRANSITION_FEATURES}
-          onClick={() => setModal('transitions')}
+          onClick={() => { setType('sale'); setModal('transitions'); }}
         />
       </div>
 
