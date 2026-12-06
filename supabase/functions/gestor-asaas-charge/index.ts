@@ -186,15 +186,8 @@ async function setupWebhook(user: SupabaseClient, email: string, body: any) {
 
   // status e informativo: falha aqui nao derruba a configuracao
   let statusSaved = true;
-  const env = mode === "live" ? "production" : "sandbox";
-  const upd = await admin.from("gestor_fin_provider_settings")
-    .update({ webhook_status: "active", updated_at: new Date().toISOString() })
-    .eq("store_id", store).eq("provider", "asaas").select("provider");
-  if (upd.error || !upd.data?.length) {
-    const ins = await admin.from("gestor_fin_provider_settings")
-      .insert({ store_id: store, provider: "asaas", environment: env, webhook_status: "active" });
-    if (ins.error) { statusSaved = false; console.error("webhook_status:", ins.error.message); }
-  }
+  const st = await admin.rpc("gestor_fin_webhook_status_set", { p_store: store, p_provider: "asaas", p_status: "active" });
+  if (st.error) { statusSaved = false; console.error("webhook_status:", st.error.message); }
   return { ok: true, url, webhook_id: res?.id ?? existingId, status_saved: statusSaved };
 }
 
