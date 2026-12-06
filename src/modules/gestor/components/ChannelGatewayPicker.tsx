@@ -32,7 +32,9 @@ export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, ca
   useEffect(() => { void load(); }, [load, channel]);
 
   if (loading) return <Loader2 size={16} className="mt-3 animate-spin text-[color:var(--sll-b-brand)]" />;
-  if (gws.length === 0) return null;
+  const integrated = gws.filter((g) => g.enabled && g.has_secret);
+  const curGw = map[channel] ?? '';
+  if (integrated.length === 0 && !curGw) return null;
 
   if (inheritFrom) {
     const g = map[inheritFrom] ?? null;
@@ -60,7 +62,8 @@ export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, ca
       <span className="text-sm font-semibold text-[color:var(--sll-p-text)]">Gateway deste canal</span>
       <select className={sllFieldCls + ' w-64 cursor-pointer'} disabled={!canEdit || busy || !!disabled} value={cur} onChange={(e) => void change(e.target.value)}>
         <option value="">Nenhum (taxas do cartão do canal)</option>
-        {gws.map((g) => <option key={g.provider} value={g.provider}>{gatewayName(g.provider)}</option>)}
+        {cur && !integrated.some((g) => g.provider === cur) && <option value={cur}>{gatewayName(cur)} (não integrado)</option>}
+        {integrated.map((g) => <option key={g.provider} value={g.provider}>{gatewayName(g.provider)}</option>)}
       </select>
       {busy && <Loader2 size={16} className="animate-spin text-[color:var(--sll-b-brand)]" />}
     </div>
