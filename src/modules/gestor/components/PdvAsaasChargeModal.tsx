@@ -247,7 +247,7 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
             )}
             {isBoleto ? (
               <p className="mt-1 text-xs text-[color:var(--sll-b-tx-400)]">
-                A compensação pode levar até 3 dias úteis. O pedido é baixado sozinho quando o pagamento confirmar. Se não for pago, a cobrança é cancelada 3 dias após o vencimento e o estoque volta.
+                A compensação pode levar até 3 dias úteis. O pedido é baixado sozinho quando o pagamento confirmar. Se não for pago, a cobrança é cancelada no vencimento e o estoque volta.
               </p>
             ) : left != null && (
               <p className="mt-1 text-xs text-[color:var(--sll-b-tx-400)]">

@@ -31,6 +31,8 @@ export interface FinPayload {
 export interface FinConfig extends FinPayload {
   can_edit: boolean; inherits_from: string | null; effective_channel: string;
   gateway_provider?: string | null;
+  /** Como o Pix do canal e cobrado: pelo gateway ou por chave (QR manual). */
+  pix_mode?: 'static' | 'gateway';
   /** Taxas que valem na cobranca (gateway do canal, se houver). Cache antigo pode nao ter. */
   effective_fees?: FinFee[];
 }
@@ -45,6 +47,7 @@ export async function getFinConfig(storeId: string, channel: string): Promise<Fi
     inherits_from: d.inherits_from ?? null,
     effective_channel: d.effective_channel ?? channel,
     gateway_provider: d.gateway_provider ?? null,
+    pix_mode: d.pix_mode === 'static' ? 'static' : 'gateway',
     effective_fees: ((d.effective_fees ?? d.fees ?? []) as any[]).map((f) => ({ method: f.method, installments: Number(f.installments), fee_pct: Number(f.fee_pct) })),
     settings: {
       max_installments: Number(s.max_installments ?? 12),

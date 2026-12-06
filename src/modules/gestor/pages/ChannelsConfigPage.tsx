@@ -248,12 +248,12 @@ export default function ChannelsConfigPage() {
           <Card
             title="Pagamentos"
             hint={isBase
-              ? 'Esta é a Forma de Pagamento Padrão da loja. Todo canal marcado como Padrão segue estas regras. O Pix é o mesmo em toda a loja.'
+              ? 'Esta é a Forma de Pagamento Padrão da loja. Todo canal marcado como Padrão segue estas regras. O Pix é configurado por canal, no card de Pix.'
               : followsBase
-                ? 'Este canal usa a Forma de Pagamento Padrão da loja (formas de pagamento, parcelas e taxas). O Pix é o mesmo em toda a loja.'
+                ? 'Este canal usa a Forma de Pagamento Padrão da loja (formas de pagamento, parcelas e taxas). O Pix é configurado por canal, no card de Pix.'
                 : ch.inherit_from
-                  ? `Este canal usa as formas de pagamento, parcelas e taxas de ${sourceName(ch.inherit_from)}. O Pix é o mesmo em toda a loja.`
-                  : 'Este canal tem configuração própria de formas de pagamento, parcelas, taxas e descontos. O Pix é o mesmo em toda a loja.'}
+                  ? `Este canal usa as formas de pagamento, parcelas e taxas de ${sourceName(ch.inherit_from)}. O Pix é configurado por canal, no card de Pix.`
+                  : 'Este canal tem configuração própria de formas de pagamento, parcelas, taxas e descontos. O Pix é configurado por canal, no card de Pix.'}
             actions={(
               <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnGhost}>
                 <Wallet size={15} /> {ch.inherit_from || !canEdit ? 'Ver pagamentos' : 'Editar pagamentos'}

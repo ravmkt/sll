@@ -352,7 +352,9 @@ export default function PdvPage() {
   // canal com gateway Asaas ativo: Pix e crédito viram cobrança (pedido pendente + baixa pelo webhook). Exige internet.
   const asaasReady = !!fin && fin.gateway_provider === 'asaas'
     && fin.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret);
-  const useAsaas = asaasReady && !net.contingency && (method === 'pix' || method === 'credit' || method === 'boleto');
+  // Pix so vira cobranca do gateway quando o canal escolheu 'Pix do gateway'. Cartao e boleto seguem no gateway.
+  const pixViaGateway = (fin?.pix_mode ?? 'gateway') === 'gateway';
+  const useAsaas = asaasReady && !net.contingency && ((method === 'pix' && pixViaGateway) || method === 'credit' || method === 'boleto');
   const change = method === 'cash' && givenN > 0 ? r2(Math.max(givenN - total, 0)) : 0;
 
   const clearSale = () => {
