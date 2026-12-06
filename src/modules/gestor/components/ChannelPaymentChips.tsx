@@ -4,7 +4,7 @@ import type { FinMethodKey } from '../services/financeiro';
 
 type Props = { storeId: string | null; channel: string; physical: boolean; refreshKey?: number };
 
-const SHOW_ORDER: FinMethodKey[] = ['pix', 'credit', 'debit', 'boleto', 'cash', 'transfer', 'receivable'];
+const SHOW_ORDER: FinMethodKey[] = ['pix', 'credit', 'debit', 'boleto', 'cash'];
 
 const okChip =
   'rounded-full border border-[color:var(--sll-success)] bg-[color:color-mix(in_srgb,var(--sll-success)_10%,transparent)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-success)]';

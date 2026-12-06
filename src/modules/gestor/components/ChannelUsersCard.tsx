@@ -137,10 +137,11 @@ export default function ChannelUsersCard({ storeId, channel, canEdit = false, ph
             <p className="truncate text-sm font-bold text-[color:var(--sll-text)]">{r.name}</p>
             <p className="truncate text-xs text-[color:var(--sll-text-muted)]">{r.roleLabel}</p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-[color:var(--sll-text-muted)]">
-            {busyId === r.id ? <Loader2 size={12} className="animate-spin" /> : r.isOwner ? <Lock size={11} /> : null}
-            {r.caption}
-          </span>
+          {(busyId === r.id || r.isOwner) && (
+            <span title={r.caption} className="inline-flex shrink-0 text-[color:var(--sll-text-muted)]">
+              {busyId === r.id ? <Loader2 size={14} className="animate-spin" /> : <Lock size={13} />}
+            </span>
+          )}
           <button
             type="button"
             role="switch"

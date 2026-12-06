@@ -24,11 +24,11 @@ import ChannelPaymentsModal from '../components/ChannelPaymentsModal';
 import ChannelPixChip from '../components/ChannelPixChip';
 import ChannelPaymentChips from '../components/ChannelPaymentChips';
 import ChannelUsersCard from '../components/ChannelUsersCard';
+import WarehouseSelect from '../components/WarehouseSelect';
 import ChannelPaymentMapCard from '../components/ChannelPaymentMapCard';
 import ChannelInstallModal from '../components/ChannelInstallModal';
 import DeleteChannelModal from '../components/DeleteChannelModal';
 
-const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 const boxCls = 'rounded-2xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-4 shadow-sm';
 
 const isPhysicalRow = (c: Pick<ChannelRow, 'channel' | 'kind'>) => c.kind === 'physical' || c.channel.startsWith('pdv');
@@ -191,15 +191,12 @@ export default function ChannelsConfigPage() {
   /** Canal que exige instalacao e ainda nao esta instalado: nao pode ser ativado na mao. */
   const needInstall = !!info?.required && !info.installed;
   /** Deposito padrao = o do e-commerce ou o primeiro. */
-  const defWh = (cfg.warehouses.find((w) => w.is_ecommerce) ?? cfg.warehouses[0])?.id ?? '';
   const finBase = cfg.channels.find((c) => c.is_fin_base)?.channel ?? null;
   const isBase = !!ch?.is_fin_base;
   /** Canais do sistema (yampi = base de pagamentos, pdv = loja principal) nao podem ser excluidos. */
   const isProtected = !!ch?.is_fin_base || ch?.channel === 'pdv';
   const followsBase = !!finBase && ch?.inherit_from === finBase;
-  const hasBase = !!finBase;
   /** Marcar Padrao = seguir os pagamentos do canal-base. Desmarcar = copiar e editar separado. */
-  const togglePadrao = (on: boolean) => setConfirm({ from: on ? finBase : null });
   const viewOnly = !canEdit || !!ch?.inherit_from;
   const payBtnLabel = viewOnly ? 'Ver pagamentos' : 'Editar pagamentos';
   const physicalKeys = cfg.channels.filter(isPhysicalRow).map((c) => c.channel);
@@ -285,42 +282,25 @@ export default function ChannelsConfigPage() {
 
           <div className="grid items-stretch gap-4 md:grid-cols-2">
             <Card icon={<Package size={18} />} title="Depósito" hint="De onde sai o estoque das vendas deste canal.">
-              <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit || bn} value={wh || defWh} onChange={(e) => autoSave(active, e.target.value)}>
-                {cfg.warehouses.length === 0 && <option value="">Depósito Padrão</option>}
-                {cfg.warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </select>
+              <WarehouseSelect
+                storeId={storeId}
+                value={wh || null}
+                disabled={!canEdit || bn}
+                onChange={(id) => autoSave(active, id ?? '')}
+              />
             </Card>
 
             <Card icon={<Wallet size={18} />} title="Pagamentos" hint="Gateway que processa as cobranças deste canal.">
               <div className="mb-3 flex flex-wrap items-center gap-3 empty:hidden">
-                {(isBase || followsBase) && (
+                {(isBase || !!ch.inherit_from) && (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]">
-                    <Link2 size={13} /> PADRÃO
+                    <Link2 size={13} /> {isBase || followsBase ? 'PADRÃO' : `Herda de ${sourceName(ch.inherit_from ?? '')}`}
                   </span>
                 )}
-                {!isBase && hasBase && (
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[color:var(--sll-b-brand-border)] px-3 py-1.5 text-sm font-semibold">
-                    <input
-                      type="checkbox" className={checkCls} disabled={!canEdit || bn}
-                      checked={followsBase} onChange={(e) => togglePadrao(e.target.checked)}
-                    />
-                    Padrão
-                  </label>
+                {canEdit && !!ch.inherit_from && (
+                  <button type="button" disabled={bn} onClick={() => setConfirm({ from: null })} className={sllBtnGhost}>Desvincular e editar separado</button>
                 )}
-                {ch.inherit_from && !followsBase && (
-                  <>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]">
-                      <Link2 size={13} /> Herda de {sourceName(ch.inherit_from)}
-                    </span>
-                    {canEdit && (
-                      <button type="button" disabled={bn} onClick={() => setConfirm({ from: null })} className={sllBtnGhost}>Desvincular e editar separado</button>
-                    )}
-                  </>
-                )}
-                {!ch.inherit_from && !isBase && !physical && (
-                  <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-1 text-xs font-bold text-[color:var(--sll-b-tx-400)]">Configuração própria</span>
-                )}
-                {canEdit && !isBase && !followsBase && sources.length > 0 && (
+                {canEdit && !physical && !isBase && !ch.inherit_from && sources.length > 0 && (
                   <select
                     className={sllFieldCls + ' w-56 cursor-pointer'} disabled={bn} value=""
                     onChange={(e) => { if (e.target.value) setConfirm({ from: e.target.value }); }}
@@ -331,14 +311,14 @@ export default function ChannelsConfigPage() {
                 )}
               </div>
 
-              <div className="flex items-start gap-3">
+              <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
-                  <ChannelGatewayPicker storeId={storeId} channel={ch.channel} inheritFrom={ch.inherit_from} canEdit={canEdit} disabled={bn} />
+                  <ChannelGatewayPicker storeId={storeId} channel={ch.channel} inheritFrom={ch.inherit_from} canEdit={canEdit} disabled={bn} compact />
                 </div>
                 {physical ? (
-                  <button type="button" onClick={() => setPayOpen(true)} className={sllBtnPrimary + ' mt-6 shrink-0'}>{payBtnLabel}</button>
+                  <button type="button" onClick={() => setPayOpen(true)} className={sllBtnPrimary + ' shrink-0'}>{payBtnLabel}</button>
                 ) : (
-                  <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnPrimary + ' mt-6 shrink-0'}>{payBtnLabel}</Link>
+                  <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}`} className={sllBtnPrimary + ' shrink-0'}>{payBtnLabel}</Link>
                 )}
               </div>
 

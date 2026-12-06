@@ -12,9 +12,11 @@ interface Props {
   inheritFrom: string | null;
   canEdit: boolean;
   disabled?: boolean;
+  /** Mostra so o select (sem rotulo), para ficar na mesma linha do botao. */
+  compact?: boolean;
 }
 
-export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, canEdit, disabled }: Props) {
+export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, canEdit, disabled, compact = false }: Props) {
   const [gws, setGws] = useState<StoreGateway[]>([]);
   const [map, setMap] = useState<Record<string, string | null>>({});
   const [loading, setLoading] = useState(true);
@@ -31,7 +33,8 @@ export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, ca
 
   useEffect(() => { void load(); }, [load, channel]);
 
-  if (loading) return <Loader2 size={16} className="mt-3 animate-spin text-[color:var(--sll-b-brand)]" />;
+  const wrap = compact ? '' : 'mt-3 ';
+  if (loading) return <Loader2 size={16} className={wrap + 'animate-spin text-[color:var(--sll-b-brand)]'} />;
   const integrated = gws.filter((g) => g.enabled && g.has_secret);
   const curGw = map[channel] ?? '';
   if (integrated.length === 0 && !curGw) return null;
@@ -39,7 +42,7 @@ export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, ca
   if (inheritFrom) {
     const g = map[inheritFrom] ?? null;
     return (
-      <p className="mt-3 text-xs text-[color:var(--sll-b-tx-400)]">
+      <p className={wrap + 'text-xs text-[color:var(--sll-b-tx-400)]'}>
         Gateway: {g ? gatewayName(g) : 'nenhum (usa as taxas do cartão do canal)'}, igual ao do canal de origem.
       </p>
     );
@@ -57,14 +60,25 @@ export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, ca
     finally { setBusy(false); }
   };
 
+  const select = (
+    <select
+      className={sllFieldCls + (compact ? ' w-full' : ' w-64') + ' cursor-pointer'}
+      disabled={!canEdit || busy || !!disabled}
+      value={cur}
+      onChange={(e) => void change(e.target.value)}
+    >
+      <option value="">Nenhum (taxas do cartão do canal)</option>
+      {cur && !integrated.some((g) => g.provider === cur) && <option value={cur}>{gatewayName(cur)} (não integrado)</option>}
+      {integrated.map((g) => <option key={g.provider} value={g.provider}>{gatewayName(g.provider)}</option>)}
+    </select>
+  );
+
+  if (compact) return select;
+
   return (
     <div className="mt-3 flex flex-wrap items-center gap-3">
       <span className="text-sm font-semibold text-[color:var(--sll-p-text)]">Gateway deste canal</span>
-      <select className={sllFieldCls + ' w-64 cursor-pointer'} disabled={!canEdit || busy || !!disabled} value={cur} onChange={(e) => void change(e.target.value)}>
-        <option value="">Nenhum (taxas do cartão do canal)</option>
-        {cur && !integrated.some((g) => g.provider === cur) && <option value={cur}>{gatewayName(cur)} (não integrado)</option>}
-        {integrated.map((g) => <option key={g.provider} value={g.provider}>{gatewayName(g.provider)}</option>)}
-      </select>
+      {select}
       {busy && <Loader2 size={16} className="animate-spin text-[color:var(--sll-b-brand)]" />}
     </div>
   );
