@@ -29,6 +29,8 @@ import ChannelPaymentMapCard from '../components/ChannelPaymentMapCard';
 import ChannelInstallModal from '../components/ChannelInstallModal';
 import DeleteChannelModal from '../components/DeleteChannelModal';
 
+const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
+
 const boxCls = 'rounded-2xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-4 shadow-sm';
 
 const isPhysicalRow = (c: Pick<ChannelRow, 'channel' | 'kind'>) => c.kind === 'physical' || c.channel.startsWith('pdv');
