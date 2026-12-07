@@ -172,7 +172,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     <SllModal
       open
       onOpenChange={(o) => { if (!o && !busy) onClose(); }}
-      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={40} />}
+      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={72} />}
       size="lg"
       footer={(
         <>
@@ -204,17 +204,27 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
               : `O ${item.name} não informa as taxas. Preencha abaixo para o Financeiro calcular o valor líquido de cada venda.`}
           </p>
 
+          {isAsaas && exp && (
+            <p className="sll-caption">As validades abaixo valem para o canal padrão de pagamentos. Os demais canais ajustam a sua em Canais.</p>
+          )}
+
           <MethodRow title="Pix" on={f.pix} onToggle={(v) => set({ pix: v })} disabled={ro}>
-            {fromGw ? null : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <SllField label="Taxa (%)">{feeInp(f.pixPct, (s) => set({ pixPct: s }))}</SllField>
-                <SllField label="Taxa fixa por transação (R$)">{feeInp(f.pixFix, (s) => set({ pixFix: s }))}</SllField>
-              </div>
-            )}
-            {isAsaas && exp && (
-              <ExpirationCard bare title="Validade do Pix" hint="Tempo que o cliente tem para pagar o Pix do Asaas. Depois do vencimento, o pedido aguarda mais 5 minutos (tolerância) antes de ser cancelado e ter o estoque liberado. Se o pagamento chegar nesse intervalo, a venda é concluída normalmente."
-                minutes={exp.pix_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, pix_min: m } : x))} />
-            )}
+            {(!fromGw || (isAsaas && exp)) ? (
+              <>
+                {fromGw ? null : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <SllField label="Taxa (%)">{feeInp(f.pixPct, (s) => set({ pixPct: s }))}</SllField>
+                    <SllField label="Taxa fixa por transação (R$)">{feeInp(f.pixFix, (s) => set({ pixFix: s }))}</SllField>
+                  </div>
+                )}
+                {isAsaas && exp && (
+                  <div className={cn(!fromGw && 'mt-3', 'border-t border-[color:var(--sll-tbl-border)] pt-3')}>
+                    <ExpirationCard bare title="Validade do Pix" hint="Tempo que o cliente tem para pagar o Pix do Asaas. Depois do vencimento, o pedido aguarda mais 5 minutos (tolerância) antes de ser cancelado e ter o estoque liberado. Se o pagamento chegar nesse intervalo, a venda é concluída normalmente."
+                      minutes={exp.pix_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, pix_min: m } : x))} />
+                  </div>
+                )}
+              </>
+            ) : null}
           </MethodRow>
 
           <MethodRow title="Cartão de crédito" on={f.credit} onToggle={(v) => set({ credit: v })} disabled={ro}>
@@ -240,6 +250,12 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
                 </div>
               </>
             )}
+            {isAsaas && exp && (
+              <div className="mt-3 border-t border-[color:var(--sll-tbl-border)] pt-3">
+                <ExpirationCard bare title="Validade do link de cartão" hint="Tempo que o cliente tem para pagar pelo link de cartão. Depois disso a cobrança expira."
+                  minutes={exp.card_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))} />
+              </div>
+            )}
           </MethodRow>
 
           <MethodRow title="Cartão de débito" on={f.debit} onToggle={(v) => set({ debit: v })} disabled={ro}>
@@ -249,23 +265,16 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
           </MethodRow>
 
           <MethodRow title="Boleto" on={f.boleto} onToggle={(v) => set({ boleto: v })} disabled={ro}>
-            {fromGw ? null : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <SllField label="Taxa (%)">{feeInp(f.bolPct, (s) => set({ bolPct: s }))}</SllField>
-                <SllField label="Taxa fixa por transação (R$)">{feeInp(f.bolFix, (s) => set({ bolFix: s }))}</SllField>
-              </div>
-            )}
-          </MethodRow>
-
-          {isAsaas && (
-            <>
-              <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />
-              {exp && (
-                <>
-                  <p className="sll-caption">As validades abaixo e a do Pix valem para o canal padrão de pagamentos. Os demais canais ajustam a sua em Canais.</p>
-                  <ExpirationCard title="Validade do link de cartão" hint="Tempo que o cliente tem para pagar pelo link de cartão. Depois disso a cobrança expira."
-                    minutes={exp.card_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))} />
-                  <section className="rounded-xl border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm">
+            {(!fromGw || (isAsaas && exp)) ? (
+              <>
+                {fromGw ? null : (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <SllField label="Taxa (%)">{feeInp(f.bolPct, (s) => set({ bolPct: s }))}</SllField>
+                    <SllField label="Taxa fixa por transação (R$)">{feeInp(f.bolFix, (s) => set({ bolFix: s }))}</SllField>
+                  </div>
+                )}
+                {isAsaas && exp && (
+                  <div className={cn(!fromGw && 'mt-3', 'border-t border-[color:var(--sll-tbl-border)] pt-3')}>
                     <h3 className="sll-th">Validade do boleto</h3>
                     <p className="sll-caption mb-3 mt-1">Prazo em dias. O boleto vence às 23:59 do último dia e depois a cobrança é cancelada e a reserva de estoque é liberada.</p>
                     <div className="max-w-[12rem]">
@@ -275,11 +284,13 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
                           onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, '') || 0); setExp((x) => (x ? { ...x, boleto_days: v } : x)); }} />
                       </SllField>
                     </div>
-                  </section>
-                </>
-              )}
-            </>
-          )}
+                  </div>
+                )}
+              </>
+            ) : null}
+          </MethodRow>
+
+          {isAsaas && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}
         </div>
       )}
     </SllModal>

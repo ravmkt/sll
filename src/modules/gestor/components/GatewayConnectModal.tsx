@@ -42,7 +42,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
     <SllModal
       open
       onOpenChange={(o) => { if (!o && !busy) onClose(); }}
-      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={40} />}
+      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={72} />}
       size="md"
       footer={(
         <>

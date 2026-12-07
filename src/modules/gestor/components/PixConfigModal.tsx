@@ -188,7 +188,7 @@ export default function PixConfigModal({ open, storeId, channel, onClose, onSave
               </SllField>
             </div>
             <p className="text-xs text-[color:var(--sll-b-tx-400)]">
-              Vale para o Pix manual: o cliente paga direto na sua chave, pelo QR Code gerado no PDV. Prazo de 5 minutos a 30 dias. O Pix cobrado por um gateway (como o Asaas) segue a validade configurada no card do próprio gateway.
+              Vale para o Pix manual: o cliente paga direto na sua chave, pelo QR Code gerado no PDV.
             </p>
 
             {canSave && (
