@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Loader2, Settings2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useLoja } from '@/contexts/LojaContext';
+import { cn } from '@/lib/utils';
+import { SllPageHeader } from '@/components/sll/SllPageHeader';
+import { sllBtnPrimary } from '@/components/sll/SllModal';
+import { showError } from '@/utils/toast';
+import { getFinConfig } from '../services/financeiro';
+import { DEFAULT_GATEWAY_SETTINGS, getGatewaySettings, listGateways } from '../services/financeiroGateways';
+import type { GatewaySettings, StoreGateway } from '../services/financeiroGateways';
+import { GATEWAY_CATALOG, gatewayItem } from '../services/gatewayCatalog';
+import type { GatewayCatalogItem } from '../services/gatewayCatalog';
+import { resolveBaseChannel } from '../services/meiosPagamento';
+import GatewayConfigModal from '../components/GatewayConfigModal';
+import GatewayConnectModal from '../components/GatewayConnectModal';
+import GatewayLogo from '../components/GatewayLogo';
+
+const cardCls = 'flex h-full flex-col gap-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm';
+const okChip = 'rounded-full border border-[color:var(--sll-success)] bg-[color:color-mix(in_srgb,var(--sll-success)_10%,transparent)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-success)]';
+const mutedChip = 'rounded-full border border-[color:var(--sll-border)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-text-muted)]';
+const warnChip = 'rounded-full border border-[color:var(--sll-warning)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-warning)]';
+
+type CardProps = {
+  item: GatewayCatalogItem;
+  gw: StoreGateway | undefined;
+  st: GatewaySettings;
+  canEdit: boolean;
+  onConnect: () => void;
+  onConfig: () => void;
+};
+
+function GatewayCard({ item, gw, st, canEdit, onConnect, onConfig }: CardProps) {
+  const head = (chip: React.ReactNode, sub?: string) => (
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex items-center gap-3">
+        <GatewayLogo file={item.logo} name={item.name} size={52} />
+        <div>
+          <h3 className="sll-card-title">{item.name}</h3>
+          {sub && <p className="sll-caption">{sub}</p>}
+        </div>
+      </div>
+      {chip}
+    </div>
+  );
+
+  if (item.status === 'soon') {
+    return <div className={cn(cardCls, 'opacity-60')}>{head(<span className={mutedChip}>Em breve</span>)}<p className="sll-caption">Integração em preparação.</p></div>;
+  }
+
+  if (!gw?.has_secret) {
+    const inner = (
+      <>
+        {head(<span className={mutedChip}>Não integrado</span>)}
+        <p className="sll-caption">{item.desc}</p>
+        <p className="sll-caption font-semibold">{canEdit ? 'Clique no card para integrar' : 'Só quem tem permissão de edição integra'}</p>
+      </>
+    );
+    return canEdit ? (
+      <button type="button" onClick={onConnect}
+        className={cn(cardCls, 'w-full cursor-pointer text-left transition hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]')}>
+        {inner}
+      </button>
+    ) : <div className={cardCls}>{inner}</div>;
+  }
+
+  const methods: [boolean, string][] = [[st.pix_enabled, 'Pix'], [st.credit_enabled, 'Crédito'], [st.debit_enabled, 'Débito'], [st.boleto_enabled, 'Boleto']];
+  const on = methods.filter(([v]) => v).map(([, l]) => l);
+  return (
+    <div className={cardCls}>
+      {head(
+        gw.enabled ? <span className={okChip}>Conectado</span> : <span className={warnChip}>Inativo</span>,
+        gw.mode === 'live' ? 'Produção' : 'Teste',
+      )}
+      <div className="flex min-h-[1.5rem] flex-wrap gap-1.5">
+        {on.length === 0 && <span className={warnChip}>Nenhuma forma ativa</span>}
+        {on.map((l) => <span key={l} className={mutedChip}>{l}</span>)}
+        {st.credit_enabled && st.max_interest_free > 1 && <span className={mutedChip}>até {st.max_interest_free}x sem juros</span>}
+      </div>
+      <p className="sll-caption">{item.feesFromGateway ? 'Taxas informadas pelo gateway.' : 'Taxas preenchidas manualmente.'}</p>
+      <div className="mt-auto">
+        <button type="button" onClick={onConfig} className={sllBtnPrimary}><Settings2 size={15} />{canEdit ? 'Configurar' : 'Ver configuração'}</button>
+      </div>
+    </div>
+  );
+}
+
+export default function MeiosPagamentoPage() {
+  const { storeId, loading: lojaLoading } = useLoja();
+  const canalRef = useRef('');
+  const [canal, setCanal] = useState('');
+  const [canEdit, setCanEdit] = useState(false);
+  const [gws, setGws] = useState<StoreGateway[]>([]);
+  const [cfgs, setCfgs] = useState<Record<string, GatewaySettings>>({});
+  const [loading, setLoading] = useState(true);
+  const [connectFor, setConnectFor] = useState<string | null>(null);
+  const [configFor, setConfigFor] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!storeId) { setLoading(false); return; }
+    try {
+      const base = canalRef.current || await resolveBaseChannel(storeId);
+      canalRef.current = base;
+      setCanal(base);
+      const [g, s, f] = await Promise.all([listGateways(storeId), getGatewaySettings(storeId), getFinConfig(storeId, base)]);
+      setGws(g); setCfgs(s); setCanEdit(f.can_edit);
+    } catch (e) {
+      showError((e as Error).message || 'Erro ao carregar os meios de pagamento.');
+    } finally {
+      setLoading(false);
+    }
+  }, [storeId]);
+
+  useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
+
+  if (loading || lojaLoading || !storeId) {
+    return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>;
+  }
+
+  const connectItem = connectFor ? gatewayItem(connectFor) : undefined;
+  const configItem = configFor ? gatewayItem(configFor) : undefined;
+  const configGw = configFor ? gws.find((g) => g.provider === configFor) : undefined;
+
+  return (
+    <div className="space-y-4">
+      <SllPageHeader
+        title="Meios de pagamento"
+        subtitle="Integre quantos gateways quiser. Depois de integrado, clique em Configurar para definir formas de pagamento, parcelas e taxas."
+      />
+
+      {!canEdit && (
+        <p className="rounded-xl border border-[color:var(--sll-warning)] bg-[color:var(--sll-surface-2)] px-4 py-2 text-sm font-medium text-[color:var(--sll-text)]">
+          Você pode ver estas configurações, mas só o dono e quem tem permissão de edição em Configurações altera.
+        </p>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {GATEWAY_CATALOG.map((item) => (
+          <GatewayCard
+            key={item.provider}
+            item={item}
+            gw={gws.find((g) => g.provider === item.provider)}
+            st={cfgs[item.provider] ?? DEFAULT_GATEWAY_SETTINGS}
+            canEdit={canEdit}
+            onConnect={() => setConnectFor(item.provider)}
+            onConfig={() => setConfigFor(item.provider)}
+          />
+        ))}
+      </div>
+
+      <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm">
+        <h3 className="sll-card-title">Pix da loja, descontos e prazos de recebimento</h3>
+        <p className="sll-caption mb-3 mt-1">Chave Pix manual, desconto por forma de pagamento e prazo de recebimento continuam na tela de regras por canal.</p>
+        <Link to="/dashboard/modules/gestor/meios-pagamento?legado=1" className="sll-link text-sm">Abrir regras por canal</Link>
+      </section>
+
+      {connectItem && (
+        <GatewayConnectModal
+          storeId={storeId}
+          canal={canal}
+          item={connectItem}
+          registered={gws.some((g) => g.provider === connectItem.provider)}
+          onClose={() => setConnectFor(null)}
+          onConnected={(p) => { setConnectFor(null); void load().then(() => setConfigFor(p)); }}
+        />
+      )}
+
+      {configItem && configGw && (
+        <GatewayConfigModal
+          key={configItem.provider}
+          storeId={storeId}
+          canal={canal}
+          canEdit={canEdit}
+          item={configItem}
+          gateway={configGw}
+          initial={cfgs[configItem.provider] ?? DEFAULT_GATEWAY_SETTINGS}
+          onClose={() => setConfigFor(null)}
+          onSaved={() => { setConfigFor(null); void load(); }}
+        />
+      )}
+    </div>
+  );
+}
