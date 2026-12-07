@@ -34,7 +34,7 @@ function GatewayCard({ item, gw, st, canEdit, onConnect, onConfig }: CardProps) 
   const head = (chip: React.ReactNode, sub?: string) => (
     <div className="flex items-start justify-between gap-3">
       <div className="flex items-center gap-3">
-        <GatewayLogo file={item.logo} name={item.name} size={52} />
+        <GatewayLogo provider={item.provider} file={item.logo} name={item.name} size={52} />
         <div>
           <h3 className="sll-card-title">{item.name}</h3>
           {sub && <p className="sll-caption">{sub}</p>}
