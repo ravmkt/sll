@@ -172,7 +172,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     <SllModal
       open
       onOpenChange={(o) => { if (!o && !busy) onClose(); }}
-      title={<span className="flex items-center gap-3"><GatewayLogo file={item.logo} name={item.name} size={36} />Configurar {item.name}</span>}
+      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={40} />}
       size="lg"
       footer={(
         <>
@@ -259,7 +259,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
               {exp && (
                 <>
                   <p className="sll-caption">A validade abaixo vale para o canal padrão de pagamentos. Os demais canais ajustam a sua em Canais.</p>
-                  <ExpirationCard title="Validade do Pix" hint="Tempo que o cliente tem para pagar o Pix. Após o vencimento há tolerância de 5 minutos antes do cancelamento. Depois disso a cobrança expira e a reserva de estoque é liberada."
+                  <ExpirationCard title="Validade do Pix" hint="Tempo que o cliente tem para pagar o Pix do Asaas. Depois do vencimento, o pedido aguarda mais 5 minutos (tolerância) antes de ser cancelado e ter o estoque liberado. Se o pagamento chegar nesse intervalo, a venda é concluída normalmente."
                     minutes={exp.pix_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, pix_min: m } : x))} />
                   <ExpirationCard title="Validade do link de cartão" hint="Tempo que o cliente tem para pagar pelo link de cartão. Depois disso a cobrança expira."
                     minutes={exp.card_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))} />

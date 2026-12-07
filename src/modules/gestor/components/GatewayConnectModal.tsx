@@ -42,7 +42,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
     <SllModal
       open
       onOpenChange={(o) => { if (!o && !busy) onClose(); }}
-      title={<span className="flex items-center gap-3"><GatewayLogo file={item.logo} name={item.name} size={36} />Integrar {item.name}</span>}
+      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={40} />}
       size="md"
       footer={(
         <>
