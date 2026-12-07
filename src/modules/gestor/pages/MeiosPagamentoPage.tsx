@@ -23,7 +23,7 @@ const warnChip = 'rounded-full border border-[color:var(--sll-warning)] px-2.5 p
 function GatewayLogoBig({ provider, name, dim }: { provider: string; name: string; dim?: boolean }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
-    return <span className="text-xl font-extrabold text-[color:var(--sll-p-text)]">{name}</span>;
+    return <span className="text-2xl font-extrabold text-[color:var(--sll-p-text)]">{name}</span>;
   }
   return (
     <img
@@ -31,7 +31,7 @@ function GatewayLogoBig({ provider, name, dim }: { provider: string; name: strin
       alt={name}
       loading="lazy"
       onError={() => setFailed(true)}
-      className={cn('max-h-14 max-w-[60%] object-contain', dim && 'opacity-60 grayscale')}
+      className={cn('max-h-20 max-w-[80%] object-contain', dim && 'opacity-60 grayscale')}
     />
   );
 }
@@ -47,7 +47,7 @@ type CardProps = {
 
 function GatewayCard({ item, gw, st, canEdit, onConnect, onConfig }: CardProps) {
   const top = (chip: React.ReactNode, dim?: boolean) => (
-    <div className="relative flex min-h-[4.5rem] items-center justify-center">
+    <div className="relative flex min-h-[6.5rem] items-center justify-center">
       <GatewayLogoBig provider={item.provider} name={item.name} dim={dim} />
       <span className="absolute right-0 top-0">{chip}</span>
     </div>
