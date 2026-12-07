@@ -14,6 +14,7 @@ import type { GatewayCatalogItem } from '../services/gatewayCatalog';
 import { resolveBaseChannel } from '../services/meiosPagamento';
 import GatewayConfigModal from '../components/GatewayConfigModal';
 import GatewayConnectModal from '../components/GatewayConnectModal';
+import PixConfigModal from '../components/PixConfigModal';
 
 const cardCls = 'flex h-full flex-col gap-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm';
 const okChip = 'rounded-full border border-[color:var(--sll-success)] bg-[color:color-mix(in_srgb,var(--sll-success)_10%,transparent)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-success)]';
@@ -95,6 +96,26 @@ function GatewayCard({ item, gw, st, canEdit, onConnect, onConfig }: CardProps) 
     </div>
   );
 }
+type PixCardProps = { hasKey: boolean; canEdit: boolean; onOpen: () => void };
+
+function PixCard({ hasKey, canEdit, onOpen }: PixCardProps) {
+  return (
+    <div className={cardCls}>
+      <div className="relative flex min-h-[6.5rem] items-center justify-center">
+        <GatewayLogoBig provider="pix" name="Pix" />
+        <span className="absolute right-0 top-0">
+          {hasKey ? <span className={okChip}>Chave cadastrada</span> : <span className={warnChip}>Sem chave</span>}
+        </span>
+      </div>
+      <p className="sll-caption">Chave Pix da loja e validade do Pix por chave (QR manual).</p>
+      <div className="mt-auto flex justify-center">
+        <button type="button" onClick={onOpen} className={sllBtnPrimary}>
+          <Settings2 size={15} />{canEdit ? 'Configurar' : 'Ver configura\u00e7\u00e3o'}
+        </button>
+      </div>
+    </div>
+  );
+}
 export default function MeiosPagamentoPage() {
   const { storeId, loading: lojaLoading } = useLoja();
   const canalRef = useRef('');
@@ -105,6 +126,8 @@ export default function MeiosPagamentoPage() {
   const [loading, setLoading] = useState(true);
   const [connectFor, setConnectFor] = useState<string | null>(null);
   const [configFor, setConfigFor] = useState<string | null>(null);
+  const [pixOpen, setPixOpen] = useState(false);
+  const [hasPixKey, setHasPixKey] = useState(false);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -114,6 +137,8 @@ export default function MeiosPagamentoPage() {
       setCanal(base);
       const [g, s, f] = await Promise.all([listGateways(storeId), getGatewaySettings(storeId), getFinConfig(storeId, base)]);
       setGws(g); setCfgs(s); setCanEdit(f.can_edit);
+      const pk = (f.settings as Record<string, unknown> | undefined)?.pix_key;
+      setHasPixKey(typeof pk === 'string' && pk.trim() !== '');
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar os meios de pagamento.');
     } finally {
@@ -145,6 +170,7 @@ export default function MeiosPagamentoPage() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <PixCard hasKey={hasPixKey} canEdit={canEdit} onOpen={() => setPixOpen(true)} />
         {GATEWAY_CATALOG.map((item) => (
           <GatewayCard
             key={item.provider}
@@ -159,8 +185,8 @@ export default function MeiosPagamentoPage() {
       </div>
 
       <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm">
-        <h3 className="sll-card-title">Pix da loja, descontos e prazos de recebimento</h3>
-        <p className="sll-caption mb-3 mt-1">Chave Pix manual, desconto por forma de pagamento e prazo de recebimento continuam na tela de regras por canal.</p>
+        <h3 className="sll-card-title">Descontos e prazos de recebimento</h3>
+        <p className="sll-caption mb-3 mt-1">Desconto por forma de pagamento e prazo de recebimento continuam na tela de regras por canal.</p>
         <Link to="/dashboard/modules/gestor/meios-pagamento?legado=1" className="sll-link text-sm">Abrir regras por canal</Link>
       </section>
 
@@ -173,6 +199,10 @@ export default function MeiosPagamentoPage() {
           onClose={() => setConnectFor(null)}
           onConnected={(p) => { setConnectFor(null); void load().then(() => setConfigFor(p)); }}
         />
+      )}
+
+      {pixOpen && (
+        <PixConfigModal open={pixOpen} storeId={storeId} channel={canal} onClose={() => setPixOpen(false)} onSaved={() => { void load(); }} />
       )}
 
       {configItem && configGw && (

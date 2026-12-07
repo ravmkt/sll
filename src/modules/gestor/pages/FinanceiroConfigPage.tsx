@@ -20,6 +20,7 @@ import AsaasWebhookPanel from '../components/AsaasWebhookPanel';
 import ExpirationCard from '../components/ExpirationCard';
 import { expiryError, getPaymentExpiry, savePaymentExpiry } from '../services/financeiro';
 import type { PayExpiry } from '../services/financeiro';
+import { normalizePix } from '../services/pixKey';
 
 type GwKey = 'pagarme' | 'asaas';
 type GwState = { exists: boolean; enabled: boolean; mode: 'test' | 'live'; has_secret: boolean };
@@ -92,20 +93,7 @@ function toForm(c: FinConfig): Form {
   };
 }
 
-function normalizePix(type: string, raw: string): string | null {
-  const v = raw.trim();
-  if (type === 'cpf') { const d = digitsOf(v); return d.length === 11 ? d : null; }
-  if (type === 'cnpj') { const d = digitsOf(v); return d.length === 14 ? d : null; }
-  if (type === 'email') { const e = v.toLowerCase(); return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : null; }
-  if (type === 'phone') {
-    const d = digitsOf(v);
-    if (d.length === 10 || d.length === 11) return '+55' + d;
-    if ((d.length === 12 || d.length === 13) && d.startsWith('55')) return '+' + d;
-    return null;
-  }
-  if (type === 'random') return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : null;
-  return null;
-}
+
 
 function build(f: Form): { error: string } | { payload: FinPayload } {
   const maxI = Number(f.settings.max_installments);
