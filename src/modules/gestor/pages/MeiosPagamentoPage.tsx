@@ -14,12 +14,27 @@ import type { GatewayCatalogItem } from '../services/gatewayCatalog';
 import { resolveBaseChannel } from '../services/meiosPagamento';
 import GatewayConfigModal from '../components/GatewayConfigModal';
 import GatewayConnectModal from '../components/GatewayConnectModal';
-import GatewayLogo from '../components/GatewayLogo';
 
 const cardCls = 'flex h-full flex-col gap-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm';
 const okChip = 'rounded-full border border-[color:var(--sll-success)] bg-[color:color-mix(in_srgb,var(--sll-success)_10%,transparent)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-success)]';
 const mutedChip = 'rounded-full border border-[color:var(--sll-border)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-text-muted)]';
 const warnChip = 'rounded-full border border-[color:var(--sll-warning)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-warning)]';
+
+function GatewayLogoBig({ provider, name, dim }: { provider: string; name: string; dim?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return <span className="text-xl font-extrabold text-[color:var(--sll-p-text)]">{name}</span>;
+  }
+  return (
+    <img
+      src={`/assets/platforms/gate-${provider}.png`}
+      alt={name}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className={cn('max-h-14 max-w-[60%] object-contain', dim && 'opacity-60 grayscale')}
+    />
+  );
+}
 
 type CardProps = {
   item: GatewayCatalogItem;
@@ -31,27 +46,26 @@ type CardProps = {
 };
 
 function GatewayCard({ item, gw, st, canEdit, onConnect, onConfig }: CardProps) {
-  const head = (chip: React.ReactNode, sub?: string) => (
-    <div className="flex items-start justify-between gap-3">
-      <div className="flex items-center gap-3">
-        <GatewayLogo provider={item.provider} file={item.logo} name={item.name} size={52} />
-        <div>
-          <h3 className="sll-card-title">{item.name}</h3>
-          {sub && <p className="sll-caption">{sub}</p>}
-        </div>
-      </div>
-      {chip}
+  const top = (chip: React.ReactNode, dim?: boolean) => (
+    <div className="relative flex min-h-[4.5rem] items-center justify-center">
+      <GatewayLogoBig provider={item.provider} name={item.name} dim={dim} />
+      <span className="absolute right-0 top-0">{chip}</span>
     </div>
   );
 
   if (item.status === 'soon') {
-    return <div className={cn(cardCls, 'opacity-60')}>{head(<span className={mutedChip}>Em breve</span>)}<p className="sll-caption">Integração em preparação.</p></div>;
+    return (
+      <div className={cardCls}>
+        {top(<span className={mutedChip}>Em breve</span>, true)}
+        <p className="sll-caption">Integração em preparação.</p>
+      </div>
+    );
   }
 
   if (!gw?.has_secret) {
     const inner = (
       <>
-        {head(<span className={mutedChip}>Não integrado</span>)}
+        {top(<span className={mutedChip}>Não integrado</span>)}
         <p className="sll-caption">{item.desc}</p>
         <p className="sll-caption font-semibold">{canEdit ? 'Clique no card para integrar' : 'Só quem tem permissão de edição integra'}</p>
       </>
@@ -68,23 +82,19 @@ function GatewayCard({ item, gw, st, canEdit, onConnect, onConfig }: CardProps) 
   const on = methods.filter(([v]) => v).map(([, l]) => l);
   return (
     <div className={cardCls}>
-      {head(
-        gw.enabled ? <span className={okChip}>Conectado</span> : <span className={warnChip}>Inativo</span>,
-        gw.mode === 'live' ? 'Produção' : 'Teste',
-      )}
+      {top(gw.enabled ? <span className={okChip}>Conectado</span> : <span className={warnChip}>Inativo</span>)}
       <div className="flex min-h-[1.5rem] flex-wrap gap-1.5">
         {on.length === 0 && <span className={warnChip}>Nenhuma forma ativa</span>}
         {on.map((l) => <span key={l} className={mutedChip}>{l}</span>)}
         {st.credit_enabled && st.max_interest_free > 1 && <span className={mutedChip}>até {st.max_interest_free}x sem juros</span>}
       </div>
       <p className="sll-caption">{item.feesFromGateway ? 'Taxas informadas pelo gateway.' : 'Taxas preenchidas manualmente.'}</p>
-      <div className="mt-auto">
+      <div className="mt-auto flex justify-center">
         <button type="button" onClick={onConfig} className={sllBtnPrimary}><Settings2 size={15} />{canEdit ? 'Configurar' : 'Ver configuração'}</button>
       </div>
     </div>
   );
 }
-
 export default function MeiosPagamentoPage() {
   const { storeId, loading: lojaLoading } = useLoja();
   const canalRef = useRef('');
