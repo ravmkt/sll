@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Settings2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
@@ -183,12 +182,6 @@ export default function MeiosPagamentoPage() {
           />
         ))}
       </div>
-
-      <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm">
-        <h3 className="sll-card-title">Descontos e prazos de recebimento</h3>
-        <p className="sll-caption mb-3 mt-1">Desconto por forma de pagamento e prazo de recebimento continuam na tela de regras por canal.</p>
-        <Link to="/dashboard/modules/gestor/meios-pagamento?legado=1" className="sll-link text-sm">Abrir regras por canal</Link>
-      </section>
 
       {connectItem && (
         <GatewayConnectModal
