@@ -127,7 +127,7 @@ export default function PixConfigModal({ open, storeId, channel, onClose, onSave
       <div className="w-full max-w-xl rounded-2xl border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-bg)] p-5 shadow-xl">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-extrabold text-[color:var(--sll-p-text)]"><GatewayLogo bare provider="pix" name="Pix" size={32} /></h3>
+            <h3 className="text-base font-extrabold text-[color:var(--sll-p-text)]"><GatewayLogo bare provider="pix" name="Pix" size={44} /></h3>
             <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">
               Chave geral da loja e validade da cobrança Pix por chave.
             </p>

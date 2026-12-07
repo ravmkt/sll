@@ -63,6 +63,8 @@ function MethodRow({ title, on, onToggle, disabled, children }: { title: string;
 export default function GatewayConfigModal({ storeId, canal, canEdit, item, gateway, initial, onClose, onSaved }: Props) {
   const fromGw = !!item.feesFromGateway;
   const isAsaas = item.provider === 'asaas';
+  // Gateways com validade propria (Pix, link de cartao, boleto). Hoje so o Asaas.
+  const supportsExpiry = isAsaas;
   const [f, setF] = useState<Form>({
     pix: initial.pix_enabled, debit: initial.debit_enabled, credit: initial.credit_enabled, boleto: initial.boleto_enabled,
     maxI: String(initial.max_installments), free: String(initial.max_interest_free), minV: str(initial.min_installment_value),
@@ -89,18 +91,20 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
         })
         .catch((e: Error) => { if (!off) { showError(e.message || 'Erro ao carregar as taxas.'); setReady(true); } });
     }
-    if (isAsaas && canal) {
+    if (supportsExpiry && canal) {
       void getPaymentExpiry(storeId, canal)
         .then((x) => { if (!off) { setExp(x); setExpBase(x); } })
         .catch(() => { if (!off) { setExp(null); setExpBase(null); } });
     }
     return () => { off = true; };
-  }, [storeId, canal, item.provider, fromGw, isAsaas]);
+  }, [storeId, canal, item.provider, fromGw, supportsExpiry]);
 
   const set = (patch: Partial<Form>) => setF((p) => ({ ...p, ...patch }));
   const ro = !canEdit || busy;
   const maxN = Math.min(24, Math.max(0, Number.isInteger(Number(f.maxI)) ? Number(f.maxI) : 0));
   const expDirty = !!exp && !!expBase && JSON.stringify(exp) !== JSON.stringify(expBase);
+  const expOn = supportsExpiry ? exp : null;
+  const expLocked = !expOn?.can_edit || busy;
   const feeInp = (v: string, on: (s: string) => void, ph = '0') => (
     <input className={sllFieldCls + ' text-center'} inputMode="decimal" disabled={ro} placeholder={ph} value={v} onChange={(e) => on(e.target.value)} />
   );
@@ -168,11 +172,51 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     }
   };
 
+  const pixBody = (!fromGw || expOn) ? (
+    <div className="space-y-3">
+      {!fromGw && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SllField label="Taxa (%)">{feeInp(f.pixPct, (s) => set({ pixPct: s }))}</SllField>
+          <SllField label="Taxa fixa por transação (R$)">{feeInp(f.pixFix, (s) => set({ pixFix: s }))}</SllField>
+        </div>
+      )}
+      {expOn && (
+        <ExpirationCard bare title="Validade do Pix"
+          hint={`Tempo que o cliente tem para pagar o Pix do ${item.name}. Depois do vencimento, o pedido aguarda mais 5 minutos (tolerância) antes de ser cancelado e ter o estoque liberado. Se o pagamento chegar nesse intervalo, a venda é concluída normalmente.`}
+          minutes={expOn.pix_min} disabled={expLocked} onChange={(m) => setExp((x) => (x ? { ...x, pix_min: m } : x))} />
+      )}
+    </div>
+  ) : null;
+
+  const boletoBody = (!fromGw || expOn) ? (
+    <div className="space-y-3">
+      {!fromGw && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SllField label="Taxa (%)">{feeInp(f.bolPct, (s) => set({ bolPct: s }))}</SllField>
+          <SllField label="Taxa fixa por transação (R$)">{feeInp(f.bolFix, (s) => set({ bolFix: s }))}</SllField>
+        </div>
+      )}
+      {expOn && (
+        <div className="border-t border-[color:var(--sll-tbl-border)] pt-3">
+          <h3 className="sll-th">Validade do boleto</h3>
+          <p className="sll-caption mb-3 mt-1">Prazo em dias. O boleto vence às 23:59 do último dia e depois a cobrança é cancelada e a reserva de estoque é liberada.</p>
+          <div className="max-w-[12rem]">
+            <SllField label="Prazo (1 a 30 dias)">
+              <input className={sllFieldCls + ' text-center'} inputMode="numeric" maxLength={2} disabled={expLocked}
+                value={expOn.boleto_days > 0 ? String(expOn.boleto_days) : ''}
+                onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, '') || 0); setExp((x) => (x ? { ...x, boleto_days: v } : x)); }} />
+            </SllField>
+          </div>
+        </div>
+      )}
+    </div>
+  ) : null;
+
   return (
     <SllModal
       open
       onOpenChange={(o) => { if (!o && !busy) onClose(); }}
-      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={72} />}
+      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={44} />}
       size="lg"
       footer={(
         <>
@@ -198,33 +242,14 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
             <Switch on={active} onChange={setActive} disabled={ro} />
           </div>
 
-          <p className="sll-caption">
+          <p className="rounded-xl border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] p-3 text-sm font-bold text-[color:var(--sll-text)]">
             {fromGw
               ? `O ${item.name} informa a taxa real de cada cobrança, então não há taxas para preencher. Aqui você escolhe as formas de pagamento e as parcelas sem juros.`
               : `O ${item.name} não informa as taxas. Preencha abaixo para o Financeiro calcular o valor líquido de cada venda.`}
           </p>
 
-          {isAsaas && exp && (
-            <p className="sll-caption">As validades abaixo valem para o canal padrão de pagamentos. Os demais canais ajustam a sua em Canais.</p>
-          )}
-
           <MethodRow title="Pix" on={f.pix} onToggle={(v) => set({ pix: v })} disabled={ro}>
-            {(!fromGw || (isAsaas && exp)) ? (
-              <>
-                {fromGw ? null : (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <SllField label="Taxa (%)">{feeInp(f.pixPct, (s) => set({ pixPct: s }))}</SllField>
-                    <SllField label="Taxa fixa por transação (R$)">{feeInp(f.pixFix, (s) => set({ pixFix: s }))}</SllField>
-                  </div>
-                )}
-                {isAsaas && exp && (
-                  <div className={cn(!fromGw && 'mt-3', 'border-t border-[color:var(--sll-tbl-border)] pt-3')}>
-                    <ExpirationCard bare title="Validade do Pix" hint="Tempo que o cliente tem para pagar o Pix do Asaas. Depois do vencimento, o pedido aguarda mais 5 minutos (tolerância) antes de ser cancelado e ter o estoque liberado. Se o pagamento chegar nesse intervalo, a venda é concluída normalmente."
-                      minutes={exp.pix_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, pix_min: m } : x))} />
-                  </div>
-                )}
-              </>
-            ) : null}
+            {pixBody}
           </MethodRow>
 
           <MethodRow title="Cartão de crédito" on={f.credit} onToggle={(v) => set({ credit: v })} disabled={ro}>
@@ -250,13 +275,13 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
                 </div>
               </>
             )}
-            {isAsaas && exp && (
-              <div className="mt-3 border-t border-[color:var(--sll-tbl-border)] pt-3">
-                <ExpirationCard bare title="Validade do link de cartão" hint="Tempo que o cliente tem para pagar pelo link de cartão. Depois disso a cobrança expira."
-                  minutes={exp.card_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))} />
-              </div>
-            )}
           </MethodRow>
+
+          {expOn && f.credit && (
+            <ExpirationCard rowTitle title="Validade do link de cartão"
+              hint="Tempo que o cliente tem para pagar pelo link de cartão. Depois disso a cobrança expira."
+              minutes={expOn.card_min} disabled={expLocked} onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))} />
+          )}
 
           <MethodRow title="Cartão de débito" on={f.debit} onToggle={(v) => set({ debit: v })} disabled={ro}>
             {fromGw ? null : (
@@ -265,29 +290,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
           </MethodRow>
 
           <MethodRow title="Boleto" on={f.boleto} onToggle={(v) => set({ boleto: v })} disabled={ro}>
-            {(!fromGw || (isAsaas && exp)) ? (
-              <>
-                {fromGw ? null : (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <SllField label="Taxa (%)">{feeInp(f.bolPct, (s) => set({ bolPct: s }))}</SllField>
-                    <SllField label="Taxa fixa por transação (R$)">{feeInp(f.bolFix, (s) => set({ bolFix: s }))}</SllField>
-                  </div>
-                )}
-                {isAsaas && exp && (
-                  <div className={cn(!fromGw && 'mt-3', 'border-t border-[color:var(--sll-tbl-border)] pt-3')}>
-                    <h3 className="sll-th">Validade do boleto</h3>
-                    <p className="sll-caption mb-3 mt-1">Prazo em dias. O boleto vence às 23:59 do último dia e depois a cobrança é cancelada e a reserva de estoque é liberada.</p>
-                    <div className="max-w-[12rem]">
-                      <SllField label="Prazo (1 a 30 dias)">
-                        <input className={sllFieldCls + ' text-center'} inputMode="numeric" maxLength={2} disabled={!exp.can_edit || busy}
-                          value={exp.boleto_days > 0 ? String(exp.boleto_days) : ''}
-                          onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, '') || 0); setExp((x) => (x ? { ...x, boleto_days: v } : x)); }} />
-                      </SllField>
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : null}
+            {boletoBody}
           </MethodRow>
 
           {isAsaas && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}

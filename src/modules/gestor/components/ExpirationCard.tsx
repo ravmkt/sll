@@ -16,9 +16,19 @@ function human(m: number): string {
   return `${m} minuto(s)`;
 }
 
-interface Props { title: string; hint: string; minutes: number; onChange: (minutes: number) => void; disabled?: boolean; bare?: boolean }
+interface Props {
+  title: string;
+  hint: string;
+  minutes: number;
+  onChange: (minutes: number) => void;
+  disabled?: boolean;
+  /** Sem borda nem fundo: usado dentro de outro card (ex.: card do Pix). */
+  bare?: boolean;
+  /** Card proprio com o titulo na mesma fonte dos cards de forma de pagamento. */
+  rowTitle?: boolean;
+}
 
-export default function ExpirationCard({ title, hint, minutes, onChange, disabled, bare }: Props) {
+export default function ExpirationCard({ title, hint, minutes, onChange, disabled, bare, rowTitle }: Props) {
   const [unit, setUnit] = useState<Unit>(bestUnit(minutes));
   const [amount, setAmount] = useState<string>(String(minutes / MULT[bestUnit(minutes)]));
 
@@ -38,13 +48,17 @@ export default function ExpirationCard({ title, hint, minutes, onChange, disable
     onChange(a === '' ? 0 : Number(a) * MULT[u]);
   };
   const bad = minutes < MIN || minutes > MAX;
-  const Wrapper = bare ? 'div' : 'section';
+
+  const wrap = bare
+    ? 'border-t border-[color:var(--sll-tbl-border)] pt-3'
+    : rowTitle
+      ? 'rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3'
+      : 'rounded-xl border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm';
+  const titleCls = rowTitle ? 'font-semibold text-[color:var(--sll-text)]' : 'sll-th';
 
   return (
-    <Wrapper className={bare
-      ? 'mt-1 border-t border-[color:var(--sll-tbl-border)] pt-3'
-      : 'rounded-xl border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm'}>
-      <h3 className="sll-th">{title}</h3>
+    <section className={wrap}>
+      <h3 className={titleCls}>{title}</h3>
       <p className="sll-caption mb-3 mt-1">{hint}</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <SllField label="Prazo">
@@ -63,6 +77,6 @@ export default function ExpirationCard({ title, hint, minutes, onChange, disable
             : `Equivale a ${human(minutes)}.`}
         </div>
       </div>
-    </Wrapper>
+    </section>
   );
 }
