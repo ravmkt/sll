@@ -187,7 +187,7 @@ export default function PixConfigModal({ open, storeId, channel, onClose, onSave
               </SllField>
             </div>
             <p className="text-xs text-[color:var(--sll-b-tx-400)]">
-              A validade vale para o Pix por chave (QR manual). De 5 minutos a 30 dias. Pix pelo gateway usa o prazo do próprio gateway.
+              A validade vale para o Pix por chave (QR manual). De 5 minutos a 30 dias. Após o vencimento, o Pix pelo gateway tem tolerância de 5 minutos antes de o pedido ser cancelado. Pix pelo gateway usa o prazo do próprio gateway.
             </p>
 
             {canSave && (

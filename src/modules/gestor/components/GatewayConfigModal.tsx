@@ -259,7 +259,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
               {exp && (
                 <>
                   <p className="sll-caption">A validade abaixo vale para o canal padrão de pagamentos. Os demais canais ajustam a sua em Canais.</p>
-                  <ExpirationCard title="Validade do Pix" hint="Tempo que o cliente tem para pagar o Pix. Depois disso a cobrança expira e a reserva de estoque é liberada."
+                  <ExpirationCard title="Validade do Pix" hint="Tempo que o cliente tem para pagar o Pix. Após o vencimento há tolerância de 5 minutos antes do cancelamento. Depois disso a cobrança expira e a reserva de estoque é liberada."
                     minutes={exp.pix_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, pix_min: m } : x))} />
                   <ExpirationCard title="Validade do link de cartão" hint="Tempo que o cliente tem para pagar pelo link de cartão. Depois disso a cobrança expira."
                     minutes={exp.card_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))} />

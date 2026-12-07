@@ -19,6 +19,7 @@ type Props = {
 type Tone = 'info' | 'error';
 
 const POLL_MS = 4000;
+const PIX_GRACE_MS = 5 * 60 * 1000;
 
 const clock = (s: number): string => {
   const d = Math.floor(s / 86400);
@@ -130,9 +131,14 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
   // tempo esgotado (Pix e cartao): cancela sozinho. Boleto nunca cancela por tempo aqui.
   useEffect(() => {
     if (isBoleto || left !== 0 || finished.current || expiring.current) return;
-    expiring.current = true;
-    void doCancelRef.current('Tempo esgotado. A cobrança foi cancelada e o estoque reservado foi devolvido.', 'error');
-  }, [left, isBoleto]);
+    // Pix: tolerancia de 5 min apos o vencimento (o polling segue detectando o pagamento)
+    const h = window.setTimeout(() => {
+      if (finished.current || expiring.current) return;
+      expiring.current = true;
+      void doCancelRef.current('Tempo esgotado. A cobrança foi cancelada e o estoque reservado foi devolvido.', 'error');
+    }, isPix ? PIX_GRACE_MS : 0);
+    return () => window.clearTimeout(h);
+  }, [left, isBoleto, isPix]);
 
   // boleto: concluir a venda e deixar o pedido pendente
   const keep = () => {
@@ -193,6 +199,11 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
             </button>
           )}
 
+          {isPix && (
+            <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+              Pagamentos até 5 minutos após o vencimento ainda são aceitos.
+            </p>
+          )}
           {isBoleto && (
             <div className="space-y-3">
               {charge.boletoLine ? (

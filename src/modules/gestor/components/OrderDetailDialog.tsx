@@ -184,6 +184,27 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
           <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>
         ) : (
           <div className="space-y-4">
+            {o.internal_note?.includes('ALERTA: pago ap') && (
+              <div
+                role="alert"
+                className="rounded-lg border border-[color:var(--sll-danger)] bg-[color:color-mix(in_srgb,var(--sll-danger)_10%,transparent)] p-3 text-[color:var(--sll-p-text)]"
+              >
+                <p className="text-sm font-semibold">Pagamento recebido após o cancelamento</p>
+                <p className="mt-1 text-xs">
+                  {o.internal_note
+                    .split('\n')
+                    .find((l) => l.includes('ALERTA: pago ap'))
+                    ?.replace('ALERTA: ', '')}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setReopenOpen(true)}
+                  className="mt-2 rounded-md border border-[color:var(--sll-danger)] px-3 py-1 text-xs font-medium text-[color:var(--sll-p-text)]"
+                >
+                  Reabrir pedido
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <OrderStatusBadge status={state} pickup={pickup} />
               <Pill>{PAYMENT_LABEL[o.payment_status] || o.payment_status || 'Sem pagamento'}</Pill>
