@@ -16,9 +16,9 @@ function human(m: number): string {
   return `${m} minuto(s)`;
 }
 
-interface Props { title: string; hint: string; minutes: number; onChange: (minutes: number) => void; disabled?: boolean }
+interface Props { title: string; hint: string; minutes: number; onChange: (minutes: number) => void; disabled?: boolean; bare?: boolean }
 
-export default function ExpirationCard({ title, hint, minutes, onChange, disabled }: Props) {
+export default function ExpirationCard({ title, hint, minutes, onChange, disabled, bare }: Props) {
   const [unit, setUnit] = useState<Unit>(bestUnit(minutes));
   const [amount, setAmount] = useState<string>(String(minutes / MULT[bestUnit(minutes)]));
 
@@ -38,9 +38,12 @@ export default function ExpirationCard({ title, hint, minutes, onChange, disable
     onChange(a === '' ? 0 : Number(a) * MULT[u]);
   };
   const bad = minutes < MIN || minutes > MAX;
+  const Wrapper = bare ? 'div' : 'section';
 
   return (
-    <section className="rounded-xl border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm">
+    <Wrapper className={bare
+      ? 'mt-1 border-t border-[color:var(--sll-tbl-border)] pt-3'
+      : 'rounded-xl border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm'}>
       <h3 className="sll-th">{title}</h3>
       <p className="sll-caption mb-3 mt-1">{hint}</p>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -60,6 +63,6 @@ export default function ExpirationCard({ title, hint, minutes, onChange, disable
             : `Equivale a ${human(minutes)}.`}
         </div>
       </div>
-    </section>
+    </Wrapper>
   );
 }

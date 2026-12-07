@@ -211,6 +211,10 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
                 <SllField label="Taxa fixa por transação (R$)">{feeInp(f.pixFix, (s) => set({ pixFix: s }))}</SllField>
               </div>
             )}
+            {isAsaas && exp && (
+              <ExpirationCard bare title="Validade do Pix" hint="Tempo que o cliente tem para pagar o Pix do Asaas. Depois do vencimento, o pedido aguarda mais 5 minutos (tolerância) antes de ser cancelado e ter o estoque liberado. Se o pagamento chegar nesse intervalo, a venda é concluída normalmente."
+                minutes={exp.pix_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, pix_min: m } : x))} />
+            )}
           </MethodRow>
 
           <MethodRow title="Cartão de crédito" on={f.credit} onToggle={(v) => set({ credit: v })} disabled={ro}>
@@ -258,9 +262,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
               <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />
               {exp && (
                 <>
-                  <p className="sll-caption">A validade abaixo vale para o canal padrão de pagamentos. Os demais canais ajustam a sua em Canais.</p>
-                  <ExpirationCard title="Validade do Pix" hint="Tempo que o cliente tem para pagar o Pix do Asaas. Depois do vencimento, o pedido aguarda mais 5 minutos (tolerância) antes de ser cancelado e ter o estoque liberado. Se o pagamento chegar nesse intervalo, a venda é concluída normalmente."
-                    minutes={exp.pix_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, pix_min: m } : x))} />
+                  <p className="sll-caption">As validades abaixo e a do Pix valem para o canal padrão de pagamentos. Os demais canais ajustam a sua em Canais.</p>
                   <ExpirationCard title="Validade do link de cartão" hint="Tempo que o cliente tem para pagar pelo link de cartão. Depois disso a cobrança expira."
                     minutes={exp.card_min} disabled={!exp.can_edit || busy} onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))} />
                   <section className="rounded-xl border border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-bg)] p-4 shadow-sm">
