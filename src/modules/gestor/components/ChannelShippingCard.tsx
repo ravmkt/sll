@@ -1,199 +1,230 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, FileSpreadsheet, Loader2, Plus, Truck } from 'lucide-react';
-import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
+import { ExternalLink, FileSpreadsheet, Gift, Loader2, Plus, Trash2, Truck } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { brl } from '../services/clientes';
 import { getChannelShipping, setChannelShipping } from '../services/canaisConfig';
-import type { ChannelShippingData } from '../services/canaisConfig';
 import {
-  listShippingOptions, listShippingTables, saveShippingOptions,
+  listFreeShippingRules, listShippingOptions, listShippingTables,
 } from '../services/logisticaFrete';
-import type { ShippingTable } from '../services/logisticaFrete';
 import { getMelhorEnvioConnection } from '../services/melhorEnvio';
-import type { MelhorEnvioConnection } from '../services/melhorEnvio';
 
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 
+type FreightCategory = 'fixed' | 'pickup' | 'table' | 'free' | 'integration';
+
+type CatalogFreightItem = {
+  id: string;
+  label: string;
+  category: FreightCategory;
+  badge: string;
+  detail: string;
+  linked: boolean;
+};
+
 type Props = { storeId: string | null; channel: string; canEdit: boolean };
 
+// ID deterministico para representar a integracao Melhor Envio na lista de vinculos por canal
+const MELHOR_ENVIO_LINK_ID = '00000000-0000-0000-0000-000000000001';
+
 export default function ChannelShippingCard({ storeId, channel, canEdit }: Props) {
-  const [data, setData] = useState<ChannelShippingData | null>(null);
-  const [tables, setTables] = useState<ShippingTable[]>([]);
-  const [meConn, setMeConn] = useState<MelhorEnvioConnection | null>(null);
+  const [items, setItems] = useState<CatalogFreightItem[] | null>(null);
+  const [editable, setEditable] = useState(canEdit);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Modal de adicao rapida de frete no canal
-  const [addOpen, setAddOpen] = useState(false);
-  const [label, setLabel] = useState('');
-  const [valueStr, setValueStr] = useState('0,00');
-  const [useIntegrationDays, setUseIntegrationDays] = useState(false);
-  const [savingNew, setSavingNew] = useState(false);
+  // Modal de selecao dos fretes cadastrados em Logistica
+  const [modalOpen, setModalOpen] = useState(false);
+  const [draftSelected, setDraftSelected] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
     if (!storeId) return;
     try {
       setErr(null);
-      const [chShip, tblRes, meRes] = await Promise.all([
+      const [chShip, optRes, tblRes, freeRes, meRes] = await Promise.all([
         getChannelShipping(storeId, channel),
-        listShippingTables(storeId).catch(() => ({ can_edit: false, tables: [] as ShippingTable[] })),
+        listShippingOptions(storeId).catch(() => ({ can_edit: false, options: [] })),
+        listShippingTables(storeId).catch(() => ({ can_edit: false, tables: [] })),
+        listFreeShippingRules(storeId).catch(() => ({ can_edit: false, rules: [] })),
         getMelhorEnvioConnection(storeId).catch(() => null),
       ]);
-      setData(chShip);
-      setTables(tblRes.tables.filter((t) => t.active));
-      setMeConn(meRes && meRes.status !== 'expired' ? meRes : null);
+
+      const disabledSet = new Set(
+        chShip.options.filter((o) => !o.enabled).map((o) => o.id),
+      );
+
+      // Tambem consulta os IDs desabilitados extras (planilhas, frete gratis, integracao) via estado salvo
+      const list: CatalogFreightItem[] = [];
+
+      // 1. Fretes fixos e retiradas ativos
+      for (const o of optRes.options) {
+        if (!o.id || !o.active) continue;
+        const isPickup = o.kind === 'pickup';
+        const daysTxt =
+          o.days_min != null || o.days_max != null
+            ? o.days_min != null && o.days_max != null && o.days_min !== o.days_max
+              ? `${o.days_min} a ${o.days_max} dias`
+              : `${o.days_max ?? o.days_min} dia(s)`
+            : o.use_integration_days
+              ? 'Prazo da integração'
+              : null;
+
+        list.push({
+          id: o.id,
+          label: o.label,
+          category: isPickup ? 'pickup' : 'fixed',
+          badge: isPickup ? 'RETIRADA' : 'FRETE FIXO',
+          detail: [daysTxt, brl(o.value)].filter(Boolean).join(' · '),
+          linked: !disabledSet.has(o.id),
+        });
+      }
+
+      // 2. Fretes por planilha ativos
+      for (const t of tblRes.tables) {
+        if (!t.id || !t.active) continue;
+        list.push({
+          id: t.id,
+          label: t.name,
+          category: 'table',
+          badge: 'PLANILHA',
+          detail: `${t.rates} faixa(s)`,
+          linked: !disabledSet.has(t.id),
+        });
+      }
+
+      // 3. Regras de Frete Gratis ativas
+      const activeFreeRules = freeRes.rules.filter((r) => r.active && r.id);
+      for (const r of activeFreeRules) {
+        if (!r.id) continue;
+        list.push({
+          id: r.id,
+          label: r.name,
+          category: 'free',
+          badge: 'FRETE GRÁTIS',
+          detail: `Mínimo ${brl(r.min_order)}`,
+          linked: !disabledSet.has(r.id),
+        });
+      }
+
+      // 4. Integracao Melhor Envio (se conectada)
+      if (meRes && meRes.status !== 'expired') {
+        list.push({
+          id: MELHOR_ENVIO_LINK_ID,
+          label: 'Melhor Envio (Correios e transportadoras)',
+          category: 'integration',
+          badge: 'INTEGRAÇÃO',
+          detail: 'Cotação automática',
+          linked: !disabledSet.has(MELHOR_ENVIO_LINK_ID),
+        });
+      }
+
+      setItems(list);
+      setEditable(canEdit && chShip.can_edit);
     } catch (e) {
-      setData(null);
+      setItems(null);
       setErr((e as Error).message);
     }
-  }, [storeId, channel]);
+  }, [storeId, channel, canEdit]);
 
-  useEffect(() => { setData(null); void load(); }, [load]);
+  useEffect(() => { setItems(null); void load(); }, [load]);
 
-  const toggle = async (id: string, enabled: boolean) => {
-    if (!storeId || !data) return;
-    const prev = data;
-    const next = data.options.map((o) => (o.id === id ? { ...o, enabled } : o));
-    setData({ ...data, options: next });
+  const linkedItems = useMemo(() => (items ?? []).filter((i) => i.linked), [items]);
+
+  const openLinkModal = () => {
+    if (!items) return;
+    setDraftSelected(new Set(items.filter((i) => i.linked).map((i) => i.id)));
+    setModalOpen(true);
+  };
+
+  const toggleDraft = (id: string, checked: boolean) => {
+    setDraftSelected((prev) => {
+      const next = new Set(prev);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  };
+
+  const persistSelection = async (selectedIds: Set<string>, successMsg: string) => {
+    if (!storeId || !items) return;
     setBusy(true);
     try {
-      await setChannelShipping(storeId, channel, next.filter((o) => !o.enabled).map((o) => o.id));
-      showSuccess('Fretes do canal salvos.');
+      const disabledIds = items.filter((i) => !selectedIds.has(i.id)).map((i) => i.id);
+      await setChannelShipping(storeId, channel, disabledIds);
+      setItems(items.map((i) => ({ ...i, linked: selectedIds.has(i.id) })));
+      showSuccess(successMsg);
+      setModalOpen(false);
     } catch (e) {
-      setData(prev);
       showError((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
 
-  const openAddModal = () => {
-    setLabel('');
-    setValueStr('0,00');
-    setUseIntegrationDays(false);
-    setAddOpen(true);
-  };
-
-  const submitNewFreight = async () => {
-    if (!storeId || !data) return;
-    const cleanLabel = label.trim();
-    if (!cleanLabel) { showError('Informe o nome do frete.'); return; }
-    const numVal = Number(valueStr.trim().replace(/\./g, '').replace(',', '.'));
-    if (!Number.isFinite(numVal) || numVal < 0) { showError('Informe um valor válido (use 0 para retirada ou grátis).'); return; }
-
-    setSavingNew(true);
-    try {
-      const current = await listShippingOptions(storeId);
-      const saved = await saveShippingOptions(storeId, [
-        ...current.options,
-        {
-          id: null,
-          label: cleanLabel,
-          value: Math.round(numVal * 100) / 100,
-          active: true,
-          kind: 'fixed',
-          use_integration_days: useIntegrationDays,
-          scope: 'all',
-          states: [],
-          cep_ranges: [],
-          except_states: [],
-          except_cep_ranges: [],
-        },
-      ]);
-
-      const created = saved.options.find((o) => o.label.toLowerCase() === cleanLabel.toLowerCase());
-      const disabledIds = data.options.filter((o) => !o.enabled).map((o) => o.id);
-      if (created?.id) {
-        await setChannelShipping(storeId, channel, disabledIds.filter((id) => id !== created.id));
-      }
-
-      showSuccess(`Frete "${cleanLabel}" adicionado ao canal.`);
-      setAddOpen(false);
-      await load();
-    } catch (e) {
-      showError((e as Error).message);
-    } finally {
-      setSavingNew(false);
-    }
+  const unlinkOne = async (id: string) => {
+    if (!items) return;
+    const next = new Set(linkedItems.filter((i) => i.id !== id).map((i) => i.id));
+    await persistSelection(next, 'Frete desvinculado deste canal.');
   };
 
   if (err) return <p className="text-xs text-[color:var(--sll-b-tx-400)]">{err}</p>;
-  if (!data) return <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /></div>;
+  if (!items) return <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /></div>;
 
-  const editable = canEdit && data.can_edit;
-  const hasAny = data.options.length > 0 || tables.length > 0 || !!meConn;
+  const groups: { key: FreightCategory; title: string }[] = [
+    { key: 'fixed', title: 'Frete fixo' },
+    { key: 'pickup', title: 'Retirada' },
+    { key: 'table', title: 'Frete por planilha' },
+    { key: 'free', title: 'Frete Grátis' },
+    { key: 'integration', title: 'Integrações' },
+  ];
+
+  const renderIcon = (cat: FreightCategory) => {
+    if (cat === 'table') return <FileSpreadsheet size={15} className="shrink-0 text-[color:var(--sll-b-brand)]" />;
+    if (cat === 'free') return <Gift size={15} className="shrink-0 text-[color:var(--sll-b-brand)]" />;
+    return <Truck size={15} className="shrink-0 text-[color:var(--sll-b-brand)]" />;
+  };
 
   return (
     <div className="space-y-3">
-      {!hasAny ? (
+      {linkedItems.length === 0 ? (
         <p className="text-sm text-[color:var(--sll-b-tx-400)]">
-          Nenhuma opção de frete cadastrada ainda. Clique em <strong>Adicionar frete</strong> abaixo para criar agora.
+          Nenhum frete vinculado a este canal. Clique em <strong>Adicionar frete</strong> para selecionar os fretes cadastrados em Logística.
         </p>
       ) : (
         <div className="space-y-2">
-          {data.options.map((o) => (
-            <label
-              key={o.id}
-              className="flex cursor-pointer items-center gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-sm"
-            >
-              <input
-                type="checkbox"
-                className={checkCls}
-                disabled={!editable || busy}
-                checked={o.enabled}
-                onChange={(e) => void toggle(o.id, e.target.checked)}
-              />
-              <span className="flex-1 font-semibold text-[color:var(--sll-p-text)]">
-                {o.label}
-                <span className="ml-2 rounded-full border border-[color:var(--sll-b-card-bd)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-tx-400)]">
-                  {o.kind === 'pickup' ? 'RETIRADA' : 'FRETE FIXO'}
-                </span>
-              </span>
-              {(o.days_min != null || o.days_max != null) && (
-                <span className="text-xs text-[color:var(--sll-b-tx-400)]">
-                  {o.days_min != null && o.days_max != null && o.days_min !== o.days_max ? `${o.days_min} a ${o.days_max} dias` : `${o.days_max ?? o.days_min} dia(s)`}
-                </span>
-              )}
-              <span className="font-mono text-[color:var(--sll-p-text)]">{brl(o.value)}</span>
-            </label>
-          ))}
-
-          {tables.map((t) => (
+          {linkedItems.map((item) => (
             <div
-              key={t.id}
-              className="flex items-center gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-100)] px-3 py-2 text-sm"
+              key={item.id}
+              className="flex items-center gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-sm"
             >
-              <FileSpreadsheet size={16} className="shrink-0 text-[color:var(--sll-b-brand)]" />
-              <span className="flex-1 font-semibold text-[color:var(--sll-p-text)]">
-                {t.name}
-                <span className="ml-2 rounded-full bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-brand)]">
-                  PLANILHA ({t.rates} faixas)
+              {renderIcon(item.category)}
+              <span className="min-w-0 flex-1 truncate font-semibold text-[color:var(--sll-p-text)]">
+                {item.label}
+                <span className="ml-2 rounded-full border border-[color:var(--sll-b-card-bd)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-tx-400)]">
+                  {item.badge}
                 </span>
               </span>
-              <span className="text-xs font-semibold text-[color:var(--sll-success)]">Ativa</span>
+              <span className="shrink-0 font-mono text-xs text-[color:var(--sll-b-tx-400)]">{item.detail}</span>
+              {editable && (
+                <button
+                  type="button"
+                  title="Desvincular deste canal"
+                  disabled={busy}
+                  onClick={() => void unlinkOne(item.id)}
+                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
             </div>
           ))}
-
-          {meConn && (
-            <div className="flex items-center gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-100)] px-3 py-2 text-sm">
-              <Truck size={16} className="shrink-0 text-[color:var(--sll-b-brand)]" />
-              <span className="flex-1 font-semibold text-[color:var(--sll-p-text)]">
-                Melhor Envio
-                <span className="ml-2 rounded-full bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-brand)]">
-                  INTEGRAÇÃO
-                </span>
-              </span>
-              <span className="text-xs font-semibold text-[color:var(--sll-success)]">Conectado</span>
-            </div>
-          )}
         </div>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         {editable ? (
-          <button type="button" onClick={openAddModal} className={sllBtnGhost}>
+          <button type="button" disabled={busy} onClick={openLinkModal} className={sllBtnGhost}>
             <Plus size={15} /> Adicionar frete
           </button>
         ) : <span />}
@@ -202,67 +233,81 @@ export default function ChannelShippingCard({ storeId, channel, canEdit }: Props
           to="/dashboard/modules/gestor/logistica"
           className="inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline"
         >
-          Gerenciar todas as regras em Logística <ExternalLink size={12} />
+          Cadastrar fretes em Logística <ExternalLink size={12} />
         </Link>
       </div>
 
-      {addOpen && (
+      {modalOpen && (
         <SllModal
           open
-          onOpenChange={(v) => { if (!v && !savingNew) setAddOpen(false); }}
-          title="Adicionar frete ao canal"
+          onOpenChange={(v) => { if (!v && !busy) setModalOpen(false); }}
+          title="Vincular fretes ao canal"
           size="md"
           footer={(
             <>
-              <button type="button" disabled={savingNew} onClick={() => setAddOpen(false)} className={sllBtnGhost}>
+              <button type="button" disabled={busy} onClick={() => setModalOpen(false)} className={sllBtnGhost}>
                 Cancelar
               </button>
-              <button type="button" disabled={savingNew} onClick={() => void submitNewFreight()} className={sllBtnPrimary}>
-                {savingNew && <Loader2 size={15} className="animate-spin" />}Salvar e ativar
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void persistSelection(draftSelected, 'Fretes vinculados ao canal salvos.')}
+                className={sllBtnPrimary}
+              >
+                {busy && <Loader2 size={15} className="animate-spin" />}Salvar vínculos
               </button>
             </>
           )}
         >
           <div className="space-y-4">
-            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
-              <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
-                Novo frete fixo / retirada
-              </h3>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <SllField label="Nome do frete *">
-                  <input
-                    className={sllFieldCls}
-                    placeholder="Ex.: Motoboy local ou Retirada"
-                    value={label}
-                    onChange={(e) => setLabel(e.target.value)}
-                  />
-                </SllField>
-                <SllField label="Valor fixo (R$) *">
-                  <input
-                    className={sllFieldCls}
-                    inputMode="decimal"
-                    placeholder="0,00"
-                    value={valueStr}
-                    onChange={(e) => setValueStr(e.target.value)}
-                  />
-                </SllField>
-              </div>
+            <p className="sll-caption">
+              Selecione abaixo quais fretes cadastrados em <strong>Configurações &gt; Logística</strong> ficarão disponíveis neste canal.
+            </p>
 
-              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-3 text-sm text-[color:var(--sll-b-tx-100)]">
-                <input
-                  type="checkbox"
-                  className={checkCls + ' mt-0.5'}
-                  checked={useIntegrationDays}
-                  onChange={(e) => setUseIntegrationDays(e.target.checked)}
-                />
-                <span>
-                  <strong className="block font-semibold">Usar prazo de entrega da integração</strong>
-                  <span className="sll-caption block">
-                    Cobra o valor fixo definido acima, mas puxa o prazo estimado da integração ativa.
-                  </span>
-                </span>
-              </label>
-            </section>
+            {items.length === 0 ? (
+              <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 text-center text-sm text-[color:var(--sll-text-muted)]">
+                Nenhum frete ativo cadastrado em Logística ainda.{' '}
+                <Link to="/dashboard/modules/gestor/logistica" className="font-semibold text-[color:var(--sll-b-brand)] hover:underline">
+                  Ir para Logística
+                </Link>
+              </div>
+            ) : (
+              groups.map((g) => {
+                const groupItems = items.filter((i) => i.category === g.key);
+                if (groupItems.length === 0) return null;
+                return (
+                  <section
+                    key={g.key}
+                    className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm"
+                  >
+                    <h3 className="mb-2.5 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
+                      {g.title}
+                    </h3>
+                    <div className="space-y-2">
+                      {groupItems.map((it) => (
+                        <label
+                          key={it.id}
+                          className="flex cursor-pointer items-center gap-3 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2.5 text-sm transition hover:border-[color:var(--sll-b-brand)]"
+                        >
+                          <input
+                            type="checkbox"
+                            className={checkCls}
+                            checked={draftSelected.has(it.id)}
+                            onChange={(e) => toggleDraft(it.id, e.target.checked)}
+                          />
+                          <span className="min-w-0 flex-1 truncate font-semibold text-[color:var(--sll-b-tx-100)]">
+                            {it.label}
+                          </span>
+                          <span className="shrink-0 font-mono text-xs text-[color:var(--sll-text-muted)]">
+                            {it.detail}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })
+            )}
           </div>
         </SllModal>
       )}
