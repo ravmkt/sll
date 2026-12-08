@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Copy, Gift, Loader2, MapPin, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Gift, Loader2, MapPin, Plus, Settings2, Trash2 } from 'lucide-react';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
@@ -111,18 +111,21 @@ const emptyStateForm = (): StateRuleForm => ({
   cepRanges: [],
 });
 
+const closedRegions = (): Record<RegionKey, boolean> => ({
+  norte: false,
+  nordeste: false,
+  centro_oeste: false,
+  sudeste: false,
+  sul: false,
+});
+
 export default function FreteGratisCard({ storeId, canEdit }: Props) {
   const [byUf, setByUf] = useState<Record<string, StateRuleForm>>(() =>
     Object.fromEntries(ALL_STATES.map((s) => [s.uf, emptyStateForm()])),
   );
   const [baseSnapshot, setBaseSnapshot] = useState('');
-  const [openRegions, setOpenRegions] = useState<Record<RegionKey, boolean>>({
-    norte: false,
-    nordeste: false,
-    centro_oeste: false,
-    sudeste: false,
-    sul: true,
-  });
+  const [modalOpen, setModalOpen] = useState(false);
+  const [openRegions, setOpenRegions] = useState<Record<RegionKey, boolean>>(closedRegions);
   const [services, setServices] = useState<ServiceOption[]>([]);
   const [editable, setEditable] = useState(canEdit);
   const [loading, setLoading] = useState(true);
@@ -138,7 +141,6 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
         getShippingCatalog(storeId).catch(() => null),
       ]);
 
-      // Monta opcoes de servico/planilha elegiveis (IDs UUID validos)
       const svcMap = new Map<string, string>();
       for (const o of optRes?.options ?? []) {
         if (o.id) svcMap.set(o.id, `Frete fixo · ${o.label}`);
@@ -151,7 +153,6 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
       }
       setServices(Array.from(svcMap.entries()).map(([id, label]) => ({ id, label })));
 
-      // Mapeia regras salvas para cada UF
       const map: Record<string, StateRuleForm> = Object.fromEntries(
         ALL_STATES.map((s) => [s.uf, emptyStateForm()]),
       );
@@ -176,17 +177,6 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
       setByUf(map);
       setBaseSnapshot(JSON.stringify(map));
       setEditable(canEdit && freeRes.can_edit);
-
-      // Abre automaticamente regioes que ja possuem algum estado ativo
-      setOpenRegions((prev) => {
-        const next = { ...prev };
-        for (const reg of REGIONS) {
-          if (reg.states.some((s) => map[s.uf]?.enabled)) {
-            next[reg.key] = true;
-          }
-        }
-        return next;
-      });
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar regras de frete grátis.');
     } finally {
@@ -197,6 +187,24 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
   useEffect(() => { void load(); }, [load]);
 
   const dirty = useMemo(() => JSON.stringify(byUf) !== baseSnapshot, [byUf, baseSnapshot]);
+
+  const activeUfs = useMemo(
+    () => ALL_STATES.filter((s) => byUf[s.uf]?.enabled).map((s) => s.uf),
+    [byUf],
+  );
+
+  const openModal = () => {
+    setOpenRegions(closedRegions());
+    setModalOpen(true);
+  };
+
+  const closeModal = () => {
+    if (saving) return;
+    if (dirty && baseSnapshot) {
+      setByUf(JSON.parse(baseSnapshot) as Record<string, StateRuleForm>);
+    }
+    setModalOpen(false);
+  };
 
   const patchUf = (uf: string, patch: Partial<StateRuleForm>) =>
     setByUf((prev) => ({ ...prev, [uf]: { ...prev[uf], ...patch } }));
@@ -280,6 +288,7 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
       await saveFreeShippingRules(storeId, rulesToSave);
       showSuccess('Regras de frete grátis salvas.');
       await load();
+      setModalOpen(false);
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -292,7 +301,7 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
 
   return (
     <section className={cardCls}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <Gift size={18} className="text-[color:var(--sll-b-brand)]" />
@@ -301,166 +310,181 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
           <p className="sll-caption mt-1">
             Determine os valores mínimos de compra, os serviços elegíveis e as faixas de CEP por região para liberar o frete grátis.
           </p>
+          {!loading && (
+            <p className="mt-1.5 text-xs font-medium text-[color:var(--sll-b-tx-200)]">
+              {activeUfs.length > 0
+                ? `${activeUfs.length} estado(s) com frete grátis ativo: ${activeUfs.join(', ')}.`
+                : 'Nenhum estado com frete grátis ativo no momento.'}
+            </p>
+          )}
         </div>
 
-        {editable && (
-          <div className="flex items-center gap-2">
-            {dirty && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => setByUf(JSON.parse(baseSnapshot) as Record<string, StateRuleForm>)}
-                className={sllBtnGhost}
-              >
-                Descartar
-              </button>
-            )}
-            <button type="button" disabled={!dirty || saving} onClick={() => void save()} className={sllBtnPrimary}>
-              {saving && <Loader2 size={15} className="animate-spin" />}Salvar regras
-            </button>
-          </div>
-        )}
+        <button type="button" disabled={loading} onClick={openModal} className={sllBtnPrimary}>
+          {loading ? <Loader2 size={15} className="animate-spin" /> : <Settings2 size={15} />}
+          {editable ? 'Configurar frete grátis' : 'Ver regras'}
+        </button>
       </div>
 
-      {loading ? (
-        <div className="flex justify-center py-8">
-          <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
-        </div>
-      ) : (
-        <div className="mt-4 space-y-2.5">
-          {REGIONS.map((reg) => {
-            const isOpen = openRegions[reg.key];
-            const activeCount = reg.states.filter((s) => byUf[s.uf]?.enabled).length;
+      {modalOpen && (
+        <SllModal
+          open
+          onOpenChange={(v) => { if (!v) closeModal(); }}
+          title="Gerenciar frete grátis"
+          size="lg"
+          footer={editable ? (
+            <>
+              <button type="button" disabled={saving} onClick={closeModal} className={sllBtnGhost}>
+                Cancelar
+              </button>
+              <button type="button" disabled={!dirty || saving} onClick={() => void save()} className={sllBtnPrimary}>
+                {saving && <Loader2 size={15} className="animate-spin" />}Salvar regras
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={closeModal} className={sllBtnPrimary}>
+              Fechar
+            </button>
+          )}
+        >
+          <div className="space-y-3">
+            <p className="sll-caption">
+              Selecione uma região abaixo para definir a compra mínima, o serviço elegível e eventuais faixas de CEP por estado.
+            </p>
 
-            return (
-              <div
-                key={reg.key}
-                className="overflow-hidden rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]"
-              >
-                <button
-                  type="button"
-                  onClick={() => toggleRegion(reg.key)}
-                  className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[color:var(--sll-surface-2)]"
+            {REGIONS.map((reg) => {
+              const isOpen = openRegions[reg.key];
+              const activeCount = reg.states.filter((s) => byUf[s.uf]?.enabled).length;
+
+              return (
+                <div
+                  key={reg.key}
+                  className="overflow-hidden rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] shadow-sm"
                 >
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-[color:var(--sll-b-tx-100)]">
-                      {reg.title}
-                    </span>
-                    {activeCount > 0 && (
-                      <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
-                        {activeCount} {activeCount === 1 ? 'estado ativo' : 'estados ativos'}
+                  <button
+                    type="button"
+                    onClick={() => toggleRegion(reg.key)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[color:var(--sll-surface-2)]"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-[color:var(--sll-b-tx-100)]">
+                        {reg.title}
                       </span>
-                    )}
-                  </div>
-                  {isOpen ? (
-                    <ChevronDown size={16} className="text-[color:var(--sll-text-muted)]" />
-                  ) : (
-                    <ChevronRight size={16} className="text-[color:var(--sll-text-muted)]" />
-                  )}
-                </button>
-
-                {isOpen && (
-                  <div className="border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-4 py-3">
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[38rem] text-sm">
-                        <thead>
-                          <tr className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
-                            <th className="w-10 py-2 text-left" />
-                            <th className="py-2 text-left">Estado</th>
-                            <th className="w-40 py-2 text-left">Compra mínima</th>
-                            <th className="w-56 py-2 text-left">Serviço / Planilha</th>
-                            <th className="w-28 py-2 text-center">Faixa de CEP</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[color:var(--sll-border)]">
-                          {reg.states.map((st) => {
-                            const f = byUf[st.uf] ?? emptyStateForm();
-                            const cepCount = f.cepRanges.filter((c) => onlyDigits(c.from).length === 8).length;
-
-                            return (
-                              <tr key={st.uf} className={f.enabled ? '' : 'opacity-75'}>
-                                <td className="py-2.5">
-                                  <input
-                                    type="checkbox"
-                                    className={checkCls}
-                                    disabled={!editable}
-                                    checked={f.enabled}
-                                    aria-label={`Ativar frete grátis em ${st.name}`}
-                                    onChange={(e) => patchUf(st.uf, { enabled: e.target.checked })}
-                                  />
-                                </td>
-                                <td className="py-2.5 pr-3">
-                                  <span className="font-semibold text-[color:var(--sll-b-tx-100)]">{st.name}</span>
-                                  <span className="ml-1.5 text-xs text-[color:var(--sll-text-muted)]">({st.uf})</span>
-                                </td>
-                                <td className="py-2.5 pr-3">
-                                  <div className="flex items-center overflow-hidden rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] focus-within:border-[color:var(--sll-b-brand)]">
-                                    <span className="border-r border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-2 text-xs font-semibold text-[color:var(--sll-text-muted)]">
-                                      R$
-                                    </span>
-                                    <input
-                                      className="w-full bg-transparent px-2.5 py-1.5 font-mono text-sm text-[color:var(--sll-text)] outline-none disabled:opacity-60"
-                                      inputMode="decimal"
-                                      disabled={!editable}
-                                      placeholder="0,00"
-                                      value={f.minOrder}
-                                      onChange={(e) => patchUf(st.uf, { minOrder: e.target.value, enabled: true })}
-                                    />
-                                  </div>
-                                </td>
-                                <td className="py-2.5 pr-3">
-                                  <select
-                                    className={sllFieldCls + ' cursor-pointer'}
-                                    disabled={!editable}
-                                    value={f.serviceId}
-                                    onChange={(e) => patchUf(st.uf, { serviceId: e.target.value, enabled: true })}
-                                  >
-                                    <option value="">Frete Padrão (qualquer)</option>
-                                    {services.map((s) => (
-                                      <option key={s.id} value={s.id}>{s.label}</option>
-                                    ))}
-                                  </select>
-                                </td>
-                                <td className="py-2.5 text-center">
-                                  <button
-                                    type="button"
-                                    onClick={() => setCepModalUf(st.uf)}
-                                    title="Configurar faixas de CEP deste estado"
-                                    className={
-                                      'inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition ' +
-                                      (cepCount > 0
-                                        ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-                                        : 'border-[color:var(--sll-b-card-bd)] text-[color:var(--sll-text-muted)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]')
-                                    }
-                                  >
-                                    <MapPin size={13} />
-                                    {cepCount > 0 ? `${cepCount}` : 'Todo UF'}
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                      {activeCount > 0 && (
+                        <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
+                          {activeCount} {activeCount === 1 ? 'estado ativo' : 'estados ativos'}
+                        </span>
+                      )}
                     </div>
-
-                    {editable && reg.states.length > 1 && (
-                      <div className="mt-3 flex justify-end border-t border-[color:var(--sll-border)] pt-2.5">
-                        <button
-                          type="button"
-                          onClick={() => replicateFirstInRegion(reg)}
-                          className={sllBtnGhost + ' !h-8 !px-3 !py-1 text-xs'}
-                        >
-                          <Copy size={13} /> Aplicar mesmo valor e serviço para toda a região {reg.title}
-                        </button>
-                      </div>
+                    {isOpen ? (
+                      <ChevronDown size={16} className="text-[color:var(--sll-text-muted)]" />
+                    ) : (
+                      <ChevronRight size={16} className="text-[color:var(--sll-text-muted)]" />
                     )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                  </button>
+
+                  {isOpen && (
+                    <div className="border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-4 py-3">
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[38rem] text-sm">
+                          <thead>
+                            <tr className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
+                              <th className="w-10 py-2 text-left" />
+                              <th className="py-2 text-left">Estado</th>
+                              <th className="w-40 py-2 text-left">Compra mínima</th>
+                              <th className="w-56 py-2 text-left">Serviço / Planilha</th>
+                              <th className="w-28 py-2 text-center">Faixa de CEP</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[color:var(--sll-border)]">
+                            {reg.states.map((st) => {
+                              const f = byUf[st.uf] ?? emptyStateForm();
+                              const cepCount = f.cepRanges.filter((c) => onlyDigits(c.from).length === 8).length;
+
+                              return (
+                                <tr key={st.uf} className={f.enabled ? '' : 'opacity-75'}>
+                                  <td className="py-2.5">
+                                    <input
+                                      type="checkbox"
+                                      className={checkCls}
+                                      disabled={!editable}
+                                      checked={f.enabled}
+                                      aria-label={`Ativar frete grátis em ${st.name}`}
+                                      onChange={(e) => patchUf(st.uf, { enabled: e.target.checked })}
+                                    />
+                                  </td>
+                                  <td className="py-2.5 pr-3">
+                                    <span className="font-semibold text-[color:var(--sll-b-tx-100)]">{st.name}</span>
+                                    <span className="ml-1.5 text-xs text-[color:var(--sll-text-muted)]">({st.uf})</span>
+                                  </td>
+                                  <td className="py-2.5 pr-3">
+                                    <div className="flex items-center overflow-hidden rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] focus-within:border-[color:var(--sll-b-brand)]">
+                                      <span className="border-r border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-2 text-xs font-semibold text-[color:var(--sll-text-muted)]">
+                                        R$
+                                      </span>
+                                      <input
+                                        className="w-full bg-transparent px-2.5 py-1.5 font-mono text-sm text-[color:var(--sll-text)] outline-none disabled:opacity-60"
+                                        inputMode="decimal"
+                                        disabled={!editable}
+                                        placeholder="0,00"
+                                        value={f.minOrder}
+                                        onChange={(e) => patchUf(st.uf, { minOrder: e.target.value, enabled: true })}
+                                      />
+                                    </div>
+                                  </td>
+                                  <td className="py-2.5 pr-3">
+                                    <select
+                                      className={sllFieldCls + ' cursor-pointer'}
+                                      disabled={!editable}
+                                      value={f.serviceId}
+                                      onChange={(e) => patchUf(st.uf, { serviceId: e.target.value, enabled: true })}
+                                    >
+                                      <option value="">Frete Padrão (qualquer)</option>
+                                      {services.map((s) => (
+                                        <option key={s.id} value={s.id}>{s.label}</option>
+                                      ))}
+                                    </select>
+                                  </td>
+                                  <td className="py-2.5 text-center">
+                                    <button
+                                      type="button"
+                                      onClick={() => setCepModalUf(st.uf)}
+                                      title="Configurar faixas de CEP deste estado"
+                                      className={
+                                        'inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition ' +
+                                        (cepCount > 0
+                                          ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                                          : 'border-[color:var(--sll-b-card-bd)] text-[color:var(--sll-text-muted)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]')
+                                      }
+                                    >
+                                      <MapPin size={13} />
+                                      {cepCount > 0 ? `${cepCount}` : 'Todo UF'}
+                                    </button>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {editable && reg.states.length > 1 && (
+                        <div className="mt-3 flex justify-end border-t border-[color:var(--sll-border)] pt-2.5">
+                          <button
+                            type="button"
+                            onClick={() => replicateFirstInRegion(reg)}
+                            className={sllBtnGhost + ' !h-8 !px-3 !py-1 text-xs'}
+                          >
+                            <Copy size={13} /> Aplicar mesmo valor e serviço para toda a região {reg.title}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </SllModal>
       )}
 
       {cepModalUf && cepStateInfo && cepStateForm && (
