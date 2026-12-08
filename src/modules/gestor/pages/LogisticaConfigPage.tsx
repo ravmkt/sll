@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -14,7 +14,7 @@ import MelhorEnvioCard from '../components/MelhorEnvioCard';
 import FretesVinculosCard from '../components/FretesVinculosCard';
 import FreteRestricoesCard from '../components/FreteRestricoesCard';
 import FreteRegrasGeraisCard from '../components/FreteRegrasGeraisCard';
-import PackageDefaultsCard from '../components/PackageDefaultsCard';
+import PackageDefaultsCard, { type SectionSaveHandle } from '../components/PackageDefaultsCard';
 import PickupDetailsSection from '../components/PickupDetailsSection';
 
 type RegionScope = 'all' | 'states' | 'cep_ranges';
@@ -163,6 +163,11 @@ export default function LogisticaConfigPage() {
   const [canEdit, setCanEdit] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [rev, setRev] = useState(0);
+  const bumpDirty = useCallback(() => setRev((v) => v + 1), []);
+  const restRef = useRef<SectionSaveHandle | null>(null);
+  const pkgRef = useRef<SectionSaveHandle | null>(null);
+  const regrasRef = useRef<SectionSaveHandle | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [isNewModal, setIsNewModal] = useState(false);
 
@@ -184,7 +189,7 @@ export default function LogisticaConfigPage() {
 
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
-  const dirty = useMemo(() => JSON.stringify(rows) !== base, [rows, base]);
+  const dirty = useMemo(() => JSON.stringify(rows) !== base || !!restRef.current?.isDirty() || !!pkgRef.current?.isDirty() || !!regrasRef.current?.isDirty(), [rows, base, rev]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -249,7 +254,6 @@ export default function LogisticaConfigPage() {
     try {
       const saved = await saveShippingOptions(storeId, options);
       apply(saved);
-      showSuccess('Opções de frete salvas.');
       return true;
     } catch (e) {
       showError((e as Error).message);
@@ -259,8 +263,22 @@ export default function LogisticaConfigPage() {
     }
   };
 
-  const save = async () => {
-    await persistOptions(rows);
+  const saveAll = async () => {
+    setSaving(true);
+    try {
+      const okOpts = await persistOptions(rows);
+      if (!okOpts) return;
+      const okRest = (await restRef.current?.save()) ?? true;
+      if (!okRest) return;
+      const okPkg = (await pkgRef.current?.save()) ?? true;
+      if (!okPkg) return;
+      const okRegras = (await regrasRef.current?.save()) ?? true;
+      if (!okRegras) return;
+      bumpDirty();
+      showSuccess('Alterações de logística salvas.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading || lojaLoading) {
@@ -270,7 +288,7 @@ export default function LogisticaConfigPage() {
   const actions = canEdit ? (
     <>
       {dirty && <button type="button" disabled={saving} onClick={() => setRows(JSON.parse(base) as Row[])} className={sllBtnGhost}>Descartar</button>}
-      <button type="button" disabled={!dirty || saving} onClick={() => void save()} className={sllBtnPrimary}>
+      <button type="button" disabled={!dirty || saving} onClick={() => void saveAll()} className={sllBtnPrimary}>
         {saving && <Loader2 size={15} className="animate-spin" />}Salvar alterações
       </button>
     </>
@@ -294,6 +312,7 @@ export default function LogisticaConfigPage() {
   const confirmModal = async () => {
     const ok = await persistOptions(rows);
     if (ok) {
+      showSuccess('Opções de frete salvas.');
       setEditingIndex(null);
       setIsNewModal(false);
     }
@@ -406,7 +425,6 @@ export default function LogisticaConfigPage() {
         )}
       </section>
 
-      {actions && <div className="flex justify-end gap-2">{actions}</div>}
 
       {storeId && <FretePlanilhaCard storeId={storeId} canEdit={canEdit} />}
 
@@ -416,12 +434,14 @@ export default function LogisticaConfigPage() {
 
       {storeId && <FretesVinculosCard storeId={storeId} canEdit={canEdit} />}
 
-      {storeId && <FreteRestricoesCard storeId={storeId} canEdit={canEdit} />}
+      {storeId && <FreteRestricoesCard ref={restRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />}
 
       {storeId && <div className="grid items-stretch gap-4 md:grid-cols-2">
-        <PackageDefaultsCard storeId={storeId} canEdit={canEdit} />
-        <FreteRegrasGeraisCard storeId={storeId} canEdit={canEdit} />
+        <PackageDefaultsCard ref={pkgRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />
+        <FreteRegrasGeraisCard ref={regrasRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />
       </div>}
+
+      {actions && <div className="flex justify-end gap-2 pt-2">{actions}</div>}
 
       {editingRow && (
         <SllModal

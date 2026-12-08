@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from 'react';
 import { Loader2, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
-import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
-import { showError, showSuccess } from '@/utils/toast';
+import { sllBtnGhost } from '@/components/sll/SllModal';
+import { showError } from '@/utils/toast';
 import { getShippingSettings, saveShippingSettings } from '../services/logisticaFrete';
-import type { CepRange, RegionKey, ShippingSettings } from '../services/logisticaFrete';
+import type { CepRange, RegionKey } from '../services/logisticaFrete';
+import type { SectionSaveHandle } from './PackageDefaultsCard';
 
-type Props = { storeId: string; canEdit: boolean };
+type Props = { storeId: string; canEdit: boolean; onDirtyChange?: () => void };
 type TabKey = 'region' | 'state' | 'cep';
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
@@ -39,36 +40,43 @@ const maskCep = (s: string) => {
   return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
 };
 
-export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
+const FreteRestricoesCard = forwardRef<SectionSaveHandle, Props>(function FreteRestricoesCard(
+  { storeId, canEdit, onDirtyChange },
+  ref,
+) {
   const [tab, setTab] = useState<TabKey>('region');
-  const [current, setCurrent] = useState<Omit<ShippingSettings, 'can_edit'> | null>(null);
   const [blockedRegions, setBlockedRegions] = useState<RegionKey[]>([]);
   const [blockedStates, setBlockedStates] = useState<string[]>([]);
   const [blockedCeps, setBlockedCeps] = useState<{ from: string; to: string }[]>([]);
   const [blockMessage, setBlockMessage] = useState('');
+  const [baseStr, setBaseStr] = useState('');
 
   const [editable, setEditable] = useState(canEdit);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+
+  const snapshot = useCallback(
+    (regs: RegionKey[], sts: string[], ceps: { from: string; to: string }[], msg: string) =>
+      JSON.stringify({ regs, sts, ceps, msg }),
+    [],
+  );
 
   const load = useCallback(async () => {
     try {
       const s = await getShippingSettings(storeId);
-      const { can_edit, ...rest } = s;
-      setCurrent(rest);
       const regs = Array.isArray(s.blocked_regions) ? s.blocked_regions : [];
       const sts = Array.isArray(s.blocked_states) ? s.blocked_states : [];
       const ceps = (s.blocked_cep_ranges ?? []).map((c) => ({
         from: maskCep(String(c.from ?? '')),
         to: maskCep(String(c.to ?? '')),
       }));
+      const msg = s.block_message ?? '';
       setBlockedRegions(regs);
       setBlockedStates(sts);
       setBlockedCeps(ceps);
-      setBlockMessage(s.block_message ?? '');
-      setEditable(canEdit && can_edit);
+      setBlockMessage(msg);
+      setBaseStr(snapshot(regs, sts, ceps, msg));
+      setEditable(canEdit && s.can_edit);
 
-      // Abre na primeira aba que ja tiver alguma restricao configurada
       if (regs.length > 0) setTab('region');
       else if (sts.length > 0) setTab('state');
       else if (ceps.length > 0) setTab('cep');
@@ -77,86 +85,87 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [storeId, canEdit]);
+  }, [storeId, canEdit, snapshot]);
 
   useEffect(() => { void load(); }, [load]);
+
+  const isDirty = () =>
+    !loading && editable && snapshot(blockedRegions, blockedStates, blockedCeps, blockMessage) !== baseStr;
 
   const toggleRegion = (key: RegionKey) => {
     setBlockedRegions((prev) =>
       prev.includes(key) ? prev.filter((r) => r !== key) : [...prev, key],
     );
+    onDirtyChange?.();
   };
 
   const toggleState = (uf: string) => {
     setBlockedStates((prev) =>
       prev.includes(uf) ? prev.filter((u) => u !== uf) : [...prev, uf],
     );
+    onDirtyChange?.();
   };
 
-  const save = async () => {
+  const save = async (): Promise<boolean> => {
+    if (!isDirty()) return true;
     const cepRanges: CepRange[] = [];
     for (const c of blockedCeps) {
       const a = onlyDigits(c.from);
       const b = onlyDigits(c.to);
       if (!a && !b) continue;
       if (a.length !== 8 || (b !== '' && b.length !== 8)) {
-        showError('Faixa de CEP inválida: informe 8 dígitos.');
-        return;
+        showError('Restrições: faixa de CEP inválida (informe 8 dígitos).');
+        return false;
       }
       const finalTo = b || a;
       if (Number(a) > Number(finalTo)) {
-        showError('CEP inicial não pode ser maior que o CEP final.');
-        return;
+        showError('Restrições: CEP inicial não pode ser maior que o CEP final.');
+        return false;
       }
       cepRanges.push({ from: a, to: finalTo });
     }
 
-    setSaving(true);
     try {
-      const latest = await getShippingSettings(storeId).catch(() => null);
-      const base = latest ?? current;
+      const latest = await getShippingSettings(storeId);
       const saved = await saveShippingSettings(storeId, {
-        handling_days: base?.handling_days ?? 0,
-        round_up: base?.round_up ?? false,
-        sort_by: base?.sort_by ?? 'price',
+        handling_days: latest.handling_days,
+        round_up: latest.round_up,
+        sort_by: latest.sort_by,
         blocked_regions: blockedRegions,
         blocked_states: blockedStates,
         blocked_cep_ranges: cepRanges,
         block_message: blockMessage.trim(),
       });
-      const { can_edit: _ce, ...rest } = saved;
-      setCurrent(rest);
-      setBlockedRegions(Array.isArray(saved.blocked_regions) ? saved.blocked_regions : []);
-      setBlockedStates(Array.isArray(saved.blocked_states) ? saved.blocked_states : []);
-      setBlockedCeps(saved.blocked_cep_ranges.map((c) => ({ from: maskCep(c.from), to: maskCep(c.to) })));
-      setBlockMessage(saved.block_message);
-      showSuccess('Restrições de entrega salvas.');
+      const regs = Array.isArray(saved.blocked_regions) ? saved.blocked_regions : [];
+      const sts = Array.isArray(saved.blocked_states) ? saved.blocked_states : [];
+      const ceps = saved.blocked_cep_ranges.map((c) => ({ from: maskCep(c.from), to: maskCep(c.to) }));
+      const msg = saved.block_message ?? '';
+      setBlockedRegions(regs);
+      setBlockedStates(sts);
+      setBlockedCeps(ceps);
+      setBlockMessage(msg);
+      setBaseStr(snapshot(regs, sts, ceps, msg));
+      return true;
     } catch (e) {
       showError((e as Error).message);
-    } finally {
-      setSaving(false);
+      return false;
     }
   };
+
+  useImperativeHandle(ref, () => ({ isDirty, save }));
 
   const validCepCount = blockedCeps.filter((c) => onlyDigits(c.from).length === 8).length;
 
   return (
     <section className={cardCls}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <ShieldAlert size={18} className="text-[color:var(--sll-b-brand)]" />
-            <h3 className="sll-card-title">Restrições</h3>
-          </div>
-          <p className="sll-caption mt-1">
-            Bloqueie entregas por região, estado ou faixa de CEP. Escolha abaixo o critério que deseja configurar.
-          </p>
+      <div>
+        <div className="flex items-center gap-2">
+          <ShieldAlert size={18} className="text-[color:var(--sll-b-brand)]" />
+          <h3 className="sll-card-title">Restrições</h3>
         </div>
-        {editable && (
-          <button type="button" disabled={saving || loading} onClick={() => void save()} className={sllBtnPrimary}>
-            {saving && <Loader2 size={15} className="animate-spin" />}Salvar restrições
-          </button>
-        )}
+        <p className="sll-caption mt-1">
+          Bloqueie entregas por região, estado ou faixa de CEP. Escolha abaixo o critério que deseja configurar.
+        </p>
       </div>
 
       {loading ? (
@@ -165,7 +174,6 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
         </div>
       ) : (
         <div className="mt-4 space-y-3">
-          {/* Abas compactas: Por regiao | Por estado | Por faixa de CEP */}
           <div className="flex flex-wrap gap-1.5">
             <button type="button" className={pillCls(tab === 'region')} onClick={() => setTab('region')}>
               Por região{blockedRegions.length > 0 ? ` (${blockedRegions.length})` : ''}
@@ -242,11 +250,12 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
                       disabled={!editable}
                       placeholder="CEP inicial"
                       value={range.from}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setBlockedCeps((prev) =>
                           prev.map((r, j) => (j === idx ? { ...r, from: maskCep(e.target.value) } : r)),
-                        )
-                      }
+                        );
+                        onDirtyChange?.();
+                      }}
                     />
                     <span className="text-sm text-[color:var(--sll-text-muted)]">até</span>
                     <input
@@ -255,17 +264,21 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
                       disabled={!editable}
                       placeholder="CEP final (opcional)"
                       value={range.to}
-                      onChange={(e) =>
+                      onChange={(e) => {
                         setBlockedCeps((prev) =>
                           prev.map((r, j) => (j === idx ? { ...r, to: maskCep(e.target.value) } : r)),
-                        )
-                      }
+                        );
+                        onDirtyChange?.();
+                      }}
                     />
                     {editable && (
                       <button
                         type="button"
                         title="Remover faixa"
-                        onClick={() => setBlockedCeps((prev) => prev.filter((_, j) => j !== idx))}
+                        onClick={() => {
+                          setBlockedCeps((prev) => prev.filter((_, j) => j !== idx));
+                          onDirtyChange?.();
+                        }}
                         className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]"
                       >
                         <Trash2 size={15} />
@@ -278,7 +291,10 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
               {editable && (
                 <button
                   type="button"
-                  onClick={() => setBlockedCeps((prev) => [...prev, { from: '', to: '' }])}
+                  onClick={() => {
+                    setBlockedCeps((prev) => [...prev, { from: '', to: '' }]);
+                    onDirtyChange?.();
+                  }}
                   className={sllBtnGhost + ' mt-2.5'}
                 >
                   <Plus size={15} /> Adicionar faixa de CEP bloqueada
@@ -294,11 +310,16 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
               disabled={!editable}
               placeholder="Ex.: Não realizamos entregas para este CEP / região."
               value={blockMessage}
-              onChange={(e) => setBlockMessage(e.target.value)}
+              onChange={(e) => {
+                setBlockMessage(e.target.value);
+                onDirtyChange?.();
+              }}
             />
           </label>
         </div>
       )}
     </section>
   );
-}
+});
+
+export default FreteRestricoesCard;
