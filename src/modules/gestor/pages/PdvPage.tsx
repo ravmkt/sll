@@ -84,7 +84,7 @@ export default function PdvPage() {
   const rules = useMemo(() => ({ ...rawRules, is_manager: mgr }), [rawRules, mgr]);
 
   const [products, setProducts] = useState<CatalogProduct[]>([]);
-  const [variants, setVariants] = useState>(new Map());
+  const [variants, setVariants] = useState<Map<string, VariantRow[]>>(new Map());
   const [stock, setStock] = useState<StockMap>(new Map());
   const [loading, setLoading] = useState(true);
 
