@@ -49,8 +49,8 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
   const load = useCallback(async () => {
     try {
       const s = await getShippingSettings(storeId);
-      setBlockedRegions(s.blocked_regions);
-      setBlockedStates(s.blocked_states);
+      setBlockedRegions(Array.isArray(s.blocked_regions) ? s.blocked_regions : []);
+      setBlockedStates(Array.isArray(s.blocked_states) ? s.blocked_states : []);
       setBlockedCeps(
         (s.blocked_cep_ranges ?? []).map((c) => ({
           from: maskCep(String(c.from ?? '')),
@@ -118,8 +118,8 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
         blocked_cep_ranges: cepRanges,
         block_message: blockMessage.trim(),
       });
-      setBlockedRegions(saved.blocked_regions);
-      setBlockedStates(saved.blocked_states);
+      setBlockedRegions(Array.isArray(saved.blocked_regions) ? saved.blocked_regions : []);
+      setBlockedStates(Array.isArray(saved.blocked_states) ? saved.blocked_states : []);
       setBlockedCeps(saved.blocked_cep_ranges.map((c) => ({ from: maskCep(c.from), to: maskCep(c.to) })));
       setBlockMessage(saved.block_message);
       showSuccess('Restrições de entrega salvas.');
@@ -173,7 +173,7 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
                     type="checkbox"
                     className={checkCls}
                     disabled={!editable}
-                    checked={blockedRegions.includes(reg.key)}
+                    checked={(blockedRegions ?? []).includes(reg.key)}
                     onChange={() => toggleRegion(reg.key)}
                   />
                   {reg.label}
@@ -200,7 +200,7 @@ export default function FreteRestricoesCard({ storeId, canEdit }: Props) {
                     type="checkbox"
                     className={checkCls}
                     disabled={!editable}
-                    checked={blockedStates.includes(uf)}
+                    checked={(blockedStates ?? []).includes(uf)}
                     onChange={() => toggleState(uf)}
                   />
                   {uf}
