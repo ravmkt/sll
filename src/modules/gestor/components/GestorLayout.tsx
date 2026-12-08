@@ -74,7 +74,6 @@ const GROUPS: Group[] = [
       { label: 'Suprimentos' },
       { label: 'Contabilidade' },
       { label: 'Backup' },
-      { label: 'Marketplaces' },
     ],
   },
   {
