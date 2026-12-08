@@ -1451,6 +1451,7 @@ export default function PdvPage() {
                       storeId={storeId}
                       channel={channel || null}
                       items={quoteItems}
+                      orderSubtotal={merchNet}
                       presetZip={custZip}
                       disabled={busy}
                       onSelect={(price, pick) => { setShipping(price == null ? '' : price.toFixed(2).replace('.', ',')); setFreightPick(pick ?? null); }}

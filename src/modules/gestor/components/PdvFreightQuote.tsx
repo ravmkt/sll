@@ -5,8 +5,9 @@ import { cn } from '@/lib/utils';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost } from '@/components/sll/SllModal';
 import { brl } from '../services/clientes';
-import { listPdvShippingOptions } from '../services/logisticaFrete';
-import { quoteSimpleOptions } from '../services/freteSimplesMatch';
+import { listPdvFreeShippingRules, listPdvShippingOptions } from '../services/logisticaFrete';
+import type { CepRange, FreeShippingRule } from '../services/logisticaFrete';
+import { quoteSimpleOptions, ufFromCep } from '../services/freteSimplesMatch';
 
 export type QuoteItem = {
   product_id: string;
@@ -25,7 +26,18 @@ type QuoteOption = {
 };
 
 export type FreightPick = { provider: string; service: string; serviceId?: number | null };
-type Row = { key: string; title: string; subtitle: string; price: number; estimated: boolean; provider: string; service: string; serviceId?: number | null };
+type Row = {
+  key: string;
+  optionId?: string | null;
+  title: string;
+  subtitle: string;
+  price: number;
+  freeRuleName?: string | null;
+  estimated: boolean;
+  provider: string;
+  service: string;
+  serviceId?: number | null;
+};
 
 const maskZip = (v: string) => {
   const d = v.replace(/\D/g, '').slice(0, 8);
@@ -38,6 +50,37 @@ const prazo = (o: QuoteOption) => {
   if (o.days_min == null) return `${o.days_max} dia(s) úteis`;
   return `${o.days_min} a ${o.days_max} dias úteis`;
 };
+
+function matchesCepRanges(zipDigits: string, ranges: CepRange[]): boolean {
+  if (!ranges || ranges.length === 0) return true;
+  const z = Number(zipDigits.padEnd(8, '0'));
+  return ranges.some((r) => {
+    const a = String(r.from ?? '').replace(/\D/g, '').padEnd(8, '0');
+    const b = String(r.to ?? r.from ?? '').replace(/\D/g, '').padEnd(8, '9');
+    return a.length === 8 && z >= Number(a) && z <= Number(b);
+  });
+}
+
+function findMatchingFreeRule(
+  rules: FreeShippingRule[],
+  zipDigits: string,
+  orderTotal: number,
+  optionId?: string | null,
+): FreeShippingRule | null {
+  const uf = ufFromCep(zipDigits);
+  const now = new Date();
+  for (const r of rules) {
+    if (!r.active) continue;
+    if (orderTotal + 0.0001 < Number(r.min_order ?? 0)) continue;
+    if (r.starts_at && now < new Date(r.starts_at)) continue;
+    if (r.ends_at && now > new Date(r.ends_at)) continue;
+    if (r.states.length > 0 && (!uf || !r.states.map((s) => s.toUpperCase()).includes(uf))) continue;
+    if (!matchesCepRanges(zipDigits, r.cep_ranges)) continue;
+    if (r.option_ids.length > 0 && (!optionId || !r.option_ids.includes(optionId))) continue;
+    return r;
+  }
+  return null;
+}
 
 async function fetchMelhorEnvio(
   storeId: string, zip: string, items: QuoteItem[],
@@ -61,6 +104,7 @@ async function fetchMelhorEnvio(
   return {
     rows: list.map((o) => ({
       key: `me:${o.service_id}`,
+      optionId: null,
       title: `${o.company} ${o.name}`,
       subtitle: prazo(o),
       price: o.price,
@@ -73,10 +117,11 @@ async function fetchMelhorEnvio(
   };
 }
 
-export default function PdvFreightQuote({ storeId, channel, items, disabled, onSelect, presetZip }: {
+export default function PdvFreightQuote({ storeId, channel, items, orderSubtotal, disabled, onSelect, presetZip }: {
   storeId: string;
   channel?: string | null;
   items: QuoteItem[];
+  orderSubtotal?: number;
   disabled?: boolean;
   onSelect: (price: number | null, pick?: FreightPick | null) => void;
   presetZip?: string;
@@ -92,7 +137,8 @@ export default function PdvFreightQuote({ storeId, channel, items, disabled, onS
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
 
-  const signature = JSON.stringify({ items, channel: channel ?? '' });
+  const cartValue = orderSubtotal ?? items.reduce((s, it) => s + it.unit_value * it.quantity, 0);
+  const signature = JSON.stringify({ items, channel: channel ?? '', cartValue });
 
   // carrinho mudou: a cotação anterior deixa de valer
   useEffect(() => {
@@ -119,16 +165,23 @@ export default function PdvFreightQuote({ storeId, channel, items, disabled, onS
       onSelectRef.current(null);
     }
     try {
-      const [meRes, simpleRes] = await Promise.allSettled([
+      const [meRes, simpleRes, freeRes] = await Promise.allSettled([
         fetchMelhorEnvio(storeId, zipDigits, items),
         listPdvShippingOptions(storeId, channel),
+        listPdvFreeShippingRules(storeId),
       ]);
 
+      const freeRules = freeRes.status === 'fulfilled' ? freeRes.value : [];
       const meRows: Row[] = meRes.status === 'fulfilled' ? meRes.value.rows : [];
       const integrationSubtitle = meRows.find((m) => !!m.subtitle)?.subtitle ?? null;
+
+      const simpleOpts = simpleRes.status === 'fulfilled' ? simpleRes.value.options : [];
+      const optIdByKey = new Map(simpleOpts.map((o, i) => [`simple:${o.id ?? i}`, o.id]));
+
       const simpleRows: Row[] = simpleRes.status === 'fulfilled'
-        ? quoteSimpleOptions(simpleRes.value.options, zipDigits).map((q) => ({
+        ? quoteSimpleOptions(simpleOpts, zipDigits).map((q) => ({
             key: q.key,
+            optionId: optIdByKey.get(q.key) ?? null,
             title: q.title,
             subtitle: q.useIntegrationDays && integrationSubtitle ? integrationSubtitle : q.subtitle,
             price: q.price,
@@ -138,11 +191,36 @@ export default function PdvFreightQuote({ storeId, channel, items, disabled, onS
           }))
         : [];
 
-      const all = [...simpleRows, ...meRows];
-      setRows(all);
+      const merged = [...simpleRows, ...meRows].map((r) => {
+        const hit = findMatchingFreeRule(freeRules, zipDigits, cartValue, r.optionId);
+        if (!hit) return r;
+        return {
+          ...r,
+          price: 0,
+          freeRuleName: hit.name,
+        };
+      });
+
+      // Se houver regra de frete gratis geral (sem option_ids) mas nenhuma opcao elegivel apareceu, cria opcao dedicada
+      const genericFree = findMatchingFreeRule(freeRules, zipDigits, cartValue, null);
+      if (genericFree && !merged.some((r) => r.price === 0)) {
+        merged.unshift({
+          key: `free:${genericFree.id ?? 'rule'}`,
+          optionId: null,
+          title: 'Frete Grátis',
+          subtitle: genericFree.name,
+          price: 0,
+          freeRuleName: genericFree.name,
+          estimated: false,
+          provider: 'Frete Grátis',
+          service: 'Frete Grátis',
+        });
+      }
+
+      setRows(merged);
       setEstimatedItems(meRes.status === 'fulfilled' ? meRes.value.estimatedItems : 0);
 
-      if (all.length === 0) {
+      if (merged.length === 0) {
         setErr(meRes.status === 'rejected'
           ? (meRes.reason as Error).message
           : 'Nenhuma opção de frete para este CEP.');
@@ -217,10 +295,19 @@ export default function PdvFreightQuote({ storeId, channel, items, disabled, onS
                 )}
               >
                 <span className="min-w-0">
-                  <span className="block truncate font-semibold text-[color:var(--sll-text)]">{r.title}</span>
+                  <span className="flex items-center gap-1.5 font-semibold text-[color:var(--sll-text)]">
+                    <span className="truncate">{r.title}</span>
+                    {r.freeRuleName && (
+                      <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        FRETE GRÁTIS
+                      </span>
+                    )}
+                  </span>
                   {r.subtitle && <span className="text-[11px] text-[color:var(--sll-b-tx-400)]">{r.subtitle}</span>}
                 </span>
-                <span className="shrink-0 font-mono text-sm font-bold text-[color:var(--sll-text)]">{brl(r.price)}</span>
+                <span className="shrink-0 font-mono text-sm font-bold text-[color:var(--sll-text)]">
+                  {r.price === 0 ? 'Grátis' : brl(r.price)}
+                </span>
               </button>
             </li>
           ))}

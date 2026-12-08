@@ -318,6 +318,12 @@ export async function listFreeShippingRules(storeId: string): Promise<FreeShippi
   return normFree(data);
 }
 
+export async function listPdvFreeShippingRules(storeId: string): Promise<FreeShippingRule[]> {
+  const { data, error } = await sb.rpc('gestor_shipping_free_pdv_list', { p_store: storeId });
+  if (error) throw new Error(error.message);
+  return normFree(data).rules;
+}
+
 export async function saveFreeShippingRules(storeId: string, rules: FreeShippingRule[]): Promise<FreeShippingData> {
   const { data, error } = await sb.rpc('gestor_shipping_free_save', { p_store: storeId, p_rules: rules });
   if (error) throw new Error(error.message);
