@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import { Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
-import { sllFieldCls } from '@/components/sll/SllFilterBar';
-import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { listShippingOptions, saveShippingOptions } from '../services/logisticaFrete';
 import type { CepRange, ShippingOptionRow, ShippingOptionsData } from '../services/logisticaFrete';
@@ -36,8 +36,6 @@ const GESTOR = '/dashboard/modules/gestor';
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 const noticeCls = 'rounded-xl border border-[color:var(--sll-warning)] bg-[color:var(--sll-surface-2)] px-4 py-2 text-sm font-medium text-[color:var(--sll-text)]';
-const modalOverlayCls = 'fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4';
-const modalPanelCls = 'w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-6 shadow-xl';
 
 const BR_STATES = [
   'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO',
@@ -164,6 +162,7 @@ export default function LogisticaConfigPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [isNewModal, setIsNewModal] = useState(false);
 
   const apply = useCallback((d: ShippingOptionsData) => {
     const r = toRows(d);
@@ -275,7 +274,7 @@ export default function LogisticaConfigPage() {
     setRow(editingIndex, patch);
   };
 
-  const closeModal = () => setEditingIndex(null);
+  const closeModal = () => { setEditingIndex(null); setIsNewModal(false); };
 
   const iconBtn = 'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-b-tx-200)] disabled:cursor-not-allowed disabled:opacity-50';
   const dangerBtn = 'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)] disabled:cursor-not-allowed disabled:opacity-50';
@@ -334,7 +333,7 @@ export default function LogisticaConfigPage() {
                   type="button"
                   title="Configurar"
                   disabled={!canEdit}
-                  onClick={() => setEditingIndex(i)}
+                  onClick={() => { setIsNewModal(false); setEditingIndex(i); }}
                   className={iconBtn}
                 >
                   <Pencil size={15} />
@@ -375,6 +374,7 @@ export default function LogisticaConfigPage() {
                 pickup_address: '',
                 pickup_hours: '',
               }]);
+              setIsNewModal(true);
               setEditingIndex(nextIdx);
             }}
           >
@@ -398,30 +398,30 @@ export default function LogisticaConfigPage() {
       {storeId && <PackageDefaultsCard storeId={storeId} canEdit={canEdit} />}
 
       {editingRow && (
-        <div className={modalOverlayCls} onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
-          <div className={modalPanelCls}>
-            <div className="mb-5 flex items-center justify-between border-b border-[color:var(--sll-b-bd-200)] pb-3">
-              <h3 className="text-lg font-semibold text-[color:var(--sll-b-tx-100)]">
-                Configurar: {editingRow.label || 'Nova opção'}
-              </h3>
-              <button type="button" onClick={closeModal} className={iconBtn}>
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="space-y-5">
+        <SllModal
+          open
+          onOpenChange={(v) => { if (!v) closeModal(); }}
+          title={isNewModal ? 'Novo frete' : (editingRow.label.trim() || 'Editar frete')}
+          size="lg"
+          footer={(
+            <button type="button" onClick={closeModal} className={sllBtnPrimary}>
+              Concluir
+            </button>
+          )}
+        >
+          <div className="space-y-4">
+            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+              <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Dados do frete</h3>
               <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-[color:var(--sll-b-tx-200)]">Nome do frete *</label>
+                <SllField label="Nome do frete *">
                   <input
                     className={sllFieldCls}
                     placeholder="Ex.: Entrega padrão"
                     value={editingRow.label}
                     onChange={(e) => updateEditingRow({ label: e.target.value })}
                   />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-[color:var(--sll-b-tx-200)]">Valor fixo (R$) *</label>
+                </SllField>
+                <SllField label="Valor fixo (R$) *">
                   <input
                     className={sllFieldCls}
                     inputMode="decimal"
@@ -429,30 +429,30 @@ export default function LogisticaConfigPage() {
                     value={editingRow.value}
                     onChange={(e) => updateEditingRow({ value: e.target.value })}
                   />
-                </div>
+                </SllField>
               </div>
 
-              <div className={innerCardCls}>
-                <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[color:var(--sll-b-tx-100)]">
-                  <input
-                    type="checkbox"
-                    className={checkCls + ' mt-0.5'}
-                    checked={editingRow.use_integration_days}
-                    onChange={(e) => updateEditingRow({ use_integration_days: e.target.checked })}
-                  />
-                  <span>
-                    <strong className="block font-semibold">Usar prazo de entrega da integração</strong>
-                    <span className="sll-caption block">
-                      Mantém o valor fixo definido acima, mas exibe na cotação o prazo estimado calculado pela integração ativa do lojista.
-                    </span>
+              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-3 text-sm text-[color:var(--sll-b-tx-100)]">
+                <input
+                  type="checkbox"
+                  className={checkCls + ' mt-0.5'}
+                  checked={editingRow.use_integration_days}
+                  onChange={(e) => updateEditingRow({ use_integration_days: e.target.checked })}
+                />
+                <span>
+                  <strong className="block font-semibold">Usar prazo de entrega da integração</strong>
+                  <span className="sll-caption block">
+                    Mantém o valor fixo definido acima, mas exibe na cotação o prazo estimado calculado pela integração ativa do lojista.
                   </span>
-                </label>
-              </div>
+                </span>
+              </label>
+            </section>
 
-              <div>
-                <label className="mb-1 block text-sm font-medium text-[color:var(--sll-b-tx-200)]">Região de atuação</label>
+            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+              <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Região de atuação</h3>
+              <SllField label="Abrangência">
                 <select
-                  className={sllFieldCls}
+                  className={sllFieldCls + ' cursor-pointer'}
                   value={editingRow.scope}
                   onChange={(e) => updateEditingRow({ scope: e.target.value as RegionScope })}
                 >
@@ -460,14 +460,14 @@ export default function LogisticaConfigPage() {
                   <option value="states">Apenas estados selecionados</option>
                   <option value="cep_ranges">Apenas faixas de CEP</option>
                 </select>
-              </div>
+              </SllField>
 
               {editingRow.scope === 'states' && (
-                <div className={innerCardCls}>
+                <div className={innerCardCls + ' mt-3'}>
                   <p className="sll-caption mb-2">Marque os estados atendidos por esta opção:</p>
-                  <div className="grid grid-cols-9 gap-2">
+                  <div className="grid grid-cols-5 gap-2 sm:grid-cols-9">
                     {BR_STATES.map((st) => (
-                      <label key={st} className="flex items-center gap-1 text-sm text-[color:var(--sll-b-tx-200)]">
+                      <label key={st} className="flex cursor-pointer items-center gap-1 text-sm text-[color:var(--sll-b-tx-200)]">
                         <input
                           type="checkbox"
                           className={checkCls}
@@ -487,7 +487,7 @@ export default function LogisticaConfigPage() {
               )}
 
               {editingRow.scope === 'cep_ranges' && (
-                <div className={innerCardCls}>
+                <div className={innerCardCls + ' mt-3'}>
                   <p className="sll-caption mb-2">Informe o CEP inicial e o final de cada faixa, com ou sem traço. Deixe o final vazio para um CEP único.</p>
                   <CepRangeEditor
                     value={editingRow.cep_ranges}
@@ -497,66 +497,69 @@ export default function LogisticaConfigPage() {
                   />
                 </div>
               )}
+            </section>
 
-              <div className={innerCardCls}>
-                <h4 className="mb-2 text-sm font-semibold text-[color:var(--sll-b-tx-100)]">Não atende em (exceções)</h4>
+            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+              <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Não atende em (exceções)</h3>
 
-                <div className="mb-3">
-                  <p className="sll-caption mb-2">Estados de exceção (mesmo dentro da região de atuação):</p>
-                  <div className="grid grid-cols-9 gap-2">
-                    {BR_STATES.map((st) => (
-                      <label key={st} className="flex items-center gap-1 text-sm text-[color:var(--sll-b-tx-200)]">
-                        <input
-                          type="checkbox"
-                          className={checkCls}
-                          checked={editingRow.except_states.includes(st)}
-                          onChange={(e) => {
-                            const next = e.target.checked
-                              ? [...editingRow.except_states, st]
-                              : editingRow.except_states.filter((s) => s !== st);
-                            updateEditingRow({ except_states: next });
-                          }}
-                        />
-                        {st}
-                      </label>
-                    ))}
-                  </div>
+              <div className="mb-3">
+                <p className="sll-caption mb-2">Estados de exceção (mesmo dentro da região de atuação):</p>
+                <div className="grid grid-cols-5 gap-2 sm:grid-cols-9">
+                  {BR_STATES.map((st) => (
+                    <label key={st} className="flex cursor-pointer items-center gap-1 text-sm text-[color:var(--sll-b-tx-200)]">
+                      <input
+                        type="checkbox"
+                        className={checkCls}
+                        checked={editingRow.except_states.includes(st)}
+                        onChange={(e) => {
+                          const next = e.target.checked
+                            ? [...editingRow.except_states, st]
+                            : editingRow.except_states.filter((s) => s !== st);
+                          updateEditingRow({ except_states: next });
+                        }}
+                      />
+                      {st}
+                    </label>
+                  ))}
                 </div>
+              </div>
 
-                <div>
-                  <p className="sll-caption mb-2">CEPs de exceção (inicial e final, com ou sem traço; final vazio = CEP único):</p>
-                  <CepRangeEditor
-                    value={editingRow.except_cep_ranges}
-                    onChange={(next) => updateEditingRow({ except_cep_ranges: next })}
-                    addLabel="Adicionar CEP de exceção"
-                    removeCls={dangerBtn}
+              <div>
+                <p className="sll-caption mb-2">CEPs de exceção (inicial e final, com ou sem traço; final vazio = CEP único):</p>
+                <CepRangeEditor
+                  value={editingRow.except_cep_ranges}
+                  onChange={(next) => updateEditingRow({ except_cep_ranges: next })}
+                  addLabel="Adicionar CEP de exceção"
+                  removeCls={dangerBtn}
+                />
+              </div>
+            </section>
+
+            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+              <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Dados de retirada</h3>
+              <div className="grid gap-3">
+                <SllField label="Endereço do ponto de retirada">
+                  <input
+                    className={sllFieldCls}
+                    placeholder="Endereço do ponto de retirada (sugestão futura: puxar do SLL Run)"
+                    value={editingRow.pickup_address}
+                    onChange={(e) => updateEditingRow({ pickup_address: e.target.value })}
                   />
-                </div>
+                </SllField>
+                <SllField label="Horário de funcionamento">
+                  <input
+                    className={sllFieldCls}
+                    placeholder="Ex.: seg-sex 9h-18h"
+                    value={editingRow.pickup_hours}
+                    onChange={(e) => updateEditingRow({ pickup_hours: e.target.value })}
+                  />
+                </SllField>
               </div>
-
-              <div className={innerCardCls}>
-                <h4 className="mb-2 text-sm font-semibold text-[color:var(--sll-b-tx-100)]">Dados de retirada</h4>
-                <input
-                  className={sllFieldCls + ' mb-2'}
-                  placeholder="Endereço do ponto de retirada (sugestão futura: puxar do SLL Run)"
-                  value={editingRow.pickup_address}
-                  onChange={(e) => updateEditingRow({ pickup_address: e.target.value })}
-                />
-                <input
-                  className={sllFieldCls}
-                  placeholder="Horário de funcionamento (ex.: seg-sex 9h-18h)"
-                  value={editingRow.pickup_hours}
-                  onChange={(e) => updateEditingRow({ pickup_hours: e.target.value })}
-                />
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button type="button" onClick={closeModal} className={sllBtnPrimary}>Fechar</button>
-            </div>
+            </section>
           </div>
-        </div>
+        </SllModal>
       )}
     </div>
   );
+}
 }
