@@ -13,6 +13,7 @@ import FreteGratisCard from '../components/FreteGratisCard';
 import MelhorEnvioCard from '../components/MelhorEnvioCard';
 import FretesVinculosCard from '../components/FretesVinculosCard';
 import FreteRestricoesCard from '../components/FreteRestricoesCard';
+import FreteRegrasGeraisCard from '../components/FreteRegrasGeraisCard';
 import PackageDefaultsCard from '../components/PackageDefaultsCard';
 import PickupDetailsSection from '../components/PickupDetailsSection';
 
