@@ -407,6 +407,7 @@ export default function PdvPage() {
       const methodDisc = pct > 0 && merchPart > 0 ? Math.min(merchPart, r2(merchPart * (pct / 100))) : 0;
       const netAmount = r2(Math.max(gross - methodDisc, 0));
 
+            const gwInterestMode = fin?.gateway_provider === 'asaas' || fin?.settings.fees_source === 'gateway';
       const opts = fin && row.method === 'credit'
         ? installmentOptions(
           netAmount > 0 ? netAmount : 0,
@@ -414,6 +415,7 @@ export default function PdvPage() {
           fin.settings.max_interest_free,
           fin.settings.min_installment_value,
           creditFees,
+          gwInterestMode,
         )
         : [];
       const instValid = row.method === 'credit' ? Math.min(Math.max(1, row.installments), Math.max(1, opts.length)) : 1;
@@ -1073,7 +1075,7 @@ export default function PdvPage() {
                   >
                     {computedPayments[0].opts.map((o) => (
                       <option key={o.n} value={o.n} disabled={o.blocked}>
-                        {o.n}x de {brl(o.per)} {o.withInterest ? 'com juros' : 'sem juros'} · total {brl(o.total)}{o.blocked ? ' (abaixo da parcela mínima)' : ''}
+                        {o.n}x de {brl(o.per)} {o.withInterest ? `com juros · total ${brl(o.total)}` : o.gatewayInterest ? '+ juros Asaas' : `sem juros · total ${brl(o.total)}`}{o.blocked ? ' (abaixo da parcela mínima)' : ''}
                       </option>
                     ))}
                   </select>
@@ -1175,7 +1177,7 @@ export default function PdvPage() {
                     >
                       {cp.opts.map((o) => (
                         <option key={o.n} value={o.n} disabled={o.blocked}>
-                          {o.n}x de {brl(o.per)} {o.withInterest ? 'c/ juros' : 's/ juros'} · {brl(o.total)}
+                          {o.n}x de {brl(o.per)} {o.withInterest ? `c/ juros · ${brl(o.total)}` : o.gatewayInterest ? '+ juros Asaas' : `s/ juros · ${brl(o.total)}`}
                         </option>
                       ))}
                     </select>

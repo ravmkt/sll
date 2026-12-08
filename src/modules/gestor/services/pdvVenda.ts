@@ -61,17 +61,38 @@ export async function quickCustomer(storeId: string, f: { name: string; phone: s
 }
 
 // ---------- parcelas ----------
-export interface InstallOpt { n: number; per: number; total: number; withInterest: boolean; blocked: boolean }
+export interface InstallOpt {
+  n: number;
+  per: number;
+  total: number;
+  withInterest: boolean;
+  gatewayInterest: boolean;
+  blocked: boolean;
+}
 
 export function installmentOptions(
-  total: number, maxN: number, free: number, minV: number, fees: { installments: number; fee_pct: number }[],
+  total: number,
+  maxN: number,
+  free: number,
+  minV: number,
+  fees: { installments: number; fee_pct: number }[],
+  gatewayInterestMode = false,
 ): InstallOpt[] {
   const out: InstallOpt[] = [];
   for (let n = 1; n <= Math.max(1, maxN); n++) {
     const fee = fees.find((f) => f.installments === n)?.fee_pct ?? 0;
-    const withInterest = n > free && fee > 0;
+    const aboveFree = n > free;
+    const withInterest = aboveFree && fee > 0;
+    const gatewayInterest = aboveFree && fee <= 0 && gatewayInterestMode;
     const charged = withInterest ? r2(total / (1 - fee / 100)) : total;
-    out.push({ n, per: r2(charged / n), total: charged, withInterest, blocked: n > 1 && r2(total / n) < minV });
+    out.push({
+      n,
+      per: r2(charged / n),
+      total: charged,
+      withInterest,
+      gatewayInterest,
+      blocked: n > 1 && minV > 0 && r2(total / n) < minV,
+    });
   }
   return out;
 }

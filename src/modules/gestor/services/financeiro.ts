@@ -19,7 +19,7 @@ export const SCOPE_LABEL: Record<FinScope, string> = { both: 'PDV e e-commerce',
 
 export interface FinMethod { method: FinMethodKey; enabled: boolean; scope: FinScope; discount_pct: number; receive_days: number }
 export interface FinSettings {
-  max_installments: number; max_interest_free: number; min_installment_value: number;
+  max_installments: number; max_interest_free: number; min_installment_value: number; fees_source?: 'manual' | 'gateway'; fees_source?: 'manual' | 'gateway';
   pix_key_type: string | null; pix_key: string | null; pix_receiver_name: string | null; pix_city: string | null;
 }
 export interface FinFee { method: 'debit' | 'credit'; installments: number; fee_pct: number }
@@ -53,6 +53,8 @@ export async function getFinConfig(storeId: string, channel: string): Promise<Fi
       max_installments: Number(s.max_installments ?? 12),
       max_interest_free: Number(s.max_interest_free ?? 1),
       min_installment_value: Number(s.min_installment_value ?? 0),
+      fees_source: s.fees_source === 'gateway' ? 'gateway' : 'manual',
+      fees_source: s.fees_source === 'gateway' ? 'gateway' : 'manual',
       pix_key_type: s.pix_key_type ?? null,
       pix_key: s.pix_key ?? null,
       pix_receiver_name: s.pix_receiver_name ?? null,
