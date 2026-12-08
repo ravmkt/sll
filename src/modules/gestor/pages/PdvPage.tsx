@@ -1,5 +1,4 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowLeftRight, Banknote, ChevronDown, ChevronRight, CreditCard, Loader2, Minus, Package, Plus, QrCode,
@@ -55,21 +54,17 @@ const PAY_ICON: Record<string, LucideIcon> = {
   cash: Banknote, pix: QrCode, debit: CreditCard, credit: CreditCard, transfer: ArrowLeftRight, receivable: ReceiptIcon,
 };
 
-const fmtInputMoney = (n: number): string => (n > 0 ? r2(n).toFixed(2).replace('.', ',') : '');
+const SHORT_METHOD_LABEL: Record<FinMethodKey, string> = {
+  cash: 'Dinheiro',
+  pix: 'Pix',
+  debit: 'Débito',
+  credit: 'Crédito',
+  transfer: 'Transferência',
+  receivable: 'A prazo',
+  boleto: 'Boleto',
+};
 
-function Card({ title, children, actions, className, grow }: {
-  title: string; children: ReactNode; actions?: ReactNode; className?: string; grow?: boolean;
-}) {
-  return (
-    <section className={cn('rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-2.5 shadow-sm', grow && 'flex min-h-0 flex-col', className)}>
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">{title}</h3>
-        {actions}
-      </div>
-      <div className={cn(grow && 'min-h-0 flex-1 overflow-auto')}>{children}</div>
-    </section>
-  );
-}
+const fmtInputMoney = (n: number): string => (n > 0 ? r2(n).toFixed(2).replace('.', ',') : '');
 
 const qtyBtn =
   'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--sll-b-bd-200)] text-[color:var(--sll-b-tx-300)] transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40';
@@ -83,7 +78,7 @@ export default function PdvPage() {
   const rules = useMemo(() => ({ ...rawRules, is_manager: mgr }), [rawRules, mgr]);
 
   const [products, setProducts] = useState<CatalogProduct[]>([]);
-  const [variants, setVariants] = useState<Map<string, VariantRow[]>>(new Map());
+  const [variants, setVariants] = useState>(new Map());
   const [stock, setStock] = useState<StockMap>(new Map());
   const [loading, setLoading] = useState(true);
 
@@ -113,7 +108,6 @@ export default function PdvPage() {
   const [custZip, setCustZip] = useState('');
   useEffect(() => { if (!customer) setCustZip(''); }, [customer]);
   const [payRows, setPayRows] = useState<PayRow[]>([]);
-  const [toExp, setToExp] = useState(false);
   const [freightPick, setFreightPick] = useState<FreightPick | null>(null);
   const [asaasCharge, setAsaasCharge] = useState<AsaasPending | null>(null);
 
@@ -257,6 +251,29 @@ export default function PdvPage() {
     });
   }, [products, variants, q]);
 
+  // Atalhos rápidos (até 6 produtos/variações com estoque)
+  const quickCards = useMemo(() => {
+    const out: { key: string; product: CatalogProduct; variant: VariantRow; title: string; price: number; avail: number }[] = [];
+    for (const p of products) {
+      const vs = variants.get(p.id) ?? [];
+      const multi = hasRealVariants(vs);
+      for (const v of vs) {
+        const avail = stockOf(v);
+        if (avail <= 0) continue;
+        out.push({
+          key: v.id,
+          product: p,
+          variant: v,
+          title: multi ? `${p.name} — ${variantLabel(v)}` : p.name,
+          price: Number(v.price ?? p.price ?? 0),
+          avail,
+        });
+        if (out.length >= 6) return out;
+      }
+    }
+    return out;
+  }, [products, variants, stockOf]);
+
   useEffect(() => { setLimit(PAGE); }, [search]);
 
   const toggleOpen = (id: string) =>
@@ -267,7 +284,7 @@ export default function PdvPage() {
     const avail = stockOf(v);
     if (avail <= 0) { showError('Sem estoque.'); return; }
     const price = v.price ?? p.price ?? 0;
-    const name = hasRealVariants(variants.get(p.id)) ? `${p.name} - ${variantLabel(v)}` : p.name;
+    const name = hasRealVariants(variants.get(p.id)) ? `${p.name} — ${variantLabel(v)}` : p.name;
     setCart((prev) => {
       const cur = prev.find((l) => l.variantId === v.id);
       if (cur) {
@@ -320,6 +337,7 @@ export default function PdvPage() {
   useEffect(() => { if (!showNote && note) setNote(''); }, [showNote, note]);
 
   // ---------- valores ----------
+  const totalItemsQty = cart.reduce((s, l) => s + l.qty, 0);
   const subtotal = r2(cart.reduce((s, l) => s + l.price * l.qty, 0));
   const maxD = maxDiscount(rules, subtotal);
   // Hierarquia: vazio => autoDiscount = true; "0" => autoDiscount = false (anula desconto do meio); > 0 => manual apenas
@@ -345,7 +363,6 @@ export default function PdvPage() {
     return m;
   }, [fin]);
 
-  // Sincroniza linhas de pagamento quando métodos mudam ou primeira carga
   useEffect(() => {
     if (methods.length === 0) return;
     setPayRows((prev) => {
@@ -356,7 +373,6 @@ export default function PdvPage() {
     });
   }, [methods]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Mantém o valor da linha única sincronizado com o total pré-meio
   useEffect(() => {
     setPayRows((prev) => {
       if (prev.length !== 1) return prev;
@@ -369,7 +385,6 @@ export default function PdvPage() {
   const isSplit = payRows.length > 1;
   const singleMethod = payRows.length === 1 ? payRows[0].method : null;
 
-  // Se mudar para múltiplas linhas e houver boleto selecionado, troca para primeiro método manual
   const manualMethods = useMemo<FinMethodKey[]>(
     () => methods.filter((m) => m !== 'boleto'),
     [methods],
@@ -383,7 +398,6 @@ export default function PdvPage() {
   const hasAsaasLine = payRows.some((r) => isRowAsaas(r.method));
   const useAsaas = hasAsaasLine;
 
-  // Cálculo linha a linha do pagamento combinado + rateio proporcional do desconto do meio apenas sobre mercadoria
   const computedPayments = useMemo(() => {
     const creditFees = (Array.isArray(fin?.effective_fees) ? fin.effective_fees : Array.isArray(fin?.fees) ? fin.fees : []).filter((f) => f.method === 'credit');
     let mRem = merchNet;
@@ -408,7 +422,7 @@ export default function PdvPage() {
       const methodDisc = pct > 0 && merchPart > 0 ? Math.min(merchPart, r2(merchPart * (pct / 100))) : 0;
       const netAmount = r2(Math.max(gross - methodDisc, 0));
 
-            const gwInterestMode = fin?.gateway_provider === 'asaas' || fin?.settings.fees_source === 'gateway';
+      const gwInterestMode = fin?.gateway_provider === 'asaas' || fin?.settings.fees_source === 'gateway';
       const opts = fin && row.method === 'credit'
         ? installmentOptions(
           netAmount > 0 ? netAmount : 0,
@@ -445,6 +459,7 @@ export default function PdvPage() {
   }, [payRows, fin, merchNet, preTotal, autoDiscountActive, methodDiscountPctMap]);
 
   const methodDiscTotal = r2(computedPayments.reduce((s, p) => s + p.methodDisc, 0));
+  const totalDiscDisplay = r2(manualDisc + methodDiscTotal);
   const total = r2(Math.max(preTotal - methodDiscTotal, 0));
   const interest = r2(computedPayments.reduce((s, p) => s + p.interest, 0));
   const charged = r2(total + interest);
@@ -458,7 +473,6 @@ export default function PdvPage() {
     const used = new Set(payRows.map((r) => r.method));
     const nextMethod = pool.find((m) => !used.has(m)) ?? pool[0];
     setPayRows((prev) => {
-      // Se havia 1 linha com o total cheio e ainda não foi editada para menor, divide ou deixa restante 0
       const rem = r2(preTotal - prev.reduce((s, r) => s + parseMoney(r.amount), 0));
       return [
         ...prev.map((r) => (r.method === 'boleto' ? { ...r, method: nextMethod, installments: 1 } : r)),
@@ -486,7 +500,6 @@ export default function PdvPage() {
         if (patch.method && patch.method !== 'cash') updated.cashGiven = '';
         return updated;
       });
-      // Ao editar o valor de uma linha no split, preenche automaticamente o restante na outra ponta
       if (patch.amount !== undefined && next.length > 1) {
         const editedIdx = next.findIndex((r) => r.id === id);
         const targetIdx = editedIdx === next.length - 1 ? 0 : next.length - 1;
@@ -508,7 +521,7 @@ export default function PdvPage() {
 
   const clearSale = () => {
     setCart([]); setCustomer(null); setPendingCust(null); setCustTerm(''); setNewCust(null); setNote('');
-    setDiscount(''); setShipping(''); setToExp(false); setFreightPick(null); setSearch('');
+    setDiscount(''); setShipping(''); setFreightPick(null); setSearch(''); setOpen(new Set());
     setPayRows(methods.length ? [{ id: crypto.randomUUID(), method: methods[0], amount: '', installments: 1, cashGiven: '' }] : []);
   };
 
@@ -558,6 +571,7 @@ export default function PdvPage() {
       if (docDigits.length !== 11 && docDigits.length !== 14) throw new Error('Boleto exige cliente com CPF ou CNPJ válido.');
       if (primary.netAmount < 5) throw new Error('Boleto exige valor mínimo de R$ 5,00.');
     }
+    const autoExp = ship > 0 || (shipping !== '' && freightPick != null);
     try {
       const pend = await startAsaasSale({
         storeId,
@@ -575,7 +589,7 @@ export default function PdvPage() {
           use_asaas: isRowAsaas(cp.method),
           ...(cp.method === 'cash' ? { cash_given: cp.givenN > 0 ? cp.givenN : cp.netAmount } : {}),
         })),
-        sendToExpedition: toExp || ship > 0 || (shipping !== '' && freightPick != null),
+        sendToExpedition: autoExp,
         shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
         shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
         shippingServiceId: shipping !== '' ? (freightPick?.serviceId ?? null) : null,
@@ -689,6 +703,7 @@ export default function PdvPage() {
       ].filter(Boolean).join(' | ')
       : '';
     const saleNote = [note.trim(), extra].filter(Boolean).join('\n') || null;
+    const autoExp = ship > 0 || (shipping !== '' && freightPick != null);
 
     setBusy(true);
     try {
@@ -710,7 +725,7 @@ export default function PdvPage() {
           preview_method_discount: cp.methodDisc,
           ...(cp.method === 'cash' ? { cash_given: cp.givenN > 0 ? cp.givenN : cp.netAmount } : {}),
         })),
-        sendToExpedition: toExp || ship > 0 || (shipping !== '' && freightPick != null),
+        sendToExpedition: autoExp,
         shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
         shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
         shippingServiceId: shipping !== '' ? (freightPick?.serviceId ?? null) : null,
@@ -791,514 +806,7 @@ export default function PdvPage() {
 
   const req = rules.customer_required;
   const star = (on: boolean) => (on ? ' *' : '');
-
-  const customerBox = (
-    <Card title="Cliente">
-      {customer ? (
-        <>
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3 py-2">
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-[color:var(--sll-p-text)]">{customer.name}</p>
-              <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{[customer.document, customer.phone].filter(Boolean).join(' · ') || 'Sem documento ou telefone'}</p>
-            </div>
-            <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn}><X size={14} /></button>
-          </div>
-          {storeId && <PdvCustomerAddress storeId={storeId} customerId={customer.id} onZip={setCustZip} />}
-        </>
-      ) : pendingCust ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 dark:bg-amber-950/30">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-[color:var(--sll-p-text)]">{pendingCust.name}</p>
-            <p className="text-[11px] text-amber-700 dark:text-amber-300">Cliente novo: os dados seguem com a venda</p>
-          </div>
-          <button type="button" title="Remover" onClick={() => setPendingCust(null)} className={qtyBtn}><X size={14} /></button>
-        </div>
-      ) : newCust ? (
-        <div className="space-y-2">
-          <div className="grid gap-2 sm:grid-cols-3">
-            <SllField label={'Nome' + star(req.name)}><input className={sllFieldCls} value={newCust.name} onChange={(e) => setNewCust({ ...newCust, name: e.target.value })} /></SllField>
-            <SllField label={'CPF' + star(req.cpf)}><input className={sllFieldCls} inputMode="numeric" value={newCust.document} onChange={(e) => setNewCust({ ...newCust, document: e.target.value })} /></SllField>
-            <SllField label={'WhatsApp' + star(req.whatsapp)}><input className={sllFieldCls} inputMode="tel" value={newCust.phone} onChange={(e) => setNewCust({ ...newCust, phone: e.target.value })} /></SllField>
-          </div>
-          <div className="flex gap-2">
-            <button type="button" disabled={custBusy} onClick={() => void saveNewCustomer()} className={sllBtnPrimary}>
-              {custBusy && <Loader2 size={15} className="animate-spin" />}Cadastrar cliente
-            </button>
-            <button type="button" disabled={custBusy} onClick={() => setNewCust(null)} className={sllBtnGhost}>Cancelar</button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <div className="flex gap-2">
-            {net.contingency ? (
-              <p className="flex-1 self-center text-xs text-amber-700 dark:text-amber-300">Sem conexão: não há busca de clientes. Cadastre o cliente novo.</p>
-            ) : (
-              <input className={sllFieldCls} placeholder="Buscar cliente por nome, CPF ou WhatsApp..." value={custTerm} onChange={(e) => setCustTerm(e.target.value)} />
-            )}
-            <button type="button" onClick={() => setNewCust({ name: custTerm.trim(), phone: '', document: '' })} className={sllBtnGhost + ' shrink-0'}>
-              <UserPlus size={15} /> Novo
-            </button>
-          </div>
-          {hits.length > 0 && (
-            <ul className="max-h-40 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto rounded-xl border border-[color:var(--sll-b-bd-200)]">
-              {hits.map((h) => (
-                <li key={h.id}>
-                  <button type="button" onClick={() => { setCustomer(h); setHits([]); setCustTerm(''); }} className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-[color:var(--sll-b-bg-100)]">
-                    <span className="truncate font-semibold">{h.name}</span>
-                    <span className="shrink-0 text-[11px] text-[color:var(--sll-b-tx-400)]">{[h.document, h.phone].filter(Boolean).join(' · ')}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </Card>
-  );
-
-  const productsBox = (
-    <Card
-      title="Produtos"
-      className="relative z-20"
-      actions={showList ? (
-        <button type="button" onClick={() => { setSearch(''); setOpen(new Set()); }} className="cursor-pointer text-[11px] font-semibold text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]">
-          Fechar lista (Esc)
-        </button>
-      ) : undefined}
-    >
-      <div className="relative" onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setOpen(new Set()); } }}>
-        <SllSearch value={search} onChange={setSearch} placeholder="Buscar produto, categoria, variação ou SKU..." />
-        {showList && (
-          <div className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 overflow-hidden rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-card-bg)] shadow-xl">
-            <ul className="max-h-72 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto">
-              {list.slice(0, limit).map((p) => {
-                const vs = variants.get(p.id) ?? [];
-                const multi = hasRealVariants(vs);
-                const tot = vs.reduce((s, v) => s + stockOf(v), 0);
-                const isOpen = multi && open.has(p.id);
-                return (
-                  <Fragment key={p.id}>
-                    <li>
-                      <div
-                        className={cn('flex items-center gap-3 px-3 py-2 transition', multi && 'cursor-pointer hover:bg-[color:var(--sll-b-bg-100)]')}
-                        onClick={multi ? () => toggleOpen(p.id) : undefined}
-                      >
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
-                          {((!multi && vs[0]?.image_url) || p.image_url) ? <img src={((!multi && vs[0]?.image_url) || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={16} className="text-[color:var(--sll-b-tx-400)]" />}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{p.name}</p>
-                          {!multi && vs[0] && <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{vs[0].sku} · {brl(vs[0].price ?? p.price ?? 0)}</p>}
-                        </div>
-                        {mgr && <span className="hidden text-xs text-[color:var(--sll-b-tx-400)] md:block">{p.category || '-'}</span>}
-                        {multi && (isOpen ? <ChevronDown size={16} className="shrink-0 text-[color:var(--sll-b-brand)]" /> : <ChevronRight size={16} className="shrink-0 text-[color:var(--sll-b-tx-400)]" />)}
-                        <span className={cn('w-9 text-center font-mono text-xs font-bold', tot <= 0 && 'text-rose-600')}>{tot}</span>
-                        {!multi && vs[0] && (
-                          <button type="button" disabled={tot <= 0} onClick={(e) => { e.stopPropagation(); addVariant(p, vs[0]); }} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
-                        )}
-                      </div>
-                      {isOpen && vs.map((v) => {
-                        const st = stockOf(v);
-                        return (
-                          <div key={v.id} className="flex items-center gap-3 border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] py-1.5 pl-12 pr-3">
-                            <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)]">
-                              {(v.image_url || p.image_url) ? <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={13} className="text-[color:var(--sll-b-tx-400)]" />}
-                            </span>
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs font-semibold text-[color:var(--sll-p-text)]">{variantLabel(v)}</p>
-                              <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{v.sku} · {brl(v.price ?? p.price ?? 0)}</p>
-                            </div>
-                            <span className={cn('w-9 text-center font-mono text-xs font-bold', st <= 0 && 'text-rose-600')}>{st}</span>
-                            <button type="button" disabled={st <= 0} onClick={() => addVariant(p, v)} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
-                          </div>
-                        );
-                      })}
-                    </li>
-                  </Fragment>
-                );
-              })}
-              {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum produto encontrado.</li>}
-            </ul>
-            {list.length > limit && (
-              <div className="border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-center">
-                <button type="button" onClick={() => setLimit((l) => l + PAGE)} className={sllBtnGhost + ' !py-1 !text-xs'}>Mostrar mais ({list.length - limit})</button>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    </Card>
-  );
-
-  const cartBox = (
-    <Card
-      title={`Carrinho (${cart.reduce((s, l) => s + l.qty, 0)})`}
-      grow
-      className="min-h-[10rem] flex-1"
-      actions={cart.length > 0 ? (
-        <span className="font-mono text-xs font-bold text-[color:var(--sll-b-brand)]">
-          {cart.length} {cart.length === 1 ? 'item' : 'itens'} · {brl(subtotal)}
-        </span>
-      ) : undefined}
-    >
-      {cart.length === 0 ? (
-        <div className="flex h-full min-h-[11rem] flex-col items-center justify-center gap-1.5 text-center">
-          <Package size={26} className="text-[color:var(--sll-b-tx-400)] opacity-50" />
-          <p className="text-sm font-semibold text-[color:var(--sll-b-tx-400)]">Carrinho vazio</p>
-          <p className="text-xs text-[color:var(--sll-b-tx-400)]">Busque um produto acima para iniciar a venda.</p>
-        </div>
-      ) : (
-        <ul className="divide-y divide-[color:var(--sll-b-bd-200)]">
-          {cart.map((l) => (
-            <li key={l.variantId} className="flex items-center gap-3 py-2">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
-                {l.image ? <img src={l.image} alt="" className="h-full w-full object-cover" /> : <Package size={15} className="text-[color:var(--sll-b-tx-400)]" />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{l.name}</p>
-                <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{l.sku} · unit. {brl(l.price)}</p>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button type="button" onClick={() => changeQty(l.variantId, -1)} className={qtyBtn}><Minus size={13} /></button>
-                <span className="w-6 text-center font-mono text-sm font-bold">{l.qty}</span>
-                <button type="button" onClick={() => changeQty(l.variantId, 1)} className={qtyBtn}><Plus size={13} /></button>
-              </div>
-              <span className="w-24 shrink-0 text-right font-mono text-sm font-bold text-[color:var(--sll-p-text)]">{brl(l.price * l.qty)}</span>
-              <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="shrink-0 cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"><Trash2 size={15} /></button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-
-  // frete-unico
-  const adjustBox = (showDisc || showShip || showNote) ? (
-    <Card title="Ajustes">
-      <div className="space-y-2">
-        <div className={cn('grid gap-2', showDisc && showShip ? 'grid-cols-2' : 'grid-cols-1')}>
-          {showDisc && (
-            <SllField label={'Desconto (R$)' + (maxD !== Infinity ? ` · máx. ${brl(maxD)}` : '')}>
-              <input
-                className={sllFieldCls}
-                inputMode="decimal"
-                placeholder="Vazio = auto meio"
-                title="Vazio: aplica desconto do meio | 0: sem desconto | >0: desconto manual"
-                value={discount}
-                onChange={(e) => setDiscount(e.target.value)}
-              />
-            </SllField>
-          )}
-          {showShip && net.contingency && (
-            <SllField label="Frete (R$)">
-              <select className={sllFieldCls + ' cursor-pointer'} value={shipping} onChange={(e) => setShipping(e.target.value)}>
-                <option value="">Sem frete</option>
-                {rules.shipping_options.map((o, i) => <option key={i} value={String(o.value).replace('.', ',')}>{o.label} · {brl(o.value)}</option>)}
-              </select>
-            </SllField>
-          )}
-          {showShip && !net.contingency && freeShip && (
-            <SllField label="Frete (R$)">
-              <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={shipping} onChange={(e) => setShipping(e.target.value)} />
-            </SllField>
-          )}
-          {showShip && !net.contingency && !freeShip && (
-            <SllField label="Frete">
-              <div className="flex h-[var(--sll-control-h)] items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 text-xs">
-                <span className="text-[color:var(--sll-b-tx-400)]">Selecionado</span>
-                <strong className="font-mono text-[color:var(--sll-p-text)]">{shipping !== '' ? brl(ship) : 'Nenhum'}</strong>
-              </div>
-            </SllField>
-          )}
-        </div>
-
-        {showDisc && (
-          <p className="text-[10px] leading-tight text-[color:var(--sll-b-tx-400)]">
-            {discountTrimmed === ''
-              ? 'Desconto vazio: aplica automático do meio de pagamento.'
-              : manualDisc === 0
-                ? 'Zero digitado: anula desconto automático do meio.'
-                : 'Desconto manual ativo: substitui o desconto do meio.'}
-          </p>
-        )}
-
-        {showShip && !net.contingency && storeId && (
-          <PdvFreightQuote
-            storeId={storeId}
-            channel={channel || null}
-            items={quoteItems}
-            presetZip={custZip}
-            disabled={busy}
-            onSelect={(price, pick) => { setShipping(price == null ? '' : price.toFixed(2).replace('.', ',')); setFreightPick(pick ?? null); }}
-          />
-        )}
-
-        {showNote && (
-          <SllField label="Observação">
-            <input className={sllFieldCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sai no recibo" />
-          </SllField>
-        )}
-      </div>
-    </Card>
-  ) : null;
-
   const availablePool = isSplit ? (manualMethods.length ? manualMethods : methods) : methods;
-
-  const payBox = (
-    <Card
-      title={isSplit ? `Pagamento combinado (${computedPayments.length} meios)` : 'Forma de pagamento'}
-      actions={fin && methods.length > 0 && preTotal > 0 ? (
-        <button
-          type="button"
-          onClick={addPaymentLine}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2 py-1 text-[11px] font-bold text-[color:var(--sll-b-brand)] transition hover:opacity-90"
-        >
-          <Plus size={13} /> Combinar meio
-        </button>
-      ) : undefined}
-    >
-      {!fin ? (
-        <div className="flex justify-center py-4"><Loader2 size={18} className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
-      ) : methods.length === 0 ? (
-        <p className="text-sm text-amber-700">Nenhuma forma de pagamento liberada para esta loja. Ative em Configurações › Financeiro.</p>
-      ) : (
-        <div className="space-y-3">
-          {!isSplit && computedPayments[0] && (
-            <>
-              <div className="grid grid-cols-4 gap-1.5">
-                {methods.map((m) => {
-                  const Icon = PAY_ICON[m] ?? CreditCard;
-                  const mPct = autoDiscountActive ? (methodDiscountPctMap.get(m) ?? 0) : 0;
-                  const active = computedPayments[0].method === m;
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => updatePaymentLine(computedPayments[0].id, { method: m })}
-                      className={cn(
-                        'relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-bold transition',
-                        active
-                          ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-                          : 'border-[color:var(--sll-b-bd-200)] text-[color:var(--sll-p-text)] hover:border-[color:var(--sll-b-brand)]',
-                      )}
-                    >
-                      {mPct > 0 && (
-                        <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
-                          -{mPct}%
-                        </span>
-                      )}
-                      <Icon size={18} />
-                      <span className="text-center leading-tight">{METHOD_LABEL[m]}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {computedPayments[0].method === 'credit' && computedPayments[0].opts.length > 1 && (
-                <SllField label="Parcelas">
-                  <select
-                    className={sllFieldCls + ' cursor-pointer'}
-                    value={computedPayments[0].instValid}
-                    onChange={(e) => updatePaymentLine(computedPayments[0].id, { installments: Number(e.target.value) })}
-                  >
-                    {computedPayments[0].opts.map((o) => (
-                      <option key={o.n} value={o.n} disabled={o.blocked}>
-                        {o.n}x de {brl(o.per)} {o.withInterest ? `com juros · total ${brl(o.total)}` : o.gatewayInterest ? '+ juros Asaas' : `sem juros · total ${brl(o.total)}`}{o.blocked ? ' (abaixo da parcela mínima)' : ''}
-                      </option>
-                    ))}
-                  </select>
-                </SllField>
-              )}
-
-              {computedPayments[0].method === 'cash' && (
-                <SllField label="Valor recebido (R$)">
-                  <input
-                    className={sllFieldCls + ' !py-1.5 text-right font-mono !text-2xl font-extrabold text-emerald-600 dark:text-emerald-400'}
-                    inputMode="decimal"
-                    placeholder={total > 0 ? String(total).replace('.', ',') : '0,00'}
-                    value={computedPayments[0].cashGiven}
-                    onChange={(e) => updatePaymentLine(computedPayments[0].id, { cashGiven: e.target.value })}
-                  />
-                </SllField>
-              )}
-
-              {useAsaas && (
-                <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-400)]">
-                  Cobrança pelo Asaas: ao finalizar, o estoque é reservado e {singleMethod === 'pix' ? 'o QR Pix' : singleMethod === 'boleto' ? 'o boleto' : 'o link de pagamento'} aparece na tela. O pedido é baixado sozinho quando o pagamento confirmar.
-                </p>
-              )}
-              {singleMethod === 'pix' && !useAsaas && storeId && channel && total > 0 && (
-                <PdvPixQr storeId={storeId} channel={channel} amount={total} />
-              )}
-            </>
-          )}
-
-          {isSplit && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-xs">
-                <span className="text-[color:var(--sll-b-tx-400)]">Coberto: <strong className="font-mono text-[color:var(--sll-p-text)]">{brl(grossAllocated)}</strong></span>
-                {Math.abs(grossRemaining) < 0.01 ? (
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">Valor fechado</span>
-                ) : grossRemaining > 0 ? (
-                  <span className="font-bold text-amber-600 dark:text-amber-400">Falta: <span className="font-mono">{brl(grossRemaining)}</span></span>
-                ) : (
-                  <span className="font-bold text-rose-600">Excesso: <span className="font-mono">{brl(Math.abs(grossRemaining))}</span></span>
-                )}
-              </div>
-
-              {computedPayments.map((cp, idx) => (
-                <div key={cp.id} className="space-y-2 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wide text-[color:var(--sll-b-tx-400)]">
-                      Pagamento #{idx + 1}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {grossRemaining > 0.009 && (
-                        <button
-                          type="button"
-                          onClick={() => fillRemainingOnLine(cp.id)}
-                          className="cursor-pointer rounded-md bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]"
-                        >
-                          Completar restante
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        title="Remover pagamento"
-                        onClick={() => removePaymentLine(cp.id)}
-                        className="cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-[1fr_7.5rem] gap-2">
-                    <select
-                      className={sllFieldCls + ' cursor-pointer !text-xs'}
-                      value={cp.method}
-                      onChange={(e) => updatePaymentLine(cp.id, { method: e.target.value as FinMethodKey })}
-                    >
-                      {availablePool.map((m) => {
-                        const dPct = autoDiscountActive ? (methodDiscountPctMap.get(m) ?? 0) : 0;
-                        return (
-                          <option key={m} value={m}>
-                            {METHOD_LABEL[m]}{dPct > 0 ? ` (-${dPct}%)` : ''}
-                          </option>
-                        );
-                      })}
-                    </select>
-                    <input
-                      className={sllFieldCls + ' text-right font-mono !text-sm font-bold'}
-                      inputMode="decimal"
-                      placeholder="0,00"
-                      value={cp.amount}
-                      onChange={(e) => updatePaymentLine(cp.id, { amount: e.target.value })}
-                    />
-                  </div>
-
-                  {cp.method === 'credit' && cp.opts.length > 1 && (
-                    <select
-                      className={sllFieldCls + ' cursor-pointer !text-xs'}
-                      value={cp.instValid}
-                      onChange={(e) => updatePaymentLine(cp.id, { installments: Number(e.target.value) })}
-                    >
-                      {cp.opts.map((o) => (
-                        <option key={o.n} value={o.n} disabled={o.blocked}>
-                          {o.n}x de {brl(o.per)} {o.withInterest ? `c/ juros · ${brl(o.total)}` : o.gatewayInterest ? '+ juros Asaas' : `s/ juros · ${brl(o.total)}`}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
-                  {cp.method === 'cash' && (
-                    <div className="flex items-center gap-2">
-                      <span className="shrink-0 text-[11px] text-[color:var(--sll-b-tx-400)]">Recebido:</span>
-                      <input
-                        className={sllFieldCls + ' text-right font-mono !text-xs font-bold'}
-                        inputMode="decimal"
-                        placeholder={fmtInputMoney(cp.netAmount) || '0,00'}
-                        value={cp.cashGiven}
-                        onChange={(e) => updatePaymentLine(cp.id, { cashGiven: e.target.value })}
-                      />
-                    </div>
-                  )}
-
-                  {(cp.methodDisc > 0 || cp.interest > 0 || cp.change > 0) && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--sll-b-bd-200)] pt-1.5 text-[11px]">
-                      {cp.methodDisc > 0 && (
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                          Desc. meio ({cp.pct}% s/ mercadoria): -{brl(cp.methodDisc)}
-                        </span>
-                      )}
-                      {cp.interest > 0 && (
-                        <span className="text-[color:var(--sll-b-tx-400)]">Juros: +{brl(cp.interest)}</span>
-                      )}
-                      {cp.change > 0 && (
-                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">Troco: {brl(cp.change)}</span>
-                      )}
-                      <span className="ml-auto font-mono font-bold text-[color:var(--sll-p-text)]">
-                        Líquido: {brl(cp.charged)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {useAsaas && (
-                <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-400)]">
-                  Cobrança pelo Asaas: ao finalizar, o pedido entra como <b>pendente</b> (estoque reservado) e abre o modal com <b>QR Code e link de pagamento</b>. O pedido só é liberado/retirado quando o pagamento confirmar.
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-    </Card>
-  );
-
-  const totalBox = (
-    <Card title="Resumo e Total">
-      <div className="rounded-xl bg-emerald-50 px-3 py-2 text-right dark:bg-emerald-950/30">
-        <p className="font-mono text-3xl font-black leading-tight text-emerald-600 dark:text-emerald-400">{brl(charged)}</p>
-        {!isSplit && computedPayments[0]?.pickedOpt && computedPayments[0].instValid > 1 && (
-          <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">
-            {computedPayments[0].instValid}x de {brl(computedPayments[0].pickedOpt.per)}
-          </p>
-        )}
-      </div>
-      <dl className="mt-1.5 space-y-0.5 text-xs">
-        <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Subtotal</dt><dd className="font-mono">{brl(subtotal)}</dd></div>
-        {manualDisc > 0 && <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Desconto manual</dt><dd className="font-mono text-emerald-600">- {brl(manualDisc)}</dd></div>}
-        {methodDiscTotal > 0 && (
-          <div className="flex justify-between">
-            <dt className="text-[color:var(--sll-b-tx-400)]">Desconto por meio</dt>
-            <dd className="font-mono text-emerald-600">- {brl(methodDiscTotal)}</dd>
-          </div>
-        )}
-        {ship > 0 && <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Frete</dt><dd className="font-mono">{brl(ship)}</dd></div>}
-        {interest > 0 && <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Juros do parcelamento</dt><dd className="font-mono">{brl(interest)}</dd></div>}
-      </dl>
-      {change > 0 && (
-        <div className="mt-1.5 flex items-baseline justify-between rounded-xl bg-emerald-50 px-3 py-1.5 dark:bg-emerald-950/30">
-          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Troco</span>
-          <span className="font-mono text-2xl font-black text-emerald-600 dark:text-emerald-400">{brl(change)}</span>
-        </div>
-      )}
-      {mgr && (
-        <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-medium text-[color:var(--sll-b-tx-300)]">
-          <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" checked={toExp} onChange={(e) => setToExp(e.target.checked)} />
-          Enviar para a Expedição (retirada ou entrega depois)
-        </label>
-      )}
-      <div className="mt-2 flex gap-2">
-        <button type="button" disabled={busy} onClick={clearSale} className={sllBtnGhost + ' flex-1 !py-2'}>Limpar</button>
-        <button type="button" disabled={busy || cart.length === 0} onClick={() => void finalize()} className={sllBtnPrimary + ' flex-[2] !py-2.5 !text-sm'}>
-          {busy && <Loader2 size={15} className="animate-spin" />}{useAsaas ? 'Gerar cobrança' : 'Finalizar venda'}
-        </button>
-      </div>
-    </Card>
-  );
 
   const picker = storeId ? (
     <PdvChannelPicker
@@ -1317,7 +825,7 @@ export default function PdvPage() {
   ) : null;
 
   return (
-    <div className="flex min-h-0 flex-col gap-2 xl:h-[calc(100vh-4.75rem)] xl:overflow-hidden">
+    <div className="flex min-h-0 flex-col gap-2 lg:h-[calc(100vh-4.75rem)] lg:overflow-hidden">
       {mgr && net.contingency && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
           <span className="flex items-center gap-2">
@@ -1344,31 +852,566 @@ export default function PdvPage() {
 
       <PdvAsaasChargeModal charge={asaasCharge} onPaid={() => void onAsaasPaid()} onClosed={onAsaasClosed} onKeep={onAsaasKeep} />
 
-      <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[1fr_24rem] xl:grid-cols-[1fr_22.5rem_22.5rem]">
-        {/* Coluna 1: Loja/Origem + Cliente | Busca de Produtos | Carrinho */}
-        <div className="flex min-h-0 flex-col gap-2">
-          {mgr ? (
-            <div className="grid shrink-0 gap-2 lg:grid-cols-2">
-              <Card title="Loja e origem">{picker}</Card>
-              {customerBox}
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_24.5rem]">
+        {/* ================= COLUNA ESQUERDA: LOJA/ORIGEM/CLIENTE + BUSCA + ATALHOS + CARRINHO ================= */}
+        <div className="flex min-h-0 flex-col gap-2.5">
+          {/* Card 1: Barra superior unificada (Loja + Origem + Cliente) */}
+          <section className="shrink-0 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm">
+            <div className={cn('grid gap-3', mgr ? 'xl:grid-cols-[24rem_1fr]' : 'grid-cols-1')}>
+              {mgr && <div>{picker}</div>}
+
+              <div className="min-w-0">
+                {customer ? (
+                  <div>
+                    <div className="flex h-[var(--sll-control-h)] items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3">
+                      <div className="min-w-0 truncate text-xs">
+                        <span className="font-bold text-[color:var(--sll-p-text)]">{customer.name}</span>
+                        {(customer.document || customer.phone) && (
+                          <span className="ml-2 text-[color:var(--sll-b-tx-400)]">{[customer.document, customer.phone].filter(Boolean).join(' · ')}</span>
+                        )}
+                      </div>
+                      <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn + ' !h-6 !w-6'}><X size={13} /></button>
+                    </div>
+                    {storeId && <PdvCustomerAddress storeId={storeId} customerId={customer.id} onZip={setCustZip} />}
+                  </div>
+                ) : pendingCust ? (
+                  <div className="flex h-[var(--sll-control-h)] items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 dark:bg-amber-950/30">
+                    <div className="min-w-0 truncate text-xs">
+                      <span className="font-bold text-[color:var(--sll-p-text)]">{pendingCust.name}</span>
+                      <span className="ml-2 text-amber-700 dark:text-amber-300">(cliente novo)</span>
+                    </div>
+                    <button type="button" title="Remover" onClick={() => setPendingCust(null)} className={qtyBtn + ' !h-6 !w-6'}><X size={13} /></button>
+                  </div>
+                ) : newCust ? (
+                  <div className="space-y-2">
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <SllField label={'Nome' + star(req.name)}><input className={sllFieldCls} value={newCust.name} onChange={(e) => setNewCust({ ...newCust, name: e.target.value })} /></SllField>
+                      <SllField label={'CPF' + star(req.cpf)}><input className={sllFieldCls} inputMode="numeric" value={newCust.document} onChange={(e) => setNewCust({ ...newCust, document: e.target.value })} /></SllField>
+                      <SllField label={'WhatsApp' + star(req.whatsapp)}><input className={sllFieldCls} inputMode="tel" value={newCust.phone} onChange={(e) => setNewCust({ ...newCust, phone: e.target.value })} /></SllField>
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="button" disabled={custBusy} onClick={() => void saveNewCustomer()} className={sllBtnPrimary + ' !py-1.5 !text-xs'}>
+                        {custBusy && <Loader2 size={14} className="animate-spin" />}Cadastrar
+                      </button>
+                      <button type="button" disabled={custBusy} onClick={() => setNewCust(null)} className={sllBtnGhost + ' !py-1.5 !text-xs'}>Cancelar</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <SllField label="Cliente">
+                      <div className="flex gap-2">
+                        {net.contingency ? (
+                          <p className="flex-1 self-center text-xs text-amber-700 dark:text-amber-300">Offline: cadastre cliente novo.</p>
+                        ) : (
+                          <input
+                            className={sllFieldCls}
+                            placeholder="Nome, CPF ou WhatsApp..."
+                            value={custTerm}
+                            onChange={(e) => setCustTerm(e.target.value)}
+                          />
+                        )}
+                        <button type="button" onClick={() => setNewCust({ name: custTerm.trim(), phone: '', document: '' })} className={sllBtnGhost + ' shrink-0'}>
+                          <UserPlus size={15} /> Novo
+                        </button>
+                      </div>
+                    </SllField>
+                    {hits.length > 0 && (
+                      <ul className="absolute left-0 right-0 top-[calc(100%+0.3rem)] z-30 max-h-44 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-card-bg)] shadow-lg">
+                        {hits.map((h) => (
+                          <li key={h.id}>
+                            <button
+                              type="button"
+                              onClick={() => { setCustomer(h); setHits([]); setCustTerm(''); }}
+                              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[color:var(--sll-b-bg-100)]"
+                            >
+                              <span className="truncate font-semibold text-[color:var(--sll-p-text)]">{h.name}</span>
+                              <span className="shrink-0 text-[11px] text-[color:var(--sll-b-tx-400)]">{[h.document, h.phone].filter(Boolean).join(' · ')}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
-          ) : (
-            <div className="shrink-0">{customerBox}</div>
-          )}
-          <div className="shrink-0">{productsBox}</div>
-          {cartBox}
+          </section>
+
+          {/* Card 2: Busca + Atalhos Rápidos + Carrinho */}
+          <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm">
+            {/* Busca com dropdown flutuante */}
+            <div className="relative z-20 shrink-0" onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setOpen(new Set()); } }}>
+              <SllSearch value={search} onChange={setSearch} placeholder="Buscar produto, categoria, variação ou SKU..." />
+              {showList && (
+                <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-30 overflow-hidden rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-card-bg)] shadow-xl">
+                  <div className="flex items-center justify-between border-b border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-[11px]">
+                    <span className="font-semibold text-[color:var(--sll-b-tx-400)]">{list.length} {list.length === 1 ? 'resultado' : 'resultados'}</span>
+                    <button type="button" onClick={() => { setSearch(''); setOpen(new Set()); }} className="cursor-pointer font-semibold text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]">
+                      Fechar (Esc)
+                    </button>
+                  </div>
+                  <ul className="max-h-72 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto">
+                    {list.slice(0, limit).map((p) => {
+                      const vs = variants.get(p.id) ?? [];
+                      const multi = hasRealVariants(vs);
+                      const tot = vs.reduce((s, v) => s + stockOf(v), 0);
+                      const isOpen = multi && open.has(p.id);
+                      return (
+                        <Fragment key={p.id}>
+                          <li>
+                            <div
+                              className={cn('flex items-center gap-3 px-3 py-2 transition', multi && 'cursor-pointer hover:bg-[color:var(--sll-b-bg-100)]')}
+                              onClick={multi ? () => toggleOpen(p.id) : undefined}
+                            >
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                                {((!multi && vs[0]?.image_url) || p.image_url) ? <img src={((!multi && vs[0]?.image_url) || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={15} className="text-[color:var(--sll-b-tx-400)]" />}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{p.name}</p>
+                                {!multi && vs[0] && <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{vs[0].sku} · {brl(vs[0].price ?? p.price ?? 0)}</p>}
+                              </div>
+                              {mgr && <span className="hidden text-xs text-[color:var(--sll-b-tx-400)] md:block">{p.category || '-'}</span>}
+                              {multi && (isOpen ? <ChevronDown size={16} className="shrink-0 text-[color:var(--sll-b-brand)]" /> : <ChevronRight size={16} className="shrink-0 text-[color:var(--sll-b-tx-400)]" />)}
+                              <span className={cn('w-8 text-center font-mono text-xs font-bold', tot <= 0 && 'text-rose-600')}>{tot}</span>
+                              {!multi && vs[0] && (
+                                <button type="button" disabled={tot <= 0} onClick={(e) => { e.stopPropagation(); addVariant(p, vs[0]); }} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
+                              )}
+                            </div>
+                            {isOpen && vs.map((v) => {
+                              const st = stockOf(v);
+                              return (
+                                <div key={v.id} className="flex items-center gap-3 border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] py-1.5 pl-12 pr-3">
+                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)]">
+                                    {(v.image_url || p.image_url) ? <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={13} className="text-[color:var(--sll-b-tx-400)]" />}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-semibold text-[color:var(--sll-p-text)]">{variantLabel(v)}</p>
+                                    <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{v.sku} · {brl(v.price ?? p.price ?? 0)}</p>
+                                  </div>
+                                  <span className={cn('w-8 text-center font-mono text-xs font-bold', st <= 0 && 'text-rose-600')}>{st}</span>
+                                  <button type="button" disabled={st <= 0} onClick={() => addVariant(p, v)} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
+                                </div>
+                              );
+                            })}
+                          </li>
+                        </Fragment>
+                      );
+                    })}
+                    {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum produto encontrado.</li>}
+                  </ul>
+                  {list.length > limit && (
+                    <div className="border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-center">
+                      <button type="button" onClick={() => setLimit((l) => l + PAGE)} className={sllBtnGhost + ' !py-1 !text-xs'}>Mostrar mais ({list.length - limit})</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Cards rápidos de produtos (1 clique) */}
+            {quickCards.length > 0 && (
+              <div className="mt-2.5 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+                {quickCards.map((qc) => (
+                  <button
+                    key={qc.key}
+                    type="button"
+                    onClick={() => addVariant(qc.product, qc.variant)}
+                    className="group flex cursor-pointer flex-col justify-between rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)] px-2.5 py-2 text-left transition hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]"
+                  >
+                    <p className="line-clamp-1 text-xs font-semibold text-[color:var(--sll-p-text)]">{qc.title}</p>
+                    <p className="mt-1 font-mono text-xs font-bold text-[color:var(--sll-b-brand)]">{brl(qc.price)}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Carrinho */}
+            <div className="mt-3 flex min-h-0 flex-1 flex-col border-t border-[color:var(--sll-b-bd-200)] pt-2.5">
+              <div className="mb-1.5 flex shrink-0 items-center justify-between">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">
+                  CARRINHO ({totalItemsQty})
+                </h3>
+                {cart.length > 0 && (
+                  <span className="font-mono text-xs font-bold text-[color:var(--sll-b-brand)]">
+                    {brl(subtotal)}
+                  </span>
+                )}
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-auto">
+                {cart.length === 0 ? (
+                  <div className="flex h-full min-h-[10rem] flex-col items-center justify-center gap-1 text-center">
+                    <Package size={28} className="text-[color:var(--sll-b-tx-400)] opacity-50" />
+                    <p className="text-sm font-semibold text-[color:var(--sll-b-tx-400)]">Carrinho vazio</p>
+                    <p className="text-xs text-[color:var(--sll-b-tx-400)]">Busque ou toque em um produto para iniciar a venda.</p>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-[color:var(--sll-b-bd-200)]">
+                    {cart.map((l) => (
+                      <li key={l.variantId} className="flex items-center gap-3 py-2">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                          {l.image ? <img src={l.image} alt="" className="h-full w-full object-cover" /> : <Package size={15} className="text-[color:var(--sll-b-tx-400)]" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{l.name}</p>
+                          <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{l.sku} · {brl(l.price)}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button type="button" onClick={() => changeQty(l.variantId, -1)} className={qtyBtn}><Minus size={13} /></button>
+                          <span className="w-6 text-center font-mono text-sm font-bold">{l.qty}</span>
+                          <button type="button" onClick={() => changeQty(l.variantId, 1)} className={qtyBtn}><Plus size={13} /></button>
+                        </div>
+                        <span className="w-24 shrink-0 text-right font-mono text-sm font-bold text-[color:var(--sll-p-text)]">{brl(l.price * l.qty)}</span>
+                        <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="shrink-0 cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"><Trash2 size={15} /></button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </section>
         </div>
 
-        {/* Coluna 2: Ajustes + Forma de Pagamento */}
-        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-          {adjustBox}
-          {payBox}
-        </div>
+        {/* ================= COLUNA DIREITA: PAGAMENTO + AJUSTES + TOTAL ================= */}
+        <section className="flex min-h-0 flex-col rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5">
+            {/* Forma de pagamento */}
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">
+                  {isSplit ? `PAGAMENTO COMBINADO (${computedPayments.length} MEIOS)` : 'FORMA DE PAGAMENTO'}
+                </h3>
+                {fin && methods.length > 0 && preTotal > 0 && (
+                  <button
+                    type="button"
+                    onClick={addPaymentLine}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)] transition hover:opacity-90"
+                  >
+                    <Plus size={12} /> Combinar meio
+                  </button>
+                )}
+              </div>
 
-        {/* Coluna 3: Resumo, Total e Fechamento */}
-        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-          {totalBox}
-        </div>
+              {!fin ? (
+                <div className="flex justify-center py-4"><Loader2 size={18} className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
+              ) : methods.length === 0 ? (
+                <p className="text-xs text-amber-700">Nenhuma forma de pagamento liberada para esta loja.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {!isSplit && computedPayments[0] && (
+                    <>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {methods.map((m) => {
+                          const Icon = PAY_ICON[m] ?? CreditCard;
+                          const mPct = autoDiscountActive ? (methodDiscountPctMap.get(m) ?? 0) : 0;
+                          const active = computedPayments[0].method === m;
+                          return (
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => updatePaymentLine(computedPayments[0].id, { method: m })}
+                              className={cn(
+                                'relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-bold transition',
+                                active
+                                  ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                                  : 'border-[color:var(--sll-b-bd-200)] text-[color:var(--sll-p-text)] hover:border-[color:var(--sll-b-brand)]',
+                              )}
+                            >
+                              {mPct > 0 && (
+                                <span className="absolute -top-1.5 right-1 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-white">
+                                  -{mPct}%
+                                </span>
+                              )}
+                              <Icon size={17} />
+                              <span className="truncate leading-tight">{SHORT_METHOD_LABEL[m]}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {computedPayments[0].method === 'credit' && computedPayments[0].opts.length > 1 && (
+                        <SllField label="Parcelas">
+                          <select
+                            className={sllFieldCls + ' cursor-pointer'}
+                            value={computedPayments[0].instValid}
+                            onChange={(e) => updatePaymentLine(computedPayments[0].id, { installments: Number(e.target.value) })}
+                          >
+                            {computedPayments[0].opts.map((o) => (
+                              <option key={o.n} value={o.n} disabled={o.blocked}>
+                                {o.n}x de {brl(o.per)} {o.withInterest ? `com juros · total ${brl(o.total)}` : o.gatewayInterest ? '+ juros Asaas' : `sem juros · total ${brl(o.total)}`}{o.blocked ? ' (abaixo da parcela mínima)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </SllField>
+                      )}
+
+                      {computedPayments[0].method === 'cash' && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <SllField label="Valor recebido">
+                            <input
+                              className={sllFieldCls + ' text-right font-mono font-bold'}
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              value={computedPayments[0].cashGiven}
+                              onChange={(e) => updatePaymentLine(computedPayments[0].id, { cashGiven: e.target.value })}
+                            />
+                          </SllField>
+                          <SllField label="Troco">
+                            <div className="flex h-[var(--sll-control-h)] items-center justify-end rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 font-mono text-sm font-bold text-[color:var(--sll-p-text)]">
+                              {brl(change)}
+                            </div>
+                          </SllField>
+                        </div>
+                      )}
+
+                      {useAsaas && (
+                        <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-2.5 py-1.5 text-[11px] leading-snug text-[color:var(--sll-b-tx-400)]">
+                          Cobrança Asaas: reserva o estoque e abre {singleMethod === 'pix' ? 'o QR Pix' : singleMethod === 'boleto' ? 'o boleto' : 'o QR Code e link de pagamento'}. Baixa automática após confirmação.
+                        </p>
+                      )}
+                      {singleMethod === 'pix' && !useAsaas && storeId && channel && total > 0 && (
+                        <PdvPixQr storeId={storeId} channel={channel} amount={total} />
+                      )}
+                    </>
+                  )}
+
+                  {isSplit && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-1 text-xs">
+                        <span className="text-[color:var(--sll-b-tx-400)]">Coberto: <strong className="font-mono text-[color:var(--sll-p-text)]">{brl(grossAllocated)}</strong></span>
+                        {Math.abs(grossRemaining) < 0.01 ? (
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400">Valor fechado</span>
+                        ) : grossRemaining > 0 ? (
+                          <span className="font-bold text-amber-600 dark:text-amber-400">Falta: <span className="font-mono">{brl(grossRemaining)}</span></span>
+                        ) : (
+                          <span className="font-bold text-rose-600">Excesso: <span className="font-mono">{brl(Math.abs(grossRemaining))}</span></span>
+                        )}
+                      </div>
+
+                      {computedPayments.map((cp, idx) => (
+                        <div key={cp.id} className="space-y-1.5 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-[color:var(--sll-b-tx-400)]">
+                              Pagamento #{idx + 1}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {grossRemaining > 0.009 && (
+                                <button
+                                  type="button"
+                                  onClick={() => fillRemainingOnLine(cp.id)}
+                                  className="cursor-pointer rounded bg-[color:var(--sll-b-brand-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-brand)]"
+                                >
+                                  Completar
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title="Remover pagamento"
+                                onClick={() => removePaymentLine(cp.id)}
+                                className="cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-[1fr_7rem] gap-1.5">
+                            <select
+                              className={sllFieldCls + ' cursor-pointer !text-xs'}
+                              value={cp.method}
+                              onChange={(e) => updatePaymentLine(cp.id, { method: e.target.value as FinMethodKey })}
+                            >
+                              {availablePool.map((m) => {
+                                const dPct = autoDiscountActive ? (methodDiscountPctMap.get(m) ?? 0) : 0;
+                                return (
+                                  <option key={m} value={m}>
+                                    {METHOD_LABEL[m]}{dPct > 0 ? ` (-${dPct}%)` : ''}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            <input
+                              className={sllFieldCls + ' text-right font-mono !text-xs font-bold'}
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              value={cp.amount}
+                              onChange={(e) => updatePaymentLine(cp.id, { amount: e.target.value })}
+                            />
+                          </div>
+
+                          {cp.method === 'credit' && cp.opts.length > 1 && (
+                            <select
+                              className={sllFieldCls + ' cursor-pointer !text-xs'}
+                              value={cp.instValid}
+                              onChange={(e) => updatePaymentLine(cp.id, { installments: Number(e.target.value) })}
+                            >
+                              {cp.opts.map((o) => (
+                                <option key={o.n} value={o.n} disabled={o.blocked}>
+                                  {o.n}x de {brl(o.per)} {o.withInterest ? `c/ juros · ${brl(o.total)}` : o.gatewayInterest ? '+ juros Asaas' : `s/ juros · ${brl(o.total)}`}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
+                          {cp.method === 'cash' && (
+                            <div className="flex items-center gap-2">
+                              <span className="shrink-0 text-[11px] text-[color:var(--sll-b-tx-400)]">Recebido:</span>
+                              <input
+                                className={sllFieldCls + ' text-right font-mono !text-xs font-bold'}
+                                inputMode="decimal"
+                                placeholder={fmtInputMoney(cp.netAmount) || '0,00'}
+                                value={cp.cashGiven}
+                                onChange={(e) => updatePaymentLine(cp.id, { cashGiven: e.target.value })}
+                              />
+                            </div>
+                          )}
+
+                          {(cp.methodDisc > 0 || cp.interest > 0 || cp.change > 0) && (
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[color:var(--sll-b-bd-200)] pt-1 text-[10px]">
+                              {cp.methodDisc > 0 && (
+                                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                  Desc. ({cp.pct}%): -{brl(cp.methodDisc)}
+                                </span>
+                              )}
+                              {cp.interest > 0 && (
+                                <span className="text-[color:var(--sll-b-tx-400)]">Juros: +{brl(cp.interest)}</span>
+                              )}
+                              {cp.change > 0 && (
+                                <span className="font-semibold text-emerald-600 dark:text-emerald-400">Troco: {brl(cp.change)}</span>
+                              )}
+                              <span className="ml-auto font-mono font-bold text-[color:var(--sll-p-text)]">
+                                Líquido: {brl(cp.charged)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+
+                      {useAsaas && (
+                        <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-2.5 py-1.5 text-[11px] leading-snug text-[color:var(--sll-b-tx-400)]">
+                          Cobrança Asaas: pedido entra pendente (estoque reservado) e abre QR Code + link. Liberado só após pagamento.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Ajustes */}
+            {(showDisc || showShip || showNote) && (
+              <div className="border-t border-[color:var(--sll-b-bd-200)] pt-2.5">
+                <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">AJUSTES</h3>
+                <div className="space-y-2">
+                  <div className={cn('grid gap-2', showDisc && showShip ? 'grid-cols-2' : 'grid-cols-1')}>
+                    {showDisc && (
+                      <SllField label={'Desconto (R$)' + (maxD !== Infinity ? ` · máx. ${brl(maxD)}` : '')}>
+                        <input
+                          className={sllFieldCls}
+                          inputMode="decimal"
+                          placeholder="Auto pelo meio"
+                          title="Vazio: aplica desconto automático do meio | 0: sem desconto | >0: desconto manual"
+                          value={discount}
+                          onChange={(e) => setDiscount(e.target.value)}
+                        />
+                      </SllField>
+                    )}
+                    {showShip && net.contingency && (
+                      <SllField label="Frete (R$)">
+                        <select className={sllFieldCls + ' cursor-pointer'} value={shipping} onChange={(e) => setShipping(e.target.value)}>
+                          <option value="">Sem frete</option>
+                          {rules.shipping_options.map((o, i) => <option key={i} value={String(o.value).replace('.', ',')}>{o.label} · {brl(o.value)}</option>)}
+                        </select>
+                      </SllField>
+                    )}
+                    {showShip && !net.contingency && freeShip && (
+                      <SllField label="Frete (R$)">
+                        <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={shipping} onChange={(e) => setShipping(e.target.value)} />
+                      </SllField>
+                    )}
+                    {showShip && !net.contingency && !freeShip && (
+                      <SllField label="Frete (R$)">
+                        <div className="flex h-[var(--sll-control-h)] items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 text-xs">
+                          <span className="text-[color:var(--sll-b-tx-400)]">Cotado</span>
+                          <strong className="font-mono text-[color:var(--sll-p-text)]">{shipping !== '' ? brl(ship) : '0,00'}</strong>
+                        </div>
+                      </SllField>
+                    )}
+                  </div>
+
+                  {showShip && !net.contingency && storeId && (
+                    <PdvFreightQuote
+                      storeId={storeId}
+                      channel={channel || null}
+                      items={quoteItems}
+                      presetZip={custZip}
+                      disabled={busy}
+                      onSelect={(price, pick) => { setShipping(price == null ? '' : price.toFixed(2).replace('.', ',')); setFreightPick(pick ?? null); }}
+                    />
+                  )}
+
+                  {showNote && (
+                    <SllField label="Observação">
+                      <input className={sllFieldCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sai no recibo" />
+                    </SllField>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Rodapé fixo: Resumo + Visor Total + Ações */}
+          <div className="mt-2 shrink-0 border-t border-[color:var(--sll-b-bd-200)] pt-2">
+            <dl className="space-y-0.5 text-xs">
+              <div className="flex justify-between">
+                <dt className="text-[color:var(--sll-b-tx-400)]">Subtotal ({totalItemsQty} {totalItemsQty === 1 ? 'item' : 'itens'})</dt>
+                <dd className="font-mono">{brl(subtotal)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-[color:var(--sll-b-tx-400)]">Desconto</dt>
+                <dd className={cn('font-mono', totalDiscDisplay > 0 && 'text-emerald-600 dark:text-emerald-400')}>
+                  {totalDiscDisplay > 0 ? `- ${brl(totalDiscDisplay)}` : brl(0)}
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-[color:var(--sll-b-tx-400)]">Frete</dt>
+                <dd className="font-mono">{brl(ship)}</dd>
+              </div>
+              {interest > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-[color:var(--sll-b-tx-400)]">Juros do parcelamento</dt>
+                  <dd className="font-mono">{brl(interest)}</dd>
+                </div>
+              )}
+            </dl>
+
+            <div className="mt-2 flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 dark:bg-emerald-950/30">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">TOTAL</span>
+                {!isSplit && computedPayments[0]?.pickedOpt && computedPayments[0].instValid > 1 && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    {computedPayments[0].instValid}x de {brl(computedPayments[0].pickedOpt.per)}
+                  </p>
+                )}
+              </div>
+              <p className="font-mono text-3xl font-black leading-none text-emerald-600 dark:text-emerald-400">{brl(charged)}</p>
+            </div>
+
+            {isSplit && change > 0 && (
+              <div className="mt-1.5 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-1 dark:bg-emerald-950/30">
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Troco</span>
+                <span className="font-mono text-base font-black text-emerald-600 dark:text-emerald-400">{brl(change)}</span>
+              </div>
+            )}
+
+            <div className="mt-2 flex gap-2">
+              <button type="button" disabled={busy} onClick={clearSale} className={sllBtnGhost + ' flex-1 !py-2'}>Limpar</button>
+              <button type="button" disabled={busy || cart.length === 0} onClick={() => void finalize()} className={sllBtnPrimary + ' flex-[2] !py-2.5 !text-sm'}>
+                {busy && <Loader2 size={15} className="animate-spin" />}{useAsaas ? 'Gerar cobrança' : 'Finalizar venda'}
+              </button>
+            </div>
+          </div>
+        </section>
       </div>
 
       <SllModal
