@@ -175,7 +175,7 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
                 })}
               </div>
               <p className="mt-2 text-xs opacity-70">
-                Integração via Google Tag Manager: ao adicionar, abrem as instruções de instalação e o canal ativa sozinho quando a instalação for confirmada.
+                Integração via Google Tag Manager: certifique-se de que a plataforma escolhida já esteja com o mesmo contêiner do GTM instalado. Ao adicionar, abrem as instruções de instalação e o canal ativa sozinho quando a instalação for confirmada.
               </p>
             </div>
           </div>

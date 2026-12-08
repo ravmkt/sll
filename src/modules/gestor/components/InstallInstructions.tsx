@@ -75,7 +75,12 @@ export default function InstallInstructions({ storeId, label }: Props) {
 
   return (
     <div className="space-y-3 text-sm text-[color:var(--sll-text)]">
-      <p>Instale o SLL no Google Tag Manager da loja {label}. A verificação é automática: assim que o script carregar na loja, o canal é ativado sozinho.</p>
+      <div className="space-y-1.5">
+        <p>Instale o SLL no Google Tag Manager da loja <strong>{label}</strong>. A verificação é automática: assim que o script carregar na loja, o canal é ativado sozinho.</p>
+        <p className="rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-3 py-2 text-xs font-medium">
+          <strong>Importante:</strong> a plataforma <strong>{label}</strong> precisa estar configurada com este mesmo contêiner do Google Tag Manager (GTM) instalado e publicado nela.
+        </p>
+      </div>
 
       {(!baseUrl || isLocalBaseUrl(baseUrl)) && (
         <div className="flex items-start gap-2 rounded-xl border border-[color:var(--sll-warning)] px-3 py-2 text-xs">
