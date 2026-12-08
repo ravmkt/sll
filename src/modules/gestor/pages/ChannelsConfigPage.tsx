@@ -195,8 +195,8 @@ export default function ChannelsConfigPage() {
   /** Deposito padrao = o do e-commerce ou o primeiro. */
   const finBase = cfg.channels.find((c) => c.is_fin_base)?.channel ?? null;
   const isBase = !!ch?.is_fin_base;
-  /** Canais do sistema (yampi = base de pagamentos, pdv = loja principal) nao podem ser excluidos. */
-  const isProtected = !!ch?.is_fin_base || ch?.channel === 'pdv';
+  /** Apenas o PDV padrao eh protegido contra exclusao. */
+  const isProtected = ch?.channel === 'pdv';
   const followsBase = !!finBase && ch?.inherit_from === finBase;
   /** Marcar Padrao = seguir os pagamentos do canal-base. Desmarcar = copiar e editar separado. */
   const viewOnly = !canEdit || !!ch?.inherit_from;
@@ -218,7 +218,7 @@ export default function ChannelsConfigPage() {
       {!canEdit && <p className="rounded-xl bg-[color:color-mix(in_srgb,var(--sll-warning)_15%,transparent)] px-4 py-2 text-sm font-medium text-[color:var(--sll-text)]">Você pode ver os canais, mas só o dono e quem tem permissão de edição em Configurações altera.</p>}
 
       <div className="flex flex-wrap gap-2">
-        {cfg.channels.map((c) => (
+        {cfg.channels.filter((c) => c.channel !== 'legado').map((c) => (
           <button
             key={c.channel} type="button" onClick={() => setSel(c.channel)}
             className={cn('inline-flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition',

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Loader2, Trash2 } from 'lucide-react';
+import { AlertTriangle, Archive, Loader2, Trash2 } from 'lucide-react';
 import { SllModal, sllBtnGhost } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { checkChannelDelete, deleteChannel } from '../services/canaisConfig';
@@ -13,15 +13,25 @@ type Props = {
   onClose: () => void;
 };
 
+const HIST_LABEL: Record<string, string> = {
+  'public.orders': 'pedido(s) / venda(s)',
+  'public.gestor_cash_sessions': 'sessão(ões) de caixa',
+  'erp.stock_movements': 'movimentação(ões) de estoque',
+  'public.gestor_nf_notas': 'nota(s) fiscal(is)',
+};
+
 const CFG_LABEL: Record<string, string> = {
   'erp.product_channels': 'vínculo(s) de produto com o canal',
   'erp.category_mappings': 'mapeamento(s) de categoria',
   'erp.channel_availability_rules': 'regra(s) de disponibilidade de estoque',
   'erp.channel_stock_rules': 'regra(s) de estoque',
   'public.gestor_channel_status_map': 'status mapeado(s)',
-  'public.gestor_fin_methods': 'forma(s) de pagamento',
   'public.gestor_fin_card_fees': 'taxa(s) de cartão',
+  'public.gestor_fin_methods': 'forma(s) de pagamento',
   'public.gestor_fin_settings': 'configuração(ões) financeira(s)',
+  'public.gestor_seller_channels': 'vínculo(s) de acesso de vendedor',
+  'public.gestor_channel_payment_settings': 'configuração(ões) de pagamento do canal',
+  'public.gestor_channel_shipping_off': 'regra(s) de frete do canal',
 };
 
 const dangerBtn =
@@ -46,8 +56,9 @@ export default function DeleteChannelModal({ storeId, channel, label, onDeleted,
   const confirm = async () => {
     setBusy(true);
     try {
+      const hasHist = Object.values(chk?.history ?? {}).some((n) => n > 0);
       await deleteChannel(storeId, channel);
-      showSuccess(`${label} excluído.`);
+      showSuccess(hasHist ? `${label} excluído. Vendas e histórico movidos para Legado.` : `${label} excluído.`);
       await onDeleted();
       onClose();
     } catch (e) {
@@ -56,7 +67,8 @@ export default function DeleteChannelModal({ storeId, channel, label, onDeleted,
     }
   };
 
-  const items = Object.entries(chk?.config ?? {}).filter(([, n]) => n > 0);
+  const histItems = Object.entries(chk?.history ?? {}).filter(([, n]) => n > 0);
+  const cfgItems = Object.entries(chk?.config ?? {}).filter(([, n]) => n > 0);
 
   return (
     <SllModal
@@ -85,36 +97,48 @@ export default function DeleteChannelModal({ storeId, channel, label, onDeleted,
         )}
 
         {!loading && chk && !chk.can_delete && (
-          <>
-            <div className="flex items-start gap-2 rounded-xl border border-[color:var(--sll-danger)] bg-[color:var(--sll-surface-2)] p-3">
-              <AlertTriangle size={18} className="mt-0.5 shrink-0 text-[color:var(--sll-danger)]" />
-              <div className="space-y-1">
-                <p className="font-semibold">Este canal não pode ser excluído:</p>
-                <ul className="list-disc space-y-0.5 pl-5">
-                  {chk.reasons.map((r) => <li key={r}>{r}</li>)}
-                </ul>
-              </div>
+          <div className="flex items-start gap-2 rounded-xl border border-[color:var(--sll-danger)] bg-[color:var(--sll-surface-2)] p-3">
+            <AlertTriangle size={18} className="mt-0.5 shrink-0 text-[color:var(--sll-danger)]" />
+            <div className="space-y-1">
+              <p className="font-semibold">Este canal não pode ser excluído:</p>
+              <ul className="list-disc space-y-0.5 pl-5">
+                {chk.reasons.map((r) => <li key={r}>{r}</li>)}
+              </ul>
             </div>
-            <p className="text-xs text-[color:var(--sll-text-muted)]">
-              Para preservar o histórico, desative o canal em “Canal ativo”. Ele deixa de receber pedidos e estoque, e nada é apagado.
-            </p>
-          </>
+          </div>
         )}
 
         {!loading && chk?.can_delete && (
           <>
             <p>
-              Esta ação é <strong>permanente</strong>. O canal <strong>{label}</strong> não tem pedidos, caixa nem notas fiscais.
+              O canal <strong>{label}</strong> será removido permanentemente das configurações da loja.
             </p>
-            {items.length > 0 ? (
-              <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] p-3">
-                <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Será apagado junto</p>
-                <ul className="list-disc space-y-0.5 pl-5">
-                  {items.map(([k, n]) => <li key={k}>{n} {CFG_LABEL[k] ?? k}</li>)}
+
+            {histItems.length > 0 ? (
+              <div className="rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3">
+                <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[color:var(--sll-b-brand)]">
+                  <Archive size={14} /> Histórico preservado em Legado
+                </p>
+                <p className="mb-1.5 text-xs text-[color:var(--sll-text)]">
+                  Para não perder seu histórico financeiro e fiscal, os registros abaixo serão transferidos automaticamente para o canal <strong>Legado</strong>:
+                </p>
+                <ul className="list-disc space-y-0.5 pl-5 text-xs font-medium">
+                  {histItems.map(([k, n]) => <li key={k}>{n} {HIST_LABEL[k] ?? k}</li>)}
                 </ul>
               </div>
             ) : (
-              <p className="text-xs text-[color:var(--sll-text-muted)]">O canal não tem configurações vinculadas.</p>
+              <p className="text-xs text-[color:var(--sll-text-muted)]">
+                Este canal não possui vendas, sessões de caixa ou notas fiscais vinculadas.
+              </p>
+            )}
+
+            {cfgItems.length > 0 && (
+              <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] p-3">
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Configurações que serão apagadas</p>
+                <ul className="list-disc space-y-0.5 pl-5 text-xs">
+                  {cfgItems.map(([k, n]) => <li key={k}>{n} {CFG_LABEL[k] ?? k}</li>)}
+                </ul>
+              </div>
             )}
           </>
         )}

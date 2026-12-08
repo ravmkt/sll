@@ -24,6 +24,7 @@ export const CHANNEL_LABEL: Record<string, string> = {
   tiktok: 'TikTok Shop',
   shopee: 'Shopee',
   amazon: 'Amazon',
+  legado: 'Legado',
 };
 export const KNOWN_CHANNELS = Object.keys(CHANNEL_LABEL);
 export const channelName = (c: string) => CHANNEL_LABEL[c] ?? c;
@@ -110,7 +111,7 @@ export async function saveStatusMap(storeId: string, channel: string, rows: Stat
   });
   if (error) throw new Error(error.message);
 }
-export interface ChannelDeleteCheck { can_delete: boolean; reasons: string[]; config: Record<string, number> }
+export interface ChannelDeleteCheck { can_delete: boolean; reasons: string[]; config: Record<string, number>; history: Record<string, number> }
 
 /** Diz se o canal pode ser excluido e o que sera apagado junto (configuracao). */
 export async function checkChannelDelete(storeId: string, channel: string): Promise<ChannelDeleteCheck> {
@@ -121,6 +122,7 @@ export async function checkChannelDelete(storeId: string, channel: string): Prom
     can_delete: !!d.can_delete,
     reasons: Array.isArray(d.reasons) ? d.reasons.map(String) : [],
     config: (d.config ?? {}) as Record<string, number>,
+    history: (d.history ?? {}) as Record<string, number>,
   };
 }
 
