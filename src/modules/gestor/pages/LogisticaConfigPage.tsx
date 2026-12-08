@@ -418,7 +418,10 @@ export default function LogisticaConfigPage() {
 
       {storeId && <FreteRestricoesCard storeId={storeId} canEdit={canEdit} />}
 
-      {storeId && <PackageDefaultsCard storeId={storeId} canEdit={canEdit} />}
+      {storeId && <div className="grid items-stretch gap-4 md:grid-cols-2">
+        <PackageDefaultsCard storeId={storeId} canEdit={canEdit} />
+        <FreteRegrasGeraisCard storeId={storeId} canEdit={canEdit} />
+      </div>}
 
       {editingRow && (
         <SllModal
