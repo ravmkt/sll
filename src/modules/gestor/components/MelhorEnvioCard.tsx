@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Loader2, Plug, SlidersHorizontal } from 'lucide-react';
+import { Loader2, Plug } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { disconnectMelhorEnvio, getMelhorEnvioConnection, startMelhorEnvioConnect } from '../services/melhorEnvio';
@@ -10,7 +10,7 @@ import type { OriginStatus } from '../services/freteQuote';
 
 const sectionCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 const innerGatewayCardCls =
-  'flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm transition';
+  'flex cursor-pointer flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm transition hover:border-[color:var(--sll-b-brand)]';
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString('pt-BR') : '—');
 
@@ -20,7 +20,6 @@ type ProviderMeta = {
   key: IntegrationKey;
   name: string;
   logo: string;
-  tags: string[];
   description: string;
   available: boolean;
 };
@@ -30,32 +29,28 @@ const PROVIDERS: ProviderMeta[] = [
     key: 'melhorenvio',
     name: 'Melhor Envio',
     logo: '/assets/platforms/log-melhorenvio.png',
-    tags: ['Correios', 'Jadlog', 'J&T Express', 'Loggi', 'Etiquetas'],
-    description: 'Cotação automática e emissão de etiquetas direto pelo pedido.',
+    description: 'Cotação automática de Correios e transportadoras e emissão de etiquetas direto pelo pedido.',
     available: true,
   },
   {
     key: 'frenet',
     name: 'Frenet',
     logo: '/assets/platforms/log-frenet.png',
-    tags: [],
-    description: 'Integração em preparação.',
+    description: 'Gateway de fretes multi-transportadoras e regras personalizadas.',
     available: false,
   },
   {
     key: 'superfrete',
     name: 'SuperFrete',
     logo: '/assets/platforms/log-superfrete.png',
-    tags: [],
-    description: 'Integração em preparação.',
+    description: 'Fretes com desconto nos Correios e emissão rápida de etiquetas.',
     available: false,
   },
   {
     key: 'conectenvios',
     name: 'ConectEnvios',
     logo: '/assets/platforms/log-conectenvios.png',
-    tags: [],
-    description: 'Integração em preparação.',
+    description: 'Hub de cotação e despacho integrado com transportadoras parceiras.',
     available: false,
   },
 ];
@@ -140,12 +135,12 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
           <h3 className="sll-card-title">Integrações</h3>
         </div>
         <p className="sll-caption mt-1">
-          Integre quantos gateways de frete quiser. Depois de integrado, clique em Configurar para gerenciar a conexão.
+          Clique em uma integração para configurar ou gerenciar a conexão.
         </p>
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-8">
+        <div className="flex justify-center py-6">
           <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
         </div>
       ) : (
@@ -156,86 +151,46 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
             const isExpired = isMe && !!conn && expired;
 
             return (
-              <div
+              <button
                 key={p.key}
-                onClick={p.available ? () => { setConfirming(false); setSelected(p.key); } : undefined}
-                className={
-                  innerGatewayCardCls +
-                  (p.available ? ' cursor-pointer hover:border-[color:var(--sll-b-brand)]' : ' opacity-85')
-                }
+                type="button"
+                onClick={() => { setConfirming(false); setSelected(p.key); }}
+                className={innerGatewayCardCls + (!p.available ? ' opacity-85' : '')}
               >
-                <div>
-                  {/* Pill de status no canto superior direito */}
-                  <div className="flex justify-end">
-                    {isConnected && (
-                      <span className="rounded-full border border-emerald-500/60 bg-emerald-500/10 px-3 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                        Conectado
-                      </span>
-                    )}
-                    {isExpired && (
-                      <span className="rounded-full border border-amber-500/60 bg-amber-500/10 px-3 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                        Expirado
-                      </span>
-                    )}
-                    {isMe && !conn && (
-                      <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-0.5 text-xs font-medium text-[color:var(--sll-text-muted)]">
-                        Não conectado
-                      </span>
-                    )}
-                    {!p.available && (
-                      <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-0.5 text-xs font-medium text-[color:var(--sll-text-muted)]">
-                        Em breve
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Logotipo centralizado */}
-                  <div className="my-3 flex h-16 items-center justify-center">
-                    <img
-                      src={p.logo}
-                      alt={p.name}
-                      className={
-                        'max-h-16 w-auto max-w-[14rem] object-contain ' +
-                        (!p.available ? 'grayscale opacity-75' : '')
-                      }
-                    />
-                  </div>
-
-                  {/* Chips informativos (estilo Meios de pagamento) */}
-                  {p.tags.length > 0 && (
-                    <div className="mb-3 flex flex-wrap gap-1.5">
-                      {p.tags.map((tag) => (
-                        <span
-                          key={tag}
-                          className="rounded-full border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 py-0.5 text-xs font-medium text-[color:var(--sll-b-tx-200)]"
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
+                <div className="flex w-full justify-end">
+                  {isConnected && (
+                    <span className="rounded-full border border-emerald-500/60 bg-emerald-500/10 px-3 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                      Conectado
+                    </span>
                   )}
-
-                  {/* Descricao */}
-                  <p className="sll-caption">{p.description}</p>
+                  {isExpired && (
+                    <span className="rounded-full border border-amber-500/60 bg-amber-500/10 px-3 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                      Expirado
+                    </span>
+                  )}
+                  {isMe && !conn && (
+                    <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-0.5 text-xs font-medium text-[color:var(--sll-text-muted)]">
+                      Não conectado
+                    </span>
+                  )}
+                  {!p.available && (
+                    <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-0.5 text-xs font-medium text-[color:var(--sll-text-muted)]">
+                      Em breve
+                    </span>
+                  )}
                 </div>
 
-                {/* Botao centralizado embaixo para integracoes disponiveis */}
-                {p.available && (
-                  <div className="mt-4 flex justify-center">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setConfirming(false);
-                        setSelected(p.key);
-                      }}
-                      className={sllBtnPrimary + ' px-6'}
-                    >
-                      <SlidersHorizontal size={15} /> Configurar
-                    </button>
-                  </div>
-                )}
-              </div>
+                <div className="my-4 flex h-16 w-full items-center justify-center">
+                  <img
+                    src={p.logo}
+                    alt={p.name}
+                    className={
+                      'max-h-16 w-auto max-w-[14rem] object-contain ' +
+                      (!p.available ? 'grayscale opacity-75' : '')
+                    }
+                  />
+                </div>
+              </button>
             );
           })}
         </div>
