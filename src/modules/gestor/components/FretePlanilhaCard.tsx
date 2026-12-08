@@ -1,36 +1,51 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Eye, FileSpreadsheet, Loader2, Plus, Trash2, Upload, X } from 'lucide-react';
-import { sllFieldCls } from '@/components/sll/SllFilterBar';
-import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { Download, Eye, FileSpreadsheet, Loader2, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { brl } from '../services/clientes';
 import {
-  deleteShippingTable, importShippingRates, listShippingRates, listShippingTables,
-  parseRatesFile, ratesTemplateCsv, saveShippingTable,
+  deleteShippingTable, downloadRatesTemplateXlsx, importShippingRates, listShippingRates,
+  listShippingTables, parseRatesFile, saveShippingTable,
 } from '../services/logisticaFrete';
 import type { ShippingRateLine, ShippingTable } from '../services/logisticaFrete';
 
 type Props = { storeId: string; canEdit: boolean };
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
-const overlayCls = 'fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4';
-const panelCls = 'w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-6 shadow-xl';
+const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 
-const fmtCep = (s: string) => (s.length === 8 ? `${s.slice(0, 5)}-${s.slice(5)}` : s);
+const onlyDigits = (s: string) => s.replace(/\D/g, '').slice(0, 8);
+const maskCep = (s: string) => {
+  const d = onlyDigits(s);
+  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+};
+const fmtCep = (s: string | null) => {
+  if (!s) return '—';
+  const d = onlyDigits(s);
+  return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : s;
+};
+const fmtPct = (n: number) => `${String(n).replace('.', ',')}%`;
+
+type FormState = {
+  id: string | null;
+  name: string;
+  originZip: string;
+  extraPct: string;
+  active: boolean;
+  file: File | null;
+};
 
 export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
   const [tables, setTables] = useState<ShippingTable[]>([]);
   const [editable, setEditable] = useState(canEdit);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [newOpen, setNewOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [handlingDays, setHandlingDays] = useState('0');
+  const [form, setForm] = useState<FormState | null>(null);
   const [viewTable, setViewTable] = useState<ShippingTable | null>(null);
   const [rates, setRates] = useState<{ total: number; rows: ShippingRateLine[] } | null>(null);
   const [cepFilter, setCepFilter] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
-  const targetTableRef = useRef<string | null>(null);
+  const modalFileRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -38,7 +53,7 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
       setTables(d.tables);
       setEditable(canEdit && d.can_edit);
     } catch (e) {
-      showError((e as Error).message || 'Erro ao carregar tabelas de frete.');
+      showError((e as Error).message || 'Erro ao carregar fretes por planilha.');
     } finally {
       setLoading(false);
     }
@@ -46,30 +61,69 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
 
   useEffect(() => { void load(); }, [load]);
 
-  const downloadTemplate = () => {
-    const blob = new Blob(['\uFEFF' + ratesTemplateCsv()], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'modelo-frete-planilha.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+  const openNew = () => {
+    setForm({ id: null, name: '', originZip: '', extraPct: '0', active: true, file: null });
   };
 
-  const createTable = async () => {
-    if (!name.trim()) { showError('Informe o nome da tabela.'); return; }
-    setBusy('create');
+  const openEdit = (t: ShippingTable) => {
+    setForm({
+      id: t.id,
+      name: t.name,
+      originZip: maskCep(t.origin_zip ?? ''),
+      extraPct: String(t.extra_pct ?? 0).replace('.', ','),
+      active: t.active,
+      file: null,
+    });
+  };
+
+  const submitForm = async () => {
+    if (!form) return;
+    const name = form.name.trim();
+    if (!name) { showError('Informe o nome do frete.'); return; }
+
+    const zipDigits = onlyDigits(form.originZip);
+    if (zipDigits.length !== 8) { showError('Informe um CEP de origem válido com 8 dígitos.'); return; }
+
+    const pctRaw = form.extraPct.trim();
+    const extraPct = pctRaw === '' ? 0 : Number(pctRaw.replace(/\./g, '').replace(',', '.'));
+    if (!Number.isFinite(extraPct) || extraPct < -100 || extraPct > 1000) {
+      showError('Porcentagem adicional inválida.');
+      return;
+    }
+
+    if (!form.id && !form.file) {
+      showError('Selecione a planilha de frete (.xlsx ou .csv) para fazer o upload.');
+      return;
+    }
+
+    setBusy('save');
     try {
-      const d = await saveShippingTable(storeId, {
-        name: name.trim(),
-        active: true,
-        handling_days: Math.max(0, Math.min(60, Number(handlingDays) || 0)),
+      const savedList = await saveShippingTable(storeId, {
+        id: form.id,
+        name,
+        origin_zip: zipDigits,
+        extra_pct: Math.round(extraPct * 100) / 100,
+        active: form.active,
       });
-      setTables(d.tables);
-      setNewOpen(false);
-      setName('');
-      setHandlingDays('0');
-      showSuccess('Tabela criada. Agora importe a planilha CSV ou XLSX.');
+
+      const target = form.id
+        ? savedList.tables.find((t) => t.id === form.id)
+        : savedList.tables.find((t) => t.name.toLowerCase() === name.toLowerCase());
+
+      if (form.file && target) {
+        const parsed = await parseRatesFile(form.file);
+        const res = await importShippingRates(storeId, target.id, parsed, true);
+        if (!res.ok) {
+          const first = res.errors[0];
+          throw new Error(`Encontrados ${res.error_count} erro(s) na planilha${first ? ` (linha ${first.line}: ${first.message})` : ''}.`);
+        }
+        showSuccess(`Frete salvo e ${res.imported} faixa(s) importada(s) com sucesso.`);
+      } else {
+        showSuccess('Frete por planilha salvo.');
+      }
+
+      setForm(null);
+      await load();
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -81,10 +135,15 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
     setBusy(t.id);
     try {
       const d = await saveShippingTable(storeId, {
-        id: t.id, name: t.name, active: !t.active, handling_days: t.handling_days,
+        id: t.id,
+        name: t.name,
+        active: !t.active,
+        handling_days: t.handling_days,
+        origin_zip: t.origin_zip,
+        extra_pct: t.extra_pct,
       });
       setTables(d.tables);
-      showSuccess('Tabela atualizada.');
+      showSuccess('Status atualizado.');
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -93,40 +152,12 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
   };
 
   const remove = async (t: ShippingTable) => {
-    if (!window.confirm(`Excluir a tabela "${t.name}" e todas as suas faixas?`)) return;
+    if (!window.confirm(`Excluir o frete "${t.name}" e todas as suas faixas?`)) return;
     setBusy(t.id);
     try {
       const d = await deleteShippingTable(storeId, t.id);
       setTables(d.tables);
-      showSuccess('Tabela excluída.');
-    } catch (e) {
-      showError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const triggerImport = (tableId: string) => {
-    targetTableRef.current = tableId;
-    if (fileRef.current) {
-      fileRef.current.value = '';
-      fileRef.current.click();
-    }
-  };
-
-  const onFile = async (file: File | undefined) => {
-    const tableId = targetTableRef.current;
-    if (!file || !tableId) return;
-    setBusy(`imp:${tableId}`);
-    try {
-      const parsed = await parseRatesFile(file);
-      const res = await importShippingRates(storeId, tableId, parsed, true);
-      if (!res.ok) {
-        const first = res.errors[0];
-        throw new Error(`Encontrados ${res.error_count} erro(s) na planilha${first ? ` (linha ${first.line}: ${first.message})` : ''}.`);
-      }
-      showSuccess(`${res.imported} faixa(s) importada(s) com sucesso.`);
-      await load();
+      showSuccess('Frete excluído.');
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -153,33 +184,28 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
             <h3 className="sll-card-title">Frete por planilha</h3>
           </div>
           <p className="sll-caption mt-1">
-            Importe tabelas de frete por faixa de CEP e peso (CSV ou Excel XLSX).
+            Cadastre tabelas de frete por CEP e peso com CEP de origem e acréscimo percentual.{' '}
+            <button
+              type="button"
+              onClick={downloadRatesTemplateXlsx}
+              className="inline-flex cursor-pointer items-center gap-1 font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+            >
+              <Download size={13} /> Baixar planilha modelo (.xlsx)
+            </button>
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={downloadTemplate} className={sllBtnGhost}>
-            <Download size={15} /> Baixar modelo CSV
-          </button>
-          {editable && (
-            <button type="button" onClick={() => setNewOpen(true)} className={sllBtnPrimary}>
-              <Plus size={15} /> Nova tabela
-            </button>
-          )}
-        </div>
-      </div>
 
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".csv,.txt,.xlsx,.xls"
-        className="hidden"
-        onChange={(e) => void onFile(e.target.files?.[0])}
-      />
+        {editable && (
+          <button type="button" onClick={openNew} className={sllBtnPrimary}>
+            <Plus size={15} /> Adicionar frete
+          </button>
+        )}
+      </div>
 
       {loading ? (
         <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /></div>
       ) : tables.length === 0 ? (
-        <p className="sll-body-muted mt-3">Nenhuma tabela de frete por planilha cadastrada.</p>
+        <p className="sll-body-muted mt-3">Nenhum frete por planilha cadastrado.</p>
       ) : (
         <div className="mt-3 space-y-2">
           {tables.map((t) => (
@@ -192,7 +218,7 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
                   </span>
                 </div>
                 <p className="sll-caption">
-                  {t.rates} faixa(s) de CEP · Manuseio: {t.handling_days} dia(s)
+                  CEP origem: <b>{fmtCep(t.origin_zip)}</b> · Adicional: <b>{fmtPct(t.extra_pct)}</b> · {t.rates} faixa(s)
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -201,12 +227,14 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
                 </button>
                 {editable && (
                   <>
-                    <button type="button" disabled={busy === `imp:${t.id}`} className={sllBtnGhost} onClick={() => triggerImport(t.id)}>
-                      {busy === `imp:${t.id}` ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                      Importar CSV/XLSX
-                    </button>
                     <button type="button" disabled={busy === t.id} className={sllBtnGhost} onClick={() => void toggleActive(t)}>
                       {t.active ? 'Desativar' : 'Ativar'}
+                    </button>
+                    <button
+                      type="button" title="Editar" disabled={busy === t.id} onClick={() => openEdit(t)}
+                      className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)]"
+                    >
+                      <Pencil size={15} />
                     </button>
                     <button
                       type="button" title="Excluir" disabled={busy === t.id} onClick={() => void remove(t)}
@@ -222,44 +250,122 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
         </div>
       )}
 
-      {newOpen && (
-        <div className={overlayCls} onClick={(e) => { if (e.target === e.currentTarget && busy !== 'create') setNewOpen(false); }}>
-          <div className="w-full max-w-md rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-6 shadow-xl">
-            <div className="mb-4 flex items-center justify-between border-b border-[color:var(--sll-b-bd-200)] pb-3">
-              <h3 className="text-lg font-semibold text-[color:var(--sll-b-tx-100)]">Nova tabela de frete</h3>
-              <button type="button" onClick={() => setNewOpen(false)} className="text-[color:var(--sll-b-tx-400)]"><X size={18} /></button>
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-sm font-medium text-[color:var(--sll-b-tx-200)]">Nome da tabela *</label>
-                <input className={sllFieldCls} placeholder="Ex.: Transportadora Sul/Sudeste" value={name} onChange={(e) => setName(e.target.value)} />
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium text-[color:var(--sll-b-tx-200)]">Prazo adicional de manuseio (dias)</label>
-                <input className={sllFieldCls} type="number" min={0} max={60} value={handlingDays} onChange={(e) => setHandlingDays(e.target.value)} />
-              </div>
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <button type="button" className={sllBtnGhost} onClick={() => setNewOpen(false)}>Cancelar</button>
-              <button type="button" disabled={busy === 'create'} className={sllBtnPrimary} onClick={() => void createTable()}>
-                {busy === 'create' && <Loader2 size={15} className="animate-spin" />}Criar tabela
+      {form && (
+        <SllModal
+          open
+          onOpenChange={(v) => { if (!v && busy !== 'save') setForm(null); }}
+          title={form.id ? (form.name.trim() || 'Editar frete por planilha') : 'Novo frete por planilha'}
+          size="md"
+          footer={(
+            <>
+              <button type="button" disabled={busy === 'save'} className={sllBtnGhost} onClick={() => setForm(null)}>Cancelar</button>
+              <button type="button" disabled={busy === 'save'} className={sllBtnPrimary} onClick={() => void submitForm()}>
+                {busy === 'save' && <Loader2 size={15} className="animate-spin" />}Salvar
               </button>
-            </div>
+            </>
+          )}
+        >
+          <div className="space-y-4">
+            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+              <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Configuração do frete</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SllField label="Nome do frete *" className="sm:col-span-2">
+                  <input
+                    className={sllFieldCls}
+                    placeholder="Ex.: Transportadora Express"
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  />
+                </SllField>
+
+                <SllField label="CEP de origem *">
+                  <input
+                    className={sllFieldCls}
+                    inputMode="numeric"
+                    placeholder="00000-000"
+                    value={form.originZip}
+                    onChange={(e) => setForm({ ...form, originZip: maskCep(e.target.value) })}
+                  />
+                </SllField>
+
+                <SllField label="Porcentagem adicional (%)">
+                  <input
+                    className={sllFieldCls}
+                    inputMode="decimal"
+                    placeholder="0"
+                    value={form.extraPct}
+                    onChange={(e) => setForm({ ...form, extraPct: e.target.value })}
+                  />
+                </SllField>
+              </div>
+
+              <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm text-[color:var(--sll-b-tx-200)]">
+                <input
+                  type="checkbox"
+                  className={checkCls}
+                  checked={form.active}
+                  onChange={(e) => setForm({ ...form, active: e.target.checked })}
+                />
+                Frete ativo
+              </label>
+            </section>
+
+            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Planilha de faixas</h3>
+                <button
+                  type="button"
+                  onClick={downloadRatesTemplateXlsx}
+                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+                >
+                  <Download size={13} /> Baixar planilha modelo (.xlsx)
+                </button>
+              </div>
+
+              <input
+                ref={modalFileRef}
+                type="file"
+                accept=".xlsx,.xls,.csv,.txt"
+                className="hidden"
+                onChange={(e) => setForm({ ...form, file: e.target.files?.[0] ?? null })}
+              />
+
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (modalFileRef.current) {
+                      modalFileRef.current.value = '';
+                      modalFileRef.current.click();
+                    }
+                  }}
+                  className={sllBtnPrimary}
+                >
+                  <Upload size={15} /> Fazer upload da planilha
+                </button>
+                <span className="text-xs text-[color:var(--sll-b-tx-200)]">
+                  {form.file
+                    ? `Arquivo selecionado: ${form.file.name}`
+                    : form.id
+                      ? 'Opcional na edição: envie apenas se quiser substituir as faixas atuais.'
+                      : 'Nenhum arquivo selecionado (.xlsx ou .csv).'}
+                </span>
+              </div>
+            </section>
           </div>
-        </div>
+        </SllModal>
       )}
 
       {viewTable && (
-        <div className={overlayCls} onClick={(e) => { if (e.target === e.currentTarget) setViewTable(null); }}>
-          <div className={panelCls}>
-            <div className="mb-4 flex items-center justify-between border-b border-[color:var(--sll-b-bd-200)] pb-3">
-              <div>
-                <h3 className="text-lg font-semibold text-[color:var(--sll-b-tx-100)]">{viewTable.name}</h3>
-                <p className="sll-caption">{rates ? `${rates.total} faixa(s) cadastrada(s)` : 'Carregando...'}</p>
-              </div>
-              <button type="button" onClick={() => setViewTable(null)} className="text-[color:var(--sll-b-tx-400)]"><X size={18} /></button>
-            </div>
-            <div className="mb-3 flex gap-2">
+        <SllModal
+          open
+          onOpenChange={(v) => { if (!v) setViewTable(null); }}
+          title={`${viewTable.name} · ${rates ? `${rates.total} faixa(s)` : 'Carregando...'}`}
+          size="lg"
+          footer={<button type="button" className={sllBtnPrimary} onClick={() => setViewTable(null)}>Fechar</button>}
+        >
+          <div className="space-y-3">
+            <div className="flex gap-2">
               <input
                 className={sllFieldCls}
                 placeholder="Filtrar por CEP (8 dígitos)"
@@ -273,7 +379,7 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
             ) : rates.rows.length === 0 ? (
               <p className="sll-body-muted py-6 text-center">Nenhuma faixa encontrada.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
@@ -303,7 +409,7 @@ export default function FretePlanilhaCard({ storeId, canEdit }: Props) {
               </div>
             )}
           </div>
-        </div>
+        </SllModal>
       )}
     </section>
   );

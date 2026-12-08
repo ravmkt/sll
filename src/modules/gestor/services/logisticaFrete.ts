@@ -80,7 +80,14 @@ export async function listPdvShippingOptions(storeId: string, channel?: string |
 }
 // ---------- Tabelas de frete por CEP e peso ----------
 export interface ShippingTable {
-  id: string; name: string; active: boolean; handling_days: number; rates: number; updated_at: string;
+  id: string;
+  name: string;
+  active: boolean;
+  handling_days: number;
+  origin_zip: string | null;
+  extra_pct: number;
+  rates: number;
+  updated_at: string;
 }
 export interface ShippingTablesData { can_edit: boolean; tables: ShippingTable[] }
 
@@ -89,8 +96,14 @@ function normTables(data: any): ShippingTablesData {
   return {
     can_edit: data?.can_edit === true,
     tables: list.map((t) => ({
-      id: String(t.id), name: String(t.name ?? ''), active: t.active !== false,
-      handling_days: Number(t.handling_days ?? 0), rates: Number(t.rates ?? 0), updated_at: String(t.updated_at ?? ''),
+      id: String(t.id),
+      name: String(t.name ?? ''),
+      active: t.active !== false,
+      handling_days: Number(t.handling_days ?? 0),
+      origin_zip: t.origin_zip ? String(t.origin_zip) : null,
+      extra_pct: Number(t.extra_pct ?? 0),
+      rates: Number(t.rates ?? 0),
+      updated_at: String(t.updated_at ?? ''),
     })),
   };
 }
@@ -103,7 +116,14 @@ export async function listShippingTables(storeId: string): Promise<ShippingTable
 
 export async function saveShippingTable(
   storeId: string,
-  table: { id?: string | null; name: string; active?: boolean; handling_days?: number },
+  table: {
+    id?: string | null;
+    name: string;
+    active?: boolean;
+    handling_days?: number;
+    origin_zip?: string | null;
+    extra_pct?: number;
+  },
 ): Promise<ShippingTablesData> {
   const { data, error } = await sb.rpc('gestor_shipping_table_save', { p_store: storeId, p_table: table });
   if (error) throw new Error(error.message);
@@ -253,6 +273,19 @@ export function ratesTemplateCsv(): string {
     '01000000;05999999;1;5;24,90;2;4',
     '80000000;82999999;0;5;29,90;4;7',
   ].join('\r\n');
+}
+
+export function downloadRatesTemplateXlsx(): void {
+  const rows = [
+    ['cep_inicial', 'cep_final', 'peso_min_kg', 'peso_max_kg', 'preco', 'prazo_min', 'prazo_max'],
+    ['01000000', '05999999', 0, 1, 18.9, 2, 4],
+    ['01000000', '05999999', 1, 5, 24.9, 2, 4],
+    ['80000000', '82999999', 0, 5, 29.9, 4, 7],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Modelo Frete');
+  XLSX.writeFile(wb, 'modelo-frete-planilha.xlsx');
 }
 
 // ---------- Frete gratis ----------
