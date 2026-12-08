@@ -13,9 +13,17 @@ export interface AsaasSaleInput {
   customerId: string | null;
   items: { variant_id: string; qty: number; unit_price: number; discount?: number }[];
   discount: number;
+  autoDiscount?: boolean;
   shipping: number;
   method: AsaasMethod;
   installments: number;
+  payments?: {
+    method: string;
+    amount: number;
+    installments?: number;
+    cash_given?: number;
+    use_asaas?: boolean;
+  }[];
   sendToExpedition: boolean;
   shippingProvider: string | null;
   shippingService: string | null;
@@ -29,20 +37,26 @@ export interface AsaasSaleInput {
   payer: { name: string | null; cpfCnpj: string | null };
 }
 
-export interface AsaasPending {
+export interface AsaasChargeItem {
   chargeId: string;
-  orderId: string;
-  number: number;
-  total: number;
-  interest: number;
-  charged: number;
   method: AsaasMethod;
   installments: number;
+  interest: number;
+  charged: number;
   dueAt: string | null;
   pixPayload: string | null;
   boletoLine: string | null;
   bankSlipUrl: string | null;
   url: string | null;
+}
+
+export interface AsaasPending extends AsaasChargeItem {
+  orderId: string;
+  number: number;
+  total: number;
+  methodDiscountTotal?: number;
+  /** Lista completa de cobrancas Asaas vinculadas ao pedido (1 ou mais no split). */
+  items: AsaasChargeItem[];
 }
 
 export interface AsaasChargeRow {
@@ -53,14 +67,22 @@ export interface AsaasChargeRow {
   external_url: string | null;
 }
 
-interface PendingRpcResult {
+interface SplitRpcCharge {
+  charge_id: string;
+  method: AsaasMethod;
+  installments: number;
+  interest?: number;
+  charged: number;
+  due_at?: string | null;
+}
+
+interface SplitRpcResult {
   order_id: string;
   number: number;
   total: number;
+  method_discount_total?: number;
   interest_total?: number;
-  charged?: number;
-  charge_id: string;
-  due_at?: string | null;
+  charges: SplitRpcCharge[];
   duplicate?: boolean;
 }
 
@@ -100,16 +122,26 @@ export async function getAsaasCharge(chargeId: string): Promise<AsaasChargeRow |
   return (data ?? null) as AsaasChargeRow | null;
 }
 
-/** Cria o pedido PENDENTE (estoque reservado) e a cobranca no Asaas. Se o Asaas recusar, cancela o pedido. */
+/** Cria o pedido PENDENTE (estoque reservado) e 1 ou mais cobrancas no Asaas. Se falhar, cancela tudo. */
 export async function startAsaasSale(i: AsaasSaleInput): Promise<AsaasPending> {
-  const { data, error } = await sb.rpc('gestor_pdv_sale_pending', {
+  const payList = i.payments && i.payments.length > 0
+    ? i.payments
+    : [{ method: i.method, amount: 0, installments: i.method === 'credit' ? i.installments : 1, use_asaas: true }];
+
+  // Se veio do fluxo de meio unico sem amount pre-calculado, soma itens - desconto + frete
+  const sub = i.items.reduce((s, it) => s + Number(it.unit_price) * Number(it.qty) - Number(it.discount ?? 0), 0);
+  const preTotal = Math.round((sub - Number(i.discount || 0) + Number(i.shipping || 0)) * 100) / 100;
+  const normalizedPayments = payList.length === 1 && (!payList[0].amount || payList[0].amount <= 0)
+    ? [{ ...payList[0], amount: preTotal, use_asaas: true }]
+    : payList;
+
+  const { data, error } = await sb.rpc('gestor_pdv_sale_split_pending', {
     p_store: i.storeId,
     p_customer: i.customerId,
     p_items: i.items,
     p_discount: i.discount,
     p_shipping: i.shipping,
-    p_method: i.method,
-    p_installments: i.method === 'credit' ? i.installments : 1,
+    p_payments: normalizedPayments,
     p_send_to_expedition: i.sendToExpedition,
     p_seller: i.sellerId ?? null,
     p_warehouse: i.warehouseId,
@@ -119,10 +151,11 @@ export async function startAsaasSale(i: AsaasSaleInput): Promise<AsaasPending> {
     p_shipping_provider: i.shippingProvider,
     p_shipping_service: i.shippingService,
     p_shipping_service_id: i.shippingServiceId,
+    p_auto_discount: i.autoDiscount ?? false,
   });
   if (error) throw new Error(error.message);
-  const r = data as PendingRpcResult | null;
-  if (!r?.charge_id) throw new Error('A cobrança não foi criada.');
+  const r = data as SplitRpcResult | null;
+  if (!r?.charges || r.charges.length === 0) throw new Error('A cobrança não foi criada.');
 
   if (i.origin && r.order_id && !r.duplicate) {
     try { await setOrderOrigin(r.order_id, i.origin); }
@@ -133,45 +166,59 @@ export async function startAsaasSale(i: AsaasSaleInput): Promise<AsaasPending> {
   if (i.payer.name) payer.name = i.payer.name;
   if (i.payer.cpfCnpj) payer.cpfCnpj = i.payer.cpfCnpj;
 
-  // aplica a validade configurada no canal (Pix / cartao); falha aqui nao bloqueia a venda
-  if (!r.duplicate) {
-    const exp = await sb.rpc('gestor_fin_charge_apply_expiration', { p_charge: r.charge_id });
-    if (exp.error) console.warn('[PDV] validade da cobranca nao aplicada:', exp.error.message);
+  const builtItems: AsaasChargeItem[] = [];
+  for (const ch of r.charges) {
+    if (!r.duplicate) {
+      const exp = await sb.rpc('gestor_fin_charge_apply_expiration', { p_charge: ch.charge_id });
+      if (exp.error) console.warn('[PDV] validade da cobranca nao aplicada:', exp.error.message);
+    }
+
+    let created: CreateResult;
+    try {
+      created = await callCharge<CreateResult>({ action: 'create', charge_id: ch.charge_id, customer: payer });
+    } catch (e) {
+      // cancela todas as cobrancas pendentes do pedido e devolve o estoque reservado
+      for (const cItem of r.charges) {
+        try {
+          await sb.rpc('gestor_fin_charge_cancel', { p_charge: cItem.charge_id, p_reason: 'Falha ao criar a cobrança no Asaas' });
+        } catch { /* segue */ }
+      }
+      throw e;
+    }
+
+    let dueAt: string | null = created.expires_at ?? ch.due_at ?? null;
+    try {
+      const row = await getAsaasCharge(ch.charge_id);
+      if (row?.due_at) dueAt = row.due_at;
+    } catch { /* usa o valor ja conhecido */ }
+
+    builtItems.push({
+      chargeId: ch.charge_id,
+      method: ch.method,
+      installments: ch.method === 'credit' ? Number(ch.installments || 1) : 1,
+      interest: Number(ch.interest ?? 0),
+      charged: Number(ch.charged),
+      dueAt,
+      pixPayload: created.pix_payload ?? null,
+      boletoLine: created.boleto_line ?? null,
+      bankSlipUrl: created.bank_slip_url ?? null,
+      url: created.url ?? null,
+    });
   }
 
-  let created: CreateResult;
-  try {
-    created = await callCharge<CreateResult>({ action: 'create', charge_id: r.charge_id, customer: payer });
-  } catch (e) {
-    // devolve o estoque reservado
-    await sb.rpc('gestor_fin_charge_cancel', { p_charge: r.charge_id, p_reason: 'Falha ao criar a cobrança no Asaas' });
-    throw e;
-  }
-
-  let dueAt: string | null = created.expires_at ?? r.due_at ?? null;
-  try {
-    const row = await getAsaasCharge(r.charge_id);
-    if (row?.due_at) dueAt = row.due_at;
-  } catch { /* usa o valor ja conhecido */ }
-
+  const first = builtItems[0];
   return {
-    chargeId: r.charge_id,
+    ...first,
     orderId: r.order_id,
     number: Number(r.number),
     total: Number(r.total),
-    interest: Number(r.interest_total ?? 0),
-    charged: Number(r.charged ?? r.total),
-    method: i.method,
-    installments: i.method === 'credit' ? i.installments : 1,
-    dueAt,
-    pixPayload: created.pix_payload ?? null,
-    boletoLine: created.boleto_line ?? null,
-    bankSlipUrl: created.bank_slip_url ?? null,
-    url: created.url ?? null,
+    methodDiscountTotal: Number(r.method_discount_total ?? 0),
+    interest: Number(r.interest_total ?? first.interest),
+    items: builtItems,
   };
 }
 
-/** Cancela a cobranca (pedido cancelado + estoque devolvido) e tenta excluir no Asaas na hora. O sweeper garante o resto. */
+/** Cancela a cobranca (pedido cancelado + estoque devolvido) e tenta excluir no Asaas na hora. */
 export async function cancelAsaasCharge(chargeId: string): Promise<void> {
   const { error } = await sb.rpc('gestor_fin_charge_cancel', { p_charge: chargeId, p_reason: 'Cobrança cancelada no PDV' });
   if (error) throw new Error(error.message);

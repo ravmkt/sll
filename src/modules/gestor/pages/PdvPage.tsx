@@ -377,8 +377,10 @@ export default function PdvPage() {
   const asaasReady = !!fin && fin.gateway_provider === 'asaas'
     && (Array.isArray(fin.gateways) ? fin.gateways : []).some((g) => g.provider === 'asaas' && g.enabled && g.has_secret);
   const pixViaGateway = (fin?.pix_mode ?? 'gateway') === 'gateway';
-  const useAsaas = !isSplit && singleMethod != null && asaasReady && !net.contingency
-    && ((singleMethod === 'pix' && pixViaGateway) || singleMethod === 'credit' || singleMethod === 'boleto');
+  const isRowAsaas = (m: FinMethodKey) =>
+    asaasReady && !net.contingency && ((m === 'pix' && pixViaGateway) || m === 'credit' || m === 'boleto');
+  const hasAsaasLine = payRows.some((r) => isRowAsaas(r.method));
+  const useAsaas = hasAsaasLine;
 
   // Cálculo linha a linha do pagamento combinado + rateio proporcional do desconto do meio apenas sobre mercadoria
   const computedPayments = useMemo(() => {
@@ -473,13 +475,24 @@ export default function PdvPage() {
   };
 
   const updatePaymentLine = (id: string, patch: Partial<PayRow>) => {
-    setPayRows((prev) => prev.map((r) => {
-      if (r.id !== id) return r;
-      const updated = { ...r, ...patch };
-      if (patch.method && patch.method !== 'credit') updated.installments = 1;
-      if (patch.method && patch.method !== 'cash') updated.cashGiven = '';
-      return updated;
-    }));
+    setPayRows((prev) => {
+      const next = prev.map((r) => {
+        if (r.id !== id) return r;
+        const updated = { ...r, ...patch };
+        if (patch.method && patch.method !== 'credit') updated.installments = 1;
+        if (patch.method && patch.method !== 'cash') updated.cashGiven = '';
+        return updated;
+      });
+      // Ao editar o valor de uma linha no split, preenche automaticamente o restante na outra ponta
+      if (patch.amount !== undefined && next.length > 1) {
+        const editedIdx = next.findIndex((r) => r.id === id);
+        const targetIdx = editedIdx === next.length - 1 ? 0 : next.length - 1;
+        const otherSum = r2(next.reduce((s, r, idx) => (idx === targetIdx ? s : s + parseMoney(r.amount)), 0));
+        const rem = r2(Math.max(preTotal - otherSum, 0));
+        next[targetIdx] = { ...next[targetIdx], amount: fmtInputMoney(rem) };
+      }
+      return next;
+    });
   };
 
   const fillRemainingOnLine = (id: string) => {
@@ -528,25 +541,37 @@ export default function PdvPage() {
     }
   };
 
-  // ---------- cobranca Asaas (Pix / credito / boleto): meio unico ----------
+  // ---------- cobranca Asaas (Pix / credito / boleto): meio unico ou combinado ----------
   const startAsaas = async (saleNote: string | null) => {
-    const m = singleMethod;
-    if (!storeId || (m !== 'pix' && m !== 'credit' && m !== 'boleto')) return;
-    const cp = computedPayments[0];
+    if (!storeId) return;
+    const asaasRows = computedPayments.filter((cp) => isRowAsaas(cp.method));
+    if (asaasRows.length === 0) return;
+    const primary = asaasRows[0];
+    const m = primary.method;
+    if (m !== 'pix' && m !== 'credit' && m !== 'boleto') return;
+
     if (m === 'boleto') {
       const docDigits = (customer?.document ?? pendingCust?.document ?? '').replace(/\D/g, '');
       if (docDigits.length !== 11 && docDigits.length !== 14) throw new Error('Boleto exige cliente com CPF ou CNPJ válido.');
-      if (total < 5) throw new Error('Boleto exige valor mínimo de R$ 5,00.');
+      if (primary.netAmount < 5) throw new Error('Boleto exige valor mínimo de R$ 5,00.');
     }
     try {
       const pend = await startAsaasSale({
         storeId,
         customerId: customer?.id ?? null,
         items: cart.map((l) => ({ variant_id: l.variantId, qty: l.qty, unit_price: l.price, discount: 0 })),
-        discount: r2(manualDisc + methodDiscTotal),
+        discount: manualDisc,
+        autoDiscount: autoDiscountActive,
         shipping: ship,
         method: m,
-        installments: m === 'credit' ? (cp?.instValid ?? 1) : 1,
+        installments: m === 'credit' ? primary.instValid : 1,
+        payments: computedPayments.map((cp) => ({
+          method: cp.method,
+          amount: cp.gross,
+          installments: cp.method === 'credit' ? cp.instValid : 1,
+          use_asaas: isRowAsaas(cp.method),
+          ...(cp.method === 'cash' ? { cash_given: cp.givenN > 0 ? cp.givenN : cp.netAmount } : {}),
+        })),
         sendToExpedition: toExp || ship > 0 || (shipping !== '' && freightPick != null),
         shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
         shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
@@ -572,6 +597,12 @@ export default function PdvPage() {
     const p = asaasCharge;
     if (!p || !storeId) return;
     const company = await companyBriefCached(storeId);
+    const payLabel = computedPayments.length <= 1
+      ? METHOD_LABEL[p.method]
+      : computedPayments.map((cp) => `${METHOD_LABEL[cp.method]} (${brl(cp.charged)})`).join(' + ');
+    const finalMdisc = Number(p.methodDiscountTotal ?? methodDiscTotal);
+    const finalTotal = Number(p.total ?? total);
+    const finalInt = Number(p.interest ?? interest);
     setDone({
       number: p.number,
       date: new Date(),
@@ -582,8 +613,14 @@ export default function PdvPage() {
           ? { name: pendingCust.name, phone: pendingCust.phone || null, document: pendingCust.document || null }
           : null,
       items: cart.map((l) => ({ name: l.name, sku: l.sku, qty: l.qty, unit: l.price })),
-      subtotal, discount: r2(manualDisc + methodDiscTotal), shipping: ship, total, interest: p.interest,
-      payment: { label: METHOD_LABEL[p.method], installments: p.installments, charged: p.charged, given: null, change: 0 },
+      subtotal, discount: r2(manualDisc + finalMdisc), shipping: ship, total: finalTotal, interest: finalInt,
+      payment: {
+        label: payLabel,
+        installments: computedPayments.length <= 1 ? p.installments : 1,
+        charged: r2(finalTotal + finalInt),
+        given: null,
+        change: 0,
+      },
       note: note.trim(),
     } as Receipt);
     setDoneInfo({ queued: false, provisional: null });
@@ -1177,6 +1214,12 @@ export default function PdvPage() {
                   )}
                 </div>
               ))}
+
+              {useAsaas && (
+                <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-400)]">
+                  Cobrança pelo Asaas: ao finalizar, o pedido entra como <b>pendente</b> (estoque reservado) e abre o modal com <b>QR Code e link de pagamento</b>. O pedido só é liberado/retirado quando o pagamento confirmar.
+                </p>
+              )}
             </div>
           )}
         </div>

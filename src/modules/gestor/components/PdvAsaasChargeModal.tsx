@@ -1,10 +1,12 @@
 import { QR_DARK, QR_LIGHT } from '../services/qrColors';
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Copy, ExternalLink, Loader2 } from 'lucide-react';
+import { CheckCircle2, Copy, ExternalLink, Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { brl } from '../services/clientes';
+import { METHOD_LABEL } from '../services/financeiro';
 import { cancelAsaasCharge, getAsaasCharge } from '../services/asaasCharge';
 import type { AsaasChargeStatus, AsaasPending } from '../services/asaasCharge';
 
@@ -39,8 +41,10 @@ const dueLabel = (iso: string | null): string | null => {
 };
 
 export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }: Props) {
+  const items = charge?.items?.length ? charge.items : (charge ? [charge] : []);
+  const [activeIdx, setActiveIdx] = useState(0);
   const [qr, setQr] = useState<string | null>(null);
-  const [status, setStatus] = useState<AsaasChargeStatus>('pending');
+  const [statuses, setStatuses] = useState<Record<string, AsaasChargeStatus>>({});
   const [left, setLeft] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -49,51 +53,83 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
   const cb = useRef({ onPaid, onClosed, onKeep });
   cb.current = { onPaid, onClosed, onKeep };
 
-  const chargeId = charge?.chargeId ?? null;
-  const dueAt = charge?.dueAt ?? null;
-  const isPix = charge?.method === 'pix';
-  const isBoleto = charge?.method === 'boleto';
+  const orderId = charge?.orderId ?? null;
+  const active = items[activeIdx] ?? items[0] ?? null;
+  const activeChargeId = active?.chargeId ?? null;
+  const dueAt = active?.dueAt ?? null;
+  const isPix = active?.method === 'pix';
+  const isBoleto = active?.method === 'boleto';
   const boletoRef = useRef(false);
   boletoRef.current = !!isBoleto;
-  const code = !charge || isBoleto ? null : (isPix ? charge.pixPayload : charge.url);
+  const code = !active || isBoleto ? null : (isPix ? active.pixPayload : active.url);
+  const activeStatus: AsaasChargeStatus = activeChargeId ? (statuses[activeChargeId] ?? 'pending') : 'pending';
 
-  // consulta a cobranca ate pagar / cancelar / expirar
+  // Reseta aba ativa ao abrir novo pedido
   useEffect(() => {
-    if (!chargeId) return;
+    setActiveIdx(0);
+    setStatuses({});
+  }, [orderId]);
+
+  // Consulta todas as cobrancas do pedido ate todas pagarem / cancelarem / expirarem
+  useEffect(() => {
+    if (!orderId || items.length === 0) return;
     finished.current = false;
     expiring.current = false;
     setConfirmOpen(false);
-    setStatus('pending');
+
+    const ids = items.map((x) => x.chargeId);
     const tick = async () => {
       if (finished.current) return;
       try {
-        const r = await getAsaasCharge(chargeId);
-        if (!r || finished.current) return;
-        setStatus(r.status);
-        if (r.status === 'received' || r.status === 'confirmed') {
+        const results = await Promise.all(ids.map((id) => getAsaasCharge(id)));
+        if (finished.current) return;
+
+        const nextMap: Record<string, AsaasChargeStatus> = {};
+        let paidCount = 0;
+        let firstUnpaidIdx = -1;
+
+        results.forEach((r, idx) => {
+          const st: AsaasChargeStatus = r?.status ?? 'pending';
+          nextMap[ids[idx]] = st;
+          if (st === 'received' || st === 'confirmed') {
+            paidCount += 1;
+          } else if (firstUnpaidIdx === -1) {
+            firstUnpaidIdx = idx;
+          }
+          if (st === 'canceled' || st === 'refunded' || (st === 'overdue' && !boletoRef.current)) {
+            finished.current = true;
+            cb.current.onClosed('Cobrança expirada ou cancelada. O estoque reservado foi devolvido.', 'error');
+          }
+        });
+
+        setStatuses(nextMap);
+
+        if (finished.current) return;
+        if (paidCount === ids.length) {
           finished.current = true;
           cb.current.onPaid();
-        } else if (r.status === 'canceled' || r.status === 'refunded' || (r.status === 'overdue' && !boletoRef.current)) {
-          finished.current = true;
-          cb.current.onClosed('Cobrança expirada ou cancelada. O estoque reservado foi devolvido.', 'error');
+        } else if (firstUnpaidIdx !== -1 && (nextMap[ids[activeIdx]] === 'received' || nextMap[ids[activeIdx]] === 'confirmed')) {
+          setActiveIdx(firstUnpaidIdx);
         }
       } catch { /* tenta no proximo ciclo */ }
     };
+
     void tick();
     const h = window.setInterval(() => void tick(), POLL_MS);
     return () => window.clearInterval(h);
-  }, [chargeId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId]);
 
   // contagem regressiva (so Pix e cartao)
   useEffect(() => {
-    if (!chargeId || !dueAt || isBoleto) { setLeft(null); return; }
+    if (!activeChargeId || !dueAt || isBoleto) { setLeft(null); return; }
     const calc = () => Math.max(0, Math.floor((new Date(dueAt).getTime() - Date.now()) / 1000));
     setLeft(calc());
     const h = window.setInterval(() => setLeft(calc()), 1000);
     return () => window.clearInterval(h);
-  }, [chargeId, dueAt, isBoleto]);
+  }, [activeChargeId, dueAt, isBoleto]);
 
-  // QR (preto sobre branco: contraste fixo para o app do banco / camera)
+  // QR Code (link de pagamento ou Pix)
   useEffect(() => {
     if (!code) { setQr(null); return; }
     let on = true;
@@ -108,17 +144,21 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
     catch { showError('Não foi possível copiar.'); }
   };
 
-  // cancela a cobranca (pedido cancelado + estoque devolvido)
+  // cancela todas as cobrancas pendentes (pedido cancelado + estoque devolvido)
   const doCancel = async (msg: string, tone: Tone) => {
     if (!charge || finished.current) return;
     setBusy(true);
     try {
-      await cancelAsaasCharge(charge.chargeId);
+      for (const it of items) {
+        const st = statuses[it.chargeId];
+        if (st !== 'received' && st !== 'confirmed') {
+          await cancelAsaasCharge(it.chargeId);
+        }
+      }
       finished.current = true;
       setConfirmOpen(false);
       cb.current.onClosed(msg, tone);
     } catch (e) {
-      // se o pagamento entrou no meio do caminho, a consulta acima resolve
       expiring.current = false;
       showError((e as Error).message);
     } finally {
@@ -128,10 +168,9 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
   const doCancelRef = useRef(doCancel);
   doCancelRef.current = doCancel;
 
-  // tempo esgotado (Pix e cartao): cancela sozinho. Boleto nunca cancela por tempo aqui.
+  // tempo esgotado (Pix e cartao): cancela sozinho
   useEffect(() => {
     if (isBoleto || left !== 0 || finished.current || expiring.current) return;
-    // Pix: tolerancia de 5 min apos o vencimento (o polling segue detectando o pagamento)
     const h = window.setTimeout(() => {
       if (finished.current || expiring.current) return;
       expiring.current = true;
@@ -140,28 +179,30 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
     return () => window.clearTimeout(h);
   }, [left, isBoleto, isPix]);
 
-  // boleto: concluir a venda e deixar o pedido pendente
   const keep = () => {
     if (!charge || busy || finished.current) return;
     finished.current = true;
     cb.current.onKeep(`Boleto gerado. O pedido #${String(charge.number).padStart(4, '0')} fica pendente e o estoque segue reservado até o pagamento.`);
   };
 
-  if (!charge) return null;
+  if (!charge || !active) return null;
 
-  const slipUrl = charge.bankSlipUrl ?? charge.url;
+  const slipUrl = active.bankSlipUrl ?? active.url;
   const due = dueLabel(dueAt);
-  const title = isPix ? 'Pagamento via Pix (Asaas)' : isBoleto ? 'Boleto (Asaas)' : 'Pagamento no cartão (Asaas)';
+  const isMulti = items.length > 1;
+  const paidCount = items.filter((x) => statuses[x.chargeId] === 'received' || statuses[x.chargeId] === 'confirmed').length;
+  const title = isMulti
+    ? `Cobrança combinada Asaas (${paidCount}/${items.length} pagas)`
+    : isPix ? 'Pagamento via Pix (Asaas)' : isBoleto ? 'Boleto (Asaas)' : 'Pagamento no cartão (Asaas)';
 
   return (
     <>
       <SllModal
         open
-        // X, Esc e clique fora: boleto conclui deixando pendente; Pix/cartao pedem confirmacao
-        onOpenChange={(o) => { if (!o && !busy) { if (isBoleto) keep(); else setConfirmOpen(true); } }}
+        onOpenChange={(o) => { if (!o && !busy) { if (isBoleto && !isMulti) keep(); else setConfirmOpen(true); } }}
         title={title}
         size="md"
-        footer={isBoleto ? (
+        footer={isBoleto && !isMulti ? (
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" disabled={busy} onClick={() => setConfirmOpen(true)} className={sllBtnGhost}>
               {busy && <Loader2 size={15} className="animate-spin" />}Cancelar cobrança
@@ -177,11 +218,40 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
         )}
       >
         <div className="space-y-3 text-center">
+          {isMulti && (
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[color:var(--sll-b-bg-100)] p-1">
+              {items.map((it, idx) => {
+                const st = statuses[it.chargeId];
+                const isPaid = st === 'received' || st === 'confirmed';
+                return (
+                  <button
+                    key={it.chargeId}
+                    type="button"
+                    onClick={() => setActiveIdx(idx)}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold transition',
+                      activeIdx === idx
+                        ? 'bg-[color:var(--sll-b-card-bg)] text-[color:var(--sll-b-brand)] shadow-sm'
+                        : 'text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]',
+                    )}
+                  >
+                    {isPaid && <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />}
+                    <span className="truncate">
+                      #{idx + 1} · {METHOD_LABEL[it.method]} ({brl(it.charged)})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div>
-            <p className="text-xs text-[color:var(--sll-b-tx-400)]">Pedido #{String(charge.number).padStart(4, '0')}</p>
-            <p className="font-mono text-3xl font-black text-[color:var(--sll-p-text)]">{brl(charge.charged)}</p>
-            {!isPix && !isBoleto && charge.installments > 1 && (
-              <p className="text-xs text-[color:var(--sll-b-tx-400)]">{charge.installments}x de {brl(charge.charged / charge.installments)}</p>
+            <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+              Pedido #{String(charge.number).padStart(4, '0')} · Aguardando pagamento (estoque reservado)
+            </p>
+            <p className="font-mono text-3xl font-black text-[color:var(--sll-p-text)]">{brl(active.charged)}</p>
+            {!isPix && !isBoleto && active.installments > 1 && (
+              <p className="text-xs text-[color:var(--sll-b-tx-400)]">{active.installments}x de {brl(active.charged / active.installments)}</p>
             )}
           </div>
 
@@ -193,8 +263,8 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
             </div>
           ))}
 
-          {isPix && charge.pixPayload && (
-            <button type="button" className={sllBtnGhost} onClick={() => void copy(charge.pixPayload as string, 'Código Pix copiado.')}>
+          {isPix && active.pixPayload && (
+            <button type="button" className={sllBtnGhost} onClick={() => void copy(active.pixPayload as string, 'Código Pix copiado.')}>
               <Copy size={15} /> Copiar código Pix
             </button>
           )}
@@ -204,12 +274,13 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
               Pagamentos até 5 minutos após o vencimento ainda são aceitos.
             </p>
           )}
+
           {isBoleto && (
             <div className="space-y-3">
-              {charge.boletoLine ? (
+              {active.boletoLine ? (
                 <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] p-3 text-left">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">Linha digitável</p>
-                  <p className="mt-1 break-all font-mono text-sm text-[color:var(--sll-p-text)]">{charge.boletoLine}</p>
+                  <p className="mt-1 break-all font-mono text-sm text-[color:var(--sll-p-text)]">{active.boletoLine}</p>
                 </div>
               ) : (
                 <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-400)]">
@@ -217,8 +288,8 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
                 </p>
               )}
               <div className="flex flex-wrap justify-center gap-2">
-                {charge.boletoLine && (
-                  <button type="button" className={sllBtnGhost} onClick={() => void copy(charge.boletoLine as string, 'Linha digitável copiada.')}>
+                {active.boletoLine && (
+                  <button type="button" className={sllBtnGhost} onClick={() => void copy(active.boletoLine as string, 'Linha digitável copiada.')}>
                     <Copy size={15} /> Copiar linha digitável
                   </button>
                 )}
@@ -232,16 +303,16 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
             </div>
           )}
 
-          {!isPix && !isBoleto && charge.url && (
+          {!isPix && !isBoleto && active.url && (
             <div className="space-y-2">
               <p className="text-xs text-[color:var(--sll-b-tx-400)]">
-                O cliente lê o QR com o celular, ou você abre o link e digita os dados do cartão.
+                Na loja física, o cliente lê o QR Code com o celular. Na venda online, copie ou abra o link para enviar.
               </p>
               <div className="flex flex-wrap justify-center gap-2">
-                <button type="button" className={sllBtnPrimary} onClick={() => window.open(charge.url as string, '_blank', 'noopener,noreferrer')}>
+                <button type="button" className={sllBtnPrimary} onClick={() => window.open(active.url as string, '_blank', 'noopener,noreferrer')}>
                   <ExternalLink size={15} /> Abrir link de pagamento
                 </button>
-                <button type="button" className={sllBtnGhost} onClick={() => void copy(charge.url as string, 'Link copiado.')}>
+                <button type="button" className={sllBtnGhost} onClick={() => void copy(active.url as string, 'Link de pagamento copiado.')}>
                   <Copy size={15} /> Copiar link
                 </button>
               </div>
@@ -249,7 +320,11 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
           )}
 
           <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-sm">
-            {status === 'failed' ? (
+            {activeStatus === 'received' || activeStatus === 'confirmed' ? (
+              <p className="flex items-center justify-center gap-2 font-semibold text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 size={16} /> Parcela confirmada! Aguardando as demais...
+              </p>
+            ) : activeStatus === 'failed' ? (
               <p className="font-semibold text-[color:var(--sll-danger)]">Pagamento recusado. O cliente pode tentar de novo no mesmo link, ou cancele a cobrança.</p>
             ) : (
               <p className="flex items-center justify-center gap-2 font-semibold text-[color:var(--sll-p-text)]">
@@ -257,13 +332,9 @@ export default function PdvAsaasChargeModal({ charge, onPaid, onClosed, onKeep }
                 {isBoleto ? 'Aguardando o pagamento do boleto...' : 'Aguardando o pagamento...'}
               </p>
             )}
-            {isBoleto ? (
+            {!isBoleto && left != null && (
               <p className="mt-1 text-xs text-[color:var(--sll-b-tx-400)]">
-                A compensação pode levar até 3 dias úteis. O pedido é baixado sozinho quando o pagamento confirmar. Se não for pago, a cobrança é cancelada no vencimento e o estoque volta.
-              </p>
-            ) : left != null && (
-              <p className="mt-1 text-xs text-[color:var(--sll-b-tx-400)]">
-                {left > 0 ? `Expira em ${clock(left)}` : 'Expirando...'} · o pedido é baixado sozinho quando o pagamento confirmar.
+                {left > 0 ? `Expira em ${clock(left)}` : 'Expirando...'} · o pedido só é liberado/retirado após a confirmação.
               </p>
             )}
           </div>
