@@ -1,21 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Loader2, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
-import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { METHOD_LABEL, METHOD_ORDER, getFinConfig } from '../services/financeiro';
 import type { FinMethodKey } from '../services/financeiro';
 
 type Props = { storeId: string | null; channel: string; label: string; canEdit: boolean };
 type Row = { platform_method: string; method: FinMethodKey; installments: number | null };
-
-const SUGGESTED: Row[] = [
-  { platform_method: 'pix', method: 'pix', installments: null },
-  { platform_method: 'credit_card', method: 'credit', installments: null },
-  { platform_method: 'pix_in_installments', method: 'credit', installments: null },
-  { platform_method: 'billet', method: 'boleto', installments: null },
-];
 
 /** Como a plataforma chama cada forma de pagamento e como ela vira no Gestor (gestor_fin_platform_map). */
 export default function ChannelPaymentMapCard({ storeId, channel, label, canEdit }: Props) {
@@ -39,13 +32,6 @@ export default function ChannelPaymentMapCard({ storeId, channel, label, canEdit
   const setRow = (i: number, patch: Partial<Row>) =>
     setRows((p) => (p ? p.map((r, j) => (j === i ? { ...r, ...patch } : r)) : p));
 
-  const addSuggested = () =>
-    setRows((p) => {
-      const cur = p ?? [];
-      const have = new Set(cur.map((r) => r.platform_method.trim().toLowerCase()));
-      return [...cur, ...SUGGESTED.filter((s) => !have.has(s.platform_method))];
-    });
-
   const save = async () => {
     if (!storeId || !rows) return;
     const seen = new Set<string>();
@@ -64,7 +50,7 @@ export default function ChannelPaymentMapCard({ storeId, channel, label, canEdit
           platform_map: rows.map((r) => ({
             platform_method: r.platform_method.trim(),
             method: r.method,
-            installments: r.method === 'credit' ? r.installments : null,
+            installments: null,
           })),
         },
       });
@@ -84,7 +70,7 @@ export default function ChannelPaymentMapCard({ storeId, channel, label, canEdit
         <div>
           <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">Mapeamento de pagamentos</h3>
           <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">
-            Como {label} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor.
+            Como {label} chama cada forma de pagamento e como ela entra no Gestor (as parcelas são importadas automaticamente da venda).
           </p>
         </div>
         {canEdit && (
@@ -98,61 +84,54 @@ export default function ChannelPaymentMapCard({ storeId, channel, label, canEdit
       {!err && !rows && <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /></div>}
 
       {rows && (
-        <>
-          <div className="space-y-2">
-            {rows.map((r, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2">
-                <div className="w-full sm:w-64">
-                  <input
-                    className={sllFieldCls} disabled={!canEdit} placeholder="ex.: credit_card"
-                    value={r.platform_method} onChange={(e) => setRow(i, { platform_method: e.target.value })}
-                  />
-                </div>
-                {r.method === 'credit' ? (
-                  <div className="w-28 shrink-0">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[28rem] text-sm">
+            <thead>
+              <tr className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
+                <th className="py-2 text-left">Pagamento no canal</th>
+                <th className="py-2 text-left">Pagamento no Gestor</th>
+                {canEdit && <th className="w-10" />}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[color:var(--sll-border)]">
+              {rows.map((r, i) => (
+                <tr key={i}>
+                  <td className="py-2 pr-2">
                     <input
-                      type="number" min={1} max={24} className={sllFieldCls} disabled={!canEdit} placeholder="Parcelas"
-                      title="Parcelas fixas (opcional). Em branco usa as parcelas da venda."
-                      value={r.installments ?? ''}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setRow(i, { installments: v === '' ? null : Math.max(1, Math.min(24, Number(v))) });
-                      }}
+                      className={sllFieldCls} disabled={!canEdit} placeholder="ex.: credit_card"
+                      value={r.platform_method} onChange={(e) => setRow(i, { platform_method: e.target.value })}
                     />
-                  </div>
-                ) : (
-                  <div className="hidden w-28 shrink-0 sm:block" aria-hidden="true" />
-                )}
-                <span className="shrink-0 text-xs text-[color:var(--sll-text-muted)]">vira</span>
-                <div className="w-full sm:w-56">
-                  <select
-                    className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit} value={r.method}
-                    onChange={(e) => setRow(i, { method: e.target.value as FinMethodKey, installments: null })}
-                  >
-                    {METHOD_ORDER.map((k) => <option key={k} value={k}>{METHOD_LABEL[k]}</option>)}
-                  </select>
-                </div>
-                {canEdit && (
-                  <button
-                    type="button" title="Remover" onClick={() => setRows((p) => (p ? p.filter((_, j) => j !== i) : p))}
-                    className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                )}
-              </div>
-            ))}
-            {rows.length === 0 && <p className="text-sm text-[color:var(--sll-text-muted)]">Nenhuma forma vinculada.</p>}
-          </div>
-          {canEdit && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className={sllBtnGhost} onClick={() => setRows((p) => [...(p ?? []), { platform_method: '', method: 'credit', installments: null }])}>
-                <Plus size={15} /> Adicionar forma
-              </button>
-              <button type="button" className={sllBtnGhost} onClick={addSuggested}>Usar sugeridas da Yampi</button>
-            </div>
-          )}
-        </>
+                  </td>
+                  <td className="px-2 py-2">
+                    <select
+                      className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit} value={r.method}
+                      onChange={(e) => setRow(i, { method: e.target.value as FinMethodKey, installments: null })}
+                    >
+                      {METHOD_ORDER.map((k) => <option key={k} value={k}>{METHOD_LABEL[k]}</option>)}
+                    </select>
+                  </td>
+                  {canEdit && (
+                    <td className="py-2 text-center">
+                      <button
+                        type="button" title="Remover" onClick={() => setRows((p) => (p ? p.filter((_, j) => j !== i) : p))}
+                        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+              {rows.length === 0 && (
+                <tr>
+                  <td colSpan={canEdit ? 3 : 2} className="py-6 text-center text-sm text-[color:var(--sll-text-muted)]">
+                    Nenhuma forma vinculada neste canal.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

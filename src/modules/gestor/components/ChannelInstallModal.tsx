@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Loader2, RefreshCw, Zap } from 'lucide-react';
+import { Activity, AlertTriangle, CheckCircle2, Loader2, RefreshCw, Zap } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import PlatformConnectCard from '@/components/configuracoes/PlatformConnectCard';
 import { supabase } from '@/lib/supabase';
@@ -103,8 +103,8 @@ export default function ChannelInstallModal({ storeId, channel, label, canEdit =
             <p className="text-sm font-bold">{label}</p>
             <p className="text-xs text-[color:var(--sll-text-muted)]">
               {installed
-                ? 'Instalação confirmada. O canal já está ativo.'
-                : 'Aguardando a instalação. O canal ativa sozinho assim que ela for confirmada.'}
+                ? 'Conexão saudável e ativa. O canal está apto a receber dados.'
+                : 'Conexão pendente ou inativa. Verifique a integração abaixo.'}
             </p>
           </div>
           {installed && <CheckCircle2 size={22} className="text-[color:var(--sll-success)]" />}
@@ -117,7 +117,7 @@ export default function ChannelInstallModal({ storeId, channel, label, canEdit =
         ) : installed ? (
           <div className="space-y-3">
             <div className="rounded-xl border border-[color:var(--sll-success)] px-4 py-3 text-sm">
-              <p className="font-semibold text-[color:var(--sll-success)]">Tudo certo</p>
+              <p className="flex items-center gap-1.5 font-semibold text-[color:var(--sll-success)]"><Activity size={15} /> Conexão saudável — tudo certo</p>
               <p className="text-[color:var(--sll-text-muted)]">
                 {forced
                   ? 'Canal ativado manualmente. Quando o script SLL for detectado na loja, a verificação passa a ser automática.'

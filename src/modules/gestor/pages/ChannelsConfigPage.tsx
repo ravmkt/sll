@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Link2, Loader2, Package, Plus, Trash2, Truck, Users, Wallet } from 'lucide-react';
+import { Activity, Link2, Loader2, Package, Plus, Trash2, Truck, Users, Wallet } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
@@ -271,11 +271,11 @@ export default function ChannelsConfigPage() {
               <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-sm">
                 <span className={cn('h-2 w-2 rounded-full', info.installed ? 'bg-[color:var(--sll-success)]' : 'bg-[color:var(--sll-text-muted)]')} />
                 <span className="flex-1 text-[color:var(--sll-p-text)]">
-                  {info.installed ? 'Instalação confirmada.' : 'Instalação pendente. O canal ativa sozinho assim que a instalação for confirmada.'}
+                  {info.installed ? 'Conexão saudável e operando normalmente.' : 'Conexão pendente. Verifique a instalação para ativar o canal.'}
                 </span>
                 {canEdit && (
                   <button type="button" onClick={() => setInstallFor(ch.channel)} className={sllBtnGhost}>
-                    {info.installed ? 'Ver instalação' : 'Instalar'}
+                    <span className="inline-flex items-center gap-1.5"><Activity size={15} /> Saúde da conexão</span>
                   </button>
                 )}
               </div>
