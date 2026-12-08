@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Loader2, Plug, Settings2 } from 'lucide-react';
+import { Loader2, Plug, SlidersHorizontal } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { disconnectMelhorEnvio, getMelhorEnvioConnection, startMelhorEnvioConnect } from '../services/melhorEnvio';
@@ -8,7 +8,9 @@ import type { MelhorEnvioConnection } from '../services/melhorEnvio';
 import { getOriginStatus } from '../services/freteQuote';
 import type { OriginStatus } from '../services/freteQuote';
 
-const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
+const sectionCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
+const innerGatewayCardCls =
+  'flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm transition';
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString('pt-BR') : '—');
 
@@ -18,6 +20,7 @@ type ProviderMeta = {
   key: IntegrationKey;
   name: string;
   logo: string;
+  tags: string[];
   description: string;
   available: boolean;
 };
@@ -27,28 +30,32 @@ const PROVIDERS: ProviderMeta[] = [
     key: 'melhorenvio',
     name: 'Melhor Envio',
     logo: '/assets/platforms/log-melhorenvio.png',
-    description: 'Cotação automática de Correios e transportadoras e geração de etiquetas.',
+    tags: ['Correios', 'Jadlog', 'J&T Express', 'Loggi', 'Etiquetas'],
+    description: 'Cotação automática e emissão de etiquetas direto pelo pedido.',
     available: true,
   },
   {
     key: 'frenet',
     name: 'Frenet',
     logo: '/assets/platforms/log-frenet.png',
-    description: 'Gateway de fretes multi-transportadoras e regras personalizadas.',
+    tags: [],
+    description: 'Integração em preparação.',
     available: false,
   },
   {
     key: 'superfrete',
     name: 'SuperFrete',
     logo: '/assets/platforms/log-superfrete.png',
-    description: 'Fretes com desconto nos Correios e emissão rápida de etiquetas.',
+    tags: [],
+    description: 'Integração em preparação.',
     available: false,
   },
   {
     key: 'conectenvios',
     name: 'ConectEnvios',
     logo: '/assets/platforms/log-conectenvios.png',
-    description: 'Hub de cotação e despacho integrado com transportadoras parceiras.',
+    tags: [],
+    description: 'Integração em preparação.',
     available: false,
   },
 ];
@@ -126,81 +133,109 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
   const activeProvider = selected ? PROVIDERS.find((p) => p.key === selected) ?? null : null;
 
   return (
-    <section className={cardCls}>
-      <div className="mb-3">
+    <section className={sectionCls}>
+      <div className="mb-4">
         <div className="flex items-center gap-2">
           <Plug size={18} className="text-[color:var(--sll-b-brand)]" />
           <h3 className="sll-card-title">Integrações</h3>
         </div>
         <p className="sll-caption mt-1">
-          Conecte plataformas de cotação e etiquetas. Clique em uma integração para configurar ou gerenciar a conexão.
+          Integre quantos gateways de frete quiser. Depois de integrado, clique em Configurar para gerenciar a conexão.
         </p>
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-6">
+        <div className="flex justify-center py-8">
           <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 md:grid-cols-2">
           {PROVIDERS.map((p) => {
             const isMe = p.key === 'melhorenvio';
             const isConnected = isMe && !!conn && !expired;
             const isExpired = isMe && !!conn && expired;
 
             return (
-              <button
+              <div
                 key={p.key}
-                type="button"
-                onClick={() => { setConfirming(false); setSelected(p.key); }}
+                onClick={p.available ? () => { setConfirming(false); setSelected(p.key); } : undefined}
                 className={
-                  'group flex cursor-pointer flex-col justify-between rounded-xl border p-4 text-left transition ' +
-                  (isConnected
-                    ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] hover:border-[color:var(--sll-b-brand)]'
-                    : 'border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-bg-0)]')
+                  innerGatewayCardCls +
+                  (p.available ? ' cursor-pointer hover:border-[color:var(--sll-b-brand)]' : ' opacity-85')
                 }
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex h-11 w-36 items-center justify-start rounded-lg bg-white px-2.5 py-1.5 shadow-xs">
-                      <img
-                        src={p.logo}
-                        alt={p.name}
-                        className="max-h-8 w-auto max-w-full object-contain"
-                      />
-                    </div>
-
+                  {/* Pill de status no canto superior direito */}
+                  <div className="flex justify-end">
                     {isConnected && (
-                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                      <span className="rounded-full border border-emerald-500/60 bg-emerald-500/10 px-3 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                         Conectado
                       </span>
                     )}
                     {isExpired && (
-                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                      <span className="rounded-full border border-amber-500/60 bg-amber-500/10 px-3 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
                         Expirado
                       </span>
                     )}
                     {isMe && !conn && (
-                      <span className="rounded-full border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-b-tx-400)]">
-                        Disponível
+                      <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-0.5 text-xs font-medium text-[color:var(--sll-text-muted)]">
+                        Não conectado
                       </span>
                     )}
                     {!p.available && (
-                      <span className="rounded-full border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-b-tx-400)]">
+                      <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-0.5 text-xs font-medium text-[color:var(--sll-text-muted)]">
                         Em breve
                       </span>
                     )}
                   </div>
 
-                  <p className="mt-3 text-sm font-bold text-[color:var(--sll-b-tx-100)]">{p.name}</p>
-                  <p className="sll-caption mt-1 line-clamp-2">{p.description}</p>
+                  {/* Logotipo centralizado */}
+                  <div className="my-5 flex h-14 items-center justify-center">
+                    <img
+                      src={p.logo}
+                      alt={p.name}
+                      className={
+                        'max-h-12 w-auto max-w-[13rem] object-contain ' +
+                        (!p.available ? 'grayscale opacity-75' : '')
+                      }
+                    />
+                  </div>
+
+                  {/* Chips informativos (estilo Meios de pagamento) */}
+                  {p.tags.length > 0 && (
+                    <div className="mb-3 flex flex-wrap gap-1.5">
+                      {p.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 py-0.5 text-xs font-medium text-[color:var(--sll-b-tx-200)]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Descricao */}
+                  <p className="sll-caption">{p.description}</p>
                 </div>
 
-                <div className="mt-4 flex items-center gap-1.5 text-xs font-semibold text-[color:var(--sll-b-brand)]">
-                  <Settings2 size={13} />
-                  {isConnected ? 'Configurar integração' : p.available ? 'Conectar integração' : 'Ver detalhes'}
-                </div>
-              </button>
+                {/* Botao centralizado embaixo para integracoes disponiveis */}
+                {p.available && (
+                  <div className="mt-5 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirming(false);
+                        setSelected(p.key);
+                      }}
+                      className={sllBtnPrimary + ' px-6'}
+                    >
+                      <SlidersHorizontal size={15} /> Configurar
+                    </button>
+                  </div>
+                )}
+              </div>
             );
           })}
         </div>
@@ -333,7 +368,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
             ) : (
               <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
                 <p className="text-sm text-[color:var(--sll-b-tx-200)]">
-                  A integração nativa com <strong>{activeProvider.name}</strong> está em preparação e será liberada em breve para cotação e geração de etiquetas diretamente no Gestor.
+                  A integração nativa com <strong>{activeProvider.name}</strong> está em preparação e será liberada em breve.
                 </p>
               </section>
             )}
