@@ -22,6 +22,7 @@ type Row = {
   label: string;
   value: string;
   active: boolean;
+  use_integration_days: boolean;
   scope: RegionScope;
   states: string[];
   cep_ranges: CepPair[];
@@ -95,6 +96,7 @@ const toRows = (d: ShippingOptionsData): Row[] =>
     label: o.label,
     value: str(o.value),
     active: o.active,
+    use_integration_days: o.use_integration_days === true,
     scope: o.scope === 'states' || o.scope === 'cep_ranges' ? o.scope : 'all',
     states: o.states || [],
     cep_ranges: (o.cep_ranges || []).map(toCepPair),
@@ -231,6 +233,7 @@ export default function LogisticaConfigPage() {
         label,
         value: Math.round(v * 100) / 100,
         active: r.active,
+        use_integration_days: r.use_integration_days,
         kind: 'fixed',
         pickup_address: r.pickup_address.trim() || null,
         pickup_hours: r.pickup_hours.trim() || null,
@@ -289,10 +292,7 @@ export default function LogisticaConfigPage() {
 
       <section className={cardCls}>
         <h3 className="sll-card-title">Frete fixo</h3>
-        <p className="sll-caption mb-3 mt-1">
-          Cadastre opções de frete com valor fixo. O valor é livre e pode ser 0 para retirada. Quem pode cobrar frete se define em{' '}
-          <Link to={`${GESTOR}/config-pdv`} className="sll-link">Configurações &gt; PDV</Link>.
-        </p>
+        <p className="sll-caption mb-3 mt-1">Cadastre opções de frete com valor fixo. O valor é livre e pode ser 0 para retirada.</p>
 
         {rows.length > 0 && (
           <div className="mb-1 grid grid-cols-[minmax(0,1fr)_9rem_5rem_7rem] gap-2 px-1">
@@ -359,21 +359,26 @@ export default function LogisticaConfigPage() {
             type="button"
             disabled={rows.length >= 20}
             className={sllBtnGhost + ' mt-3'}
-            onClick={() => setRows((p) => [...p, {
-              id: null,
-              label: '',
-              value: '',
-              active: true,
-              scope: 'all',
-              states: [],
-              cep_ranges: [],
-              except_states: [],
-              except_cep_ranges: [],
-              pickup_address: '',
-              pickup_hours: '',
-            }])}
+            onClick={() => {
+              const nextIdx = rows.length;
+              setRows((p) => [...p, {
+                id: null,
+                label: '',
+                value: '',
+                active: true,
+                use_integration_days: false,
+                scope: 'all',
+                states: [],
+                cep_ranges: [],
+                except_states: [],
+                except_cep_ranges: [],
+                pickup_address: '',
+                pickup_hours: '',
+              }]);
+              setEditingIndex(nextIdx);
+            }}
           >
-            <Plus size={15} /> Adicionar opção
+            <Plus size={15} /> Adicionar frete
           </button>
         )}
       </section>
@@ -405,6 +410,45 @@ export default function LogisticaConfigPage() {
             </div>
 
             <div className="space-y-5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-[color:var(--sll-b-tx-200)]">Nome do frete *</label>
+                  <input
+                    className={sllFieldCls}
+                    placeholder="Ex.: Entrega padrão"
+                    value={editingRow.label}
+                    onChange={(e) => updateEditingRow({ label: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-[color:var(--sll-b-tx-200)]">Valor fixo (R$) *</label>
+                  <input
+                    className={sllFieldCls}
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={editingRow.value}
+                    onChange={(e) => updateEditingRow({ value: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className={innerCardCls}>
+                <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[color:var(--sll-b-tx-100)]">
+                  <input
+                    type="checkbox"
+                    className={checkCls + ' mt-0.5'}
+                    checked={editingRow.use_integration_days}
+                    onChange={(e) => updateEditingRow({ use_integration_days: e.target.checked })}
+                  />
+                  <span>
+                    <strong className="block font-semibold">Usar prazo de entrega da integração</strong>
+                    <span className="sll-caption block">
+                      Mantém o valor fixo definido acima, mas exibe na cotação o prazo estimado calculado pela integração ativa do lojista.
+                    </span>
+                  </span>
+                </label>
+              </div>
+
               <div>
                 <label className="mb-1 block text-sm font-medium text-[color:var(--sll-b-tx-200)]">Região de atuação</label>
                 <select

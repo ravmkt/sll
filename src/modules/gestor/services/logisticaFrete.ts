@@ -18,6 +18,7 @@ export interface ShippingOptionRow {
   promo_ends_at?: string | null;
   days_min?: number | null;
   days_max?: number | null;
+  use_integration_days?: boolean;
   pickup_address?: string | null;
   pickup_hours?: string | null;
   states?: string[];
@@ -46,6 +47,7 @@ function normalize(data: any): ShippingOptionsData {
       promo_ends_at: o?.promo_ends_at ?? null,
       days_min: num(o?.days_min),
       days_max: num(o?.days_max),
+      use_integration_days: o?.use_integration_days === true,
       pickup_address: o?.pickup_address ?? null,
       pickup_hours: o?.pickup_hours ?? null,
       states: Array.isArray(o?.states) ? o.states.map(String) : [],

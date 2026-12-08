@@ -124,13 +124,19 @@ export default function PdvFreightQuote({ storeId, channel, items, disabled, onS
         listPdvShippingOptions(storeId, channel),
       ]);
 
+      const meRows: Row[] = meRes.status === 'fulfilled' ? meRes.value.rows : [];
+      const integrationSubtitle = meRows.find((m) => !!m.subtitle)?.subtitle ?? null;
       const simpleRows: Row[] = simpleRes.status === 'fulfilled'
         ? quoteSimpleOptions(simpleRes.value.options, zipDigits).map((q) => ({
-            key: q.key, title: q.title, subtitle: q.subtitle, price: q.price, estimated: false,
-            provider: 'Frete simples', service: q.title,
+            key: q.key,
+            title: q.title,
+            subtitle: q.useIntegrationDays && integrationSubtitle ? integrationSubtitle : q.subtitle,
+            price: q.price,
+            estimated: false,
+            provider: 'Frete fixo',
+            service: q.title,
           }))
         : [];
-      const meRows: Row[] = meRes.status === 'fulfilled' ? meRes.value.rows : [];
 
       const all = [...simpleRows, ...meRows];
       setRows(all);

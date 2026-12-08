@@ -6,6 +6,7 @@ export interface SimpleQuote {
   subtitle: string;
   price: number;
   pickup: boolean;
+  useIntegrationDays: boolean;
 }
 
 /** Faixas oficiais de CEP (5 primeiros digitos) por UF. */
