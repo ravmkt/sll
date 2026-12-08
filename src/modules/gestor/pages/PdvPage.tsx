@@ -93,6 +93,7 @@ export default function PdvPage() {
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(PAGE);
+  const [quickPickId, setQuickPickId] = useState<string | null>(null);
 
   const [cart, setCart] = useState<Line[]>([]);
   const [customer, setCustomer] = useState<CustomerHit | null>(null);
@@ -251,27 +252,46 @@ export default function PdvPage() {
     });
   }, [products, variants, q]);
 
-  // Atalhos rápidos (até 6 produtos/variações com estoque)
+    // Atalhos rápidos por Produto Pai (até 6 produtos distintos com foto e estoque)
   const quickCards = useMemo(() => {
-    const out: { key: string; product: CatalogProduct; variant: VariantRow; title: string; price: number; avail: number }[] = [];
+    const out: {
+      id: string;
+      product: CatalogProduct;
+      variants: VariantRow[];
+      multi: boolean;
+      title: string;
+      price: number;
+      minPrice: number;
+      maxPrice: number;
+      image: string | null;
+      totalStock: number;
+    }[] = [];
     if (!Array.isArray(products) || !(variants instanceof Map)) return out;
     for (const p of products) {
       const rawVs = variants.get(p.id);
       const vs = Array.isArray(rawVs) ? rawVs : [];
+      if (vs.length === 0) continue;
+      const inStockVs = vs.filter((v) => stockOf(v) > 0);
+      if (inStockVs.length === 0) continue;
       const multi = hasRealVariants(vs);
-      for (const v of vs) {
-        const avail = stockOf(v);
-        if (avail <= 0) continue;
-        out.push({
-          key: v.id,
-          product: p,
-          variant: v,
-          title: multi ? `${p.name} — ${variantLabel(v)}` : p.name,
-          price: Number(v.price ?? p.price ?? 0),
-          avail,
-        });
-        if (out.length >= 6) return out;
-      }
+      const prices = inStockVs.map((v) => Number(v.price ?? p.price ?? 0));
+      const minPrice = Math.min(...prices);
+      const maxPrice = Math.max(...prices);
+      const totalStock = inStockVs.reduce((s, v) => s + stockOf(v), 0);
+      const image = p.image_url || inStockVs.find((v) => !!v.image_url)?.image_url || null;
+      out.push({
+        id: p.id,
+        product: p,
+        variants: vs,
+        multi,
+        title: p.name,
+        price: minPrice,
+        minPrice,
+        maxPrice,
+        image,
+        totalStock,
+      });
+      if (out.length >= 6) break;
     }
     return out;
   }, [products, variants, stockOf]);
@@ -297,6 +317,7 @@ export default function PdvPage() {
     });
     setSearch('');
     setOpen(new Set());
+    setQuickPickId(null);
   };
 
   const variantById = useMemo(() => {
@@ -523,7 +544,7 @@ export default function PdvPage() {
 
   const clearSale = () => {
     setCart([]); setCustomer(null); setPendingCust(null); setCustTerm(''); setNewCust(null); setNote('');
-    setDiscount(''); setShipping(''); setFreightPick(null); setSearch(''); setOpen(new Set());
+    setDiscount(''); setShipping(''); setFreightPick(null); setSearch(''); setOpen(new Set()); setQuickPickId(null);
     setPayRows(methods.length ? [{ id: crypto.randomUUID(), method: methods[0], amount: '', installments: 1, cashGiven: '' }] : []);
   };
 
@@ -1010,20 +1031,100 @@ export default function PdvPage() {
               )}
             </div>
 
-            {/* Cards rápidos de produtos (1 clique) */}
+                        {/* Cards rápidos por Produto Pai com foto */}
             {quickCards.length > 0 && (
-              <div className="mt-2.5 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
-                {quickCards.map((qc) => (
-                  <button
-                    key={qc.key}
-                    type="button"
-                    onClick={() => addVariant(qc.product, qc.variant)}
-                    className="group flex cursor-pointer flex-col justify-between rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)] px-2.5 py-2 text-left transition hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]"
-                  >
-                    <p className="line-clamp-1 text-xs font-semibold text-[color:var(--sll-p-text)]">{qc.title}</p>
-                    <p className="mt-1 font-mono text-xs font-bold text-[color:var(--sll-b-brand)]">{brl(qc.price)}</p>
-                  </button>
-                ))}
+              <div className="relative z-10 mt-2.5 shrink-0">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+                  {quickCards.map((qc) => {
+                    const isPicked = quickPickId === qc.id;
+                    return (
+                      <button
+                        key={qc.id}
+                        type="button"
+                        onClick={() => {
+                          if (!qc.multi && qc.variants[0]) {
+                            addVariant(qc.product, qc.variants[0]);
+                          } else {
+                            setQuickPickId(isPicked ? null : qc.id);
+                          }
+                        }}
+                        className={cn(
+                          'group flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-left transition',
+                          isPicked
+                            ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] shadow-sm'
+                            : 'border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)] hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]',
+                        )}
+                      >
+                        <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                          {qc.image ? (
+                            <img src={qc.image} alt={qc.title} className="h-full w-full object-cover" />
+                          ) : (
+                            <Package size={22} className="text-[color:var(--sll-b-tx-400)]" />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="line-clamp-2 text-xs font-bold leading-snug text-[color:var(--sll-p-text)]">{qc.title}</p>
+                          <p className="mt-1 font-mono text-xs font-extrabold text-[color:var(--sll-b-brand)]">
+                            {qc.minPrice !== qc.maxPrice ? `A partir de ${brl(qc.minPrice)}` : brl(qc.price)}
+                          </p>
+                          {qc.multi && (
+                            <span className="mt-0.5 inline-block text-[10px] font-semibold text-[color:var(--sll-b-tx-400)]">
+                              Escolher tamanho
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Seletor rápido de variação ao clicar em produto pai com grade */}
+                {quickPickId && (() => {
+                  const picked = quickCards.find((x) => x.id === quickPickId);
+                  if (!picked) return null;
+                  return (
+                    <div className="mt-2 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-100)] p-2.5 shadow-sm">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[color:var(--sll-p-text)]">
+                          Selecione a variação · {picked.title}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setQuickPickId(null)}
+                          className="cursor-pointer text-[11px] font-semibold text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]"
+                        >
+                          Fechar
+                        </button>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {picked.variants.map((v) => {
+                          const st = stockOf(v);
+                          const vPrice = Number(v.price ?? picked.product.price ?? 0);
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              disabled={st <= 0}
+                              onClick={() => addVariant(picked.product, v)}
+                              className={cn(
+                                'flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                                st > 0
+                                  ? 'border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)] text-[color:var(--sll-p-text)] hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]'
+                                  : 'cursor-not-allowed border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] text-[color:var(--sll-b-tx-400)] opacity-50',
+                              )}
+                            >
+                              <span>{variantLabel(v)}</span>
+                              <span className="font-mono font-bold text-[color:var(--sll-b-brand)]">{brl(vPrice)}</span>
+                              <span className="rounded bg-[color:var(--sll-b-bg-100)] px-1.5 py-0.5 font-mono text-[10px]">
+                                {st} un.
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -1047,24 +1148,28 @@ export default function PdvPage() {
                     <p className="text-sm font-semibold text-[color:var(--sll-b-tx-400)]">Carrinho vazio</p>
                     <p className="text-xs text-[color:var(--sll-b-tx-400)]">Busque ou toque em um produto para iniciar a venda.</p>
                   </div>
-                ) : (
+                                ) : (
                   <ul className="divide-y divide-[color:var(--sll-b-bd-200)]">
                     {cart.map((l) => (
-                      <li key={l.variantId} className="flex items-center gap-3 py-2">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
-                          {l.image ? <img src={l.image} alt="" className="h-full w-full object-cover" /> : <Package size={15} className="text-[color:var(--sll-b-tx-400)]" />}
+                      <li key={l.variantId} className="flex items-center gap-3.5 py-3">
+                        <span className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                          {l.image ? (
+                            <img src={l.image} alt={l.name} className="h-full w-full object-cover" />
+                          ) : (
+                            <Package size={22} className="text-[color:var(--sll-b-tx-400)]" />
+                          )}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{l.name}</p>
-                          <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{l.sku} · {brl(l.price)}</p>
+                          <p className="truncate text-base font-bold text-[color:var(--sll-p-text)]">{l.name}</p>
+                          <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">{l.sku} · unit. {brl(l.price)}</p>
                         </div>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <button type="button" onClick={() => changeQty(l.variantId, -1)} className={qtyBtn}><Minus size={13} /></button>
-                          <span className="w-6 text-center font-mono text-sm font-bold">{l.qty}</span>
-                          <button type="button" onClick={() => changeQty(l.variantId, 1)} className={qtyBtn}><Plus size={13} /></button>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <button type="button" onClick={() => changeQty(l.variantId, -1)} className={qtyBtn + ' !h-8 !w-8'}><Minus size={14} /></button>
+                          <span className="w-7 text-center font-mono text-base font-extrabold">{l.qty}</span>
+                          <button type="button" onClick={() => changeQty(l.variantId, 1)} className={qtyBtn + ' !h-8 !w-8'}><Plus size={14} /></button>
                         </div>
-                        <span className="w-24 shrink-0 text-right font-mono text-sm font-bold text-[color:var(--sll-p-text)]">{brl(l.price * l.qty)}</span>
-                        <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="shrink-0 cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"><Trash2 size={15} /></button>
+                        <span className="w-28 shrink-0 text-right font-mono text-base font-extrabold text-[color:var(--sll-p-text)]">{brl(l.price * l.qty)}</span>
+                        <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="shrink-0 cursor-pointer p-1 text-[color:var(--sll-b-tx-400)] hover:text-rose-600"><Trash2 size={17} /></button>
                       </li>
                     ))}
                   </ul>
