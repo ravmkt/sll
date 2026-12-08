@@ -200,36 +200,31 @@ export default function LogisticaConfigPage() {
     const seen = new Set<string>();
     const options: ShippingOptionRow[] = [];
     for (const r of targetRows) {
-    if (!storeId) return;
-    const seen = new Set<string>();
-    const options: ShippingOptionRow[] = [];
-
       const label = r.label.trim();
       const v = num(r.value);
-      if (!label) { showError('Dê um nome a todas as opções de frete ou remova a linha vazia.'); return; }
-      if (!Number.isFinite(v) || v < 0) { showError(`Valor inválido na opção "${label}".`); return; }
-      if (seen.has(label.toLowerCase())) { showError(`A opção "${label}" está repetida.`); return; }
+      if (!label) { showError('Dê um nome a todas as opções de frete ou remova a linha vazia.'); return false; }
+      if (!Number.isFinite(v) || v < 0) { showError(`Valor inválido na opção "${label}".`); return false; }
+      if (seen.has(label.toLowerCase())) { showError(`A opção "${label}" está repetida.`); return false; }
       seen.add(label.toLowerCase());
 
       if (r.scope === 'states' && r.states.length === 0) {
         showError(`Selecione ao menos um estado para a opção "${label}".`);
-        return;
+        return false;
       }
       if (r.scope === 'cep_ranges') {
         if (r.cep_ranges.length === 0) {
           showError(`Adicione ao menos uma faixa de CEP para a opção "${label}".`);
-          return;
+          return false;
         }
         for (const range of r.cep_ranges) {
           const err = cepPairError(range);
-          if (err) { showError(`Faixa de CEP em "${label}": ${err}.`); return; }
+          if (err) { showError(`Faixa de CEP em "${label}": ${err}.`); return false; }
         }
       }
 
-
       for (const range of r.except_cep_ranges) {
         const err = cepPairError(range);
-        if (err) { showError(`CEP de exceção em "${label}": ${err}.`); return; }
+        if (err) { showError(`CEP de exceção em "${label}": ${err}.`); return false; }
       }
 
       options.push({
@@ -248,9 +243,11 @@ export default function LogisticaConfigPage() {
         except_cep_ranges: r.except_cep_ranges.map(toCepPayload),
       } as ShippingOptionRow);
     }
+
     setSaving(true);
     try {
-      apply(await saveShippingOptions(storeId, options));
+      const saved = await saveShippingOptions(storeId, options);
+      apply(saved);
       showSuccess('Opções de frete salvas.');
       return true;
     } catch (e) {
