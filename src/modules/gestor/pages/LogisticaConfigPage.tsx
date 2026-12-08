@@ -14,6 +14,7 @@ import MelhorEnvioCard from '../components/MelhorEnvioCard';
 import FretesVinculosCard from '../components/FretesVinculosCard';
 import FreteRestricoesCard from '../components/FreteRestricoesCard';
 import PackageDefaultsCard from '../components/PackageDefaultsCard';
+import PickupDetailsSection from '../components/PickupDetailsSection';
 
 type RegionScope = 'all' | 'states' | 'cep_ranges';
 
@@ -535,27 +536,13 @@ export default function LogisticaConfigPage() {
               </div>
             </section>
 
-            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
-              <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Dados de retirada</h3>
-              <div className="grid gap-3">
-                <SllField label="Endereço do ponto de retirada">
-                  <input
-                    className={sllFieldCls}
-                    placeholder="Endereço do ponto de retirada (sugestão futura: puxar do SLL Run)"
-                    value={editingRow.pickup_address}
-                    onChange={(e) => updateEditingRow({ pickup_address: e.target.value })}
-                  />
-                </SllField>
-                <SllField label="Horário de funcionamento">
-                  <input
-                    className={sllFieldCls}
-                    placeholder="Ex.: seg-sex 9h-18h"
-                    value={editingRow.pickup_hours}
-                    onChange={(e) => updateEditingRow({ pickup_hours: e.target.value })}
-                  />
-                </SllField>
-              </div>
-            </section>
+            <PickupDetailsSection
+              storeId={storeId}
+              address={editingRow.pickup_address}
+              hours={editingRow.pickup_hours}
+              onChangeAddress={(val) => updateEditingRow({ pickup_address: val })}
+              onChangeHours={(val) => updateEditingRow({ pickup_hours: val })}
+            />
           </div>
         </SllModal>
       )}
