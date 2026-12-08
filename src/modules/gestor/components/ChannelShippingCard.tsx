@@ -16,6 +16,8 @@ type FreightCategory = 'fixed' | 'pickup' | 'table' | 'free' | 'integration';
 
 type CatalogFreightItem = {
   id: string;
+  /** Todos os UUIDs reais que esse item controla no banco (no Frete Gratis agrupado, contem os IDs de todos os estados). */
+  memberIds: string[];
   label: string;
   category: FreightCategory;
   badge: string;
@@ -25,7 +27,8 @@ type CatalogFreightItem = {
 
 type Props = { storeId: string | null; channel: string; canEdit: boolean };
 
-// ID deterministico para representar a integracao Melhor Envio na lista de vinculos por canal
+// IDs deterministicos para representar grupos/integracoes na lista de vinculos por canal
+const FREE_SHIPPING_GROUP_ID = '00000000-0000-0000-0000-000000000002';
 const MELHOR_ENVIO_LINK_ID = '00000000-0000-0000-0000-000000000001';
 
 export default function ChannelShippingCard({ storeId, channel, canEdit }: Props) {
@@ -34,7 +37,6 @@ export default function ChannelShippingCard({ storeId, channel, canEdit }: Props
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Modal de selecao dos fretes cadastrados em Logistica
   const [modalOpen, setModalOpen] = useState(false);
   const [draftSelected, setDraftSelected] = useState<Set<string>>(new Set());
 
@@ -54,7 +56,6 @@ export default function ChannelShippingCard({ storeId, channel, canEdit }: Props
         chShip.options.filter((o) => !o.enabled).map((o) => o.id),
       );
 
-      // Tambem consulta os IDs desabilitados extras (planilhas, frete gratis, integracao) via estado salvo
       const list: CatalogFreightItem[] = [];
 
       // 1. Fretes fixos e retiradas ativos
@@ -72,6 +73,7 @@ export default function ChannelShippingCard({ storeId, channel, canEdit }: Props
 
         list.push({
           id: o.id,
+          memberIds: [o.id],
           label: o.label,
           category: isPickup ? 'pickup' : 'fixed',
           badge: isPickup ? 'RETIRADA' : 'FRETE FIXO',
@@ -80,11 +82,12 @@ export default function ChannelShippingCard({ storeId, channel, canEdit }: Props
         });
       }
 
-      // 2. Fretes por planilha ativos
+      // 2. Fretes por planilha ativos (1 item por tabela/planilha)
       for (const t of tblRes.tables) {
         if (!t.id || !t.active) continue;
         list.push({
           id: t.id,
+          memberIds: [t.id],
           label: t.name,
           category: 'table',
           badge: 'PLANILHA',
@@ -93,28 +96,32 @@ export default function ChannelShippingCard({ storeId, channel, canEdit }: Props
         });
       }
 
-      // 3. Regras de Frete Gratis ativas
+      // 3. Frete Gratis AGRUPADO em um unico item (independente de quantos estados estejam ativos)
       const activeFreeRules = freeRes.rules.filter((r) => r.active && r.id);
-      for (const r of activeFreeRules) {
-        if (!r.id) continue;
+      if (activeFreeRules.length > 0) {
+        const ruleIds = activeFreeRules.map((r) => r.id as string);
+        const isFreeDisabled =
+          disabledSet.has(FREE_SHIPPING_GROUP_ID) || ruleIds.every((id) => disabledSet.has(id));
         list.push({
-          id: r.id,
-          label: r.name,
+          id: FREE_SHIPPING_GROUP_ID,
+          memberIds: [FREE_SHIPPING_GROUP_ID, ...ruleIds],
+          label: 'Frete Grátis',
           category: 'free',
           badge: 'FRETE GRÁTIS',
-          detail: `Mínimo ${brl(r.min_order)}`,
-          linked: !disabledSet.has(r.id),
+          detail: `${activeFreeRules.length} ${activeFreeRules.length === 1 ? 'estado ativo' : 'estados ativos'}`,
+          linked: !isFreeDisabled,
         });
       }
 
-      // 4. Integracao Melhor Envio (se conectada)
+      // 4. Integracao Melhor Envio (1 item agrupado)
       if (meRes && meRes.status !== 'expired') {
         list.push({
           id: MELHOR_ENVIO_LINK_ID,
-          label: 'Melhor Envio (Correios e transportadoras)',
+          memberIds: [MELHOR_ENVIO_LINK_ID],
+          label: 'Melhor Envio',
           category: 'integration',
           badge: 'INTEGRAÇÃO',
-          detail: 'Cotação automática',
+          detail: 'Correios e transportadoras',
           linked: !disabledSet.has(MELHOR_ENVIO_LINK_ID),
         });
       }
@@ -150,8 +157,10 @@ export default function ChannelShippingCard({ storeId, channel, canEdit }: Props
     if (!storeId || !items) return;
     setBusy(true);
     try {
-      const disabledIds = items.filter((i) => !selectedIds.has(i.id)).map((i) => i.id);
-      await setChannelShipping(storeId, channel, disabledIds);
+      const disabledIds = items
+        .filter((i) => !selectedIds.has(i.id))
+        .flatMap((i) => i.memberIds);
+      await setChannelShipping(storeId, channel, Array.from(new Set(disabledIds)));
       setItems(items.map((i) => ({ ...i, linked: selectedIds.has(i.id) })));
       showSuccess(successMsg);
       setModalOpen(false);

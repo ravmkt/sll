@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost } from '@/components/sll/SllModal';
 import { brl } from '../services/clientes';
+import { getChannelShipping } from '../services/canaisConfig';
 import { listPdvFreeShippingRules, listPdvShippingOptions } from '../services/logisticaFrete';
 import type { CepRange, FreeShippingRule } from '../services/logisticaFrete';
 import { quoteSimpleOptions, ufFromCep } from '../services/freteSimplesMatch';
