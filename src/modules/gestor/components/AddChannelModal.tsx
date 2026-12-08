@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ExternalLink, Loader2 } from 'lucide-react';
+import { ExternalLink, Info, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -174,9 +174,12 @@ export default function AddChannelModal({ channels, warehouses, onSubmit, onClos
                   );
                 })}
               </div>
-              <p className="mt-2 text-xs opacity-70">
-                Integração via Google Tag Manager: certifique-se de que a plataforma escolhida já esteja com o mesmo contêiner do GTM instalado. Ao adicionar, abrem as instruções de instalação e o canal ativa sozinho quando a instalação for confirmada.
-              </p>
+              <div className="mt-3 flex items-start gap-2.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3 text-xs leading-relaxed text-[color:var(--sll-p-text)]">
+                <Info size={16} className="mt-0.5 shrink-0 text-[color:var(--sll-b-brand)]" />
+                <p>
+                  <strong className="font-bold text-[color:var(--sll-b-brand)]">Integração via Google Tag Manager:</strong> certifique-se de que a plataforma escolhida já esteja com o <strong>mesmo contêiner do GTM instalado</strong>. Ao adicionar, abrem as instruções de instalação e o canal ativa sozinho quando a instalação for confirmada.
+                </p>
+              </div>
             </div>
           </div>
         )}
