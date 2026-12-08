@@ -6,8 +6,8 @@ import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost } from '@/components/sll/SllModal';
 import { brl } from '../services/clientes';
 import { getChannelShipping } from '../services/canaisConfig';
-import { listPdvFreeShippingRules, listPdvShippingOptions } from '../services/logisticaFrete';
-import type { CepRange, FreeShippingRule } from '../services/logisticaFrete';
+import { getPdvShippingSettings, listPdvFreeShippingRules, listPdvShippingOptions } from '../services/logisticaFrete';
+import type { CepRange, FreeShippingRule, RegionKey } from '../services/logisticaFrete';
 import { quoteSimpleOptions, ufFromCep } from '../services/freteSimplesMatch';
 
 export type QuoteItem = {
@@ -50,6 +50,14 @@ const prazo = (o: QuoteOption) => {
   if (o.days_min === o.days_max || o.days_max == null) return `${o.days_min} dia(s) úteis`;
   if (o.days_min == null) return `${o.days_max} dia(s) úteis`;
   return `${o.days_min} a ${o.days_max} dias úteis`;
+};
+
+const UF_TO_REGION: Record<string, RegionKey> = {
+  AC: 'norte', AP: 'norte', AM: 'norte', PA: 'norte', RO: 'norte', RR: 'norte', TO: 'norte',
+  AL: 'nordeste', BA: 'nordeste', CE: 'nordeste', MA: 'nordeste', PB: 'nordeste', PE: 'nordeste', PI: 'nordeste', RN: 'nordeste', SE: 'nordeste',
+  DF: 'centro_oeste', GO: 'centro_oeste', MT: 'centro_oeste', MS: 'centro_oeste',
+  ES: 'sudeste', MG: 'sudeste', RJ: 'sudeste', SP: 'sudeste',
+  PR: 'sul', RS: 'sul', SC: 'sul',
 };
 
 function matchesCepRanges(zipDigits: string, ranges: CepRange[]): boolean {
@@ -231,10 +239,19 @@ export default function PdvFreightQuote({ storeId, channel, items, orderSubtotal
         });
       }
 
-      setRows(merged);
+      const shipSettings = settingsRes.status === 'fulfilled' ? settingsRes.value : null;
+      const normalizedRows = merged.map((r) => ({
+        ...r,
+        price: shipSettings?.round_up && r.price > 0 ? Math.ceil(r.price) : r.price,
+      }));
+      if (shipSettings?.sort_by === 'price') {
+        normalizedRows.sort((a, b) => a.price - b.price);
+      }
+
+      setRows(normalizedRows);
       setEstimatedItems(meRes.status === 'fulfilled' ? meRes.value.estimatedItems : 0);
 
-      if (merged.length === 0) {
+      if (normalizedRows.length === 0) {
         setErr(meRes.status === 'rejected'
           ? (meRes.reason as Error).message
           : 'Nenhuma opção de frete para este CEP.');
