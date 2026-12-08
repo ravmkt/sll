@@ -180,12 +180,12 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   )}
                 </div>
 
-                <div className="my-4 flex h-16 w-full items-center justify-center">
+                <div className="my-3 flex h-24 w-full items-center justify-center">
                   <img
                     src={p.logo}
                     alt={p.name}
                     className={
-                      'max-h-16 w-auto max-w-[14rem] object-contain ' +
+                      'max-h-20 w-auto max-w-[16rem] object-contain ' +
                       (!p.available ? 'grayscale opacity-75' : '')
                     }
                   />
