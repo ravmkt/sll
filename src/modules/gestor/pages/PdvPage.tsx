@@ -244,7 +244,7 @@ export default function PdvPage() {
     const t = norm(q);
     if (!t) return [];
     return products.filter((p) => {
-      const vs = variants.get(p.id) ?? [];
+      const vs = Array.isArray(variants.get(p.id)) ? (variants.get(p.id) as VariantRow[]) : [];
       if (vs.length === 0) return false;
       return norm(p.name).includes(t) || norm(p.category).includes(t) || norm(p.sku).includes(t)
         || vs.some((v) => norm(variantLabel(v)).includes(t) || norm(v.sku).includes(t));
@@ -254,8 +254,10 @@ export default function PdvPage() {
   // Atalhos rápidos (até 6 produtos/variações com estoque)
   const quickCards = useMemo(() => {
     const out: { key: string; product: CatalogProduct; variant: VariantRow; title: string; price: number; avail: number }[] = [];
+    if (!Array.isArray(products) || !(variants instanceof Map)) return out;
     for (const p of products) {
-      const vs = variants.get(p.id) ?? [];
+      const rawVs = variants.get(p.id);
+      const vs = Array.isArray(rawVs) ? rawVs : [];
       const multi = hasRealVariants(vs);
       for (const v of vs) {
         const avail = stockOf(v);
@@ -952,7 +954,7 @@ export default function PdvPage() {
                   </div>
                   <ul className="max-h-72 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto">
                     {list.slice(0, limit).map((p) => {
-                      const vs = variants.get(p.id) ?? [];
+                      const vs = Array.isArray(variants.get(p.id)) ? (variants.get(p.id) as VariantRow[]) : [];
                       const multi = hasRealVariants(vs);
                       const tot = vs.reduce((s, v) => s + stockOf(v), 0);
                       const isOpen = multi && open.has(p.id);
