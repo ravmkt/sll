@@ -195,11 +195,15 @@ export default function LogisticaConfigPage() {
   const setRow = (i: number, patch: Partial<Row>) =>
     setRows((p) => p.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
-  const save = async () => {
+  const persistOptions = async (targetRows: Row[]) => {
+    if (!storeId) return false;
+    const seen = new Set<string>();
+    const options: ShippingOptionRow[] = [];
+    for (const r of targetRows) {
     if (!storeId) return;
     const seen = new Set<string>();
     const options: ShippingOptionRow[] = [];
-    for (const r of rows) {
+
       const label = r.label.trim();
       const v = num(r.value);
       if (!label) { showError('Dê um nome a todas as opções de frete ou remova a linha vazia.'); return; }
@@ -248,11 +252,17 @@ export default function LogisticaConfigPage() {
     try {
       apply(await saveShippingOptions(storeId, options));
       showSuccess('Opções de frete salvas.');
+      return true;
     } catch (e) {
       showError((e as Error).message);
+      return false;
     } finally {
       setSaving(false);
     }
+  };
+
+  const save = async () => {
+    await persistOptions(rows);
   };
 
   if (loading || lojaLoading) {
@@ -275,7 +285,21 @@ export default function LogisticaConfigPage() {
     setRow(editingIndex, patch);
   };
 
-  const closeModal = () => { setEditingIndex(null); setIsNewModal(false); };
+  const closeModal = () => {
+    if (isNewModal && editingIndex !== null && !rows[editingIndex]?.label.trim()) {
+      setRows((p) => p.filter((_, idx) => idx !== editingIndex));
+    }
+    setEditingIndex(null);
+    setIsNewModal(false);
+  };
+
+  const confirmModal = async () => {
+    const ok = await persistOptions(rows);
+    if (ok) {
+      setEditingIndex(null);
+      setIsNewModal(false);
+    }
+  };
 
   const iconBtn = 'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-b-tx-200)] disabled:cursor-not-allowed disabled:opacity-50';
   const dangerBtn = 'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)] disabled:cursor-not-allowed disabled:opacity-50';
@@ -405,9 +429,12 @@ export default function LogisticaConfigPage() {
           title={isNewModal ? 'Novo frete' : (editingRow.label.trim() || 'Editar frete')}
           size="lg"
           footer={(
-            <button type="button" onClick={closeModal} className={sllBtnPrimary}>
-              Concluir
-            </button>
+            <div className="flex items-center justify-end gap-2">
+              <button type="button" disabled={saving} onClick={closeModal} className={sllBtnGhost}>Cancelar</button>
+              <button type="button" disabled={saving} onClick={() => void confirmModal()} className={sllBtnPrimary}>
+                {saving && <Loader2 size={15} className="animate-spin" />}Salvar frete
+              </button>
+            </div>
           )}
         >
           <div className="space-y-4">
