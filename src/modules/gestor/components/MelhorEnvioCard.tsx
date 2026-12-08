@@ -7,7 +7,6 @@ import { disconnectMelhorEnvio, getMelhorEnvioConnection, startMelhorEnvioConnec
 import type { MelhorEnvioConnection } from '../services/melhorEnvio';
 import { getOriginStatus } from '../services/freteQuote';
 import type { OriginStatus } from '../services/freteQuote';
-import PackageDefaultsCard from './PackageDefaultsCard';
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 
@@ -83,7 +82,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Truck size={18} className="text-[color:var(--sll-b-brand)]" />
-          <h3 className="sll-card-title">Melhor Envio</h3>
+          <h3 className="sll-card-title">Integrações · Melhor Envio</h3>
           {conn && (
             <span className={'rounded-full px-2 py-0.5 text-[11px] font-bold ' + (expired ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800')}>
               {expired ? 'Expirado' : 'Conectado'}
@@ -143,7 +142,6 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
         </p>
       )}
     </section>
-    <PackageDefaultsCard storeId={storeId} canEdit={canEdit} />
     </>
   );
 }

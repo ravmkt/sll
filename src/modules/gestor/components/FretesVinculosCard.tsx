@@ -272,7 +272,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     <section className={cardCls}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="sll-card-title">Fretes e vínculos</h3>
+          <h3 className="sll-card-title">Aplicativos</h3>
           <p className="sll-caption mt-1">
             Cada linha liga o frete que chega do canal (Yampi, PDV, etc.) a um frete do Gestor. Ao escolher no seletor, o vínculo é salvo na hora e
             o nome padronizado aparece na Expedição, inclusive nos pedidos antigos.

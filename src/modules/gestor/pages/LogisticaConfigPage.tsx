@@ -8,8 +8,12 @@ import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { listShippingOptions, saveShippingOptions } from '../services/logisticaFrete';
 import type { CepRange, ShippingOptionRow, ShippingOptionsData } from '../services/logisticaFrete';
+import FretePlanilhaCard from '../components/FretePlanilhaCard';
+import FreteGratisCard from '../components/FreteGratisCard';
 import MelhorEnvioCard from '../components/MelhorEnvioCard';
 import FretesVinculosCard from '../components/FretesVinculosCard';
+import FreteRestricoesCard from '../components/FreteRestricoesCard';
+import PackageDefaultsCard from '../components/PackageDefaultsCard';
 
 type RegionScope = 'all' | 'states' | 'cep_ranges';
 
@@ -278,14 +282,13 @@ export default function LogisticaConfigPage() {
     <div className="space-y-4">
       <SllPageHeader
         title="Logística"
-        subtitle="Cadastre as opções de frete e retirada da loja. O vendedor escolhe entre elas no PDV, conforme as regras liberadas."
         actions={actions}
       />
 
       {!canEdit && <p className={noticeCls}>Só o dono e os administradores alteram a logística.</p>}
 
       <section className={cardCls}>
-        <h3 className="sll-card-title">Frete simples</h3>
+        <h3 className="sll-card-title">Frete fixo</h3>
         <p className="sll-caption mb-3 mt-1">
           Cadastre opções de frete com valor fixo. O valor é livre e pode ser 0 para retirada. Quem pode cobrar frete se define em{' '}
           <Link to={`${GESTOR}/config-pdv`} className="sll-link">Configurações &gt; PDV</Link>.
@@ -375,11 +378,19 @@ export default function LogisticaConfigPage() {
         )}
       </section>
 
-      {storeId && <FretesVinculosCard storeId={storeId} canEdit={canEdit} />}
+      {actions && <div className="flex justify-end gap-2">{actions}</div>}
+
+      {storeId && <FretePlanilhaCard storeId={storeId} canEdit={canEdit} />}
+
+      {storeId && <FreteGratisCard storeId={storeId} canEdit={canEdit} />}
 
       {storeId && <MelhorEnvioCard storeId={storeId} canEdit={canEdit} />}
 
-      {actions && <div className="flex justify-end gap-2 pt-2">{actions}</div>}
+      {storeId && <FretesVinculosCard storeId={storeId} canEdit={canEdit} />}
+
+      {storeId && <FreteRestricoesCard storeId={storeId} canEdit={canEdit} />}
+
+      {storeId && <PackageDefaultsCard storeId={storeId} canEdit={canEdit} />}
 
       {editingRow && (
         <div className={modalOverlayCls} onClick={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
