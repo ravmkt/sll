@@ -10,7 +10,7 @@ import type { OriginStatus } from '../services/freteQuote';
 
 const sectionCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 const innerGatewayCardCls =
-  'flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm transition';
+  'flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm transition';
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString('pt-BR') : '—');
 
@@ -149,7 +149,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
           <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {PROVIDERS.map((p) => {
             const isMe = p.key === 'melhorenvio';
             const isConnected = isMe && !!conn && !expired;
@@ -190,12 +190,12 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   </div>
 
                   {/* Logotipo centralizado */}
-                  <div className="my-5 flex h-14 items-center justify-center">
+                  <div className="my-3 flex h-16 items-center justify-center">
                     <img
                       src={p.logo}
                       alt={p.name}
                       className={
-                        'max-h-12 w-auto max-w-[13rem] object-contain ' +
+                        'max-h-16 w-auto max-w-[14rem] object-contain ' +
                         (!p.available ? 'grayscale opacity-75' : '')
                       }
                     />
@@ -221,7 +221,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
 
                 {/* Botao centralizado embaixo para integracoes disponiveis */}
                 {p.available && (
-                  <div className="mt-5 flex justify-center">
+                  <div className="mt-4 flex justify-center">
                     <button
                       type="button"
                       onClick={(e) => {
