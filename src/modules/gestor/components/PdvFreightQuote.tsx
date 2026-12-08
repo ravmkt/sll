@@ -62,14 +62,20 @@ function matchesCepRanges(zipDigits: string, ranges: CepRange[]): boolean {
   });
 }
 
+function normTxt(s: string): string {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+}
+
 function findMatchingFreeRule(
   rules: FreeShippingRule[],
   zipDigits: string,
   orderTotal: number,
   optionId?: string | null,
+  rowTitle?: string | null,
 ): FreeShippingRule | null {
   const uf = ufFromCep(zipDigits);
   const now = new Date();
+  const normTitle = rowTitle ? normTxt(rowTitle) : '';
   for (const r of rules) {
     if (!r.active) continue;
     if (orderTotal + 0.0001 < Number(r.min_order ?? 0)) continue;
@@ -77,7 +83,14 @@ function findMatchingFreeRule(
     if (r.ends_at && now > new Date(r.ends_at)) continue;
     if (r.states.length > 0 && (!uf || !r.states.map((s) => s.toUpperCase()).includes(uf))) continue;
     if (!matchesCepRanges(zipDigits, r.cep_ranges)) continue;
-    if (r.option_ids.length > 0 && (!optionId || !r.option_ids.includes(optionId))) continue;
+
+    const matchKey = (r.service_match ?? '').trim();
+    if (matchKey.startsWith('name:')) {
+      const target = normTxt(matchKey.slice(5));
+      if (!normTitle || !normTitle.includes(target)) continue;
+    } else if (r.option_ids.length > 0) {
+      if (!optionId || !r.option_ids.includes(optionId)) continue;
+    }
     return r;
   }
   return null;
@@ -193,7 +206,7 @@ export default function PdvFreightQuote({ storeId, channel, items, orderSubtotal
         : [];
 
       const merged = [...simpleRows, ...meRows].map((r) => {
-        const hit = findMatchingFreeRule(freeRules, zipDigits, cartValue, r.optionId);
+        const hit = findMatchingFreeRule(freeRules, zipDigits, cartValue, r.optionId, r.title);
         if (!hit) return r;
         return {
           ...r,

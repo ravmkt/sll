@@ -149,7 +149,23 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
         if (t.id) svcMap.set(t.id, `Planilha · ${t.name}`);
       }
       for (const m of catRes?.methods ?? []) {
-        if (m.id && !svcMap.has(m.id)) svcMap.set(m.id, m.name);
+        if (m.active && m.name) {
+          svcMap.set(`name:${m.name.toLowerCase()}`, `Integração · ${m.name}`);
+        }
+      }
+      // Servicos padrao das integracoes (Melhor Envio / transportadoras)
+      const builtInIntegrations = [
+        'J&T Express',
+        'Jadlog .Com',
+        'Jadlog .Package',
+        'Correios PAC',
+        'Correios SEDEX',
+        'Loggi Express',
+        'Azul Cargo',
+      ];
+      for (const label of builtInIntegrations) {
+        const key = `name:${label.toLowerCase()}`;
+        if (!svcMap.has(key)) svcMap.set(key, `Integração · ${label}`);
       }
       setServices(Array.from(svcMap.entries()).map(([id, label]) => ({ id, label })));
 
@@ -165,7 +181,7 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
             id: r.states.length === 1 ? r.id : null,
             enabled: r.active,
             minOrder: moneyStr(r.min_order),
-            serviceId: r.option_ids[0] ?? '',
+            serviceId: r.service_match || r.option_ids[0] || '',
             cepRanges: (r.cep_ranges ?? []).map((c) => ({
               from: maskCep(String(c.from ?? '')),
               to: maskCep(String(c.to ?? '')),
@@ -271,7 +287,8 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
         min_order: min,
         states: [st.uf],
         cep_ranges: cepRanges,
-        option_ids: f.serviceId ? [f.serviceId] : [],
+        option_ids: f.serviceId && !f.serviceId.startsWith('name:') ? [f.serviceId] : [],
+        service_match: f.serviceId || '',
         exclude_product_ids: [],
         starts_at: null,
         ends_at: null,
