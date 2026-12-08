@@ -88,7 +88,7 @@ export default function ChannelPaymentMapCard({ storeId, channel, label, canEdit
           <table className="w-full min-w-[28rem] text-sm">
             <thead>
               <tr className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
-                <th className="py-2 text-left">Pagamento no canal</th>
+                <th className="py-2 text-left">Pagamento na plataforma</th>
                 <th className="py-2 text-left">Pagamento no Gestor</th>
                 {canEdit && <th className="w-10" />}
               </tr>

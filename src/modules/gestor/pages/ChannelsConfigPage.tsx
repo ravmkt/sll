@@ -282,7 +282,7 @@ export default function ChannelsConfigPage() {
             )}
           </section>
 
-          <div className="grid items-stretch gap-4 md:grid-cols-2">
+          <div className={cn('grid items-stretch gap-4', physical ? 'md:grid-cols-2' : 'grid-cols-1')}>
             <Card icon={<Package size={18} />} title="Depósito" hint="De onde sai o estoque das vendas deste canal.">
               <WarehouseSelect
                 storeId={storeId}
@@ -292,6 +292,7 @@ export default function ChannelsConfigPage() {
               />
             </Card>
 
+            {physical && (
             <Card icon={<Wallet size={18} />} title="Pagamentos" hint="Gateway que processa as cobranças deste canal.">
               <div className="mb-3 flex flex-wrap items-center gap-3 empty:hidden">
                 {(isBase || !!ch.inherit_from) && (
@@ -331,13 +332,8 @@ export default function ChannelsConfigPage() {
                 </div>
               )}
 
-              {!physical && !ch.inherit_from && (
-                <p className="mt-3 text-xs text-[color:var(--sll-b-tx-400)]">
-                  Como {tabLabel(ch)} chama cada forma de pagamento (ex.: credit_card) e como ela aparece no Gestor:{' '}
-                  <Link to={`/dashboard/modules/gestor/meios-pagamento?canal=${encodeURIComponent(ch.channel)}&aba=integracoes`} className="font-semibold text-[color:var(--sll-b-brand)] hover:underline">traduzir formas de pagamento</Link>.
-                </p>
-              )}
-            </Card>
+              </Card>
+            )}
 
             {physical && (
               <>
@@ -359,7 +355,7 @@ export default function ChannelsConfigPage() {
               <div className="mt-2">
                 <Card
                   title="Mapeamento de status"
-                  hint="Como cada status que chega do canal vira status do pedido no Gestor. Linhas marcadas com “devolve estoque” repõem o saldo quando o Gestor controla o estoque do canal."
+                  hint="Como cada status que chega da plataforma vira status do pedido no Gestor."
                   actions={canEdit ? (
                     <button type="button" disabled={bn} onClick={saveStatus} className={sllBtnPrimary}>
                       {busy === 'status' && <Loader2 size={15} className="animate-spin" />}Salvar mapa
@@ -367,11 +363,12 @@ export default function ChannelsConfigPage() {
                   ) : undefined}
                 >
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[44rem] text-sm">
+                    <table className="w-full min-w-[28rem] text-sm">
                       <thead>
                         <tr className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
-                          <th className="py-2 text-left">Status no canal</th><th className="py-2">Status no Gestor</th>
-                          <th className="py-2">Pagamento</th><th className="py-2">Devolve estoque</th><th className="w-10" />
+                          <th className="py-2 text-left">Status da plataforma</th>
+                          <th className="py-2 text-left">Status do Gestor</th>
+                          {canEdit && <th className="w-10" />}
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[color:var(--sll-border)]">
@@ -385,31 +382,24 @@ export default function ChannelsConfigPage() {
                                 {GESTOR_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
                               </select>
                             </td>
-                            <td className="px-2 py-2">
-                              <select className={sllFieldCls + ' cursor-pointer'} disabled={!canEdit} value={r.payment_status} onChange={(e) => setRow(i, { payment_status: e.target.value })}>
-                                {PAYMENT_STATUS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                              </select>
-                            </td>
-                            <td className="py-2 text-center">
-                              <input type="checkbox" className={checkCls} disabled={!canEdit} checked={r.returns_stock} onChange={(e) => setRow(i, { returns_stock: e.target.checked })} />
-                            </td>
-                            <td className="py-2 text-center">
-                              {canEdit && (
+                            {canEdit && (
+                              <td className="py-2 text-center">
                                 <button type="button" title="Remover" onClick={() => setRows((p) => p.filter((_, j) => j !== i))}
                                   className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)]"><Trash2 size={15} /></button>
-                              )}
-                            </td>
+                              </td>
+                            )}
                           </tr>
                         ))}
-                        {rows.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-sm text-[color:var(--sll-text-muted)]">Nenhum status mapeado para este canal.{canEdit && <button type="button" className={sllBtnGhost + ' ml-2'} onClick={addSuggestedStatus}>Usar status sugeridos</button>}</td></tr>}
+                        {rows.length === 0 && (
+                          <tr>
+                            <td colSpan={canEdit ? 3 : 2} className="py-6 text-center text-sm text-[color:var(--sll-text-muted)]">
+                              Nenhum status mapeado para este canal.
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
-                  {canEdit && (
-                    <button type="button" className={sllBtnGhost + ' mt-3'} onClick={() => setRows((p) => [...p, { external_status: '', gestor_status: 'pending', payment_status: '', returns_stock: false }])}>
-                      <Plus size={15} /> Adicionar status
-                    </button>
-                  )}
                 </Card>
               </div>
             </div>
