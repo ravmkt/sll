@@ -8,7 +8,6 @@ import {
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
-import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { listProducts } from '@/services/productsService';
@@ -62,8 +61,8 @@ function Card({ title, children, actions, className, grow }: {
   title: string; children: ReactNode; actions?: ReactNode; className?: string; grow?: boolean;
 }) {
   return (
-    <section className={cn('rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm', grow && 'flex min-h-0 flex-col', className)}>
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <section className={cn('rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-2.5 shadow-sm', grow && 'flex min-h-0 flex-col', className)}>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
         <h3 className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">{title}</h3>
         {actions}
       </div>
@@ -918,7 +917,7 @@ export default function PdvPage() {
   );
 
   const cartBox = (
-    <Card title={`Carrinho (${cart.reduce((s, l) => s + l.qty, 0)})`} grow={!mgr} className={cn(!mgr && 'flex-1')}>
+    <Card title={`Carrinho (${cart.reduce((s, l) => s + l.qty, 0)})`} grow className="min-h-[8rem] flex-1">
       {cart.length === 0 ? (
         <p className="py-4 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum item. Busque um produto e clique em Adicionar.</p>
       ) : (
@@ -955,40 +954,53 @@ export default function PdvPage() {
   // frete-unico
   const adjustBox = (showDisc || showShip || showNote) ? (
     <Card title="Ajustes">
-      <div className="space-y-3">
-        {showDisc && (
-          <div>
-            <SllField label={'Desconto manual (R$)' + (maxD !== Infinity ? ` · máx. ${brl(maxD)}` : '')}>
+      <div className="space-y-2">
+        <div className={cn('grid gap-2', showDisc && showShip ? 'grid-cols-2' : 'grid-cols-1')}>
+          {showDisc && (
+            <SllField label={'Desconto (R$)' + (maxD !== Infinity ? ` · máx. ${brl(maxD)}` : '')}>
               <input
                 className={sllFieldCls}
                 inputMode="decimal"
-                placeholder="Vazio = desconto automático do meio"
+                placeholder="Vazio = auto meio"
+                title="Vazio: aplica desconto do meio | 0: sem desconto | >0: desconto manual"
                 value={discount}
                 onChange={(e) => setDiscount(e.target.value)}
               />
             </SllField>
-            <p className="mt-1 text-[11px] text-[color:var(--sll-b-tx-400)]">
-              {discountTrimmed === ''
-                ? 'Vazio: aplica desconto automático do meio de pagamento (se configurado).'
-                : manualDisc === 0
-                  ? 'Zero digitado: desconto automático do meio desativado nesta venda.'
-                  : 'Desconto manual ativo: substitui o desconto automático do meio.'}
-            </p>
-          </div>
+          )}
+          {showShip && net.contingency && (
+            <SllField label="Frete (R$)">
+              <select className={sllFieldCls + ' cursor-pointer'} value={shipping} onChange={(e) => setShipping(e.target.value)}>
+                <option value="">Sem frete</option>
+                {rules.shipping_options.map((o, i) => <option key={i} value={String(o.value).replace('.', ',')}>{o.label} · {brl(o.value)}</option>)}
+              </select>
+            </SllField>
+          )}
+          {showShip && !net.contingency && freeShip && (
+            <SllField label="Frete (R$)">
+              <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={shipping} onChange={(e) => setShipping(e.target.value)} />
+            </SllField>
+          )}
+          {showShip && !net.contingency && !freeShip && (
+            <SllField label="Frete">
+              <div className="flex h-[var(--sll-control-h)] items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 text-xs">
+                <span className="text-[color:var(--sll-b-tx-400)]">Selecionado</span>
+                <strong className="font-mono text-[color:var(--sll-p-text)]">{shipping !== '' ? brl(ship) : 'Nenhum'}</strong>
+              </div>
+            </SllField>
+          )}
+        </div>
+
+        {showDisc && (
+          <p className="text-[10px] leading-tight text-[color:var(--sll-b-tx-400)]">
+            {discountTrimmed === ''
+              ? 'Desconto vazio: aplica automático do meio de pagamento.'
+              : manualDisc === 0
+                ? 'Zero digitado: anula desconto automático do meio.'
+                : 'Desconto manual ativo: substitui o desconto do meio.'}
+          </p>
         )}
-        {showShip && net.contingency && (
-          <SllField label="Frete (R$)">
-            <select className={sllFieldCls + ' cursor-pointer'} value={shipping} onChange={(e) => setShipping(e.target.value)}>
-              <option value="">Sem frete</option>
-              {rules.shipping_options.map((o, i) => <option key={i} value={String(o.value).replace('.', ',')}>{o.label} · {brl(o.value)}</option>)}
-            </select>
-          </SllField>
-        )}
-        {showShip && !net.contingency && freeShip && (
-          <SllField label="Frete (R$)">
-            <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={shipping} onChange={(e) => setShipping(e.target.value)} />
-          </SllField>
-        )}
+
         {showShip && !net.contingency && storeId && (
           <PdvFreightQuote
             storeId={storeId}
@@ -999,15 +1011,10 @@ export default function PdvPage() {
             onSelect={(price, pick) => { setShipping(price == null ? '' : price.toFixed(2).replace('.', ',')); setFreightPick(pick ?? null); }}
           />
         )}
-        {showShip && !net.contingency && !freeShip && (
-          <div className="flex items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2 text-sm">
-            <span className="text-[color:var(--sll-b-tx-400)]">Frete selecionado</span>
-            <strong className="text-[color:var(--sll-p-text)]">{shipping !== '' ? brl(ship) : 'Nenhum'}</strong>
-          </div>
-        )}
+
         {showNote && (
           <SllField label="Observação">
-            <textarea className={sllFieldCls} rows={mgr ? 2 : 1} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sai no recibo" />
+            <input className={sllFieldCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sai no recibo" />
           </SllField>
         )}
       </div>
@@ -1037,7 +1044,7 @@ export default function PdvPage() {
         <div className="space-y-3">
           {!isSplit && computedPayments[0] && (
             <>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-4 gap-1.5">
                 {methods.map((m) => {
                   const Icon = PAY_ICON[m] ?? CreditCard;
                   const mPct = autoDiscountActive ? (methodDiscountPctMap.get(m) ?? 0) : 0;
@@ -1048,7 +1055,7 @@ export default function PdvPage() {
                       type="button"
                       onClick={() => updatePaymentLine(computedPayments[0].id, { method: m })}
                       className={cn(
-                        'relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2 py-3 text-xs font-bold transition',
+                        'relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-bold transition',
                         active
                           ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
                           : 'border-[color:var(--sll-b-bd-200)] text-[color:var(--sll-p-text)] hover:border-[color:var(--sll-b-brand)]',
@@ -1059,7 +1066,7 @@ export default function PdvPage() {
                           -{mPct}%
                         </span>
                       )}
-                      <Icon size={24} />
+                      <Icon size={18} />
                       <span className="text-center leading-tight">{METHOD_LABEL[m]}</span>
                     </button>
                   );
@@ -1085,7 +1092,7 @@ export default function PdvPage() {
               {computedPayments[0].method === 'cash' && (
                 <SllField label="Valor recebido (R$)">
                   <input
-                    className={sllFieldCls + ' !py-2 text-right font-mono !text-3xl font-extrabold text-emerald-600 dark:text-emerald-400'}
+                    className={sllFieldCls + ' !py-1.5 text-right font-mono !text-2xl font-extrabold text-emerald-600 dark:text-emerald-400'}
                     inputMode="decimal"
                     placeholder={total > 0 ? String(total).replace('.', ',') : '0,00'}
                     value={computedPayments[0].cashGiven}
@@ -1230,16 +1237,16 @@ export default function PdvPage() {
   );
 
   const totalBox = (
-    <Card title="Total">
-      <div className="rounded-xl bg-emerald-50 px-4 py-3 text-right dark:bg-emerald-950/30">
-        <p className="font-mono text-4xl font-black leading-tight text-emerald-600 dark:text-emerald-400">{brl(charged)}</p>
+    <Card title="Total" className="mt-auto">
+      <div className="rounded-xl bg-emerald-50 px-3 py-2 text-right dark:bg-emerald-950/30">
+        <p className="font-mono text-3xl font-black leading-tight text-emerald-600 dark:text-emerald-400">{brl(charged)}</p>
         {!isSplit && computedPayments[0]?.pickedOpt && computedPayments[0].instValid > 1 && (
-          <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+          <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">
             {computedPayments[0].instValid}x de {brl(computedPayments[0].pickedOpt.per)}
           </p>
         )}
       </div>
-      <dl className="mt-2 space-y-1 text-sm">
+      <dl className="mt-1.5 space-y-0.5 text-xs">
         <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Subtotal</dt><dd className="font-mono">{brl(subtotal)}</dd></div>
         {manualDisc > 0 && <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Desconto manual</dt><dd className="font-mono text-emerald-600">- {brl(manualDisc)}</dd></div>}
         {methodDiscTotal > 0 && (
@@ -1252,20 +1259,20 @@ export default function PdvPage() {
         {interest > 0 && <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Juros do parcelamento</dt><dd className="font-mono">{brl(interest)}</dd></div>}
       </dl>
       {change > 0 && (
-        <div className="mt-2 flex items-baseline justify-between rounded-xl bg-emerald-50 px-4 py-2 dark:bg-emerald-950/30">
-          <span className="text-sm font-bold text-emerald-700 dark:text-emerald-300">Troco</span>
-          <span className="font-mono text-3xl font-black text-emerald-600 dark:text-emerald-400">{brl(change)}</span>
+        <div className="mt-1.5 flex items-baseline justify-between rounded-xl bg-emerald-50 px-3 py-1.5 dark:bg-emerald-950/30">
+          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Troco</span>
+          <span className="font-mono text-2xl font-black text-emerald-600 dark:text-emerald-400">{brl(change)}</span>
         </div>
       )}
       {mgr && (
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs font-medium text-[color:var(--sll-b-tx-300)]">
+        <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-medium text-[color:var(--sll-b-tx-300)]">
           <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" checked={toExp} onChange={(e) => setToExp(e.target.checked)} />
           Enviar para a Expedição (retirada ou entrega depois)
         </label>
       )}
-      <div className="mt-3 flex gap-2">
-        <button type="button" disabled={busy} onClick={clearSale} className={sllBtnGhost + ' flex-1'}>Limpar</button>
-        <button type="button" disabled={busy || cart.length === 0} onClick={() => void finalize()} className={sllBtnPrimary + ' flex-[2] !py-3 !text-base'}>
+      <div className="mt-2 flex gap-2">
+        <button type="button" disabled={busy} onClick={clearSale} className={sllBtnGhost + ' flex-1 !py-2'}>Limpar</button>
+        <button type="button" disabled={busy || cart.length === 0} onClick={() => void finalize()} className={sllBtnPrimary + ' flex-[2] !py-2.5 !text-sm'}>
           {busy && <Loader2 size={15} className="animate-spin" />}{useAsaas ? 'Gerar cobrança' : 'Finalizar venda'}
         </button>
       </div>
@@ -1289,33 +1296,25 @@ export default function PdvPage() {
   ) : null;
 
   return (
-    <div className={cn(mgr ? 'space-y-4' : 'flex h-full min-h-0 flex-col gap-2')}>
-      {mgr && <SllPageHeader title="PDV" subtitle="Venda rápida de balcão. A baixa de estoque e o pedido entram no Gestor na hora." className="mb-0" />}
-
-      {mgr && (net.contingency ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">
+    <div className="flex min-h-0 flex-col gap-2 xl:h-[calc(100vh-4.75rem)] xl:overflow-hidden">
+      {mgr && net.contingency && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
           <span className="flex items-center gap-2">
-            <WifiOff size={16} />
+            <WifiOff size={15} />
             {net.manual
               ? 'Modo offline manual ligado: as vendas ficam salvas neste aparelho e sobem quando você voltar ao online.'
               : 'Sem conexão com o servidor: as vendas ficam salvas neste aparelho e sobem sozinhas quando a conexão voltar.'}
           </span>
           {net.manual ? (
-            <button type="button" onClick={() => net.setManual(false)} className={sllBtnGhost}><Wifi size={14} /> Voltar ao online</button>
+            <button type="button" onClick={() => net.setManual(false)} className={sllBtnGhost + ' !py-1 !text-xs'}><Wifi size={13} /> Voltar ao online</button>
           ) : (
-            <button type="button" onClick={() => void net.check()} className={sllBtnGhost}>Testar conexão</button>
+            <button type="button" onClick={() => void net.check()} className={sllBtnGhost + ' !py-1 !text-xs'}>Testar conexão</button>
           )}
         </div>
-      ) : (
-        <div className="flex justify-end">
-          <button type="button" onClick={() => net.setManual(true)} className="cursor-pointer text-[11px] font-medium text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-b-brand)]">
-            Internet instável? Usar modo offline
-          </button>
-        </div>
-      ))}
+      )}
 
       {source === 'cache' && (
-        <p className="rounded-xl bg-amber-50 px-4 py-1.5 text-xs font-medium text-amber-800">
+        <p className="shrink-0 rounded-xl bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
           Sem conexão: usando o catálogo e o estoque salvos neste aparelho{cachedAt ? ` em ${new Date(cachedAt).toLocaleString('pt-BR')}` : ''}. Os saldos podem estar desatualizados.
         </p>
       )}
@@ -1324,16 +1323,26 @@ export default function PdvPage() {
 
       <PdvAsaasChargeModal charge={asaasCharge} onPaid={() => void onAsaasPaid()} onClosed={onAsaasClosed} onKeep={onAsaasKeep} />
 
-      <div className={cn(mgr ? 'grid gap-4 xl:grid-cols-[1fr_26rem]' : 'grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_24rem]')}>
-        <div className={cn(mgr ? 'space-y-4' : 'flex min-h-0 flex-col gap-2')}>
-          {mgr && <Card title="Loja e origem">{picker}</Card>}
-          {customerBox}
-          {productsBox}
+      <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[1fr_24rem] xl:grid-cols-[1fr_21.5rem_23rem]">
+        <div className="flex min-h-0 flex-col gap-2">
+          {mgr ? (
+            <div className="grid shrink-0 gap-2 2xl:grid-cols-2">
+              <Card title="Loja e origem">{picker}</Card>
+              {customerBox}
+            </div>
+          ) : (
+            <div className="shrink-0">{customerBox}</div>
+          )}
+          <div className="shrink-0">{productsBox}</div>
           {cartBox}
         </div>
-        <div className={cn(mgr ? 'space-y-4' : 'flex min-h-0 flex-col gap-2 overflow-auto')}>
-          {adjustBox}
+
+        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
           {payBox}
+        </div>
+
+        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+          {adjustBox}
           {totalBox}
         </div>
       </div>
