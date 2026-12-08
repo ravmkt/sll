@@ -276,6 +276,8 @@ export default function PdvPage() {
       }
       return [...prev, { variantId: v.id, name, sku: v.sku, price: Number(price), qty: 1, image: v.image_url || p.image_url || null }];
     });
+    setSearch('');
+    setOpen(new Set());
   };
 
   const variantById = useMemo(() => {
@@ -855,95 +857,114 @@ export default function PdvPage() {
   );
 
   const productsBox = (
-    <Card title="Produtos">
-      <div className="mb-2 flex flex-wrap items-end gap-3">
-        <SllSearch value={search} onChange={setSearch} placeholder="Produto, categoria, variação ou SKU..." />
-      </div>
-      {showList && (
-        <ul className="max-h-60 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto rounded-xl border border-[color:var(--sll-b-bd-200)]">
-          {list.slice(0, limit).map((p) => {
-            const vs = variants.get(p.id) ?? [];
-            const multi = hasRealVariants(vs);
-            const tot = vs.reduce((s, v) => s + stockOf(v), 0);
-            const isOpen = multi && open.has(p.id);
-            return (
-              <Fragment key={p.id}>
-                <li>
-                  <div
-                    className={cn('flex items-center gap-3 px-3 py-2', multi && 'cursor-pointer hover:bg-[color:var(--sll-b-bg-100)]')}
-                    onClick={multi ? () => toggleOpen(p.id) : undefined}
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
-                      {((!multi && vs[0]?.image_url) || p.image_url) ? <img src={((!multi && vs[0]?.image_url) || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={16} className="text-[color:var(--sll-b-tx-400)]" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{p.name}</p>
-                      {!multi && vs[0] && <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{vs[0].sku} · {brl(vs[0].price ?? p.price ?? 0)}</p>}
-                    </div>
-                    {mgr && <span className="hidden text-xs text-[color:var(--sll-b-tx-400)] md:block">{p.category || '-'}</span>}
-                    {multi && (isOpen ? <ChevronDown size={16} className="shrink-0 text-[color:var(--sll-b-tx-400)]" /> : <ChevronRight size={16} className="shrink-0 text-[color:var(--sll-b-tx-400)]" />)}
-                    <span className={cn('w-10 text-center font-mono text-xs font-bold', tot <= 0 && 'text-rose-600')}>{tot}</span>
-                    {!multi && vs[0] && (
-                      <button type="button" disabled={tot <= 0} onClick={(e) => { e.stopPropagation(); addVariant(p, vs[0]); }} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
-                    )}
-                  </div>
-                  {isOpen && vs.map((v) => {
-                    const st = stockOf(v);
-                    return (
-                      <div key={v.id} className="flex items-center gap-3 bg-[color:var(--sll-b-bg-100)] py-2 pl-14 pr-3">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)]">
-                          {(v.image_url || p.image_url) ? <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={14} className="text-[color:var(--sll-b-tx-400)]" />}
+    <Card
+      title="Produtos"
+      className="relative z-20"
+      actions={showList ? (
+        <button type="button" onClick={() => { setSearch(''); setOpen(new Set()); }} className="cursor-pointer text-[11px] font-semibold text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]">
+          Fechar lista (Esc)
+        </button>
+      ) : undefined}
+    >
+      <div className="relative" onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setOpen(new Set()); } }}>
+        <SllSearch value={search} onChange={setSearch} placeholder="Buscar produto, categoria, variação ou SKU..." />
+        {showList && (
+          <div className="absolute left-0 right-0 top-[calc(100%+0.4rem)] z-30 overflow-hidden rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-card-bg)] shadow-xl">
+            <ul className="max-h-72 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto">
+              {list.slice(0, limit).map((p) => {
+                const vs = variants.get(p.id) ?? [];
+                const multi = hasRealVariants(vs);
+                const tot = vs.reduce((s, v) => s + stockOf(v), 0);
+                const isOpen = multi && open.has(p.id);
+                return (
+                  <Fragment key={p.id}>
+                    <li>
+                      <div
+                        className={cn('flex items-center gap-3 px-3 py-2 transition', multi && 'cursor-pointer hover:bg-[color:var(--sll-b-bg-100)]')}
+                        onClick={multi ? () => toggleOpen(p.id) : undefined}
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                          {((!multi && vs[0]?.image_url) || p.image_url) ? <img src={((!multi && vs[0]?.image_url) || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={16} className="text-[color:var(--sll-b-tx-400)]" />}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-[color:var(--sll-p-text)]">{variantLabel(v)}</p>
-                          <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{v.sku} · {brl(v.price ?? p.price ?? 0)}</p>
+                          <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{p.name}</p>
+                          {!multi && vs[0] && <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{vs[0].sku} · {brl(vs[0].price ?? p.price ?? 0)}</p>}
                         </div>
-                        <span className={cn('w-10 text-center font-mono text-xs font-bold', st <= 0 && 'text-rose-600')}>{st}</span>
-                        <button type="button" disabled={st <= 0} onClick={() => addVariant(p, v)} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
+                        {mgr && <span className="hidden text-xs text-[color:var(--sll-b-tx-400)] md:block">{p.category || '-'}</span>}
+                        {multi && (isOpen ? <ChevronDown size={16} className="shrink-0 text-[color:var(--sll-b-brand)]" /> : <ChevronRight size={16} className="shrink-0 text-[color:var(--sll-b-tx-400)]" />)}
+                        <span className={cn('w-9 text-center font-mono text-xs font-bold', tot <= 0 && 'text-rose-600')}>{tot}</span>
+                        {!multi && vs[0] && (
+                          <button type="button" disabled={tot <= 0} onClick={(e) => { e.stopPropagation(); addVariant(p, vs[0]); }} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
+                        )}
                       </div>
-                    );
-                  })}
-                </li>
-              </Fragment>
-            );
-          })}
-          {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum produto encontrado.</li>}
-        </ul>
-      )}
-      {showList && list.length > limit && (
-        <button type="button" onClick={() => setLimit((l) => l + PAGE)} className={sllBtnGhost + ' mt-2'}>Mostrar mais ({list.length - limit})</button>
-      )}
+                      {isOpen && vs.map((v) => {
+                        const st = stockOf(v);
+                        return (
+                          <div key={v.id} className="flex items-center gap-3 border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] py-1.5 pl-12 pr-3">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)]">
+                              {(v.image_url || p.image_url) ? <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={13} className="text-[color:var(--sll-b-tx-400)]" />}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-[color:var(--sll-p-text)]">{variantLabel(v)}</p>
+                              <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{v.sku} · {brl(v.price ?? p.price ?? 0)}</p>
+                            </div>
+                            <span className={cn('w-9 text-center font-mono text-xs font-bold', st <= 0 && 'text-rose-600')}>{st}</span>
+                            <button type="button" disabled={st <= 0} onClick={() => addVariant(p, v)} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
+                          </div>
+                        );
+                      })}
+                    </li>
+                  </Fragment>
+                );
+              })}
+              {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum produto encontrado.</li>}
+            </ul>
+            {list.length > limit && (
+              <div className="border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-center">
+                <button type="button" onClick={() => setLimit((l) => l + PAGE)} className={sllBtnGhost + ' !py-1 !text-xs'}>Mostrar mais ({list.length - limit})</button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </Card>
   );
 
   const cartBox = (
-    <Card title={`Carrinho (${cart.reduce((s, l) => s + l.qty, 0)})`} grow className="min-h-[8rem] flex-1">
+    <Card
+      title={`Carrinho (${cart.reduce((s, l) => s + l.qty, 0)})`}
+      grow
+      className="min-h-[10rem] flex-1"
+      actions={cart.length > 0 ? (
+        <span className="font-mono text-xs font-bold text-[color:var(--sll-b-brand)]">
+          {cart.length} {cart.length === 1 ? 'item' : 'itens'} · {brl(subtotal)}
+        </span>
+      ) : undefined}
+    >
       {cart.length === 0 ? (
-        <p className="py-4 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum item. Busque um produto e clique em Adicionar.</p>
+        <div className="flex h-full min-h-[11rem] flex-col items-center justify-center gap-1.5 text-center">
+          <Package size={26} className="text-[color:var(--sll-b-tx-400)] opacity-50" />
+          <p className="text-sm font-semibold text-[color:var(--sll-b-tx-400)]">Carrinho vazio</p>
+          <p className="text-xs text-[color:var(--sll-b-tx-400)]">Busque um produto acima para iniciar a venda.</p>
+        </div>
       ) : (
         <ul className="divide-y divide-[color:var(--sll-b-bd-200)]">
           {cart.map((l) => (
-            <li key={l.variantId} className="py-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
-                      {l.image ? <img src={l.image} alt="" className="h-full w-full object-cover" /> : <Package size={14} className="text-[color:var(--sll-b-tx-400)]" />}
-                    </span>
-                    <p className="text-sm font-semibold text-[color:var(--sll-p-text)]">{l.name}</p>
-                  </div>
-                  <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{l.sku} · {brl(l.price)}</p>
-                </div>
-                <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"><Trash2 size={15} /></button>
+            <li key={l.variantId} className="flex items-center gap-3 py-2">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                {l.image ? <img src={l.image} alt="" className="h-full w-full object-cover" /> : <Package size={15} className="text-[color:var(--sll-b-tx-400)]" />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{l.name}</p>
+                <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{l.sku} · unit. {brl(l.price)}</p>
               </div>
-              <div className="mt-1 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => changeQty(l.variantId, -1)} className={qtyBtn}><Minus size={13} /></button>
-                  <span className="w-6 text-center font-mono text-sm font-bold">{l.qty}</span>
-                  <button type="button" onClick={() => changeQty(l.variantId, 1)} className={qtyBtn}><Plus size={13} /></button>
-                </div>
-                <span className="font-mono text-sm font-bold">{brl(l.price * l.qty)}</span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button type="button" onClick={() => changeQty(l.variantId, -1)} className={qtyBtn}><Minus size={13} /></button>
+                <span className="w-6 text-center font-mono text-sm font-bold">{l.qty}</span>
+                <button type="button" onClick={() => changeQty(l.variantId, 1)} className={qtyBtn}><Plus size={13} /></button>
               </div>
+              <span className="w-24 shrink-0 text-right font-mono text-sm font-bold text-[color:var(--sll-p-text)]">{brl(l.price * l.qty)}</span>
+              <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="shrink-0 cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"><Trash2 size={15} /></button>
             </li>
           ))}
         </ul>
@@ -1237,7 +1258,7 @@ export default function PdvPage() {
   );
 
   const totalBox = (
-    <Card title="Total" className="mt-auto">
+    <Card title="Resumo e Total">
       <div className="rounded-xl bg-emerald-50 px-3 py-2 text-right dark:bg-emerald-950/30">
         <p className="font-mono text-3xl font-black leading-tight text-emerald-600 dark:text-emerald-400">{brl(charged)}</p>
         {!isSplit && computedPayments[0]?.pickedOpt && computedPayments[0].instValid > 1 && (
@@ -1323,10 +1344,11 @@ export default function PdvPage() {
 
       <PdvAsaasChargeModal charge={asaasCharge} onPaid={() => void onAsaasPaid()} onClosed={onAsaasClosed} onKeep={onAsaasKeep} />
 
-      <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[1fr_24rem] xl:grid-cols-[1fr_21.5rem_23rem]">
+      <div className="grid min-h-0 flex-1 gap-2.5 lg:grid-cols-[1fr_24rem] xl:grid-cols-[1fr_22.5rem_22.5rem]">
+        {/* Coluna 1: Loja/Origem + Cliente | Busca de Produtos | Carrinho */}
         <div className="flex min-h-0 flex-col gap-2">
           {mgr ? (
-            <div className="grid shrink-0 gap-2 2xl:grid-cols-2">
+            <div className="grid shrink-0 gap-2 lg:grid-cols-2">
               <Card title="Loja e origem">{picker}</Card>
               {customerBox}
             </div>
@@ -1337,12 +1359,14 @@ export default function PdvPage() {
           {cartBox}
         </div>
 
+        {/* Coluna 2: Ajustes + Forma de Pagamento */}
         <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
+          {adjustBox}
           {payBox}
         </div>
 
+        {/* Coluna 3: Resumo, Total e Fechamento */}
         <div className="flex min-h-0 flex-col gap-2 overflow-y-auto">
-          {adjustBox}
           {totalBox}
         </div>
       </div>
