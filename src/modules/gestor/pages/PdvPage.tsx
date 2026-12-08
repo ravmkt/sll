@@ -330,13 +330,13 @@ export default function PdvPage() {
   const preTotal = r2(merchNet + ship);
 
   const methods = useMemo<FinMethodKey[]>(
-    () => (fin?.methods ?? []).filter((m) => m.enabled && m.scope !== 'ecommerce' && (m.method !== 'boleto' || (fin?.gateway_provider === 'asaas' && !!fin?.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret)))).map((m) => m.method),
+    () => (Array.isArray(fin?.methods) ? fin.methods : []).filter((m) => m.enabled && m.scope !== 'ecommerce' && (m.method !== 'boleto' || (fin?.gateway_provider === 'asaas' && !!fin?.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret)))).map((m) => m.method),
     [fin],
   );
 
   const methodDiscountPctMap = useMemo(() => {
     const m = new Map<FinMethodKey, number>();
-    for (const item of fin?.methods ?? []) {
+    for (const item of (Array.isArray(fin?.methods) ? fin.methods : [])) {
       if (item.enabled && item.scope !== 'ecommerce') {
         m.set(item.method, Number(item.discount_pct || 0));
       }
@@ -375,14 +375,14 @@ export default function PdvPage() {
   );
 
   const asaasReady = !!fin && fin.gateway_provider === 'asaas'
-    && fin.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret);
+    && (Array.isArray(fin.gateways) ? fin.gateways : []).some((g) => g.provider === 'asaas' && g.enabled && g.has_secret);
   const pixViaGateway = (fin?.pix_mode ?? 'gateway') === 'gateway';
   const useAsaas = !isSplit && singleMethod != null && asaasReady && !net.contingency
     && ((singleMethod === 'pix' && pixViaGateway) || singleMethod === 'credit' || singleMethod === 'boleto');
 
   // Cálculo linha a linha do pagamento combinado + rateio proporcional do desconto do meio apenas sobre mercadoria
   const computedPayments = useMemo(() => {
-    const creditFees = (fin?.effective_fees ?? fin?.fees ?? []).filter((f) => f.method === 'credit');
+    const creditFees = (Array.isArray(fin?.effective_fees) ? fin.effective_fees : Array.isArray(fin?.fees) ? fin.fees : []).filter((f) => f.method === 'credit');
     let mRem = merchNet;
     let bRem = preTotal;
 

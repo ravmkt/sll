@@ -2,7 +2,7 @@ import type { CatalogProduct } from '@/services/productsService';
 import type { VariantRow } from '@/components/products/variantsData';
 import { getFinConfig } from './financeiro';
 import type { FinConfig } from './financeiro';
-import { loadCache, saveCache } from './pdvOffline';
+import { loadCache, removeCache, saveCache } from './pdvOffline';
 import { loadCompanyBrief } from './pdvVenda';
 import type { CompanyBrief, StockMap } from './pdvVenda';
 
@@ -33,14 +33,24 @@ export async function saveSnapshot(
 }
 
 export async function loadSnapshot(storeId: string) {
-  const c = await loadCache<Snap>(key.snap(storeId));
-  if (!c) return null;
-  return {
-    products: c.value.products,
-    variants: new Map(c.value.variants) as Map<string, VariantRow[]>,
-    stock: new Map(c.value.stock) as StockMap,
-    savedAt: c.savedAt,
-  };
+  const k = key.snap(storeId);
+  const c = await loadCache<Snap>(k);
+  if (!c || !c.value) return null;
+  if (!Array.isArray(c.value.products) || !Array.isArray(c.value.variants) || !Array.isArray(c.value.stock)) {
+    await removeCache(k);
+    return null;
+  }
+  try {
+    return {
+      products: c.value.products,
+      variants: new Map(c.value.variants) as Map<string, VariantRow[]>,
+      stock: new Map(c.value.stock) as StockMap,
+      savedAt: c.savedAt,
+    };
+  } catch {
+    await removeCache(k);
+    return null;
+  }
 }
 
 /** Online: busca e guarda. Sem rede (ou falha): usa o que foi guardado. null = nada guardado. */
@@ -53,11 +63,16 @@ export async function finCached(storeId: string, channel: string): Promise<FinCo
       return c;
     } catch (e) {
       const cached = await loadCache<FinConfig>(k);
-      if (cached) return cached.value;
+      if (cached && Array.isArray(cached.value?.methods)) return cached.value;
       throw e;
     }
   }
-  return (await loadCache<FinConfig>(k))?.value ?? null;
+  const cached = await loadCache<FinConfig>(k);
+  if (!cached || !Array.isArray(cached.value?.methods)) {
+    await removeCache(k);
+    return null;
+  }
+  return cached.value;
 }
 
 const EMPTY: CompanyBrief = { name: '', cnpj: '', phone: '', logo: '' };
