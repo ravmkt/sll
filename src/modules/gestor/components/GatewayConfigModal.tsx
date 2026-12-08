@@ -33,6 +33,14 @@ type Form = {
   debFee: string; credFees: Record<number, string>;
 };
 
+// Tabela de referencia de repasse por parcela (cartao de credito + antecipacao Asaas)
+const ASAAS_REF_FEES: Record<number, number> = {
+  1: 2.99, 2: 5.49, 3: 6.99, 4: 8.49, 5: 9.99, 6: 11.49,
+  7: 12.99, 8: 14.49, 9: 15.99, 10: 17.49, 11: 18.99, 12: 20.49,
+  13: 21.99, 14: 23.49, 15: 24.99, 16: 26.49, 17: 27.99, 18: 29.49,
+  19: 30.99, 20: 32.49, 21: 33.99, 22: 35.49, 23: 36.99, 24: 38.49,
+};
+
 const str = (n: number) => (n ? String(n).replace('.', ',') : '');
 const num = (s: string) => { const t = s.trim().replace(',', '.'); return t === '' ? 0 : Number(t); };
 const pctOf = (s: string): number | null => { const v = num(s); return Number.isFinite(v) && v >= 0 && v < 100 ? v : null; };
@@ -63,7 +71,6 @@ function MethodRow({ title, on, onToggle, disabled, children }: { title: string;
 export default function GatewayConfigModal({ storeId, canal, canEdit, item, gateway, initial, onClose, onSaved }: Props) {
   const fromGw = !!item.feesFromGateway;
   const isAsaas = item.provider === 'asaas';
-  // Gateways com validade propria (Pix, link de cartao, boleto). Hoje so o Asaas.
   const supportsExpiry = isAsaas;
   const [f, setF] = useState<Form>({
     pix: initial.pix_enabled, debit: initial.debit_enabled, credit: initial.credit_enabled, boleto: initial.boleto_enabled,
@@ -74,30 +81,29 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
   const [active, setActive] = useState(gateway.enabled);
   const [exp, setExp] = useState<PayExpiry | null>(null);
   const [expBase, setExpBase] = useState<PayExpiry | null>(null);
-  const [ready, setReady] = useState(fromGw);
+  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let off = false;
-    if (!fromGw) {
-      void getGatewayFees(storeId, item.provider)
-        .then((fees) => {
-          if (off) return;
-          const credFees: Record<number, string> = {};
-          for (let n = 1; n <= 24; n++) credFees[n] = str(fees.find((x) => x.method === 'credit' && x.installments === n)?.fee_pct ?? 0);
-          const debFee = str(fees.find((x) => x.method === 'debit' && x.installments === 1)?.fee_pct ?? 0);
-          setF((p) => ({ ...p, debFee, credFees }));
-          setReady(true);
-        })
-        .catch((e: Error) => { if (!off) { showError(e.message || 'Erro ao carregar as taxas.'); setReady(true); } });
-    }
+    void getGatewayFees(storeId, item.provider)
+      .then((fees) => {
+        if (off) return;
+        const credFees: Record<number, string> = {};
+        for (let n = 1; n <= 24; n++) credFees[n] = str(fees.find((x) => x.method === 'credit' && x.installments === n)?.fee_pct ?? 0);
+        const debFee = str(fees.find((x) => x.method === 'debit' && x.installments === 1)?.fee_pct ?? 0);
+        setF((p) => ({ ...p, debFee, credFees }));
+        setReady(true);
+      })
+      .catch((e: Error) => { if (!off) { showError(e.message || 'Erro ao carregar as taxas.'); setReady(true); } });
+
     if (supportsExpiry && canal) {
       void getPaymentExpiry(storeId, canal)
         .then((x) => { if (!off) { setExp(x); setExpBase(x); } })
         .catch(() => { if (!off) { setExp(null); setExpBase(null); } });
     }
     return () => { off = true; };
-  }, [storeId, canal, item.provider, fromGw, supportsExpiry]);
+  }, [storeId, canal, item.provider, supportsExpiry]);
 
   const set = (patch: Partial<Form>) => setF((p) => ({ ...p, ...patch }));
   const ro = !canEdit || busy;
@@ -108,6 +114,13 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
   const feeInp = (v: string, on: (s: string) => void, ph = '0') => (
     <input className={sllFieldCls + ' text-center'} inputMode="decimal" disabled={ro} placeholder={ph} value={v} onChange={(e) => on(e.target.value)} />
   );
+
+  const applyAsaasDefaultFees = () => {
+    const credFees: Record<number, string> = {};
+    for (let n = 1; n <= 24; n++) credFees[n] = str(ASAAS_REF_FEES[n] ?? 0);
+    set({ credFees });
+    showSuccess('Tabela padrão de juros por parcela preenchida. Revise se desejar e clique em Salvar.');
+  };
 
   const save = async () => {
     const maxI = Number(f.maxI); const free = Number(f.free); const minV = num(f.minV);
@@ -122,15 +135,13 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     if (pf === null || bf === null) { showError('Taxa fixa não pode ser negativa.'); return; }
 
     const fees: GatewayFee[] = [];
-    if (!fromGw) {
-      const deb = pctOf(f.debFee);
-      if (deb === null) { showError('A taxa do débito deve ficar entre 0 e 99,999.'); return; }
-      fees.push({ method: 'debit', installments: 1, fee_pct: deb });
-      for (let n = 1; n <= 24; n++) {
-        const v = pctOf(f.credFees[n] ?? '');
-        if (v === null) { showError(`A taxa do crédito em ${n}x deve ficar entre 0 e 99,999.`); return; }
-        if (n <= maxI || v > 0) fees.push({ method: 'credit', installments: n, fee_pct: v });
-      }
+    const deb = fromGw ? 0 : pctOf(f.debFee);
+    if (deb === null) { showError('A taxa do débito deve ficar entre 0 e 99,999.'); return; }
+    fees.push({ method: 'debit', installments: 1, fee_pct: deb });
+    for (let n = 1; n <= 24; n++) {
+      const v = pctOf(f.credFees[n] ?? '');
+      if (v === null) { showError(`A taxa do crédito em ${n}x deve ficar entre 0 e 99,999.`); return; }
+      if (n <= maxI || v > 0) fees.push({ method: 'credit', installments: n, fee_pct: v });
     }
     if (exp && expDirty && exp.can_edit) {
       const err = expiryError(exp);
@@ -146,7 +157,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     setBusy(true);
     try {
       await saveGatewaySettings(storeId, item.provider, s);
-      if (!fromGw) await saveGatewayFees(storeId, item.provider, fees);
+      await saveGatewayFees(storeId, item.provider, fees);
       if (exp && expDirty && exp.can_edit) await savePaymentExpiry(storeId, canal, exp);
       if (active !== gateway.enabled) await setGatewayEnabled(storeId, canal, item.provider, active);
       showSuccess(`Configuração de ${item.name} salva.`);
@@ -244,7 +255,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
 
           <p className="rounded-xl border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] p-3 text-sm font-bold text-[color:var(--sll-text)]">
             {fromGw
-              ? `O ${item.name} informa a taxa real de cada cobrança, então não há taxas para preencher. Aqui você escolhe as formas de pagamento e as parcelas sem juros.`
+              ? `O ${item.name} informa a taxa líquida real após a venda. Defina abaixo as parcelas sem juros e, se quiser repassar juros nas parcelas seguintes, preencha a taxa por parcela (%).`
               : `O ${item.name} não informa as taxas. Preencha abaixo para o Financeiro calcular o valor líquido de cada venda.`}
           </p>
 
@@ -262,19 +273,23 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
               </SllField>
               <SllField label="Parcela mínima (R$)">{feeInp(f.minV, (s) => set({ minV: s }), '0,00')}</SllField>
             </div>
-            {!fromGw && (
-              <>
-                <p className="sll-th mb-2 mt-4">Taxa por parcela (%)</p>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-                  {Array.from({ length: maxN }, (_, i) => i + 1).map((n) => (
-                    <SllField key={n} label={`Crédito ${n}x %`}>
-                      {feeInp(f.credFees[n] ?? '', (s) => set({ credFees: { ...f.credFees, [n]: s } }))}
-                    </SllField>
-                  ))}
-                  {maxN === 0 && <p className="col-span-full sll-caption">Informe o máximo de parcelas.</p>}
-                </div>
-              </>
-            )}
+
+            <div className="mb-2 mt-4 flex flex-wrap items-center justify-between gap-2">
+              <p className="sll-th">Taxa por parcela (%) — repasse acima das parcelas sem juros</p>
+              {isAsaas && canEdit && (
+                <button type="button" disabled={ro} onClick={applyAsaasDefaultFees} className={sllBtnGhost + ' !py-1 !text-xs'}>
+                  Preencher tabela padrão Asaas
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+              {Array.from({ length: maxN }, (_, i) => i + 1).map((n) => (
+                <SllField key={n} label={`Crédito ${n}x %`}>
+                  {feeInp(f.credFees[n] ?? '', (s) => set({ credFees: { ...f.credFees, [n]: s } }))}
+                </SllField>
+              ))}
+              {maxN === 0 && <p className="col-span-full sll-caption">Informe o máximo de parcelas.</p>}
+            </div>
           </MethodRow>
 
           {expOn && f.credit && (

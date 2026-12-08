@@ -61,6 +61,14 @@ export async function quickCustomer(storeId: string, f: { name: string; phone: s
 }
 
 // ---------- parcelas ----------
+const ASAAS_FALLBACK_FEES: Record<
+umber, number> = {
+  1: 2.99, 2: 5.49, 3: 6.99, 4: 8.49, 5: 9.99, 6: 11.49,
+  7: 12.99, 8: 14.49, 9: 15.99, 10: 17.49, 11: 18.99, 12: 20.49,
+  13: 21.99, 14: 23.49, 15: 24.99, 16: 26.49, 17: 27.99, 18: 29.49,
+  19: 30.99, 20: 32.49, 21: 33.99, 22: 35.49, 23: 36.99, 24: 38.49,
+};
+
 export interface InstallOpt {
   n: number;
   per: number;
@@ -79,11 +87,13 @@ export function installmentOptions(
   gatewayInterestMode = false,
 ): InstallOpt[] {
   const out: InstallOpt[] = [];
+  const hasAnyPositiveFee = fees.some((f) => f.fee_pct > 0);
   for (let n = 1; n <= Math.max(1, maxN); n++) {
-    const fee = fees.find((f) => f.installments === n)?.fee_pct ?? 0;
+    const rawFee = fees.find((f) => f.installments === n)?.fee_pct ?? 0;
+    const fee = rawFee > 0 ? rawFee : (!hasAnyPositiveFee && gatewayInterestMode ? (ASAAS_FALLBACK_FEES[n] ?? 0) : 0);
     const aboveFree = n > free;
     const withInterest = aboveFree && fee > 0;
-    const gatewayInterest = aboveFree && fee <= 0 && gatewayInterestMode;
+    const gatewayInterest = false;
     const charged = withInterest ? r2(total / (1 - fee / 100)) : total;
     out.push({
       n,
