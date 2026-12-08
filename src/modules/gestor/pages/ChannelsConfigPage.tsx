@@ -20,6 +20,7 @@ import type { AddChannelPayload } from '../components/AddChannelModal';
 import ChannelLogo from '../components/ChannelLogo';
 import ChannelGatewayPicker from '../components/ChannelGatewayPicker';
 import ChannelShippingCard from '../components/ChannelShippingCard';
+import ChannelPlatformShippingCard from '../components/ChannelPlatformShippingCard';
 import ChannelPaymentsModal from '../components/ChannelPaymentsModal';
 import ChannelPixChip from '../components/ChannelPixChip';
 import ChannelPaymentChips from '../components/ChannelPaymentChips';

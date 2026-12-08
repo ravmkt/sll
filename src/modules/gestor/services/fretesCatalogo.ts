@@ -7,13 +7,24 @@ export type ShippingKind =
   | 'melhor_envio' | 'transportadora' | 'outro';
 
 export const SHIPPING_KINDS: { value: ShippingKind; label: string }[] = [
-  { value: 'frete_simples', label: 'Frete simples' },
-  { value: 'retirada', label: 'Retirada' },
+  { value: 'melhor_envio', label: 'Integração (Melhor Envio)' },
   { value: 'correios', label: 'Correios' },
   { value: 'jt', label: 'J&T Express' },
-  { value: 'melhor_envio', label: 'Melhor Envio' },
   { value: 'transportadora', label: 'Transportadora' },
+  { value: 'frete_simples', label: 'Frete simples / PDV' },
+  { value: 'retirada', label: 'Retirada na loja' },
   { value: 'outro', label: 'Outro' },
+];
+
+export const MELHOR_ENVIO_SERVICES: { id: number; name: string; carrier: string }[] = [
+  { id: 1, name: 'Correios PAC', carrier: 'Correios' },
+  { id: 2, name: 'Correios SEDEX', carrier: 'Correios' },
+  { id: 3, name: 'Jadlog .Package', carrier: 'Jadlog' },
+  { id: 4, name: 'Jadlog .Com', carrier: 'Jadlog' },
+  { id: 17, name: 'Mini Envios (Correios)', carrier: 'Correios' },
+  { id: 27, name: 'Loggi Express', carrier: 'Loggi' },
+  { id: 31, name: 'J&T Express', carrier: 'J&T Express' },
+  { id: 15, name: 'Azul Cargo Express', carrier: 'Azul Cargo' },
 ];
 
 export interface ShippingMethod {
@@ -24,6 +35,9 @@ export interface ShippingMethod {
   shipping_option_id: string | null;
   option_label: string | null;
   option_amount: number | null;
+  integration_provider: string | null;
+  integration_service_id: number | null;
+  integration_service_name: string | null;
   tracking_url: string | null;
   active: boolean;
   sort_order: number;
@@ -61,6 +75,9 @@ export interface ShippingMethodInput {
   carrier: string;
   kind: ShippingKind;
   optionId: string | null;
+  integrationProvider: string;
+  integrationServiceId: number | null;
+  integrationServiceName: string;
   trackingUrl: string;
   active: boolean;
 }
@@ -89,6 +106,9 @@ export async function saveShippingMethod(storeId: string, m: ShippingMethodInput
     p_tracking_url: m.trackingUrl || null,
     p_active: m.active,
     p_sort: null,
+    p_integration_provider: m.integrationProvider || null,
+    p_integration_service_id: m.integrationServiceId ?? null,
+    p_integration_service_name: m.integrationServiceName || null,
   });
   if (error) throw new Error(error.message);
   return data as string;

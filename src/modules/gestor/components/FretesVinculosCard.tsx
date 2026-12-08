@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react';
+import { ArrowRight, Download, Loader2, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
-import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { listShippingOptions } from '../services/logisticaFrete';
 import { carrierProps } from '../services/carrierStyle';
 import {
-  SHIPPING_KINDS, deleteShippingMethod, getShippingCatalog, linkShippingAlias,
-  listUnlinkedShipping, saveShippingMethod, unlinkShippingAlias,
+  MELHOR_ENVIO_SERVICES, SHIPPING_KINDS, deleteShippingMethod, getShippingCatalog,
+  linkShippingAlias, listUnlinkedShipping, saveShippingMethod, unlinkShippingAlias,
 } from '../services/fretesCatalogo';
 import type {
   ShippingAlias, ShippingCatalog, ShippingKind, ShippingMethodInput, UnlinkedShipping,
@@ -29,8 +29,6 @@ type MapRow = {
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
-const overlayCls = 'fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4';
-const panelCls = 'w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-6 shadow-xl';
 const iconBtn = 'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-b-tx-200)] disabled:cursor-not-allowed disabled:opacity-50';
 const dangerBtn = 'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-danger)] disabled:cursor-not-allowed disabled:opacity-50';
 const labelCls = 'mb-1 block text-sm font-medium text-[color:var(--sll-b-tx-200)]';
@@ -42,15 +40,16 @@ const TONE_CLS: Record<Tone, string> = {
   neutral: 'border border-[color:var(--sll-b-card-bd)] text-[color:var(--sll-b-tx-400)]',
 };
 const CHANNEL_LABEL: Record<string, string> = {
-  yampi: 'Yampi', pdv: 'PDV (Gestor)', manual: 'Gestor', gestor: 'Gestor',
+  yampi: 'Yampi', pdv: 'PDV (Gestor)', manual: 'Gestor', gestor: 'Gestor', nuvemshop: 'Nuvemshop',
 };
-// Origem = canal dos pedidos (orders.channel) + integracao Melhor Envio (servicos ME_*).
+
 const originOf = (r: { provider: string | null; service: string; channels: string | null }): string => {
   const parts = (r.channels ?? '').split(',').map((c) => c.trim().toLowerCase()).filter(Boolean)
     .map((c) => CHANNEL_LABEL[c] ?? c.charAt(0).toUpperCase() + c.slice(1));
   if (/^me_/i.test(r.service) || /melhor/i.test(r.provider ?? '')) parts.push('Melhor Envio');
-  return parts.length ? Array.from(new Set(parts)).join(' \u00b7 ') : 'N\u00e3o identificada';
+  return parts.length ? Array.from(new Set(parts)).join(' · ') : 'Não identificada';
 };
+
 const mapGrid = 'grid grid-cols-[minmax(0,1.4fr)_13rem_minmax(0,1.2fr)_2.5rem] items-center gap-3';
 const rowBase = 'rounded-xl border bg-[color:var(--sll-b-bg-100)] px-3 py-2 ';
 const pillCls = (on: boolean) =>
@@ -66,7 +65,16 @@ const rawText = (provider: string | null, service: string): string =>
   provider && provider.trim() ? `${service} (${provider})` : service;
 
 const emptyForm = (): ShippingMethodInput => ({
-  id: null, name: '', carrier: '', kind: 'transportadora', optionId: null, trackingUrl: '', active: true,
+  id: null,
+  name: '',
+  carrier: '',
+  kind: 'melhor_envio',
+  optionId: null,
+  integrationProvider: 'melhorenvio',
+  integrationServiceId: null,
+  integrationServiceName: '',
+  trackingUrl: '',
+  active: true,
 });
 
 function Tag({ tone, children }: { tone: Tone; children: string }) {
@@ -110,7 +118,6 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
   const methods = cat?.methods ?? [];
   const methodById = useMemo(() => new Map(methods.map((m) => [m.id, m])), [methods]);
 
-  // Sem vinculo primeiro; depois os vinculados.
   const mapRows = useMemo<MapRow[]>(() => {
     const pend: MapRow[] = unlinked.map((u) => ({
       key: `u:${rawKey(u)}`, provider: u.shipping_provider, service: u.shipping_service,
@@ -128,11 +135,16 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
 
   const submit = async () => {
     if (!form) return;
-    if (!form.name.trim()) { showError('Informe o nome do frete.'); return; }
+    if (!form.name.trim()) { showError('Informe o nome do serviço no Gestor.'); return; }
     setBusy('form');
     try {
-      await saveShippingMethod(storeId, { ...form, name: form.name.trim(), carrier: form.carrier.trim(), trackingUrl: form.trackingUrl.trim() });
-      showSuccess('Frete salvo.');
+      await saveShippingMethod(storeId, {
+        ...form,
+        name: form.name.trim(),
+        carrier: form.carrier.trim(),
+        trackingUrl: form.trackingUrl.trim(),
+      });
+      showSuccess('Serviço de entrega salvo.');
       setForm(null);
       await load();
     } catch (e) {
@@ -142,13 +154,30 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     }
   };
 
-  const remove = async (id: string, name: string, aliases: number) => {
-    if (aliases > 0) { showError('Este frete tem vínculos. Desvincule antes de excluir (ou apenas desative).'); return; }
-    if (!window.confirm(`Excluir o frete "${name}"?`)) return;
-    setBusy(id);
+  const importMelhorEnvioPresets = async () => {
+    setBusy('import-me');
     try {
-      await deleteShippingMethod(id);
-      showSuccess('Frete excluído.');
+      const existingNames = new Set(methods.map((m) => m.name.trim().toLowerCase()));
+      const toCreate = MELHOR_ENVIO_SERVICES.filter((s) => !existingNames.has(s.name.toLowerCase()));
+      if (toCreate.length === 0) {
+        showSuccess('Todos os serviços padrão do Melhor Envio já estão cadastrados.');
+        return;
+      }
+      for (const s of toCreate) {
+        await saveShippingMethod(storeId, {
+          id: null,
+          name: s.name,
+          carrier: s.carrier,
+          kind: 'melhor_envio',
+          optionId: null,
+          integrationProvider: 'melhorenvio',
+          integrationServiceId: s.id,
+          integrationServiceName: s.name,
+          trackingUrl: '',
+          active: true,
+        });
+      }
+      showSuccess(`${toCreate.length} serviço(s) do Melhor Envio importado(s).`);
       await load();
     } catch (e) {
       showError((e as Error).message);
@@ -157,7 +186,21 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     }
   };
 
-  // Escolher no seletor ja grava: cria o vinculo (sem vinculo) ou troca o frete (vinculado).
+  const remove = async (id: string, name: string, aliases: number) => {
+    if (aliases > 0) { showError('Este serviço tem vínculos. Desvincule antes de excluir.'); return; }
+    if (!window.confirm(`Excluir o serviço "${name}"?`)) return;
+    setBusy(id);
+    try {
+      await deleteShippingMethod(id);
+      showSuccess('Serviço excluído.');
+      await load();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const change = async (r: MapRow, methodId: string) => {
     if (!methodId) return;
     if (r.alias && methodId === r.alias.method_id) return;
@@ -177,7 +220,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     if (!manual) return;
     const service = manual.service.trim();
     if (!service) { showError('Informe o nome do frete como ele chega do canal.'); return; }
-    if (!manual.methodId) { showError('Escolha o frete no Gestor.'); return; }
+    if (!manual.methodId) { showError('Escolha o serviço no Gestor.'); return; }
     setBusy('manual');
     try {
       await linkShippingAlias(storeId, manual.methodId, manual.provider.trim(), service);
@@ -193,7 +236,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
 
   const unlink = async (r: MapRow) => {
     if (!r.alias) return;
-    if (!window.confirm(`Desvincular "${rawText(r.provider, r.service)}"? Os pedidos voltam a exibir o texto original.`)) return;
+    if (!window.confirm(`Desvincular "${rawText(r.provider, r.service)}"?`)) return;
     setBusy(r.key);
     try {
       await unlinkShippingAlias(r.alias.id);
@@ -234,9 +277,22 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
           </div>
 
           <div>
-            {isPending
-              ? <Tag tone="warning">Sem vínculo</Tag>
-              : method ? <CarrierTag name={method.name} carrier={method.carrier} label={method.name} /> : <Tag tone="neutral">-</Tag>}
+            {isPending ? (
+              <Tag tone="warning">Sem vínculo</Tag>
+            ) : method ? (
+              <div className="flex flex-col gap-0.5">
+                <CarrierTag name={method.name} carrier={method.carrier} label={method.name} />
+                {method.integration_provider && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[color:var(--sll-b-tx-400)]">
+                    <ArrowRight size={10} />
+                    {method.integration_provider === 'melhorenvio' ? 'Melhor Envio' : method.integration_provider}
+                    {method.integration_service_name ? ` (${method.integration_service_name})` : ''}
+                  </span>
+                )}
+              </div>
+            ) : (
+              <Tag tone="neutral">-</Tag>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -244,10 +300,10 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
               className={sllFieldCls}
               disabled={!editable || working}
               value={r.alias?.method_id ?? ''}
-              aria-label="Frete no Gestor"
+              aria-label="Serviço no Gestor"
               onChange={(e) => void change(r, e.target.value)}
             >
-              {isPending && <option value="">Escolher frete…</option>}
+              {isPending && <option value="">Escolher serviço…</option>}
               {options.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
             {working && <Loader2 size={15} className="shrink-0 animate-spin text-[color:var(--sll-b-brand)]" />}
@@ -272,18 +328,17 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     <section className={cardCls}>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="sll-card-title">Aplicativos</h3>
+          <h3 className="sll-card-title">Hub de Serviços &amp; Vínculos (Expedição)</h3>
           <p className="sll-caption mt-1">
-            Cada linha liga o frete que chega do canal (Yampi, PDV, etc.) a um frete do Gestor. Ao escolher no seletor, o vínculo é salvo na hora e
-            o nome padronizado aparece na Expedição, inclusive nos pedidos antigos.
+            Padronize os fretes que chegam dos canais (Yampi, PDV, etc.) para um Serviço do Gestor e defina em qual integração (ex.: Melhor Envio) a etiqueta será gerada na Expedição.
           </p>
         </div>
         <button type="button" className={sllBtnGhost} onClick={() => setManageOpen(true)}>
-          <Settings2 size={16} /> Gerenciar fretes ({methods.length})
+          <Settings2 size={16} /> Serviços do Gestor ({methods.length})
         </button>
       </div>
 
-      <div className="mb-3 flex gap-1.5">
+      <div className="mb-3 flex flex-wrap gap-1.5">
         <button type="button" className={pillCls(filter === 'all')} onClick={() => setFilter('all')}>Todos ({mapRows.length})</button>
         <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({unlinked.length})</button>
         <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({mapRows.length - unlinked.length})</button>
@@ -297,9 +352,9 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
       <div className="overflow-x-auto">
         <div className="min-w-[44rem]">
           <div className={mapGrid + ' mb-1 px-3'}>
-            <span className="sll-th">Frete do canal</span>
-            <span className="sll-th">Tratar como</span>
-            <span className="sll-th">Frete no Gestor</span>
+            <span className="sll-th">Frete recebido do canal</span>
+            <span className="sll-th">Serviço &amp; Saída (Expedição)</span>
+            <span className="sll-th">Vincular ao serviço</span>
             <span />
           </div>
           <div className="space-y-2">
@@ -314,126 +369,165 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
       </div>
 
       {manual && (
-        <div className={overlayCls} onClick={(e) => { if (e.target === e.currentTarget && busy !== 'manual') setManual(null); }}>
-          <div className={panelCls}>
-            <div className="mb-4 flex items-center justify-between gap-2 border-b border-[color:var(--sll-b-bd-200)] pb-3">
-              <h3 className="text-lg font-semibold text-[color:var(--sll-b-tx-100)]">Novo vínculo de frete</h3>
-              <button type="button" aria-label="Fechar" className={iconBtn} onClick={() => setManual(null)}><X size={18} /></button>
-            </div>
-            <p className="sll-caption mb-3">
-              Cadastre antes da primeira venda: informe o frete como ele chega do canal e escolha qual frete do Gestor ele representa.
-            </p>
-            <div className="space-y-3">
-              <div>
-                <label className={labelCls}>Transportadora / provedor no canal (opcional)</label>
-                <input
-                  className={sllFieldCls} placeholder="Ex.: JT" value={manual.provider}
-                  onChange={(e) => setManual((m) => (m ? { ...m, provider: e.target.value } : m))}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Nome do frete no canal</label>
-                <input
-                  className={sllFieldCls} placeholder="Ex.: Frete promocional" value={manual.service}
-                  onChange={(e) => setManual((m) => (m ? { ...m, service: e.target.value } : m))}
-                />
-              </div>
-              <div>
-                <label className={labelCls}>Frete no Gestor</label>
-                <select
-                  className={sllFieldCls} value={manual.methodId}
-                  onChange={(e) => setManual((m) => (m ? { ...m, methodId: e.target.value } : m))}
-                >
-                  <option value="">Escolher frete…</option>
-                  {methods.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
+        <SllModal
+          open
+          onOpenChange={(v) => { if (!v && busy !== 'manual') setManual(null); }}
+          title="Novo vínculo de frete"
+          size="md"
+          footer={(
+            <>
               <button type="button" disabled={busy === 'manual'} className={sllBtnGhost} onClick={() => setManual(null)}>Cancelar</button>
               <button type="button" disabled={busy === 'manual'} className={sllBtnPrimary} onClick={() => void submitManual()}>
                 {busy === 'manual' && <Loader2 size={15} className="animate-spin" />}Criar vínculo
               </button>
+            </>
+          )}
+        >
+          <div className="space-y-3">
+            <p className="sll-caption">
+              Informe o nome exato do frete como chega da plataforma (ex.: Yampi) e escolha qual Serviço do Gestor ele representa na Expedição.
+            </p>
+            <div>
+              <label className={labelCls}>Transportadora / provedor no canal (opcional)</label>
+              <input
+                className={sllFieldCls} placeholder="Ex.: Correios ou Yampi" value={manual.provider}
+                onChange={(e) => setManual((m) => (m ? { ...m, provider: e.target.value } : m))}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Nome do frete no canal *</label>
+              <input
+                className={sllFieldCls} placeholder="Ex.: Frete Promocional" value={manual.service}
+                onChange={(e) => setManual((m) => (m ? { ...m, service: e.target.value } : m))}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Serviço no Gestor *</label>
+              <select
+                className={sllFieldCls} value={manual.methodId}
+                onChange={(e) => setManual((m) => (m ? { ...m, methodId: e.target.value } : m))}
+              >
+                <option value="">Escolher serviço…</option>
+                {methods.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </select>
             </div>
           </div>
-        </div>
+        </SllModal>
       )}
 
       {manageOpen && (
-        <div className={overlayCls} onClick={(e) => { if (e.target === e.currentTarget && !form) setManageOpen(false); }}>
-          <div className={panelCls + ' max-w-2xl'}>
-            <div className="mb-4 flex items-center justify-between gap-2 border-b border-[color:var(--sll-b-bd-200)] pb-3">
-              <h3 className="text-lg font-semibold text-[color:var(--sll-b-tx-100)]">Fretes cadastrados</h3>
+        <SllModal
+          open
+          onOpenChange={(v) => { if (!v && !form) setManageOpen(false); }}
+          title="Serviços de Entrega do Gestor"
+          size="lg"
+          footer={(
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              {editable ? (
+                <button
+                  type="button"
+                  disabled={busy === 'import-me'}
+                  onClick={() => void importMelhorEnvioPresets()}
+                  className={sllBtnGhost}
+                >
+                  {busy === 'import-me' ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                  Importar serviços do Melhor Envio
+                </button>
+              ) : <span />}
               <div className="flex items-center gap-2">
                 {editable && (
-                  <button type="button" className={sllBtnGhost} onClick={() => setForm(emptyForm())}>
-                    <Plus size={15} /> Novo frete
+                  <button type="button" className={sllBtnPrimary} onClick={() => setForm(emptyForm())}>
+                    <Plus size={15} /> Novo serviço
                   </button>
                 )}
-                <button type="button" aria-label="Fechar" className={iconBtn} onClick={() => setManageOpen(false)}><X size={18} /></button>
+                <button type="button" className={sllBtnGhost} onClick={() => setManageOpen(false)}>Fechar</button>
               </div>
             </div>
-
-            <div className="space-y-2">
-              {methods.map((m) => (
-                <div key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-[color:var(--sll-b-tx-100)]">{m.name}</p>
-                    <p className="sll-caption truncate">
-                      {[
-                        m.carrier && m.carrier !== m.name ? m.carrier : '',
-                        m.option_label ? `Frete simples: ${m.option_label}` : '',
-                        `${m.aliases} vínculo(s)`,
-                      ].filter(Boolean).join(' · ')}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <CarrierTag name={m.name} carrier={m.carrier} label={kindLabel(m.kind)} />
-                    <Tag tone={m.active ? 'success' : 'neutral'}>{m.active ? 'Ativo' : 'Inativo'}</Tag>
-                  </div>
-                  <div className="flex items-center justify-end gap-1">
-                    <button
-                      type="button" title="Editar" aria-label="Editar" disabled={!editable} className={iconBtn}
-                      onClick={() => setForm({
-                        id: m.id, name: m.name, carrier: m.carrier ?? '', kind: m.kind,
-                        optionId: m.shipping_option_id, trackingUrl: m.tracking_url ?? '', active: m.active,
-                      })}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    <button
-                      type="button" title="Excluir" aria-label="Excluir" disabled={!editable || busy === m.id} className={dangerBtn}
-                      onClick={() => void remove(m.id, m.name, m.aliases)}
-                    >
-                      <Trash2 size={15} />
-                    </button>
-                  </div>
+          )}
+        >
+          <div className="space-y-2">
+            <p className="sll-caption mb-3">
+              Cada serviço padroniza como o pedido aparece na Expedição e define qual integração vai emitir a etiqueta.
+            </p>
+            {methods.map((m) => (
+              <div key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-[color:var(--sll-b-tx-100)]">{m.name}</p>
+                  <p className="sll-caption truncate">
+                    {[
+                      m.integration_provider
+                        ? `Saída: ${m.integration_provider === 'melhorenvio' ? 'Melhor Envio' : m.integration_provider}${m.integration_service_name ? ` · ${m.integration_service_name}` : ''}`
+                        : 'Saída: Sem etiqueta automática',
+                      m.option_label ? `PDV: ${m.option_label}` : '',
+                      `${m.aliases} vínculo(s)`,
+                    ].filter(Boolean).join(' · ')}
+                  </p>
                 </div>
-              ))}
-              {methods.length === 0 && <p className="sll-body-muted">Nenhum frete cadastrado.</p>}
-            </div>
+                <div className="flex items-center gap-1.5">
+                  <CarrierTag name={m.name} carrier={m.carrier} label={kindLabel(m.kind)} />
+                  <Tag tone={m.active ? 'success' : 'neutral'}>{m.active ? 'Ativo' : 'Inativo'}</Tag>
+                </div>
+                <div className="flex items-center justify-end gap-1">
+                  <button
+                    type="button" title="Editar" aria-label="Editar" disabled={!editable} className={iconBtn}
+                    onClick={() => setForm({
+                      id: m.id,
+                      name: m.name,
+                      carrier: m.carrier ?? '',
+                      kind: m.kind,
+                      optionId: m.shipping_option_id,
+                      integrationProvider: m.integration_provider ?? '',
+                      integrationServiceId: m.integration_service_id ?? null,
+                      integrationServiceName: m.integration_service_name ?? '',
+                      trackingUrl: m.tracking_url ?? '',
+                      active: m.active,
+                    })}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button" title="Excluir" aria-label="Excluir" disabled={!editable || busy === m.id} className={dangerBtn}
+                    onClick={() => void remove(m.id, m.name, m.aliases)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              </div>
+            ))}
+            {methods.length === 0 && (
+              <p className="sll-body-muted py-4 text-center">
+                Nenhum serviço cadastrado. Clique em <strong>Importar serviços do Melhor Envio</strong> para criar os principais automaticamente.
+              </p>
+            )}
           </div>
-        </div>
+        </SllModal>
       )}
 
       {form && (
-        <div className={overlayCls} onClick={(e) => { if (e.target === e.currentTarget && busy !== 'form') setForm(null); }}>
-          <div className={panelCls}>
-            <div className="mb-5 flex items-center justify-between border-b border-[color:var(--sll-b-bd-200)] pb-3">
-              <h3 className="text-lg font-semibold text-[color:var(--sll-b-tx-100)]">
-                {form.id ? 'Editar frete' : 'Novo frete'}
-              </h3>
-              <button type="button" aria-label="Fechar" className={iconBtn} onClick={() => setForm(null)}><X size={18} /></button>
+        <SllModal
+          open
+          onOpenChange={(v) => { if (!v && busy !== 'form') setForm(null); }}
+          title={form.id ? 'Editar serviço do Gestor' : 'Novo serviço do Gestor'}
+          size="md"
+          footer={(
+            <>
+              <button type="button" className={sllBtnGhost} disabled={busy === 'form'} onClick={() => setForm(null)}>Cancelar</button>
+              <button type="button" className={sllBtnPrimary} disabled={busy === 'form'} onClick={() => void submit()}>
+                {busy === 'form' && <Loader2 size={15} className="animate-spin" />}Salvar serviço
+              </button>
+            </>
+          )}
+        >
+          <div className="space-y-4">
+            <div>
+              <label className={labelCls}>Nome do serviço (como aparece na Expedição) *</label>
+              <input
+                className={sllFieldCls} value={form.name} placeholder="Ex.: Correios PAC ou J&T Express"
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
             </div>
 
-            <div className="space-y-4">
-              <div>
-                <label className={labelCls}>Nome (como aparece na Expedição)</label>
-                <input
-                  className={sllFieldCls} value={form.name} placeholder="Ex.: J&T Express"
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                />
-              </div>
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className={labelCls}>Tipo</label>
                 <select
@@ -444,48 +538,94 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
                 </select>
               </div>
               <div>
-                <label className={labelCls}>Transportadora (opcional)</label>
+                <label className={labelCls}>Transportadora</label>
                 <input
-                  className={sllFieldCls} value={form.carrier} placeholder="Se vazio, usa o nome do frete"
+                  className={sllFieldCls} value={form.carrier} placeholder="Ex.: Correios, Jadlog, J&T"
                   onChange={(e) => setForm({ ...form, carrier: e.target.value })}
                 />
               </div>
-              {needsOption && (
-                <div>
-                  <label className={labelCls}>Opção de Frete simples ligada (opcional)</label>
-                  <select
-                    className={sllFieldCls} value={form.optionId ?? ''}
-                    onChange={(e) => setForm({ ...form, optionId: e.target.value || null })}
-                  >
-                    <option value="">Nenhuma</option>
-                    {simple.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-                  </select>
-                </div>
-              )}
-              <div>
-                <label className={labelCls}>URL de rastreio (opcional)</label>
-                <input
-                  className={sllFieldCls} value={form.trackingUrl} placeholder="https://..."
-                  onChange={(e) => setForm({ ...form, trackingUrl: e.target.value })}
-                />
-              </div>
-              <label className="flex items-center gap-2 text-sm text-[color:var(--sll-b-tx-200)]">
-                <input
-                  type="checkbox" className={checkCls} checked={form.active}
-                  onChange={(e) => setForm({ ...form, active: e.target.checked })}
-                />
-                Frete ativo
-              </label>
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
-              <button type="button" className={sllBtnGhost} disabled={busy === 'form'} onClick={() => setForm(null)}>Cancelar</button>
-              <button type="button" className={sllBtnPrimary} disabled={busy === 'form'} onClick={() => void submit()}>
-                {busy === 'form' && <Loader2 size={15} className="animate-spin" />}Salvar frete
-              </button>
+            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-100)] p-3.5 space-y-3">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
+                Saída na Expedição (Etiqueta / Integração)
+              </h4>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className={labelCls}>Integração de despacho</label>
+                  <select
+                    className={sllFieldCls}
+                    value={form.integrationProvider}
+                    onChange={(e) => setForm({
+                      ...form,
+                      integrationProvider: e.target.value,
+                      integrationServiceId: null,
+                      integrationServiceName: '',
+                    })}
+                  >
+                    <option value="">Nenhuma (entrega própria / balcão)</option>
+                    <option value="melhorenvio">Melhor Envio</option>
+                    <option value="marketplace">Etiqueta externa (Marketplace)</option>
+                  </select>
+                </div>
+
+                {form.integrationProvider === 'melhorenvio' && (
+                  <div>
+                    <label className={labelCls}>Serviço no Melhor Envio</label>
+                    <select
+                      className={sllFieldCls}
+                      value={form.integrationServiceId ?? ''}
+                      onChange={(e) => {
+                        const id = e.target.value ? Number(e.target.value) : null;
+                        const found = MELHOR_ENVIO_SERVICES.find((s) => s.id === id);
+                        setForm({
+                          ...form,
+                          integrationServiceId: id,
+                          integrationServiceName: found?.name ?? '',
+                          carrier: form.carrier || found?.carrier || '',
+                        });
+                      }}
+                    >
+                      <option value="">Escolher serviço…</option>
+                      {MELHOR_ENVIO_SERVICES.map((s) => (
+                        <option key={s.id} value={s.id}>{s.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {needsOption && (
+              <div>
+                <label className={labelCls}>Opção de Frete fixo do PDV ligada (opcional)</label>
+                <select
+                  className={sllFieldCls} value={form.optionId ?? ''}
+                  onChange={(e) => setForm({ ...form, optionId: e.target.value || null })}
+                >
+                  <option value="">Nenhuma</option>
+                  {simple.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className={labelCls}>URL de rastreio (opcional)</label>
+              <input
+                className={sllFieldCls} value={form.trackingUrl} placeholder="https://..."
+                onChange={(e) => setForm({ ...form, trackingUrl: e.target.value })}
+              />
             </div>
+
+            <label className="flex items-center gap-2 text-sm text-[color:var(--sll-b-tx-200)]">
+              <input
+                type="checkbox" className={checkCls} checked={form.active}
+                onChange={(e) => setForm({ ...form, active: e.target.checked })}
+              />
+              Serviço ativo
+            </label>
           </div>
-        </div>
+        </SllModal>
       )}
     </section>
   );
