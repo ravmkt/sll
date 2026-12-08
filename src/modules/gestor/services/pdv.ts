@@ -10,13 +10,22 @@ const sb: any = supabase;
 export type PdvMethod = 'cash' | 'pix' | 'debit' | 'credit' | 'transfer' | 'other' | 'receivable';
 
 export interface PdvItemInput { variant_id: string; qty: number; unit_price: number; discount?: number }
-export interface PdvPaymentInput { method: PdvMethod; amount: number; installments?: number; cash_given?: number }
+export interface PdvPaymentInput {
+  method: PdvMethod;
+  /** Parcela bruta da venda coberta por este meio (antes do desconto automatico do meio). */
+  amount: number;
+  installments?: number;
+  cash_given?: number;
+  /** Previa do desconto do meio calculada no caixa (usada apenas na auditoria offline). */
+  preview_method_discount?: number;
+}
 
 export interface PdvSaleInput {
   storeId: string;
   customerId?: string | null;
   items: PdvItemInput[];
   discount?: number;
+  autoDiscount?: boolean;
   shipping?: number;
   /** Frete grátis: o servidor zera o frete e confere se o vendedor pode. */
   freeShipping?: boolean;
@@ -36,6 +45,7 @@ export interface PdvSaleResult {
   order_id: string;
   number: number;
   total: number;
+  method_discount_total?: number;
   interest_total: number;
   change_amount: number;
   duplicate: boolean;
@@ -57,12 +67,14 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Salva a venda na fila local, com a MESMA chave de idempotencia (se o servidor ja recebeu, nao duplica). */
 async function enqueueSale(i: PdvSaleInput): Promise<PdvSaleResult> {
+  const autoDisc = i.autoDiscount ?? true;
   const off = {
     storeId: i.storeId,
     customerId: i.customerId ?? null,
     newCustomer: i.newCustomer ?? null,
     items: i.items,
     discount: i.discount ?? 0,
+    autoDiscount: autoDisc,
     shipping: i.shipping ?? 0,
     freeShipping: !!i.freeShipping,
     payments: i.payments,
@@ -82,11 +94,15 @@ async function enqueueSale(i: PdvSaleInput): Promise<PdvSaleResult> {
   await consumeCachedStock(i.storeId, i.warehouseId, i.items);
 
   const subtotal = i.items.reduce((s, x) => s + Number(x.unit_price) * Number(x.qty) - Number(x.discount ?? 0), 0);
-  const total = r2(subtotal - Number(i.discount ?? 0) + (i.freeShipping ? 0 : Number(i.shipping ?? 0)));
+  const methodDisc = autoDisc && Number(i.discount ?? 0) === 0
+    ? r2(i.payments.reduce((s, p) => s + Number(p.preview_method_discount ?? 0), 0))
+    : 0;
+  const total = r2(subtotal - Number(i.discount ?? 0) - methodDisc + (i.freeShipping ? 0 : Number(i.shipping ?? 0)));
   const cash = i.payments.find((p) => p.method === 'cash');
-  const change = cash && cash.cash_given ? r2(Math.max(Number(cash.cash_given) - total, 0)) : 0;
+  const cashNet = cash ? r2(Number(cash.amount) - (autoDisc && Number(i.discount ?? 0) === 0 ? Number(cash.preview_method_discount ?? 0) : 0)) : 0;
+  const change = cash && cash.cash_given ? r2(Math.max(Number(cash.cash_given) - cashNet, 0)) : 0;
   return {
-    order_id: '', number: 0, total, interest_total: 0, change_amount: change,
+    order_id: '', number: 0, total, method_discount_total: methodDisc, interest_total: 0, change_amount: change,
     duplicate: false, queued: true, provisional: item.provisional ?? null,
   };
 }
@@ -118,6 +134,7 @@ export async function createPdvSale(i: PdvSaleInput): Promise<PdvSaleResult> {
       p_note: i.note ?? null,
       p_idem: i.idemKey,
       p_channel: i.channel || 'pdv',
+      p_auto_discount: i.autoDiscount ?? true,
     }));
     const { data, error } = await withTimeout(call, SALE_TIMEOUT_MS) as { data: unknown; error: { message: string } | null };
     if (error) throw new Error(error.message);

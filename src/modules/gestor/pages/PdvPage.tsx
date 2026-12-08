@@ -20,6 +20,7 @@ import { brl } from '../services/clientes';
 import { METHOD_LABEL } from '../services/financeiro';
 import type { FinConfig, FinMethodKey } from '../services/financeiro';
 import { createPdvSale, newSaleKey } from '../services/pdv';
+import type { PdvMethod } from '../services/pdv';
 import { isContingency, usePdvNet } from '../services/pdvNet';
 import { cashCurrent } from '@/modules/pdv/services/caixa';
 import { cacheKeys, countQueue, loadCache, saveCache } from '../services/pdvOffline';
@@ -47,6 +48,7 @@ const sb: any = supabase;
 type Line = { variantId: string; name: string; sku: string; price: number; qty: number; image?: string | null };
 type NewCust = { name: string; phone: string; document: string };
 type DoneInfo = { queued: boolean; provisional: string | null };
+type PayRow = { id: string; method: FinMethodKey; amount: string; installments: number; cashGiven: string };
 
 const PAGE = 40;
 
@@ -54,13 +56,15 @@ const PAY_ICON: Record<string, LucideIcon> = {
   cash: Banknote, pix: QrCode, debit: CreditCard, credit: CreditCard, transfer: ArrowLeftRight, receivable: ReceiptIcon,
 };
 
+const fmtInputMoney = (n: number): string => (n > 0 ? r2(n).toFixed(2).replace('.', ',') : '');
+
 function Card({ title, children, actions, className, grow }: {
   title: string; children: ReactNode; actions?: ReactNode; className?: string; grow?: boolean;
 }) {
   return (
-    <section className={cn('rounded-xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700 dark:bg-slate-800/50', grow && 'flex min-h-0 flex-col', className)}>
+    <section className={cn('rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm', grow && 'flex min-h-0 flex-col', className)}>
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</h3>
+        <h3 className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">{title}</h3>
         {actions}
       </div>
       <div className={cn(grow && 'min-h-0 flex-1 overflow-auto')}>{children}</div>
@@ -69,7 +73,7 @@ function Card({ title, children, actions, className, grow }: {
 }
 
 const qtyBtn =
-  'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300';
+  'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--sll-b-bd-200)] text-[color:var(--sll-b-tx-300)] transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40';
 
 export default function PdvPage() {
   const { can, isManager: accMgr } = useGestorAccess();
@@ -80,7 +84,7 @@ export default function PdvPage() {
   const rules = useMemo(() => ({ ...rawRules, is_manager: mgr }), [rawRules, mgr]);
 
   const [products, setProducts] = useState<CatalogProduct[]>([]);
-  const [variants, setVariants] = useState<Map<string, VariantRow[]>>(new Map());
+  const [variants, setVariants] = useState>(new Map());
   const [stock, setStock] = useState<StockMap>(new Map());
   const [loading, setLoading] = useState(true);
 
@@ -109,9 +113,7 @@ export default function PdvPage() {
   const [shipping, setShipping] = useState('');
   const [custZip, setCustZip] = useState('');
   useEffect(() => { if (!customer) setCustZip(''); }, [customer]);
-  const [method, setMethod] = useState<FinMethodKey | ''>('');
-  const [inst, setInst] = useState(1);
-  const [given, setGiven] = useState('');
+  const [payRows, setPayRows] = useState<PayRow[]>([]);
   const [toExp, setToExp] = useState(false);
   const [freightPick, setFreightPick] = useState<FreightPick | null>(null);
   const [asaasCharge, setAsaasCharge] = useState<AsaasPending | null>(null);
@@ -251,7 +253,6 @@ export default function PdvPage() {
     return products.filter((p) => {
       const vs = variants.get(p.id) ?? [];
       if (vs.length === 0) return false;
-      if (!t) return true;
       return norm(p.name).includes(t) || norm(p.category).includes(t) || norm(p.sku).includes(t)
         || vs.some((v) => norm(variantLabel(v)).includes(t) || norm(v.sku).includes(t));
     });
@@ -306,6 +307,7 @@ export default function PdvPage() {
       return [{ product_id: pid, variant_id: uuid.test(l.variantId) ? l.variantId : null, quantity: l.qty, unit_value: l.price }];
     });
   }, [cart, variants]);
+
   // ---------- regras do gestor ----------
   const showDisc = canDiscount(rules);
   const showShip = canShipping(rules);
@@ -319,47 +321,179 @@ export default function PdvPage() {
   // ---------- valores ----------
   const subtotal = r2(cart.reduce((s, l) => s + l.price * l.qty, 0));
   const maxD = maxDiscount(rules, subtotal);
-  const disc = parseMoney(discount);
+  // Hierarquia: vazio => autoDiscount = true; "0" => autoDiscount = false (anula desconto do meio); > 0 => manual apenas
+  const discountTrimmed = discount.trim();
+  const manualDisc = parseMoney(discount);
+  const autoDiscountActive = discountTrimmed === '';
   const ship = parseMoney(shipping);
-  const total = r2(subtotal - disc + ship);
+  const merchNet = r2(Math.max(subtotal - manualDisc, 0));
+  const preTotal = r2(merchNet + ship);
 
   const methods = useMemo<FinMethodKey[]>(
     () => (fin?.methods ?? []).filter((m) => m.enabled && m.scope !== 'ecommerce' && (m.method !== 'boleto' || (fin?.gateway_provider === 'asaas' && !!fin?.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret)))).map((m) => m.method),
     [fin],
   );
 
+  const methodDiscountPctMap = useMemo(() => {
+    const m = new Map<FinMethodKey, number>();
+    for (const item of fin?.methods ?? []) {
+      if (item.enabled && item.scope !== 'ecommerce') {
+        m.set(item.method, Number(item.discount_pct || 0));
+      }
+    }
+    return m;
+  }, [fin]);
+
+  // Sincroniza linhas de pagamento quando métodos mudam ou primeira carga
   useEffect(() => {
-    if (methods.length && (!method || !methods.includes(method))) setMethod(methods[0]);
-  }, [methods, method]);
+    if (methods.length === 0) return;
+    setPayRows((prev) => {
+      if (prev.length === 0) {
+        return [{ id: crypto.randomUUID(), method: methods[0], amount: fmtInputMoney(preTotal), installments: 1, cashGiven: '' }];
+      }
+      return prev.map((r) => (methods.includes(r.method) ? r : { ...r, method: methods[0], installments: 1 }));
+    });
+  }, [methods]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const opts = useMemo(() => {
-    if (!fin || method !== 'credit') return [];
-    return installmentOptions(
-      total > 0 ? total : 0, fin.settings.max_installments, fin.settings.max_interest_free,
-      fin.settings.min_installment_value, (fin.effective_fees ?? fin.fees).filter((f) => f.method === 'credit'),
-    );
-  }, [fin, method, total]);
-
+  // Mantém o valor da linha única sincronizado com o total pré-meio
   useEffect(() => {
-    if (method !== 'credit') { if (inst !== 1) setInst(1); return; }
-    if (opts.length && (inst > opts.length || opts[inst - 1]?.blocked)) setInst(1);
-  }, [method, opts, inst]);
+    setPayRows((prev) => {
+      if (prev.length !== 1) return prev;
+      const target = fmtInputMoney(preTotal);
+      if (prev[0].amount === target) return prev;
+      return [{ ...prev[0], amount: target }];
+    });
+  }, [preTotal]);
 
-  const picked = method === 'credit' ? opts[inst - 1] : undefined;
-  const charged = picked ? picked.total : total;
-  const interest = r2(charged - total);
-  const givenN = parseMoney(given);
-  // canal com gateway Asaas ativo: Pix e crédito viram cobrança (pedido pendente + baixa pelo webhook). Exige internet.
+  const isSplit = payRows.length > 1;
+  const singleMethod = payRows.length === 1 ? payRows[0].method : null;
+
+  // Se mudar para múltiplas linhas e houver boleto selecionado, troca para primeiro método manual
+  const manualMethods = useMemo<FinMethodKey[]>(
+    () => methods.filter((m) => m !== 'boleto'),
+    [methods],
+  );
+
   const asaasReady = !!fin && fin.gateway_provider === 'asaas'
     && fin.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret);
-  // Pix so vira cobranca do gateway quando o canal escolheu 'Pix do gateway'. Cartao e boleto seguem no gateway.
   const pixViaGateway = (fin?.pix_mode ?? 'gateway') === 'gateway';
-  const useAsaas = asaasReady && !net.contingency && ((method === 'pix' && pixViaGateway) || method === 'credit' || method === 'boleto');
-  const change = method === 'cash' && givenN > 0 ? r2(Math.max(givenN - total, 0)) : 0;
+  const useAsaas = !isSplit && singleMethod != null && asaasReady && !net.contingency
+    && ((singleMethod === 'pix' && pixViaGateway) || singleMethod === 'credit' || singleMethod === 'boleto');
+
+  // Cálculo linha a linha do pagamento combinado + rateio proporcional do desconto do meio apenas sobre mercadoria
+  const computedPayments = useMemo(() => {
+    const creditFees = (fin?.effective_fees ?? fin?.fees ?? []).filter((f) => f.method === 'credit');
+    let mRem = merchNet;
+    let bRem = preTotal;
+
+    return payRows.map((row, idx) => {
+      const isLast = idx === payRows.length - 1;
+      const gross = payRows.length === 1 ? preTotal : parseMoney(row.amount);
+      const pct = autoDiscountActive && merchNet > 0 ? (methodDiscountPctMap.get(row.method) ?? 0) : 0;
+
+      let merchPart = 0;
+      if (merchNet > 0 && preTotal > 0 && gross > 0) {
+        if (isLast && Math.abs(gross - bRem) < 0.015) {
+          merchPart = Math.max(mRem, 0);
+        } else {
+          merchPart = Math.min(mRem, r2(merchNet * (gross / preTotal)));
+        }
+      }
+      mRem = r2(mRem - merchPart);
+      bRem = r2(bRem - gross);
+
+      const methodDisc = pct > 0 && merchPart > 0 ? Math.min(merchPart, r2(merchPart * (pct / 100))) : 0;
+      const netAmount = r2(Math.max(gross - methodDisc, 0));
+
+      const opts = fin && row.method === 'credit'
+        ? installmentOptions(
+          netAmount > 0 ? netAmount : 0,
+          fin.settings.max_installments,
+          fin.settings.max_interest_free,
+          fin.settings.min_installment_value,
+          creditFees,
+        )
+        : [];
+      const instValid = row.method === 'credit' ? Math.min(Math.max(1, row.installments), Math.max(1, opts.length)) : 1;
+      const pickedOpt = row.method === 'credit' ? opts[instValid - 1] : undefined;
+      const charged = pickedOpt ? pickedOpt.total : netAmount;
+      const interest = r2(charged - netAmount);
+      const givenN = row.method === 'cash' ? parseMoney(row.cashGiven) : 0;
+      const change = row.method === 'cash' && givenN > 0 ? r2(Math.max(givenN - netAmount, 0)) : 0;
+
+      return {
+        ...row,
+        gross,
+        pct,
+        merchPart,
+        methodDisc,
+        netAmount,
+        opts,
+        instValid,
+        pickedOpt,
+        charged,
+        interest,
+        givenN,
+        change,
+      };
+    });
+  }, [payRows, fin, merchNet, preTotal, autoDiscountActive, methodDiscountPctMap]);
+
+  const methodDiscTotal = r2(computedPayments.reduce((s, p) => s + p.methodDisc, 0));
+  const total = r2(Math.max(preTotal - methodDiscTotal, 0));
+  const interest = r2(computedPayments.reduce((s, p) => s + p.interest, 0));
+  const charged = r2(total + interest);
+  const change = r2(computedPayments.reduce((s, p) => s + p.change, 0));
+  const grossAllocated = r2(computedPayments.reduce((s, p) => s + p.gross, 0));
+  const grossRemaining = r2(preTotal - grossAllocated);
+
+  const addPaymentLine = () => {
+    const pool = manualMethods.length ? manualMethods : methods;
+    if (pool.length === 0) return;
+    const used = new Set(payRows.map((r) => r.method));
+    const nextMethod = pool.find((m) => !used.has(m)) ?? pool[0];
+    setPayRows((prev) => {
+      // Se havia 1 linha com o total cheio e ainda não foi editada para menor, divide ou deixa restante 0
+      const rem = r2(preTotal - prev.reduce((s, r) => s + parseMoney(r.amount), 0));
+      return [
+        ...prev.map((r) => (r.method === 'boleto' ? { ...r, method: nextMethod, installments: 1 } : r)),
+        { id: crypto.randomUUID(), method: nextMethod, amount: fmtInputMoney(Math.max(rem, 0)), installments: 1, cashGiven: '' },
+      ];
+    });
+  };
+
+  const removePaymentLine = (id: string) => {
+    setPayRows((prev) => {
+      const next = prev.filter((r) => r.id !== id);
+      if (next.length === 1) {
+        return [{ ...next[0], amount: fmtInputMoney(preTotal) }];
+      }
+      return next;
+    });
+  };
+
+  const updatePaymentLine = (id: string, patch: Partial<PayRow>) => {
+    setPayRows((prev) => prev.map((r) => {
+      if (r.id !== id) return r;
+      const updated = { ...r, ...patch };
+      if (patch.method && patch.method !== 'credit') updated.installments = 1;
+      if (patch.method && patch.method !== 'cash') updated.cashGiven = '';
+      return updated;
+    }));
+  };
+
+  const fillRemainingOnLine = (id: string) => {
+    setPayRows((prev) => {
+      const others = r2(prev.filter((r) => r.id !== id).reduce((s, r) => s + parseMoney(r.amount), 0));
+      const rem = r2(Math.max(preTotal - others, 0));
+      return prev.map((r) => (r.id === id ? { ...r, amount: fmtInputMoney(rem) } : r));
+    });
+  };
 
   const clearSale = () => {
     setCart([]); setCustomer(null); setPendingCust(null); setCustTerm(''); setNewCust(null); setNote('');
-    setDiscount(''); setShipping(''); setInst(1); setGiven(''); setToExp(false); setFreightPick(null); setSearch('');
+    setDiscount(''); setShipping(''); setToExp(false); setFreightPick(null); setSearch('');
+    setPayRows(methods.length ? [{ id: crypto.randomUUID(), method: methods[0], amount: '', installments: 1, cashGiven: '' }] : []);
   };
 
   // ---------- cliente ----------
@@ -394,10 +528,11 @@ export default function PdvPage() {
     }
   };
 
-  // ---------- cobranca Asaas (Pix / credito): pedido pendente, baixa pelo webhook ----------
+  // ---------- cobranca Asaas (Pix / credito / boleto): meio unico ----------
   const startAsaas = async (saleNote: string | null) => {
-    const m = method;
+    const m = singleMethod;
     if (!storeId || (m !== 'pix' && m !== 'credit' && m !== 'boleto')) return;
+    const cp = computedPayments[0];
     if (m === 'boleto') {
       const docDigits = (customer?.document ?? pendingCust?.document ?? '').replace(/\D/g, '');
       if (docDigits.length !== 11 && docDigits.length !== 14) throw new Error('Boleto exige cliente com CPF ou CNPJ válido.');
@@ -408,10 +543,10 @@ export default function PdvPage() {
         storeId,
         customerId: customer?.id ?? null,
         items: cart.map((l) => ({ variant_id: l.variantId, qty: l.qty, unit_price: l.price, discount: 0 })),
-        discount: disc,
+        discount: r2(manualDisc + methodDiscTotal),
         shipping: ship,
         method: m,
-        installments: m === 'credit' ? inst : 1,
+        installments: m === 'credit' ? (cp?.instValid ?? 1) : 1,
         sendToExpedition: toExp || ship > 0 || (shipping !== '' && freightPick != null),
         shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
         shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
@@ -428,7 +563,7 @@ export default function PdvPage() {
       });
       setAsaasCharge(pend);
     } catch (e) {
-      idem.current = newSaleKey(); // o pedido pendente (se existiu) foi cancelado
+      idem.current = newSaleKey();
       throw e;
     }
   };
@@ -447,7 +582,7 @@ export default function PdvPage() {
           ? { name: pendingCust.name, phone: pendingCust.phone || null, document: pendingCust.document || null }
           : null,
       items: cart.map((l) => ({ name: l.name, sku: l.sku, qty: l.qty, unit: l.price })),
-      subtotal, discount: disc, shipping: ship, total, interest: p.interest,
+      subtotal, discount: r2(manualDisc + methodDiscTotal), shipping: ship, total, interest: p.interest,
       payment: { label: METHOD_LABEL[p.method], installments: p.installments, charged: p.charged, given: null, change: 0 },
       note: note.trim(),
     } as Receipt);
@@ -459,7 +594,6 @@ export default function PdvPage() {
     void load().then(() => setTick((t) => t + 1));
   };
 
-  // boleto: o operador conclui a venda e o pedido segue pendente (estoque reservado) ate o pagamento
   const onAsaasKeep = (msg: string) => {
     setAsaasCharge(null);
     idem.current = newSaleKey();
@@ -480,11 +614,27 @@ export default function PdvPage() {
     if (!storeId || busy) return;
     if (!channel) { showError('Escolha a loja da venda.'); return; }
     if (cart.length === 0) { showError('Venda sem produto.'); return; }
-    if (disc > subtotal) { showError('Desconto maior que o subtotal.'); return; }
-    if (disc > maxD + 0.005) { showError(`Desconto acima do limite permitido (${brl(maxD)}).`); return; }
-    if (total <= 0) { showError('O total da venda deve ser maior que zero.'); return; }
-    if (!method) { showError('Escolha a forma de pagamento.'); return; }
-    if (method === 'cash' && given.trim() && givenN < total) { showError('O valor recebido é menor que o total.'); return; }
+    if (manualDisc > subtotal) { showError('Desconto maior que o subtotal.'); return; }
+    if (manualDisc > maxD + 0.005) { showError(`Desconto acima do limite permitido (${brl(maxD)}).`); return; }
+    if (preTotal <= 0 || total <= 0) { showError('O total da venda deve ser maior que zero.'); return; }
+    if (computedPayments.length === 0) { showError('Escolha a forma de pagamento.'); return; }
+
+    for (const cp of computedPayments) {
+      if (cp.gross <= 0) { showError('Informe o valor de todas as linhas de pagamento.'); return; }
+      if (cp.netAmount <= 0) { showError('O desconto do meio deixou uma parcela zerada.'); return; }
+      if (cp.pickedOpt?.blocked) { showError(`Parcelamento em ${cp.instValid}x abaixo da parcela mínima.`); return; }
+      if (cp.method === 'cash' && cp.cashGiven.trim() && cp.givenN < cp.netAmount) {
+        showError('O valor recebido em dinheiro é menor que o valor a pagar nesse meio.');
+        return;
+      }
+    }
+    if (Math.abs(grossRemaining) >= 0.01) {
+      showError(grossRemaining > 0
+        ? `Falta alocar ${brl(grossRemaining)} nas formas de pagamento.`
+        : `A soma dos pagamentos excede o total em ${brl(Math.abs(grossRemaining))}.`);
+      return;
+    }
+
     for (const l of cart) {
       const v = variantById.get(l.variantId);
       if (!v) { showError('Produto removido. Refaça a venda.'); return; }
@@ -510,15 +660,20 @@ export default function PdvPage() {
         storeId,
         customerId: customer?.id ?? null,
         items: cart.map((l) => ({ variant_id: l.variantId, qty: l.qty, unit_price: l.price, discount: 0 })),
-        discount: disc,
+        discount: manualDisc,
+        autoDiscount: autoDiscountActive,
         shipping: ship,
-        payments: [{
-          method, amount: total, installments: method === 'credit' ? inst : 1,
-          ...(method === 'cash' ? { cash_given: givenN > 0 ? givenN : total } : {}),
-        }],
+        payments: computedPayments.map((cp) => ({
+          method: cp.method as PdvMethod,
+          amount: cp.gross,
+          installments: cp.method === 'credit' ? cp.instValid : 1,
+          preview_method_discount: cp.methodDisc,
+          ...(cp.method === 'cash' ? { cash_given: cp.givenN > 0 ? cp.givenN : cp.netAmount } : {}),
+        })),
         sendToExpedition: toExp || ship > 0 || (shipping !== '' && freightPick != null),
         shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
-        shippingService: shipping !== '' ? (freightPick?.service ?? null) : null, shippingServiceId: shipping !== '' ? (freightPick?.serviceId ?? null) : null,
+        shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
+        shippingServiceId: shipping !== '' ? (freightPick?.serviceId ?? null) : null,
         note: saleNote,
         idemKey: idem.current,
         warehouseId: warehouse,
@@ -526,6 +681,17 @@ export default function PdvPage() {
         origin,
       });
       const company = await companyBriefCached(storeId);
+      const serverMdisc = Number(res.method_discount_total ?? methodDiscTotal);
+      const finalDisc = r2(manualDisc + serverMdisc);
+      const finalTotal = Number(res.total ?? total);
+      const finalInterest = Number(res.interest_total || 0);
+      const payLabel = computedPayments.length === 1
+        ? METHOD_LABEL[computedPayments[0].method]
+        : computedPayments.map((p) => `${METHOD_LABEL[p.method]} (${brl(p.charged)})`).join(' + ');
+      const totalGiven = computedPayments.some((p) => p.method === 'cash')
+        ? r2(computedPayments.reduce((s, p) => s + (p.method === 'cash' ? (p.givenN > 0 ? p.givenN : p.netAmount) : 0), 0))
+        : null;
+
       setDone({
         number: res.number,
         date: new Date(),
@@ -536,11 +702,12 @@ export default function PdvPage() {
             ? { name: pendingCust.name, phone: pendingCust.phone || null, document: pendingCust.document || null }
             : null,
         items: cart.map((l) => ({ name: l.name, sku: l.sku, qty: l.qty, unit: l.price })),
-        subtotal, discount: disc, shipping: ship, total, interest: Number(res.interest_total || 0),
+        subtotal, discount: finalDisc, shipping: ship, total: finalTotal, interest: finalInterest,
         payment: {
-          label: METHOD_LABEL[method], installments: method === 'credit' ? inst : 1,
-          charged: total + Number(res.interest_total || 0),
-          given: method === 'cash' ? (givenN > 0 ? givenN : total) : null,
+          label: payLabel,
+          installments: computedPayments.length === 1 && computedPayments[0].method === 'credit' ? computedPayments[0].instValid : 1,
+          charged: r2(finalTotal + finalInterest),
+          given: totalGiven,
           change: Number(res.change_amount || 0),
         },
         note: note.trim(),
@@ -576,7 +743,7 @@ export default function PdvPage() {
 
   if (!can('pedidos', 'editar')) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-slate-500 dark:border-slate-700 dark:bg-slate-800/50">
+      <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-10 text-center text-[color:var(--sll-b-tx-400)]">
         Seu perfil não tem permissão para registrar vendas.
       </div>
     );
@@ -589,19 +756,19 @@ export default function PdvPage() {
     <Card title="Cliente">
       {customer ? (
         <>
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3 py-2">
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-slate-800 dark:text-white">{customer.name}</p>
-            <p className="text-[11px] text-slate-500">{[customer.document, customer.phone].filter(Boolean).join(' · ') || 'Sem documento ou telefone'}</p>
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3 py-2">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-[color:var(--sll-p-text)]">{customer.name}</p>
+              <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{[customer.document, customer.phone].filter(Boolean).join(' · ') || 'Sem documento ou telefone'}</p>
+            </div>
+            <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn}><X size={14} /></button>
           </div>
-          <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn}><X size={14} /></button>
-        </div>
-        {storeId && <PdvCustomerAddress storeId={storeId} customerId={customer.id} onZip={setCustZip} />}
+          {storeId && <PdvCustomerAddress storeId={storeId} customerId={customer.id} onZip={setCustZip} />}
         </>
       ) : pendingCust ? (
         <div className="flex items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 dark:bg-amber-950/30">
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-slate-800 dark:text-white">{pendingCust.name}</p>
+            <p className="truncate text-sm font-bold text-[color:var(--sll-p-text)]">{pendingCust.name}</p>
             <p className="text-[11px] text-amber-700 dark:text-amber-300">Cliente novo: os dados seguem com a venda</p>
           </div>
           <button type="button" title="Remover" onClick={() => setPendingCust(null)} className={qtyBtn}><X size={14} /></button>
@@ -633,12 +800,12 @@ export default function PdvPage() {
             </button>
           </div>
           {hits.length > 0 && (
-            <ul className="max-h-40 divide-y divide-slate-100 overflow-auto rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
+            <ul className="max-h-40 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto rounded-xl border border-[color:var(--sll-b-bd-200)]">
               {hits.map((h) => (
                 <li key={h.id}>
-                  <button type="button" onClick={() => { setCustomer(h); setHits([]); setCustTerm(''); }} className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
+                  <button type="button" onClick={() => { setCustomer(h); setHits([]); setCustTerm(''); }} className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-[color:var(--sll-b-bg-100)]">
                     <span className="truncate font-semibold">{h.name}</span>
-                    <span className="shrink-0 text-[11px] text-slate-400">{[h.document, h.phone].filter(Boolean).join(' · ')}</span>
+                    <span className="shrink-0 text-[11px] text-[color:var(--sll-b-tx-400)]">{[h.document, h.phone].filter(Boolean).join(' · ')}</span>
                   </button>
                 </li>
               ))}
@@ -655,7 +822,7 @@ export default function PdvPage() {
         <SllSearch value={search} onChange={setSearch} placeholder="Produto, categoria, variação ou SKU..." />
       </div>
       {showList && (
-        <ul className={cn('divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700', 'max-h-60 overflow-auto')}>
+        <ul className="max-h-60 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto rounded-xl border border-[color:var(--sll-b-bd-200)]">
           {list.slice(0, limit).map((p) => {
             const vs = variants.get(p.id) ?? [];
             const multi = hasRealVariants(vs);
@@ -665,18 +832,18 @@ export default function PdvPage() {
               <Fragment key={p.id}>
                 <li>
                   <div
-                    className={cn('flex items-center gap-3 px-3 py-2', multi && 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800')}
+                    className={cn('flex items-center gap-3 px-3 py-2', multi && 'cursor-pointer hover:bg-[color:var(--sll-b-bg-100)]')}
                     onClick={multi ? () => toggleOpen(p.id) : undefined}
                   >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
-                      {((!multi && vs[0]?.image_url) || p.image_url) ? <img src={((!multi && vs[0]?.image_url) || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={16} className="text-slate-400" />}
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                      {((!multi && vs[0]?.image_url) || p.image_url) ? <img src={((!multi && vs[0]?.image_url) || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={16} className="text-[color:var(--sll-b-tx-400)]" />}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-slate-800 dark:text-white">{p.name}</p>
-                      {!multi && vs[0] && <p className="text-[11px] text-slate-400">{vs[0].sku} · {brl(vs[0].price ?? p.price ?? 0)}</p>}
+                      <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{p.name}</p>
+                      {!multi && vs[0] && <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{vs[0].sku} · {brl(vs[0].price ?? p.price ?? 0)}</p>}
                     </div>
-                    {mgr && <span className="hidden text-xs text-slate-500 md:block">{p.category || '-'}</span>}
-                    {multi && (isOpen ? <ChevronDown size={16} className="shrink-0 text-slate-400" /> : <ChevronRight size={16} className="shrink-0 text-slate-400" />)}
+                    {mgr && <span className="hidden text-xs text-[color:var(--sll-b-tx-400)] md:block">{p.category || '-'}</span>}
+                    {multi && (isOpen ? <ChevronDown size={16} className="shrink-0 text-[color:var(--sll-b-tx-400)]" /> : <ChevronRight size={16} className="shrink-0 text-[color:var(--sll-b-tx-400)]" />)}
                     <span className={cn('w-10 text-center font-mono text-xs font-bold', tot <= 0 && 'text-rose-600')}>{tot}</span>
                     {!multi && vs[0] && (
                       <button type="button" disabled={tot <= 0} onClick={(e) => { e.stopPropagation(); addVariant(p, vs[0]); }} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
@@ -685,13 +852,13 @@ export default function PdvPage() {
                   {isOpen && vs.map((v) => {
                     const st = stockOf(v);
                     return (
-                      <div key={v.id} className="flex items-center gap-3 bg-slate-50/70 py-2 pl-14 pr-3 dark:bg-slate-800/40">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
-                          {(v.image_url || p.image_url) ? <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={14} className="text-slate-400" />}
+                      <div key={v.id} className="flex items-center gap-3 bg-[color:var(--sll-b-bg-100)] py-2 pl-14 pr-3">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)]">
+                          {(v.image_url || p.image_url) ? <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={14} className="text-[color:var(--sll-b-tx-400)]" />}
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{variantLabel(v)}</p>
-                          <p className="text-[11px] text-slate-400">{v.sku} · {brl(v.price ?? p.price ?? 0)}</p>
+                          <p className="text-xs font-semibold text-[color:var(--sll-p-text)]">{variantLabel(v)}</p>
+                          <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{v.sku} · {brl(v.price ?? p.price ?? 0)}</p>
                         </div>
                         <span className={cn('w-10 text-center font-mono text-xs font-bold', st <= 0 && 'text-rose-600')}>{st}</span>
                         <button type="button" disabled={st <= 0} onClick={() => addVariant(p, v)} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
@@ -702,7 +869,7 @@ export default function PdvPage() {
               </Fragment>
             );
           })}
-          {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-slate-400">Nenhum produto encontrado.</li>}
+          {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum produto encontrado.</li>}
         </ul>
       )}
       {showList && list.length > limit && (
@@ -714,22 +881,22 @@ export default function PdvPage() {
   const cartBox = (
     <Card title={`Carrinho (${cart.reduce((s, l) => s + l.qty, 0)})`} grow={!mgr} className={cn(!mgr && 'flex-1')}>
       {cart.length === 0 ? (
-        <p className="py-4 text-center text-sm text-slate-400">Nenhum item. Busque um produto e clique em Adicionar.</p>
+        <p className="py-4 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum item. Busque um produto e clique em Adicionar.</p>
       ) : (
-        <ul className="divide-y divide-slate-100 dark:divide-slate-700">
+        <ul className="divide-y divide-[color:var(--sll-b-bd-200)]">
           {cart.map((l) => (
             <li key={l.variantId} className="py-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
-                      {l.image ? <img src={l.image} alt="" className="h-full w-full object-cover" /> : <Package size={14} className="text-slate-400" />}
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                      {l.image ? <img src={l.image} alt="" className="h-full w-full object-cover" /> : <Package size={14} className="text-[color:var(--sll-b-tx-400)]" />}
                     </span>
-                    <p className="text-sm font-semibold text-slate-800 dark:text-white">{l.name}</p>
+                    <p className="text-sm font-semibold text-[color:var(--sll-p-text)]">{l.name}</p>
                   </div>
-                  <p className="text-[11px] text-slate-400">{l.sku} · {brl(l.price)}</p>
+                  <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{l.sku} · {brl(l.price)}</p>
                 </div>
-                <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="cursor-pointer text-slate-400 hover:text-rose-600"><Trash2 size={15} /></button>
+                <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"><Trash2 size={15} /></button>
               </div>
               <div className="mt-1 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -751,9 +918,24 @@ export default function PdvPage() {
     <Card title="Ajustes">
       <div className="space-y-3">
         {showDisc && (
-          <SllField label={'Desconto (R$)' + (maxD !== Infinity ? ` · máx. ${brl(maxD)}` : '')}>
-            <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={discount} onChange={(e) => setDiscount(e.target.value)} />
-          </SllField>
+          <div>
+            <SllField label={'Desconto manual (R$)' + (maxD !== Infinity ? ` · máx. ${brl(maxD)}` : '')}>
+              <input
+                className={sllFieldCls}
+                inputMode="decimal"
+                placeholder="Vazio = desconto automático do meio"
+                value={discount}
+                onChange={(e) => setDiscount(e.target.value)}
+              />
+            </SllField>
+            <p className="mt-1 text-[11px] text-[color:var(--sll-b-tx-400)]">
+              {discountTrimmed === ''
+                ? 'Vazio: aplica desconto automático do meio de pagamento (se configurado).'
+                : manualDisc === 0
+                  ? 'Zero digitado: desconto automático do meio desativado nesta venda.'
+                  : 'Desconto manual ativo: substitui o desconto automático do meio.'}
+            </p>
+          </div>
         )}
         {showShip && net.contingency && (
           <SllField label="Frete (R$)">
@@ -779,7 +961,7 @@ export default function PdvPage() {
           />
         )}
         {showShip && !net.contingency && !freeShip && (
-          <div className={cn('flex items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2 text-sm')}>
+          <div className="flex items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2 text-sm">
             <span className="text-[color:var(--sll-b-tx-400)]">Frete selecionado</span>
             <strong className="text-[color:var(--sll-p-text)]">{shipping !== '' ? brl(ship) : 'Nenhum'}</strong>
           </div>
@@ -793,59 +975,209 @@ export default function PdvPage() {
     </Card>
   ) : null;
 
+  const availablePool = isSplit ? (manualMethods.length ? manualMethods : methods) : methods;
+
   const payBox = (
-    <Card title="Forma de pagamento">
+    <Card
+      title={isSplit ? `Pagamento combinado (${computedPayments.length} meios)` : 'Forma de pagamento'}
+      actions={fin && methods.length > 0 && preTotal > 0 ? (
+        <button
+          type="button"
+          onClick={addPaymentLine}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2 py-1 text-[11px] font-bold text-[color:var(--sll-b-brand)] transition hover:opacity-90"
+        >
+          <Plus size={13} /> Combinar meio
+        </button>
+      ) : undefined}
+    >
       {!fin ? (
         <div className="flex justify-center py-4"><Loader2 size={18} className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
       ) : methods.length === 0 ? (
         <p className="text-sm text-amber-700">Nenhuma forma de pagamento liberada para esta loja. Ative em Configurações › Financeiro.</p>
       ) : (
         <div className="space-y-3">
-          <div className="grid grid-cols-3 gap-2">
-            {methods.map((m) => {
-              const Icon = PAY_ICON[m] ?? CreditCard;
-              return (
-                <button
-                  key={m} type="button" onClick={() => setMethod(m)}
-                  className={cn('flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2 py-3 text-xs font-bold transition',
-                    method === m ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]' : 'border-slate-200 hover:border-[color:var(--sll-b-brand)] dark:border-slate-700')}
-                >
-                  <Icon size={26} />
-                  {METHOD_LABEL[m]}
-                </button>
-              );
-            })}
-          </div>
+          {!isSplit && computedPayments[0] && (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                {methods.map((m) => {
+                  const Icon = PAY_ICON[m] ?? CreditCard;
+                  const mPct = autoDiscountActive ? (methodDiscountPctMap.get(m) ?? 0) : 0;
+                  const active = computedPayments[0].method === m;
+                  return (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => updatePaymentLine(computedPayments[0].id, { method: m })}
+                      className={cn(
+                        'relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-2 py-3 text-xs font-bold transition',
+                        active
+                          ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                          : 'border-[color:var(--sll-b-bd-200)] text-[color:var(--sll-p-text)] hover:border-[color:var(--sll-b-brand)]',
+                      )}
+                    >
+                      {mPct > 0 && (
+                        <span className="rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-white">
+                          -{mPct}%
+                        </span>
+                      )}
+                      <Icon size={24} />
+                      <span className="text-center leading-tight">{METHOD_LABEL[m]}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-          {method === 'credit' && opts.length > 1 && (
-            <SllField label="Parcelas">
-              <select className={sllFieldCls + ' cursor-pointer'} value={inst} onChange={(e) => setInst(Number(e.target.value))}>
-                {opts.map((o) => (
-                  <option key={o.n} value={o.n} disabled={o.blocked}>
-                    {o.n}x de {brl(o.per)} {o.withInterest ? 'com juros' : 'sem juros'} · total {brl(o.total)}{o.blocked ? ' (abaixo da parcela mínima)' : ''}
-                  </option>
-                ))}
-              </select>
-            </SllField>
+              {computedPayments[0].method === 'credit' && computedPayments[0].opts.length > 1 && (
+                <SllField label="Parcelas">
+                  <select
+                    className={sllFieldCls + ' cursor-pointer'}
+                    value={computedPayments[0].instValid}
+                    onChange={(e) => updatePaymentLine(computedPayments[0].id, { installments: Number(e.target.value) })}
+                  >
+                    {computedPayments[0].opts.map((o) => (
+                      <option key={o.n} value={o.n} disabled={o.blocked}>
+                        {o.n}x de {brl(o.per)} {o.withInterest ? 'com juros' : 'sem juros'} · total {brl(o.total)}{o.blocked ? ' (abaixo da parcela mínima)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </SllField>
+              )}
+
+              {computedPayments[0].method === 'cash' && (
+                <SllField label="Valor recebido (R$)">
+                  <input
+                    className={sllFieldCls + ' !py-2 text-right font-mono !text-3xl font-extrabold text-emerald-600 dark:text-emerald-400'}
+                    inputMode="decimal"
+                    placeholder={total > 0 ? String(total).replace('.', ',') : '0,00'}
+                    value={computedPayments[0].cashGiven}
+                    onChange={(e) => updatePaymentLine(computedPayments[0].id, { cashGiven: e.target.value })}
+                  />
+                </SllField>
+              )}
+
+              {useAsaas && (
+                <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-400)]">
+                  Cobrança pelo Asaas: ao finalizar, o estoque é reservado e {singleMethod === 'pix' ? 'o QR Pix' : singleMethod === 'boleto' ? 'o boleto' : 'o link de pagamento'} aparece na tela. O pedido é baixado sozinho quando o pagamento confirmar.
+                </p>
+              )}
+              {singleMethod === 'pix' && !useAsaas && storeId && channel && total > 0 && (
+                <PdvPixQr storeId={storeId} channel={channel} amount={total} />
+              )}
+            </>
           )}
 
-          {method === 'cash' && (
-            <SllField label="Valor recebido (R$)">
-              <input
-                className={sllFieldCls + ' !py-2 text-right font-mono !text-3xl font-extrabold text-emerald-600 dark:text-emerald-400'}
-                inputMode="decimal" placeholder={total > 0 ? String(total).replace('.', ',') : '0,00'}
-                value={given} onChange={(e) => setGiven(e.target.value)}
-              />
-            </SllField>
-          )}
+          {isSplit && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-xs">
+                <span className="text-[color:var(--sll-b-tx-400)]">Coberto: <strong className="font-mono text-[color:var(--sll-p-text)]">{brl(grossAllocated)}</strong></span>
+                {Math.abs(grossRemaining) < 0.01 ? (
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400">Valor fechado</span>
+                ) : grossRemaining > 0 ? (
+                  <span className="font-bold text-amber-600 dark:text-amber-400">Falta: <span className="font-mono">{brl(grossRemaining)}</span></span>
+                ) : (
+                  <span className="font-bold text-rose-600">Excesso: <span className="font-mono">{brl(Math.abs(grossRemaining))}</span></span>
+                )}
+              </div>
 
-          {useAsaas && (
-            <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-400)]">
-              Cobrança pelo Asaas: ao finalizar, o estoque é reservado e {method === 'pix' ? 'o QR Pix' : method === 'boleto' ? 'o boleto' : 'o link de pagamento'} aparece na tela. O pedido é baixado sozinho quando o pagamento confirmar.
-            </p>
-          )}
-          {method === 'pix' && !useAsaas && storeId && channel && total > 0 && (
-            <PdvPixQr storeId={storeId} channel={channel} amount={total} />
+              {computedPayments.map((cp, idx) => (
+                <div key={cp.id} className="space-y-2 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-[color:var(--sll-b-tx-400)]">
+                      Pagamento #{idx + 1}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {grossRemaining > 0.009 && (
+                        <button
+                          type="button"
+                          onClick={() => fillRemainingOnLine(cp.id)}
+                          className="cursor-pointer rounded-md bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]"
+                        >
+                          Completar restante
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        title="Remover pagamento"
+                        onClick={() => removePaymentLine(cp.id)}
+                        className="cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-[1fr_7.5rem] gap-2">
+                    <select
+                      className={sllFieldCls + ' cursor-pointer !text-xs'}
+                      value={cp.method}
+                      onChange={(e) => updatePaymentLine(cp.id, { method: e.target.value as FinMethodKey })}
+                    >
+                      {availablePool.map((m) => {
+                        const dPct = autoDiscountActive ? (methodDiscountPctMap.get(m) ?? 0) : 0;
+                        return (
+                          <option key={m} value={m}>
+                            {METHOD_LABEL[m]}{dPct > 0 ? ` (-${dPct}%)` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <input
+                      className={sllFieldCls + ' text-right font-mono !text-sm font-bold'}
+                      inputMode="decimal"
+                      placeholder="0,00"
+                      value={cp.amount}
+                      onChange={(e) => updatePaymentLine(cp.id, { amount: e.target.value })}
+                    />
+                  </div>
+
+                  {cp.method === 'credit' && cp.opts.length > 1 && (
+                    <select
+                      className={sllFieldCls + ' cursor-pointer !text-xs'}
+                      value={cp.instValid}
+                      onChange={(e) => updatePaymentLine(cp.id, { installments: Number(e.target.value) })}
+                    >
+                      {cp.opts.map((o) => (
+                        <option key={o.n} value={o.n} disabled={o.blocked}>
+                          {o.n}x de {brl(o.per)} {o.withInterest ? 'c/ juros' : 's/ juros'} · {brl(o.total)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  {cp.method === 'cash' && (
+                    <div className="flex items-center gap-2">
+                      <span className="shrink-0 text-[11px] text-[color:var(--sll-b-tx-400)]">Recebido:</span>
+                      <input
+                        className={sllFieldCls + ' text-right font-mono !text-xs font-bold'}
+                        inputMode="decimal"
+                        placeholder={fmtInputMoney(cp.netAmount) || '0,00'}
+                        value={cp.cashGiven}
+                        onChange={(e) => updatePaymentLine(cp.id, { cashGiven: e.target.value })}
+                      />
+                    </div>
+                  )}
+
+                  {(cp.methodDisc > 0 || cp.interest > 0 || cp.change > 0) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--sll-b-bd-200)] pt-1.5 text-[11px]">
+                      {cp.methodDisc > 0 && (
+                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                          Desc. meio ({cp.pct}% s/ mercadoria): -{brl(cp.methodDisc)}
+                        </span>
+                      )}
+                      {cp.interest > 0 && (
+                        <span className="text-[color:var(--sll-b-tx-400)]">Juros: +{brl(cp.interest)}</span>
+                      )}
+                      {cp.change > 0 && (
+                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">Troco: {brl(cp.change)}</span>
+                      )}
+                      <span className="ml-auto font-mono font-bold text-[color:var(--sll-p-text)]">
+                        Líquido: {brl(cp.charged)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
@@ -856,13 +1188,23 @@ export default function PdvPage() {
     <Card title="Total">
       <div className="rounded-xl bg-emerald-50 px-4 py-3 text-right dark:bg-emerald-950/30">
         <p className="font-mono text-4xl font-black leading-tight text-emerald-600 dark:text-emerald-400">{brl(charged)}</p>
-        {picked && inst > 1 && <p className="text-xs text-slate-500">{inst}x de {brl(picked.per)}</p>}
+        {!isSplit && computedPayments[0]?.pickedOpt && computedPayments[0].instValid > 1 && (
+          <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+            {computedPayments[0].instValid}x de {brl(computedPayments[0].pickedOpt.per)}
+          </p>
+        )}
       </div>
       <dl className="mt-2 space-y-1 text-sm">
-        <div className="flex justify-between"><dt className="text-slate-500">Subtotal</dt><dd className="font-mono">{brl(subtotal)}</dd></div>
-        {disc > 0 && <div className="flex justify-between"><dt className="text-slate-500">Desconto</dt><dd className="font-mono text-emerald-600">- {brl(disc)}</dd></div>}
-        {ship > 0 && <div className="flex justify-between"><dt className="text-slate-500">Frete</dt><dd className="font-mono">{brl(ship)}</dd></div>}
-        {interest > 0 && <div className="flex justify-between"><dt className="text-slate-500">Juros do parcelamento</dt><dd className="font-mono">{brl(interest)}</dd></div>}
+        <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Subtotal</dt><dd className="font-mono">{brl(subtotal)}</dd></div>
+        {manualDisc > 0 && <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Desconto manual</dt><dd className="font-mono text-emerald-600">- {brl(manualDisc)}</dd></div>}
+        {methodDiscTotal > 0 && (
+          <div className="flex justify-between">
+            <dt className="text-[color:var(--sll-b-tx-400)]">Desconto por meio</dt>
+            <dd className="font-mono text-emerald-600">- {brl(methodDiscTotal)}</dd>
+          </div>
+        )}
+        {ship > 0 && <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Frete</dt><dd className="font-mono">{brl(ship)}</dd></div>}
+        {interest > 0 && <div className="flex justify-between"><dt className="text-[color:var(--sll-b-tx-400)]">Juros do parcelamento</dt><dd className="font-mono">{brl(interest)}</dd></div>}
       </dl>
       {change > 0 && (
         <div className="mt-2 flex items-baseline justify-between rounded-xl bg-emerald-50 px-4 py-2 dark:bg-emerald-950/30">
@@ -871,7 +1213,7 @@ export default function PdvPage() {
         </div>
       )}
       {mgr && (
-        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
+        <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs font-medium text-[color:var(--sll-b-tx-300)]">
           <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" checked={toExp} onChange={(e) => setToExp(e.target.checked)} />
           Enviar para a Expedição (retirada ou entrega depois)
         </label>
@@ -889,14 +1231,14 @@ export default function PdvPage() {
     <PdvChannelPicker
       storeId={storeId} channel={channel} origin={origin} disabled={busy}
       onChannelChange={(c, w) => {
-          setChannel(c); setWarehouse(w);
-          try {
-            if (storeId) {
-              localStorage.setItem('sll_pdv_channel:' + storeId, c);
-              window.dispatchEvent(new Event('sll-pdv-channel'));
-            }
-          } catch { /* sem acesso ao storage */ }
-        }}
+        setChannel(c); setWarehouse(w);
+        try {
+          if (storeId) {
+            localStorage.setItem('sll_pdv_channel:' + storeId, c);
+            window.dispatchEvent(new Event('sll-pdv-channel'));
+          }
+        } catch { /* sem acesso ao storage */ }
+      }}
       onOriginChange={setOrigin}
     />
   ) : null;
@@ -921,7 +1263,7 @@ export default function PdvPage() {
         </div>
       ) : (
         <div className="flex justify-end">
-          <button type="button" onClick={() => net.setManual(true)} className="cursor-pointer text-[11px] font-medium text-slate-400 hover:text-[color:var(--sll-b-brand)]">
+          <button type="button" onClick={() => net.setManual(true)} className="cursor-pointer text-[11px] font-medium text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-b-brand)]">
             Internet instável? Usar modo offline
           </button>
         </div>
@@ -964,7 +1306,7 @@ export default function PdvPage() {
         )}
       >
         {done && (
-          <div className="space-y-1 text-sm text-slate-700 dark:text-slate-200">
+          <div className="space-y-1 text-sm text-[color:var(--sll-p-text)]">
             {doneInfo?.queued ? (
               <p>Venda <strong>{doneInfo.provisional ?? 'pendente'}</strong> guardada neste aparelho. O pedido e a baixa de estoque são criados quando a conexão voltar.</p>
             ) : (

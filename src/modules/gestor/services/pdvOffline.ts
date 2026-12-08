@@ -41,9 +41,10 @@ export interface OfflineSaleInput {
   newCustomer?: NewCustomer | null;
   items: { variant_id: string; qty: number; unit_price: number; discount?: number }[];
   discount?: number;
+  autoDiscount?: boolean;
   shipping?: number;
   freeShipping?: boolean;
-  payments: { method: string; amount: number; installments?: number; cash_given?: number }[];
+  payments: { method: string; amount: number; installments?: number; cash_given?: number; preview_method_discount?: number }[];
   sendToExpedition?: boolean; shippingProvider?: string | null; shippingService?: string | null; shippingServiceId?: number | null;
   sellerId?: string | null;
   warehouseId?: string | null;
@@ -265,6 +266,7 @@ export function queueSale(i: OfflineSaleInput): Promise<QueueItem> {
     p_note: i.note ?? null,
     p_idem: id,
     p_channel: i.channel || 'pdv',
+    p_auto_discount: i.autoDiscount ?? false,
     p_sold_at: soldAt,
     p_offline_ref: provisional,
   }), { origin: i.origin ?? null, provisional, customer: i.customerId ? null : cleanCustomer(i.newCustomer) }, i.idem);
