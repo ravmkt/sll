@@ -94,6 +94,8 @@ function PageLoader() {
 
 function AppRoutes() {
   const { user, loading } = useAuth();
+  const { pathname } = useLocation();
+  const isPdvRoute = pathname.startsWith('/dashboard/modules/pdv') || pathname.startsWith('/dashboard/modules/gestor/pdv');
 
   if (loading) {
     return <PageLoader />;
@@ -104,7 +106,7 @@ function AppRoutes() {
       {/* Modal de Onboarding: só aparece se needsOnboarding for true */}
       {user && <HideForSeller><OnboardingModal /></HideForSeller>}
       {user && <HideForSeller><CommentAlertModal /></HideForSeller>}
-      {user && <HideForSeller><NoahChatWidget /></HideForSeller>}
+      {user && !isPdvRoute && <HideForSeller><NoahChatWidget /></HideForSeller>}
       {user && <HideForSeller><GlobalTrialBanner /></HideForSeller>}
       {user && <HideForSeller><TrialExpiredModal /></HideForSeller>}
 
