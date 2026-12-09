@@ -691,6 +691,10 @@ export default function PdvPage() {
     if (!storeId || busy) return;
     if (!channel) { showError('Escolha a loja da venda.'); return; }
     if (cart.length === 0) { showError('Venda sem produto.'); return; }
+    if (showShip && !net.contingency && !freeShip && !freightPick) {
+      showError('Selecione uma opção de frete ou retirada antes de finalizar a venda.');
+      return;
+    }
     if (manualDisc > subtotal) { showError('Desconto maior que o subtotal.'); return; }
     if (manualDisc > maxD + 0.005) { showError(`Desconto acima do limite permitido (${brl(maxD)}).`); return; }
     if (preTotal <= 0 || total <= 0) { showError('O total da venda deve ser maior que zero.'); return; }

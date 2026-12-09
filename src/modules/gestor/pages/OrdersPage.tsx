@@ -80,12 +80,21 @@ const ORIGIN_META: Record<string, { label: string; cls: string }> = {
 };
 
 function OriginCell({ r }: { r: Row }) {
+  const srcMod = String(r.source_module ?? '').trim().toLowerCase();
   const rawOrigin = String(pick(r, 'origin', 'sale_origin') ?? '').trim().toLowerCase();
   const ch = String(r.channel ?? '').trim().toLowerCase();
   const isPdv = ch === 'pdv' || ch.startsWith('pdv-') || ch.startsWith('pdv ');
-  const key = rawOrigin || (!isPdv && ch ? 'online' : 'balcao');
+
+  const fromModule =
+    srcMod === 'pdv_live' ? 'live'
+    : srcMod === 'pdv_whatsapp' ? 'whatsapp'
+    : srcMod === 'pdv_evento' ? 'evento'
+    : srcMod === 'pdv' ? 'balcao'
+    : '';
+
+  const key = fromModule || rawOrigin || (!isPdv && ch ? 'online' : 'balcao');
   const meta = ORIGIN_META[key] ?? {
-    label: rawOrigin ? rawOrigin.charAt(0).toUpperCase() + rawOrigin.slice(1) : 'Balcão',
+    label: key ? key.charAt(0).toUpperCase() + key.slice(1) : 'Balcão',
     cls: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/25',
   };
 
