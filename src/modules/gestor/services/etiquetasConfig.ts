@@ -156,7 +156,7 @@ function normalizeTemplate(raw: any): LabelTemplate {
 }
 
 export async function listLabelTemplates(storeId: string): Promise<LabelTemplate[]> {
-  await sb.rpc('gestor_label_templates_seed', { p_store: storeId }).catch(() => undefined);
+  try { await sb.rpc('gestor_label_templates_seed', { p_store: storeId }); } catch { /* ignora */ }
   const { data, error } = await sb
     .from('gestor_label_templates')
     .select('*')
