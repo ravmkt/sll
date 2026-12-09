@@ -25,8 +25,6 @@ type Form = {
   typeId: string;
   scope: TeamScope;
   commission: string;
-  commIncludeFreight: boolean;
-  commIgnoreDiscount: boolean;
   maxDiscount: string;
   active: boolean;
   permissions: TeamPermissions;
@@ -40,8 +38,6 @@ const EMPTY: Form = {
   typeId: '',
   scope: 'all',
   commission: '',
-  commIncludeFreight: false,
-  commIgnoreDiscount: false,
   maxDiscount: '',
   active: true,
   permissions: {},
@@ -57,44 +53,6 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
       <h3 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</h3>
       {children}
     </section>
-  );
-}
-
-function ToggleSwitch({
-  label,
-  hint,
-  checked,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  checked: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      onClick={() => onChange(!checked)}
-      className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-left transition-colors hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-900/40"
-    >
-      <div className="min-w-0">
-        <p className="truncate text-xs font-bold text-slate-800 dark:text-slate-100">{label}</p>
-        <p className="truncate text-[11px] text-slate-500">{hint}</p>
-      </div>
-      <span
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-          checked ? 'bg-[color:var(--sll-b-brand)]' : 'bg-slate-300 dark:bg-slate-600'
-        }`}
-      >
-        <span
-          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
-            checked ? 'translate-x-4.5' : 'translate-x-1'
-          }`}
-        />
-      </span>
-    </button>
   );
 }
 
@@ -215,8 +173,6 @@ export default function TeamPage() {
       typeId: effTypeId(m),
       scope: m.scope,
       commission: m.commission_pct == null ? '' : String(m.commission_pct),
-      commIncludeFreight: sRule?.commission_include_freight === true,
-      commIgnoreDiscount: sRule?.commission_discount_mode === 'full',
       maxDiscount: sRule?.discount_max_pct == null ? '' : String(sRule.discount_max_pct),
       active: m.active,
       permissions: clonePerms(m.permissions || {}),
@@ -247,7 +203,7 @@ export default function TeamPage() {
     const typeId = isAdminSel ? null : form.typeId;
     setSaving(true);
     try {
-      const applySellerRules = async (targetUserId: string, fallbackMemberId?: string) => {
+      const applySellerDiscountRule = async (targetUserId: string, fallbackMemberId?: string) => {
         if (role !== 'vendedor') return;
         const latestRules = await listSellerRules(storeId).catch(() => [] as SellerRule[]);
         const ruleHit = latestRules.find((r) => r.user_id === targetUserId || (fallbackMemberId && r.member_id === fallbackMemberId));
@@ -261,8 +217,8 @@ export default function TeamPage() {
           shipping_mode: ruleHit?.shipping_mode ?? null,
           free_shipping_allowed: ruleHit?.free_shipping_allowed ?? null,
           note_enabled: ruleHit?.note_enabled ?? null,
-          commission_discount_mode: form.commIgnoreDiscount ? 'full' : 'discounted',
-          commission_include_freight: form.commIncludeFreight,
+          commission_discount_mode: null,
+          commission_include_freight: null,
         });
       };
 
@@ -279,9 +235,9 @@ export default function TeamPage() {
           try { await setMemberType(storeId, res.user_id, typeId); }
           catch (e) { showError('Usuário criado, mas o tipo não foi gravado: ' + (e as Error).message); }
         }
-        if (res?.user_id && role === 'vendedor') {
-          try { await applySellerRules(res.user_id); }
-          catch (e) { showError('Usuário criado, mas as regras individuais não foram gravadas: ' + (e as Error).message); }
+        if (res?.user_id && role === 'vendedor' && maxDiscount !== null) {
+          try { await applySellerDiscountRule(res.user_id); }
+          catch (e) { showError('Usuário criado, mas o desconto máximo não foi gravado: ' + (e as Error).message); }
         }
         setOpen(false);
         setCreds({ title: 'Usuário criado', email, password: form.password });
@@ -292,7 +248,7 @@ export default function TeamPage() {
         });
         await setMemberType(storeId, editing.user_id, typeId);
         if (role === 'vendedor') {
-          await applySellerRules(editing.user_id, editing.id);
+          await applySellerDiscountRule(editing.user_id, editing.id);
         }
         showSuccess('Usuário atualizado.');
         setOpen(false);
@@ -496,69 +452,43 @@ export default function TeamPage() {
 
           {/* 3. CONFIGURACOES */}
           <Card title="Configurações">
-            <div className="space-y-3">
-              {/* Linha 1: O que enxerga + Desconto máximo */}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <SllField label="O que enxerga">
-                  <select className={sllFieldCls + ' cursor-pointer'} value={form.scope} disabled={isAdminSel} onChange={(e) => set('scope', e.target.value as TeamScope)}>
-                    <option value="all">Todos os registros da loja</option>
-                    <option value="own">Apenas os próprios</option>
-                  </select>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SllField label="O que enxerga">
+                <select className={sllFieldCls + ' cursor-pointer'} value={form.scope} disabled={isAdminSel} onChange={(e) => set('scope', e.target.value as TeamScope)}>
+                  <option value="all">Todos os registros da loja</option>
+                  <option value="own">Apenas os próprios</option>
+                </select>
+              </SllField>
+
+              {isSellerSel && (
+                <SllField label="Desconto máximo no PDV (%)">
+                  <input
+                    className={sllFieldCls}
+                    inputMode="decimal"
+                    placeholder="Herdar do PDV"
+                    value={form.maxDiscount}
+                    onChange={(e) => set('maxDiscount', e.target.value)}
+                  />
+                  <span className="mt-1 block text-[11px] text-slate-400">
+                    Sobrescreve o limite geral do PDV. Vazio herda da loja.
+                  </span>
                 </SllField>
-
-                {isSellerSel && (
-                  <SllField label="Desconto máximo no PDV (%)">
-                    <input
-                      className={sllFieldCls}
-                      inputMode="decimal"
-                      placeholder="Herdar do PDV"
-                      value={form.maxDiscount}
-                      onChange={(e) => set('maxDiscount', e.target.value)}
-                    />
-                    <span className="mt-1 block text-[11px] text-slate-400">
-                      Sobrescreve o limite geral do PDV. Vazio herda da loja.
-                    </span>
-                  </SllField>
-                )}
-              </div>
-
-              {/* Linha 2: Comissão + dois seletores (Frete da comissão e Ignorar desconto) */}
-              {(showCommission || isSellerSel) && (
-                <div className="grid gap-3 sm:grid-cols-[11rem_1fr]">
-                  {showCommission && (
-                    <SllField label="Comissão (%)">
-                      <input
-                        className={sllFieldCls}
-                        inputMode="decimal"
-                        placeholder="Ex.: 20"
-                        value={form.commission}
-                        onChange={(e) => set('commission', e.target.value)}
-                      />
-                    </SllField>
-                  )}
-
-                  {isSellerSel && (
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      <ToggleSwitch
-                        label="Frete na comissão"
-                        hint={form.commIncludeFreight ? 'Considera o frete' : 'Não considera o frete'}
-                        checked={form.commIncludeFreight}
-                        onChange={(v) => set('commIncludeFreight', v)}
-                      />
-                      <ToggleSwitch
-                        label="Desconto (valor cheio)"
-                        hint={form.commIgnoreDiscount ? 'Ignora o desconto' : 'Desconsidera (valor líquido)'}
-                        checked={form.commIgnoreDiscount}
-                        onChange={(v) => set('commIgnoreDiscount', v)}
-                      />
-                    </div>
-                  )}
-                </div>
               )}
 
-              {/* Linha 3: Usuário ativo */}
+              {showCommission && (
+                <SllField label="Comissão (%)">
+                  <input
+                    className={sllFieldCls}
+                    inputMode="decimal"
+                    placeholder="Ex.: 20"
+                    value={form.commission}
+                    onChange={(e) => set('commission', e.target.value)}
+                  />
+                </SllField>
+              )}
+
               {editing && (
-                <label className="flex cursor-pointer items-center gap-2 pt-1 text-sm">
+                <label className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm">
                   <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" checked={form.active} onChange={(e) => set('active', e.target.checked)} />
                   Usuário ativo (desmarque para bloquear o acesso)
                 </label>

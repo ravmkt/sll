@@ -7,7 +7,7 @@ const sb: any = supabase;
 
 export type CustomerField = 'name' | 'cpf' | 'whatsapp';
 export interface ShippingOption { label: string; value: number }
-export type CommissionBase = 'items' | 'items_net' | 'order_total';
+export type CommissionBase = 'items' | 'items_net' | 'order_total' | 'items_plus_freight' | 'items_net_plus_freight';
 export type CommissionOnCancel = 'reverse' | 'keep';
 
 export interface PdvRules {
