@@ -154,6 +154,7 @@ export default function PdvFreightQuote({ storeId, channel, items, orderSubtotal
   const [estimatedItems, setEstimatedItems] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [cityLabel, setCityLabel] = useState<string | null>(null);
 
   const pickedRef = useRef<string | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -267,6 +268,40 @@ export default function PdvFreightQuote({ storeId, channel, items, orderSubtotal
   const presetDigits = (presetZip ?? '').replace(/\D/g, '').slice(0, 8);
   const autoRef = useRef('');
 
+  // Busca cidade e estado do CEP digitado (ViaCEP com fallback BrasilAPI)
+  useEffect(() => {
+    if (zipDigits.length !== 8) {
+      setCityLabel(null);
+      return;
+    }
+    let cancelled = false;
+    const resolveCity = async () => {
+      try {
+        const res = await fetch(`https://viacep.com.br/ws/${zipDigits}/json/`);
+        if (res.ok) {
+          const d = await res.json();
+          if (!d?.erro && d?.localidade && d?.uf) {
+            if (!cancelled) setCityLabel(`${d.localidade} - ${d.uf}`);
+            return;
+          }
+        }
+      } catch { /* tenta fallback */ }
+      try {
+        const res2 = await fetch(`https://brasilapi.com.br/api/cep/v1/${zipDigits}`);
+        if (res2.ok) {
+          const d2 = await res2.json();
+          if (d2?.city && d2?.state) {
+            if (!cancelled) setCityLabel(`${d2.city} - ${d2.state}`);
+            return;
+          }
+        }
+      } catch { /* ignora erro de rede */ }
+      if (!cancelled) setCityLabel(null);
+    };
+    void resolveCity();
+    return () => { cancelled = true; };
+  }, [zipDigits]);
+
   // CEP do cliente: preenche o campo
   useEffect(() => {
     if (presetDigits.length === 8) setZip(maskZip(presetDigits));
@@ -308,6 +343,10 @@ export default function PdvFreightQuote({ storeId, channel, items, orderSubtotal
           {loading ? <Loader2 size={15} className="animate-spin" /> : <Truck size={15} />} Cotar
         </button>
       </div>
+
+      {cityLabel && (
+        <p className="px-1 text-[11px] text-[color:var(--sll-b-tx-400)]">{cityLabel}</p>
+      )}
 
       {items.length === 0 && <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">Adicione produtos ao carrinho para cotar.</p>}
       {err && <p className="text-xs text-rose-600">{err}</p>}
