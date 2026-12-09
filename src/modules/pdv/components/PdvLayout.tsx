@@ -244,8 +244,13 @@ function Inner() {
   const pdvRules = usePdvRules(pdvStoreId);
   const hasAccess = !loading && !error && !!access && access.active !== false;
   // Comissão: o gestor sempre vê; o vendedor só se o gestor liberou o relatório
+  const hasArea = (i: Item) =>
+    isManager ||
+    can(i.area, i.act) ||
+    ['ver', 'criar', 'editar', 'excluir', 'exportar'].some((a) => can(i.area, a)) ||
+    (i.area === 'produtos' && ['ver', 'criar', 'editar', 'excluir', 'exportar'].some((a) => can('estoque', a)));
   const showItem = (i: Item) => i.to !== `${PDV_BASE}/comissao` || isManager || !!pdvRules.rules.seller_report_visible;
-  const visible = ITEMS.filter((i) => can(i.area, i.act) && showItem(i));
+  const visible = ITEMS.filter((i) => hasArea(i) && showItem(i));
   const wrapStyle = { paddingTop: 'calc(var(--trial-h, 0px) + var(--notice-h, 0px))' };
   const doSignOut = () => { void signOut(); };
 
@@ -268,10 +273,8 @@ function Inner() {
     );
   }
 
-  // Mesma tela do vendedor; o gestor enxerga todos os itens liberados
-  const sellerItems = isManager
-    ? visible
-    : ITEMS.filter((i) => SELLER_TO.has(i.to) && (can(i.area, i.act) || can(i.area, 'editar')) && showItem(i));
+  // Mesma barra superior guiada pelas permissoes do usuario (gestor ou vendedor)
+  const sellerItems = visible;
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100" style={wrapStyle}>
       <ForcePasswordChange />

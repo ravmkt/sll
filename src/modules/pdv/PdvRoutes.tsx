@@ -13,7 +13,12 @@ import CommissionPage from './pages/CommissionPage';
 
 function Need({ area, action, children }: { area: string; action: string; children: ReactNode }) {
   const { can } = useGestorAccess();
-  if (can(area, action)) return <>{children}</>;
+  const allowed =
+    can(area, action) ||
+    (action === 'ver' &&
+      (['ver', 'criar', 'editar', 'excluir', 'exportar'].some((a) => can(area, a)) ||
+        (area === 'produtos' && ['ver', 'criar', 'editar', 'excluir', 'exportar'].some((a) => can('estoque', a)))));
+  if (allowed) return <>{children}</>;
   return (
     <div className="mx-auto mt-16 max-w-md rounded-xl border border-slate-200 bg-white p-8 text-center dark:border-slate-700 dark:bg-slate-800/50">
       <ShieldOff className="mx-auto mb-3 h-8 w-8 text-slate-400" />
