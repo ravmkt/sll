@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
   ClipboardList, Download, Loader2, LogOut, Package, Percent,
-  RefreshCw, ShieldOff, ShoppingCart, Store, Truck, Wallet, Wifi, WifiOff,
+  RefreshCw, ShieldOff, ShoppingCart, Store, Truck, Users, Wallet, Wifi, WifiOff,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
