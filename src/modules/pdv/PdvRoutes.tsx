@@ -8,6 +8,7 @@ import ExpedicaoPage from '@/modules/gestor/pages/ExpedicaoPage';
 import ProductsPage from '@/modules/gestor/pages/ProductsPage';
 import CustomersPage from '@/modules/gestor/pages/CustomersPage';
 import NotasFiscaisPage from '@/modules/gestor/pages/NotasFiscaisPage';
+import GestorSecaoPage from '@/modules/gestor/pages/GestorSecaoPage';
 import PdvLayout, { PDV_BASE } from './components/PdvLayout';
 import CashPage from './pages/CashPage';
 import CommissionPage from './pages/CommissionPage';
@@ -40,6 +41,7 @@ export default function PdvRoutes() {
         <Route path="clientes" element={<Need area="clientes" action="ver"><CustomersPage /></Need>} />
         <Route path="produtos" element={<Need area="produtos" action="ver"><ProductsPage /></Need>} />
         <Route path="notas-fiscais" element={<Need area="notas_fiscais" action="ver"><NotasFiscaisPage /></Need>} />
+        <Route path="relatorios" element={<Need area="relatorios" action="ver"><GestorSecaoPage slug="relatorios" /></Need>} />
         <Route path="comissao" element={<Need area="pedidos" action="ver"><CommissionPage /></Need>} />
         <Route path="*" element={<Navigate to={PDV_BASE} replace />} />
       </Route>

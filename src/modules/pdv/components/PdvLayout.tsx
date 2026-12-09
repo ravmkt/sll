@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
-  ClipboardList, Download, FileText, Loader2, LogOut, Package, Percent,
+  BarChart3, ClipboardList, Download, FileText, Loader2, LogOut, Package, Percent,
   RefreshCw, ShieldOff, ShoppingCart, Store, Truck, Users, Wallet, Wifi, WifiOff,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -30,16 +30,9 @@ const ITEMS: Item[] = [
   { to: `${PDV_BASE}/comissao`, label: 'Comissão', icon: Percent, area: 'pedidos', act: 'ver' },
   { to: `${PDV_BASE}/clientes`, label: 'Clientes', icon: Users, area: 'clientes', act: 'ver' },
   { to: `${PDV_BASE}/produtos`, label: 'Produtos', icon: Package, area: 'produtos', act: 'ver' },
+  { to: `${PDV_BASE}/notas-fiscais`, label: 'Notas fiscais', icon: FileText, area: 'notas_fiscais', act: 'ver' },
+  { to: `${PDV_BASE}/relatorios`, label: 'Relatórios', icon: BarChart3, area: 'relatorios', act: 'ver' },
 ];
-
-const SELLER_TO = new Set([
-  PDV_BASE,
-  `${PDV_BASE}/caixa`,
-  `${PDV_BASE}/pedidos`,
-  `${PDV_BASE}/expedicao`,
-  `${PDV_BASE}/comissao`,
-  `${PDV_BASE}/clientes`,
-]);
 
 export const PDV_CHANNEL_KEY = 'sll_pdv_channel';
 export const PDV_CHANNEL_EVENT = 'sll-pdv-channel';
@@ -134,7 +127,7 @@ function SellerBar(p: SellerBarProps) {
   return (
     <header className="flex shrink-0 items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-700 dark:bg-slate-900">
       <SellerBrand />
-      <nav className="flex items-center gap-1">
+      <nav className="flex items-center gap-1 overflow-x-auto">
         {p.items.map((i) => (
           <NavLink key={i.to} to={i.to} end={i.end} className={sellerLinkCls} title={i.label}>
             <i.icon size={18} className="shrink-0" />
@@ -243,18 +236,18 @@ function Inner() {
   const { storeId: pdvStoreId } = useLoja() as { storeId: string | null };
   const pdvRules = usePdvRules(pdvStoreId);
   const hasAccess = !loading && !error && !!access && access.active !== false;
-  // Comissão: o gestor sempre vê; o vendedor só se o gestor liberou o relatório
+
   const hasArea = (i: Item) =>
     isManager ||
     can(i.area, i.act) ||
     ['ver', 'criar', 'editar', 'excluir', 'exportar'].some((a) => can(i.area, a)) ||
     (i.area === 'produtos' && ['ver', 'criar', 'editar', 'excluir', 'exportar'].some((a) => can('estoque', a)));
+
   const showItem = (i: Item) => i.to !== `${PDV_BASE}/comissao` || isManager || !!pdvRules.rules.seller_report_visible;
   const visible = ITEMS.filter((i) => hasArea(i) && showItem(i));
   const wrapStyle = { paddingTop: 'calc(var(--trial-h, 0px) + var(--notice-h, 0px))' };
   const doSignOut = () => { void signOut(); };
 
-  // Carregando ou sem acesso: tela simples
   if (!hasAccess) {
     return (
       <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100" style={wrapStyle}>
@@ -273,8 +266,6 @@ function Inner() {
     );
   }
 
-  // Mesma barra superior guiada pelas permissoes do usuario (gestor ou vendedor)
-  const sellerItems = visible;
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100" style={wrapStyle}>
       <ForcePasswordChange />
@@ -287,7 +278,7 @@ function Inner() {
         lastError={off.lastError ? String(off.lastError) : null}
         canSync={!!off.canSync}
         canInstall={pwa.canInstall}
-        items={sellerItems}
+        items={visible}
         onToggleManual={() => net.setManual(!net.manual)}
         onCheck={() => { void net.check(); }}
         onSync={() => { void off.sync(true); }}

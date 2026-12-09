@@ -199,7 +199,9 @@ export default function TeamPage() {
     }
 
     const role: TeamRole = isAdminSel ? 'admin' : (selType!.role as TeamRole);
-    const perms = isAdminSel ? {} : form.permissions;
+    const rawPerms = isAdminSel ? {} : { ...form.permissions };
+    if (role === 'vendedor') delete rawPerms.financeiro;
+    const perms = rawPerms;
     const typeId = isAdminSel ? null : form.typeId;
     setSaving(true);
     try {
@@ -502,7 +504,7 @@ export default function TeamPage() {
               <p className="text-sm text-slate-600 dark:text-slate-300">O administrador tem acesso total ao Gestor.</p>
             ) : (
               <>
-                <PermissionMatrix value={form.permissions} onChange={(v) => set('permissions', v)} />
+                <PermissionMatrix value={form.permissions} excludeAreas={isSellerSel ? ['financeiro'] : []} onChange={(v) => set('permissions', v)} />
                 <p className="mt-2 text-[11px] text-slate-400">Começam pelo padrão do tipo escolhido e podem ser ajustadas só para este usuário.</p>
               </>
             )}

@@ -5,9 +5,12 @@ interface Props {
   value: TeamPermissions;
   onChange: (v: TeamPermissions) => void;
   disabled?: boolean;
+  excludeAreas?: string[];
 }
 
-export default function PermissionMatrix({ value, onChange, disabled }: Props) {
+export default function PermissionMatrix({ value, onChange, disabled, excludeAreas = [] }: Props) {
+  const visibleAreas = AREAS.filter((a) => !excludeAreas.includes(a.key));
+
   const toggle = (area: string, act: string) => {
     if (disabled) return;
     const cur = new Set(value[area] ?? []);
@@ -36,7 +39,7 @@ export default function PermissionMatrix({ value, onChange, disabled }: Props) {
           </tr>
         </thead>
         <tbody className="divide-y">
-          {AREAS.map((area) => (
+          {visibleAreas.map((area) => (
             <tr key={area.key}>
               <td className="px-3 py-1.5">{area.label}</td>
               {ACTIONS.map((a) => (
