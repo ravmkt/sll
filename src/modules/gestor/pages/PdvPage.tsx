@@ -1017,7 +1017,7 @@ export default function PdvPage() {
                       </div>
                     </SllField>
                     {hits.length > 0 && (
-                      <ul className="absolute left-0 right-0 top-[calc(100%+0.3rem)] z-30 max-h-44 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-card-bg)] shadow-lg">
+                      <ul className="absolute left-0 right-0 top-[calc(100%+0.3rem)] z-40 max-h-52 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-0,#ffffff)] shadow-xl">
                         {hits.map((h) => (
                           <li key={h.id}>
                             <button
