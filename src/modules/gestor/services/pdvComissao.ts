@@ -104,12 +104,18 @@ export interface SellerRule {
   shipping_mode: SellerShippingMode | null;
   free_shipping_allowed: boolean | null;
   note_enabled: boolean | null;
+  commission_discount_mode: 'full' | 'discounted' | null;
+  commission_include_freight: boolean | null;
 }
 
 export type SellerRulePatch = Pick<
   SellerRule,
   'discount_enabled' | 'discount_max_pct' | 'discount_max_value' | 'shipping_enabled' | 'shipping_mode' | 'note_enabled'
-> & { free_shipping_allowed?: boolean | null };
+> & {
+  free_shipping_allowed?: boolean | null;
+  commission_discount_mode?: 'full' | 'discounted' | null;
+  commission_include_freight?: boolean | null;
+};
 
 const triBool = (v: unknown): boolean | null => (v === true || v === 'true' ? true : v === false || v === 'false' ? false : null);
 const triNum = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -128,6 +134,8 @@ function mapSellerRules(data: unknown): SellerRule[] {
     shipping_mode: r.shipping_mode === 'options' || r.shipping_mode === 'free' ? r.shipping_mode : null,
     free_shipping_allowed: triBool(r.free_shipping_allowed),
     note_enabled: triBool(r.note_enabled),
+    commission_discount_mode: r.commission_discount_mode === 'full' || r.commission_discount_mode === 'discounted' ? r.commission_discount_mode : null,
+    commission_include_freight: triBool(r.commission_include_freight),
   }));
 }
 

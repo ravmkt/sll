@@ -18,14 +18,37 @@ import SellerChannelsModal from '../components/SellerChannelsModal';
 
 const ADMIN = '__admin';
 
+type CommDiscMode = '' | 'full' | 'discounted';
+type CommFreightMode = '' | 'true' | 'false';
+
 type Form = {
-  name: string; email: string; phone: string; typeId: string; scope: TeamScope;
-  commission: string; maxDiscount: string; active: boolean; permissions: TeamPermissions; password: string;
+  name: string;
+  email: string;
+  phone: string;
+  typeId: string;
+  scope: TeamScope;
+  commission: string;
+  commDiscountMode: CommDiscMode;
+  commIncludeFreight: CommFreightMode;
+  maxDiscount: string;
+  active: boolean;
+  permissions: TeamPermissions;
+  password: string;
 };
 
 const EMPTY: Form = {
-  name: '', email: '', phone: '', typeId: '', scope: 'all', commission: '', maxDiscount: '',
-  active: true, permissions: {}, password: '',
+  name: '',
+  email: '',
+  phone: '',
+  typeId: '',
+  scope: 'all',
+  commission: '',
+  commDiscountMode: '',
+  commIncludeFreight: '',
+  maxDiscount: '',
+  active: true,
+  permissions: {},
+  password: '',
 };
 
 const norm = (s: string | null | undefined) =>
@@ -78,7 +101,11 @@ export default function TeamPage() {
       const a = await getMyAccess(storeId);
       setAccess(a);
       if (a && a.active && ['owner', 'admin'].includes(a.role)) {
-        const [list, ts, rules] = await Promise.all([listTeam(storeId), listMemberTypes(storeId), listSellerRules(storeId).catch(() => [] as SellerRule[])]);
+        const [list, ts, rules] = await Promise.all([
+          listTeam(storeId),
+          listMemberTypes(storeId),
+          listSellerRules(storeId).catch(() => [] as SellerRule[]),
+        ]);
         setRows(list);
         setTypes(ts);
         setSellerRules(rules);
@@ -128,7 +155,8 @@ export default function TeamPage() {
   function changeType(id: string) {
     const t = typeById.get(id);
     setForm((f) => ({
-      ...f, typeId: id,
+      ...f,
+      typeId: id,
       scope: t ? t.scope : 'all',
       permissions: t ? clonePerms(t.permissions || {}) : {},
     }));
@@ -146,11 +174,22 @@ export default function TeamPage() {
     setEditing(m);
     const sRule = sellerRules.find((r) => r.member_id === m.id || r.user_id === m.user_id);
     setForm({
-      name: m.display_name || '', email: m.email || '', phone: m.phone || '',
-      typeId: effTypeId(m), scope: m.scope,
+      name: m.display_name || '',
+      email: m.email || '',
+      phone: m.phone || '',
+      typeId: effTypeId(m),
+      scope: m.scope,
       commission: m.commission_pct == null ? '' : String(m.commission_pct),
+      commDiscountMode: sRule?.commission_discount_mode ?? '',
+      commIncludeFreight: sRule?.commission_include_freight === null || sRule?.commission_include_freight === undefined
+        ? ''
+        : sRule.commission_include_freight
+          ? 'true'
+          : 'false',
       maxDiscount: sRule?.discount_max_pct == null ? '' : String(sRule.discount_max_pct),
-      active: m.active, permissions: clonePerms(m.permissions || {}), password: '',
+      active: m.active,
+      permissions: clonePerms(m.permissions || {}),
+      password: '',
     });
     setOpen(true);
   }
@@ -159,8 +198,8 @@ export default function TeamPage() {
 
   async function save() {
     if (!storeId) return;
-    if (!form.name.trim()) { showError('Informe o nome.'); return; }
     if (!isAdminSel && !selType) { showError('Escolha o tipo de usuário.'); return; }
+    if (!form.name.trim()) { showError('Informe o nome.'); return; }
     const raw = form.commission.trim().replace(',', '.');
     const commission = showCommission && raw !== '' ? Number(raw) : null;
     if (commission !== null && (!Number.isFinite(commission) || commission < 0 || commission > 100)) {
@@ -171,12 +210,13 @@ export default function TeamPage() {
     if (maxDiscount !== null && (!Number.isFinite(maxDiscount) || maxDiscount < 0 || maxDiscount > 100)) {
       showError('O desconto máximo do vendedor deve estar entre 0 e 100.'); return;
     }
+
     const role: TeamRole = isAdminSel ? 'admin' : (selType!.role as TeamRole);
     const perms = isAdminSel ? {} : form.permissions;
     const typeId = isAdminSel ? null : form.typeId;
     setSaving(true);
     try {
-      const applySellerDiscountRule = async (targetUserId: string, fallbackMemberId?: string) => {
+      const applySellerRules = async (targetUserId: string, fallbackMemberId?: string) => {
         if (role !== 'vendedor') return;
         const latestRules = await listSellerRules(storeId).catch(() => [] as SellerRule[]);
         const ruleHit = latestRules.find((r) => r.user_id === targetUserId || (fallbackMemberId && r.member_id === fallbackMemberId));
@@ -190,6 +230,8 @@ export default function TeamPage() {
           shipping_mode: ruleHit?.shipping_mode ?? null,
           free_shipping_allowed: ruleHit?.free_shipping_allowed ?? null,
           note_enabled: ruleHit?.note_enabled ?? null,
+          commission_discount_mode: form.commDiscountMode === '' ? null : form.commDiscountMode,
+          commission_include_freight: form.commIncludeFreight === '' ? null : form.commIncludeFreight === 'true',
         });
       };
 
@@ -206,9 +248,9 @@ export default function TeamPage() {
           try { await setMemberType(storeId, res.user_id, typeId); }
           catch (e) { showError('Usuário criado, mas o tipo não foi gravado: ' + (e as Error).message); }
         }
-        if (res?.user_id && role === 'vendedor' && maxDiscount !== null) {
-          try { await applySellerDiscountRule(res.user_id); }
-          catch (e) { showError('Usuário criado, mas o desconto máximo não foi gravado: ' + (e as Error).message); }
+        if (res?.user_id && role === 'vendedor') {
+          try { await applySellerRules(res.user_id); }
+          catch (e) { showError('Usuário criado, mas as regras individuais não foram gravadas: ' + (e as Error).message); }
         }
         setOpen(false);
         setCreds({ title: 'Usuário criado', email, password: form.password });
@@ -219,7 +261,7 @@ export default function TeamPage() {
         });
         await setMemberType(storeId, editing.user_id, typeId);
         if (role === 'vendedor') {
-          await applySellerDiscountRule(editing.user_id, editing.id);
+          await applySellerRules(editing.user_id, editing.id);
         }
         showSuccess('Usuário atualizado.');
         setOpen(false);
@@ -308,9 +350,9 @@ export default function TeamPage() {
           <button type="button" title="Editar" aria-label="Editar usuário" onClick={() => openEdit(m)} className={actionBtn}><Pencil size={15} /></button>
           <button type="button" title="Redefinir senha" aria-label="Redefinir senha" onClick={() => { setResetFor(m); setResetPwd(generatePassword()); }} className={actionBtn}><KeyRound size={15} /></button>
           <button type="button" title="Alterar e-mail" aria-label="Alterar e-mail" onClick={() => { setEmailFor(m); setNewEmail(''); }} className={actionBtn}><Mail size={15} /></button>
-              {m.role === 'vendedor' && (
-                <button type="button" title="Lojas em que pode vender" aria-label="Lojas em que pode vender" onClick={() => setStoresFor(m)} className={actionBtn}><StoreIcon size={15} /></button>
-              )}
+          {m.role === 'vendedor' && (
+            <button type="button" title="Lojas em que pode vender" aria-label="Lojas em que pode vender" onClick={() => setStoresFor(m)} className={actionBtn}><StoreIcon size={15} /></button>
+          )}
         </div>
       ) : null,
     },
@@ -381,6 +423,23 @@ export default function TeamPage() {
 
       <SllModal open={open} onOpenChange={(v) => { if (!v && !saving) setOpen(false); }} title={editing ? 'Editar usuário' : 'Novo usuário'} size="lg" footer={formFooter}>
         <div className="space-y-4">
+          {/* 1. TIPO DE USUARIO */}
+          <Card title="Tipo de usuário">
+            <SllField label="Perfil / Função *">
+              <select
+                className={sllFieldCls + ' cursor-pointer'}
+                value={form.typeId}
+                disabled={editing?.role === 'admin' && !isOwner}
+                onChange={(e) => changeType(e.target.value)}
+              >
+                {(isOwner || isAdminSel) && <option value={ADMIN}>{ROLE_LABEL.admin} (acesso total)</option>}
+                {types.filter((t) => t.active || t.id === form.typeId).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                {!form.typeId && <option value="">Selecione...</option>}
+              </select>
+            </SllField>
+          </Card>
+
+          {/* 2. DADOS */}
           <Card title="Dados">
             <div className="grid gap-3 sm:grid-cols-2">
               <SllField label="Nome *"><input className={sllFieldCls} value={form.name} onChange={(e) => set('name', e.target.value)} /></SllField>
@@ -404,31 +463,16 @@ export default function TeamPage() {
             </div>
           </Card>
 
-          <Card title="Tipo e acesso">
+          {/* 3. CONFIGURACOES */}
+          <Card title="Configurações">
             <div className="grid gap-3 sm:grid-cols-2">
-              <SllField label="Tipo de usuário *">
-                <select
-                  className={sllFieldCls + ' cursor-pointer'}
-                  value={form.typeId}
-                  disabled={editing?.role === 'admin' && !isOwner}
-                  onChange={(e) => changeType(e.target.value)}
-                >
-                  {(isOwner || isAdminSel) && <option value={ADMIN}>{ROLE_LABEL.admin} (acesso total)</option>}
-                  {types.filter((t) => t.active || t.id === form.typeId).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                  {!form.typeId && <option value="">Selecione...</option>}
-                </select>
-              </SllField>
               <SllField label="O que enxerga">
                 <select className={sllFieldCls + ' cursor-pointer'} value={form.scope} disabled={isAdminSel} onChange={(e) => set('scope', e.target.value as TeamScope)}>
                   <option value="all">Todos os registros da loja</option>
                   <option value="own">Apenas os próprios</option>
                 </select>
               </SllField>
-              {showCommission && (
-                <SllField label="Comissão (%)">
-                  <input className={sllFieldCls} inputMode="decimal" placeholder="Ex.: 5" value={form.commission} onChange={(e) => set('commission', e.target.value)} />
-                </SllField>
-              )}
+
               {isSellerSel && (
                 <SllField label="Desconto máximo no PDV (%)">
                   <input
@@ -443,8 +487,43 @@ export default function TeamPage() {
                   </span>
                 </SllField>
               )}
+
+              {showCommission && (
+                <SllField label="Comissão (%)">
+                  <input className={sllFieldCls} inputMode="decimal" placeholder="Ex.: 20" value={form.commission} onChange={(e) => set('commission', e.target.value)} />
+                </SllField>
+              )}
+
+              {isSellerSel && (
+                <>
+                  <SllField label="Base da comissão (desconto)">
+                    <select
+                      className={sllFieldCls + ' cursor-pointer'}
+                      value={form.commDiscountMode}
+                      onChange={(e) => set('commDiscountMode', e.target.value as CommDiscMode)}
+                    >
+                      <option value="">Herdar regra do PDV</option>
+                      <option value="full">Valor cheio dos produtos (ignora desconto)</option>
+                      <option value="discounted">Valor com desconto aplicado</option>
+                    </select>
+                  </SllField>
+
+                  <SllField label="Frete na comissão">
+                    <select
+                      className={sllFieldCls + ' cursor-pointer'}
+                      value={form.commIncludeFreight}
+                      onChange={(e) => set('commIncludeFreight', e.target.value as CommFreightMode)}
+                    >
+                      <option value="">Herdar regra do PDV</option>
+                      <option value="false">Não considerar o frete</option>
+                      <option value="true">Considerar o valor do frete</option>
+                    </select>
+                  </SllField>
+                </>
+              )}
+
               {editing && (
-                <label className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm">
+                <label className="flex cursor-pointer items-center gap-2 self-end pb-2 text-sm sm:col-span-2">
                   <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" checked={form.active} onChange={(e) => set('active', e.target.checked)} />
                   Usuário ativo (desmarque para bloquear o acesso)
                 </label>
@@ -452,6 +531,7 @@ export default function TeamPage() {
             </div>
           </Card>
 
+          {/* 4. PERMISSOES */}
           <Card title="Permissões">
             {isAdminSel ? (
               <p className="text-sm text-slate-600 dark:text-slate-300">O administrador tem acesso total ao Gestor.</p>
