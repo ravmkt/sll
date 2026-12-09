@@ -560,6 +560,62 @@ export default function PdvPage() {
     }
     setCustBusy(true);
     try {
+      const onlyDigits = (v: string | null | undefined) => String(v ?? '').replace(/\D/g, '');
+      const cpfDigits = onlyDigits(newCust.document);
+      const phoneDigits = onlyDigits(newCust.phone);
+      const phoneTail = phoneDigits.length >= 10 ? phoneDigits.slice(-11) : phoneDigits;
+
+      if (cpfDigits.length === 11 || phoneTail.length >= 10) {
+        const orFilters: string[] = [];
+        if (cpfDigits.length === 11) {
+          const masked = `${cpfDigits.slice(0, 3)}.${cpfDigits.slice(3, 6)}.${cpfDigits.slice(6, 9)}-${cpfDigits.slice(9)}`;
+          orFilters.push(`document.ilike.%${cpfDigits}%`, `document.ilike.%${masked}%`);
+        }
+        if (phoneTail.length >= 10) {
+          const last8 = phoneTail.slice(-8);
+          const part1 = last8.slice(0, 4);
+          const part2 = last8.slice(4);
+          orFilters.push(`phone.ilike.%${last8}%`, `phone.ilike.%${part1}-${part2}%`);
+        }
+
+        const { data: existingList, error: checkErr } = await sb
+          .from('customers')
+          .select('id, name, document, phone')
+          .eq('store_id', storeId)
+          .or(orFilters.join(','))
+          .limit(20);
+
+        if (checkErr) throw new Error(checkErr.message);
+
+        const matches = (existingList ?? []) as { id: string; name: string | null; document: string | null; phone: string | null }[];
+        const cpfHit = cpfDigits.length === 11
+          ? matches.find((c) => onlyDigits(c.document) === cpfDigits)
+          : undefined;
+        const phoneHit = phoneTail.length >= 10
+          ? matches.find((c) => {
+              const d = onlyDigits(c.phone);
+              return d.length >= 10 && d.slice(-10) === phoneTail.slice(-10);
+            })
+          : undefined;
+
+        const dup = cpfHit || phoneHit;
+        if (dup) {
+          const fieldLabel = cpfHit && phoneHit
+            ? 'CPF e WhatsApp'
+            : cpfHit
+              ? 'CPF'
+              : 'WhatsApp';
+          const dupName = (dup.name || 'Cliente sem nome').trim();
+          const dupDetails = [dup.document, dup.phone].filter(Boolean).join(' · ');
+          showError(
+            `Não é possível cadastrar: este ${fieldLabel} já está vinculado ao cliente "${dupName}"` +
+              (dupDetails ? ` (${dupDetails})` : '') +
+              '. Pesquise e selecione esse cliente na lista.',
+          );
+          return;
+        }
+      }
+
       const { data, error } = await sb.rpc('gestor_customer_resolve', {
         p_store: storeId, p_name: newCust.name.trim(), p_document: newCust.document.trim(), p_phone: newCust.phone.trim(),
       });
