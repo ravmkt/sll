@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Building2, Loader2 } from 'lucide-react';
+import { Building2, Copy, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost } from '@/components/sll/SllModal';
@@ -139,12 +139,48 @@ export default function PickupDetailsSection({ storeId, address, hours, onChange
     }
   }, [hours, parsedFromProp]);
 
+  const applyWeek = (next: WeekSchedule, toastMsg?: string) => {
+    setWeek(next);
+    onChangeHours(serializeWeek(next));
+    if (toastMsg) showSuccess(toastMsg);
+  };
+
   const updateDay = (key: DayKey, patch: Partial<DaySchedule>) => {
-    setWeek((prev) => {
-      const next: WeekSchedule = { ...prev, [key]: { ...prev[key], ...patch } };
-      onChangeHours(serializeWeek(next));
-      return next;
-    });
+    const next: WeekSchedule = { ...week, [key]: { ...week[key], ...patch } };
+    applyWeek(next);
+  };
+
+  const applyPreset = (preset: 'comercial_intervalo' | 'comercial_direto' | 'seg_sab') => {
+    const next = emptyWeek();
+    const weekdays: DayKey[] = ['seg', 'ter', 'qua', 'qui', 'sex'];
+    if (preset === 'comercial_intervalo') {
+      for (const k of weekdays) {
+        next[k] = { open: true, start: '08:00', end: '18:00', hasBreak: true, breakStart: '12:00', breakEnd: '13:30' };
+      }
+      applyWeek(next, 'Horário Seg–Sex com intervalo aplicado.');
+    } else if (preset === 'comercial_direto') {
+      for (const k of weekdays) {
+        next[k] = { ...defaultDay(true), start: '08:00', end: '18:00', hasBreak: false };
+      }
+      applyWeek(next, 'Horário Seg–Sex direto aplicado.');
+    } else {
+      for (const k of weekdays) {
+        next[k] = { ...defaultDay(true), start: '08:00', end: '18:00', hasBreak: false };
+      }
+      next.sab = { ...defaultDay(true), start: '08:00', end: '12:00', hasBreak: false };
+      applyWeek(next, 'Horário Seg–Sex + Sábado até 12:00 aplicado.');
+    }
+  };
+
+  const replicateFirstOpen = (targets: DayKey[], label: string) => {
+    const first = DAYS.find((d) => week[d.key].open);
+    if (!first) return;
+    const src = week[first.key];
+    const next: WeekSchedule = { ...week };
+    for (const k of targets) {
+      next[k] = { ...src, open: true };
+    }
+    applyWeek(next, `Horário de ${first.short} replicado para ${label}.`);
   };
 
   const pullCompanyAddress = async () => {
@@ -216,6 +252,44 @@ export default function PickupDetailsSection({ storeId, address, hours, onChange
               <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-b-brand)]">
                 {hours}
               </span>
+            )}
+          </div>
+
+          <div className="mb-2.5 flex flex-wrap items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-2">
+            <span className="px-1 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
+              Rápido:
+            </span>
+            <button
+              type="button"
+              onClick={() => applyPreset('comercial_intervalo')}
+              className={sllBtnGhost + ' !h-7 !px-2.5 !py-0.5 text-xs'}
+            >
+              Seg–Sex c/ intervalo
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('comercial_direto')}
+              className={sllBtnGhost + ' !h-7 !px-2.5 !py-0.5 text-xs'}
+            >
+              Seg–Sex direto
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('seg_sab')}
+              className={sllBtnGhost + ' !h-7 !px-2.5 !py-0.5 text-xs'}
+            >
+              Seg–Sáb
+            </button>
+
+            {DAYS.some((d) => week[d.key].open) && (
+              <button
+                type="button"
+                onClick={() => replicateFirstOpen(['seg', 'ter', 'qua', 'qui', 'sex'], 'Seg–Sex')}
+                className={sllBtnGhost + ' ml-auto !h-7 !px-2.5 !py-0.5 text-xs'}
+                title="Copia o horário do primeiro dia marcado para segunda a sexta"
+              >
+                <Copy size={12} /> Replicar p/ Seg–Sex
+              </button>
             )}
           </div>
 
