@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 const sb: any = supabase;
 
 export type LabelEntityType = 'product' | 'order' | 'invoice' | 'customer';
-export type LabelElementKind = 'text' | 'barcode' | 'qrcode' | 'logo' | 'divider';
+export type LabelElementKind = 'text' | 'barcode' | 'qrcode' | 'logo' | 'image' | 'divider';
 export type LabelAlign = 'left' | 'center' | 'right';
 export type LabelPaperType = 'thermal' | 'a4';
 
@@ -21,6 +21,7 @@ export interface LabelElement {
   align: LabelAlign;
   prefix: string;
   showText: boolean;
+  imageUrl?: string;
 }
 
 export interface LabelPageConfig {
@@ -76,8 +77,9 @@ export const FIELDS_BY_ENTITY: Record<LabelEntityType, FieldDef[]> = {
     { key: 'price', label: 'Preço de venda', defaultKind: 'text', sample: 'R$ 299,90', group: 'Produto' },
     { key: 'promo_price', label: 'Preço promocional', defaultKind: 'text', sample: 'R$ 259,90', group: 'Produto' },
     { key: 'category', label: 'Categoria', defaultKind: 'text', sample: 'Scrubs Femininos', group: 'Produto' },
-    { key: 'store_name', label: 'Nome da loja', defaultKind: 'text', sample: 'Use Anny', group: 'Loja' },
+    { key: 'store_name', label: 'Nome da loja', defaultKind: 'text', sample: 'Minha Loja', group: 'Loja' },
     { key: 'store_logo', label: 'Logo da loja', defaultKind: 'logo', sample: '', group: 'Loja' },
+    { key: 'custom_image', label: 'Imagem personalizada', defaultKind: 'image', sample: '', group: 'Extras' },
     { key: 'custom_text', label: 'Texto livre', defaultKind: 'text', sample: 'Texto personalizado', group: 'Extras' },
     { key: 'divider', label: 'Linha divisória', defaultKind: 'divider', sample: '', group: 'Extras' },
   ],
@@ -93,9 +95,10 @@ export const FIELDS_BY_ENTITY: Record<LabelEntityType, FieldDef[]> = {
     { key: 'customer_phone', label: 'Telefone / WhatsApp', defaultKind: 'text', sample: '(45) 99988-7766', group: 'Destinatário' },
     { key: 'customer_address', label: 'Endereço completo', defaultKind: 'text', sample: 'Av. Brasil, 1250 - Centro - Foz do Iguaçu/PR', group: 'Destinatário' },
     { key: 'customer_zip', label: 'CEP', defaultKind: 'barcode', sample: '85851-000', group: 'Destinatário' },
-    { key: 'store_name', label: 'Remetente (Loja)', defaultKind: 'text', sample: 'Use Anny Moda Profissional', group: 'Remetente' },
-    { key: 'store_address', label: 'Endereço da loja', defaultKind: 'text', sample: 'Rua das Acácias, 410 - Foz do Iguaçu/PR', group: 'Remetente' },
+    { key: 'store_name', label: 'Remetente (Loja)', defaultKind: 'text', sample: 'Minha Loja', group: 'Remetente' },
+    { key: 'store_address', label: 'Endereço da loja', defaultKind: 'text', sample: 'Endereço configurado em Empresa', group: 'Remetente' },
     { key: 'store_logo', label: 'Logo da loja', defaultKind: 'logo', sample: '', group: 'Remetente' },
+    { key: 'custom_image', label: 'Imagem personalizada', defaultKind: 'image', sample: '', group: 'Extras' },
     { key: 'custom_text', label: 'Texto livre', defaultKind: 'text', sample: 'FRÁGIL / CUIDADO', group: 'Extras' },
     { key: 'divider', label: 'Linha divisória', defaultKind: 'divider', sample: '', group: 'Extras' },
   ],
@@ -110,10 +113,11 @@ export const FIELDS_BY_ENTITY: Record<LabelEntityType, FieldDef[]> = {
     { key: 'customer_name', label: 'Destinatário', defaultKind: 'text', sample: 'Dra. Mariana Oliveira', group: 'Destinatário' },
     { key: 'customer_doc', label: 'CNPJ / CPF Destinatário', defaultKind: 'text', sample: '123.456.789-00', group: 'Destinatário' },
     { key: 'customer_address', label: 'Endereço Destinatário', defaultKind: 'text', sample: 'Av. Brasil, 1250 - Centro - Foz do Iguaçu/PR - CEP 85851-000', group: 'Destinatário' },
-    { key: 'store_name', label: 'Emitente (Loja)', defaultKind: 'text', sample: 'Use Anny Confecções Ltda', group: 'Emitente' },
-    { key: 'store_cnpj', label: 'CNPJ Emitente', defaultKind: 'text', sample: '12.345.678/0001-99', group: 'Emitente' },
-    { key: 'store_address', label: 'Endereço Emitente', defaultKind: 'text', sample: 'Rua das Acácias, 410 - Foz do Iguaçu/PR', group: 'Emitente' },
+    { key: 'store_name', label: 'Emitente (Loja)', defaultKind: 'text', sample: 'Minha Loja', group: 'Emitente' },
+    { key: 'store_cnpj', label: 'CNPJ Emitente', defaultKind: 'text', sample: '00.000.000/0001-00', group: 'Emitente' },
+    { key: 'store_address', label: 'Endereço Emitente', defaultKind: 'text', sample: 'Endereço configurado em Empresa', group: 'Emitente' },
     { key: 'store_logo', label: 'Logo da loja', defaultKind: 'logo', sample: '', group: 'Emitente' },
+    { key: 'custom_image', label: 'Imagem personalizada', defaultKind: 'image', sample: '', group: 'Extras' },
     { key: 'custom_text', label: 'Texto livre', defaultKind: 'text', sample: 'DANFE SIMPLIFICADO - ETIQUETA', group: 'Extras' },
     { key: 'divider', label: 'Linha divisória', defaultKind: 'divider', sample: '', group: 'Extras' },
   ],
@@ -124,8 +128,10 @@ export const FIELDS_BY_ENTITY: Record<LabelEntityType, FieldDef[]> = {
     { key: 'customer_email', label: 'E-mail', defaultKind: 'text', sample: 'mariana@clinica.com.br', group: 'Contato' },
     { key: 'customer_address', label: 'Endereço completo', defaultKind: 'text', sample: 'Av. Brasil, 1250 - Centro - Foz do Iguaçu/PR', group: 'Endereço' },
     { key: 'customer_zip', label: 'CEP', defaultKind: 'barcode', sample: '85851-000', group: 'Endereço' },
-    { key: 'store_name', label: 'Remetente (Loja)', defaultKind: 'text', sample: 'Use Anny', group: 'Remetente' },
+    { key: 'store_name', label: 'Remetente (Loja)', defaultKind: 'text', sample: 'Minha Loja', group: 'Remetente' },
+    { key: 'store_address', label: 'Endereço da loja', defaultKind: 'text', sample: 'Endereço configurado em Empresa', group: 'Remetente' },
     { key: 'store_logo', label: 'Logo da loja', defaultKind: 'logo', sample: '', group: 'Remetente' },
+    { key: 'custom_image', label: 'Imagem personalizada', defaultKind: 'image', sample: '', group: 'Extras' },
     { key: 'custom_text', label: 'Texto livre', defaultKind: 'text', sample: 'A/C Recepção', group: 'Extras' },
     { key: 'divider', label: 'Linha divisória', defaultKind: 'divider', sample: '', group: 'Extras' },
   ],
@@ -212,4 +218,30 @@ export async function deleteLabelTemplate(storeId: string, id: string): Promise<
     .eq('store_id', storeId)
     .eq('is_default', false);
   if (error) throw new Error(error.message);
+}
+
+export async function uploadLabelCustomImage(storeId: string, file: File): Promise<string> {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    throw new Error('Use PNG, JPG ou WebP.');
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    throw new Error('A imagem precisa ter até 2 MB.');
+  }
+  const ext = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+  const path = `${storeId}/labels/${crypto.randomUUID()}.${ext}`;
+  const { error } = await sb.storage.from('store-assets').upload(path, file, {
+    upsert: true,
+    contentType: file.type,
+  });
+  if (!error) {
+    const { data } = sb.storage.from('store-assets').getPublicUrl(path);
+    if (data?.publicUrl) return data.publicUrl as string;
+  }
+  // Fallback seguro em Data URL caso o bucket não permita a pasta /labels
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Falha ao ler a imagem.'));
+    reader.readAsDataURL(file);
+  });
 }

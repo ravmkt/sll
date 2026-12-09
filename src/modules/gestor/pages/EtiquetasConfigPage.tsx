@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenter, AlignLeft, AlignRight, ArrowLeft, Barcode, Bold, Copy, Eye, FileSpreadsheet,
-  Layers, Loader2, Pencil, Plus, Printer, QrCode, Save, Trash2, Type,
+  ImagePlus, Layers, Loader2, Pencil, Plus, Printer, Save, Trash2, Type,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
@@ -10,10 +10,11 @@ import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { ConfirmDangerModal } from '@/components/common/AppModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { useGestorAccess } from '../hooks/useGestorAccess';
-import { loadCompanyBrief } from '../services/pdvVenda';
+import { getCompany } from '../services/empresa';
+import { fmtCep, fmtCnpjCpf } from '../services/fornecedoresLookup';
 import {
   DEFAULT_PAGE_CONFIG, ENTITY_LABELS, ENTITY_SHORT, FIELDS_BY_ENTITY,
-  deleteLabelTemplate, listLabelTemplates, saveLabelTemplate,
+  deleteLabelTemplate, listLabelTemplates, saveLabelTemplate, uploadLabelCustomImage,
 } from '../services/etiquetasConfig';
 import type {
   FieldDef, LabelAlign, LabelElement, LabelElementKind, LabelEntityType, LabelPageConfig, LabelTemplate,
@@ -26,15 +27,22 @@ const SIZE_PRESETS: { label: string; w: number; h: number }[] = [
   { label: '100 × 150 mm (Envio / DANFE)', w: 100, h: 150 },
 ];
 
-/** Gera barras determinísticas nítidas em SVG a partir de qualquer string */
+type CompanyInfo = {
+  name: string;
+  legalName: string;
+  cnpj: string;
+  address: string;
+  logo: string;
+};
+
 function FakeBarcodeSvg({ value, showText, fontSize }: { value: string; showText: boolean; fontSize: number }) {
   const clean = (value || '7898901234567').trim();
   const bars: { x: number; w: number }[] = [];
   let cursor = 2;
   for (let i = 0; i < Math.max(clean.length * 3, 28); i++) {
     const code = clean.charCodeAt(i % clean.length) + i * 17;
-    const w = (code % 3 === 0) ? 2.2 : (code % 2 === 0 ? 1.4 : 0.9);
-    const gap = (code % 4 === 0) ? 2.0 : 1.1;
+    const w = code % 3 === 0 ? 2.2 : code % 2 === 0 ? 1.4 : 0.9;
+    const gap = code % 4 === 0 ? 2.0 : 1.1;
     bars.push({ x: cursor, w });
     cursor += w + gap;
   }
@@ -95,9 +103,8 @@ export default function EtiquetasConfigPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState<'' | LabelEntityType>('');
-  const [brand, setBrand] = useState<{ name: string; logo: string }>({ name: '', logo: '' });
+  const [company, setCompany] = useState<CompanyInfo>({ name: '', legalName: '', cnpj: '', address: '', logo: '' });
 
-  // Estado do editor
   const [editing, setEditing] = useState<{
     id: string | null;
     name: string;
@@ -112,9 +119,11 @@ export default function EtiquetasConfigPage() {
   const [rightTab, setRightTab] = useState<'etiqueta' | 'pagina'>('etiqueta');
   const [previewMode, setPreviewMode] = useState<'real' | 'layout'>('real');
   const [saving, setSaving] = useState(false);
+  const [imgBusy, setImgBusy] = useState(false);
   const [removing, setRemoving] = useState<LabelTemplate | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const imgInputRef = useRef<HTMLInputElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     id: string;
@@ -131,12 +140,25 @@ export default function EtiquetasConfigPage() {
     if (!storeId) { setLoading(false); return; }
     setLoading(true);
     try {
-      const [list, b] = await Promise.all([
+      const [list, compRes] = await Promise.all([
         listLabelTemplates(storeId),
-        loadCompanyBrief(storeId).catch(() => ({ name: '', logo: '' })),
+        getCompany(storeId).catch(() => null),
       ]);
       setTemplates(list);
-      setBrand(b);
+      if (compRes?.company) {
+        const c = compRes.company;
+        const streetLine = [c.street, c.number, c.complement].filter(Boolean).join(', ');
+        const cityUf = [c.district, c.city && c.state ? `${c.city}/${c.state}` : (c.city || c.state)].filter(Boolean).join(' - ');
+        const zipFmt = c.zip ? `CEP ${fmtCep(c.zip)}` : '';
+        const fullAddr = [streetLine, cityUf, zipFmt].filter(Boolean).join(' · ');
+        setCompany({
+          name: (c.trade_name || c.legal_name || '').trim(),
+          legalName: (c.legal_name || c.trade_name || '').trim(),
+          cnpj: c.cnpj ? fmtCnpjCpf(c.cnpj) : '',
+          address: fullAddr,
+          logo: (c.logo_url || '').trim(),
+        });
+      }
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar etiquetas.');
     } finally {
@@ -146,7 +168,6 @@ export default function EtiquetasConfigPage() {
 
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
-  // Escala visual do canvas em px/mm para caber bem na tela
   const scalePxPerMm = useMemo(() => {
     if (!editing) return 4;
     const maxW = 540;
@@ -156,7 +177,6 @@ export default function EtiquetasConfigPage() {
     return Math.max(2.4, Math.min(7.5, Math.min(sx, sy)));
   }, [editing]);
 
-  // Arrastar / redimensionar blocos no canvas
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
       const d = dragRef.current;
@@ -223,10 +243,10 @@ export default function EtiquetasConfigPage() {
   const addField = (f: FieldDef) => {
     if (!editing) return;
     const isLine = f.defaultKind === 'divider';
-    const isLogo = f.defaultKind === 'logo';
+    const isImg = f.defaultKind === 'logo' || f.defaultKind === 'image';
     const isCode = f.defaultKind === 'barcode' || f.defaultKind === 'qrcode';
-    const w = isLogo ? Math.min(18, editing.width_mm - 4) : isCode ? Math.min(40, editing.width_mm - 4) : Math.min(editing.width_mm - 4, 44);
-    const h = isLine ? 1 : isLogo ? 14 : isCode ? 14 : 6;
+    const w = isImg ? Math.min(20, editing.width_mm - 4) : isCode ? Math.min(40, editing.width_mm - 4) : Math.min(editing.width_mm - 4, 44);
+    const h = isLine ? 1 : isImg ? 15 : isCode ? 14 : 6;
     const newEl: LabelElement = {
       id: crypto.randomUUID(),
       field: f.key,
@@ -241,6 +261,7 @@ export default function EtiquetasConfigPage() {
       align: isCode ? 'center' : 'left',
       prefix: f.key === 'custom_text' ? f.sample : '',
       showText: true,
+      imageUrl: '',
     };
     setEditing({ ...editing, elements: [...editing.elements, newEl] });
     setSelectedElId(newEl.id);
@@ -252,6 +273,21 @@ export default function EtiquetasConfigPage() {
       ...editing,
       elements: editing.elements.map((el) => (el.id === selectedElId ? { ...el, ...patch } : el)),
     });
+  };
+
+  const handleUploadCustomImg = async (file?: File) => {
+    if (imgInputRef.current) imgInputRef.current.value = '';
+    if (!file || !storeId || !selectedElId) return;
+    setImgBusy(true);
+    try {
+      const url = await uploadLabelCustomImage(storeId, file);
+      updateSelected({ kind: 'image', imageUrl: url });
+      showSuccess('Imagem inserida na etiqueta.');
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setImgBusy(false);
+    }
   };
 
   const removeSelected = () => {
@@ -305,7 +341,9 @@ export default function EtiquetasConfigPage() {
   const resolveSample = (el: LabelElement): string => {
     if (!editing) return el.label;
     if (el.field === 'custom_text') return el.prefix || 'Texto livre';
-    if (el.field === 'store_name' && brand.name) return `${el.prefix}${brand.name}`;
+    if (el.field === 'store_name') return `${el.prefix}${company.name || company.legalName || 'Minha Loja'}`;
+    if (el.field === 'store_cnpj') return `${el.prefix}${company.cnpj || 'Configure o CNPJ em Empresa'}`;
+    if (el.field === 'store_address') return `${el.prefix}${company.address || 'Configure o endereço em Configurações > Empresa'}`;
     const defs = FIELDS_BY_ENTITY[editing.entity_type] ?? [];
     const hit = defs.find((d) => d.key === el.field);
     const val = hit?.sample ?? el.label;
@@ -323,9 +361,14 @@ export default function EtiquetasConfigPage() {
         return `<div style="${style}border-top:1px solid #000;"></div>`;
       }
       if (el.kind === 'logo') {
-        return brand.logo
-          ? `<div style="${style}display:flex;align-items:center;justify-content:center;"><img src="${esc(brand.logo)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>`
-          : `<div style="${style}border:1px dashed #666;display:flex;align-items:center;justify-content:center;font-size:7pt;font-weight:bold;">${esc(brand.name || 'LOGO')}</div>`;
+        return company.logo
+          ? `<div style="${style}display:flex;align-items:center;justify-content:center;"><img src="${esc(company.logo)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>`
+          : `<div style="${style}border:1px dashed #666;display:flex;align-items:center;justify-content:center;font-size:7pt;font-weight:bold;">${esc(company.name || 'LOGO')}</div>`;
+      }
+      if (el.kind === 'image') {
+        return el.imageUrl
+          ? `<div style="${style}display:flex;align-items:center;justify-content:center;"><img src="${esc(el.imageUrl)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>`
+          : `<div style="${style}border:1px dashed #666;display:flex;align-items:center;justify-content:center;font-size:7pt;">IMAGEM</div>`;
       }
       const txt = resolveSample(el);
       if (el.kind === 'barcode' || el.kind === 'qrcode') {
@@ -375,7 +418,7 @@ export default function EtiquetasConfigPage() {
             </button>
             <div>
               <h1 className="text-xl font-bold tracking-tight">Modelo de Etiqueta</h1>
-              <p className="text-xs text-slate-500">Clique nos campos à esquerda para adicionar e arraste na etiqueta. Alterne entre o layout e a prévia real de impressão.</p>
+              <p className="text-xs text-slate-500">Clique nos campos à esquerda para adicionar e arraste na etiqueta. Os dados da empresa vêm direto de Configurações &gt; Empresa.</p>
             </div>
           </div>
 
@@ -419,7 +462,7 @@ export default function EtiquetasConfigPage() {
           </div>
         </section>
 
-        {/* Área de 3 colunas: Campos | Visualização + Preview Real | Opções */}
+        {/* Área de 3 colunas */}
         <div className="grid gap-4 xl:grid-cols-[15.5rem_1fr_18.5rem]">
           {/* Coluna 1: Campos disponíveis */}
           <section className="flex max-h-[36rem] flex-col rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3 shadow-sm">
@@ -457,7 +500,6 @@ export default function EtiquetasConfigPage() {
                 </span>
               </div>
 
-              {/* Seletor entre Preview Real de Impressão e Modo Blocos/Grade */}
               <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
                 <button
                   type="button"
@@ -484,7 +526,6 @@ export default function EtiquetasConfigPage() {
               </div>
             </div>
 
-            {/* Área de fundo quadriculada centralizada com a etiqueta física em escala */}
             <div
               onClick={() => setSelectedElId(null)}
               className="flex min-h-[26rem] flex-1 items-center justify-center overflow-auto rounded-xl border border-slate-200 bg-slate-100/90 p-6 dark:border-slate-700 dark:bg-slate-900/80"
@@ -555,11 +596,20 @@ export default function EtiquetasConfigPage() {
                       ) : el.kind === 'divider' ? (
                         <div className="mt-1 w-full border-t border-slate-900" />
                       ) : el.kind === 'logo' ? (
-                        brand.logo ? (
-                          <img src={brand.logo} alt="Logo" className="h-full w-full object-contain" />
+                        company.logo ? (
+                          <img src={company.logo} alt="Logo da loja" className="h-full w-full object-contain" />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center rounded border border-dashed border-slate-400 text-[10px] font-bold text-slate-600">
-                            {brand.name || 'LOGO'}
+                            {company.name || 'LOGO'}
+                          </div>
+                        )
+                      ) : el.kind === 'image' ? (
+                        el.imageUrl ? (
+                          <img src={el.imageUrl} alt="Imagem personalizada" className="h-full w-full object-contain" />
+                        ) : (
+                          <div className="flex h-full w-full flex-col items-center justify-center rounded border border-dashed border-slate-400 bg-slate-50 px-1 text-center text-[9px] font-semibold text-slate-500">
+                            <ImagePlus size={14} className="mb-0.5 opacity-70" />
+                            <span>Enviar imagem</span>
                           </div>
                         )
                       ) : el.kind === 'barcode' ? (
@@ -580,7 +630,6 @@ export default function EtiquetasConfigPage() {
                         </div>
                       )}
 
-                      {/* Alça de redimensionamento no canto inferior direito */}
                       {isSel && (
                         <span
                           onMouseDown={(e) => {
@@ -608,7 +657,7 @@ export default function EtiquetasConfigPage() {
 
             <p className="mt-2 text-center text-[11px] text-slate-400">
               {previewMode === 'real'
-                ? 'Prévia realista com dados de exemplo. Clique em qualquer elemento para ajustar posição, fonte ou código de barras.'
+                ? 'Prévia realista com os dados cadastrados em Empresa. Clique em qualquer elemento para ajustar ou trocar imagem.'
                 : 'Modo técnico de blocos: arraste e redimensione os campos livremente.'}
             </p>
           </section>
@@ -630,7 +679,55 @@ export default function EtiquetasConfigPage() {
                   </button>
                 </div>
 
-                {selectedEl.kind !== 'divider' && selectedEl.kind !== 'logo' && (
+                {/* Upload ou troca de imagem (disponível para Imagem personalizada e também permite substituir Logo da loja por uma imagem própria) */}
+                {(selectedEl.kind === 'image' || selectedEl.kind === 'logo') && (
+                  <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-700 dark:bg-slate-800/40">
+                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                      {selectedEl.kind === 'logo'
+                        ? 'Usando o logotipo de Empresa. Quer usar outra imagem nesta etiqueta?'
+                        : 'Imagem da etiqueta (PNG, JPG ou WebP até 2 MB)'}
+                    </p>
+                    <input
+                      ref={imgInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      className="hidden"
+                      onChange={(e) => void handleUploadCustomImg(e.target.files?.[0])}
+                    />
+                    <button
+                      type="button"
+                      disabled={imgBusy}
+                      onClick={() => imgInputRef.current?.click()}
+                      className={sllBtnPrimary + ' w-full !py-1.5 !text-xs'}
+                    >
+                      {imgBusy ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
+                      {selectedEl.imageUrl ? 'Trocar imagem' : 'Selecionar imagem do computador'}
+                    </button>
+
+                    {selectedEl.kind === 'image' && (
+                      <SllField label="Ou cole a URL da imagem">
+                        <input
+                          className={sllFieldCls + ' !text-xs'}
+                          placeholder="https://..."
+                          value={selectedEl.imageUrl ?? ''}
+                          onChange={(e) => updateSelected({ imageUrl: e.target.value })}
+                        />
+                      </SllField>
+                    )}
+
+                    {selectedEl.kind === 'image' && company.logo && (
+                      <button
+                        type="button"
+                        onClick={() => updateSelected({ kind: 'logo', imageUrl: '' })}
+                        className="w-full cursor-pointer text-center text-[11px] font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+                      >
+                        Voltar a usar o logotipo padrão da Empresa
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {selectedEl.kind !== 'divider' && selectedEl.kind !== 'logo' && selectedEl.kind !== 'image' && (
                   <SllField label="Formato de exibição">
                     <select
                       className={sllFieldCls + ' cursor-pointer'}
@@ -644,7 +741,7 @@ export default function EtiquetasConfigPage() {
                   </SllField>
                 )}
 
-                {selectedEl.kind !== 'divider' && selectedEl.kind !== 'logo' && (
+                {selectedEl.kind !== 'divider' && selectedEl.kind !== 'logo' && selectedEl.kind !== 'image' && (
                   <SllField label={selectedEl.field === 'custom_text' ? 'Texto exibido' : 'Prefixo / Rótulo (opcional)'}>
                     <input
                       className={sllFieldCls}
