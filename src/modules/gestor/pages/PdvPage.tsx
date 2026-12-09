@@ -911,7 +911,7 @@ export default function PdvPage() {
 
   const picker = storeId ? (
     <PdvChannelPicker
-      storeId={storeId} channel={channel} origin={origin} disabled={busy}
+      storeId={storeId} channel={channel} origin={origin} disabled={busy} seller={!mgr}
       onChannelChange={(c, w) => {
         setChannel(c); setWarehouse(w);
         try {
@@ -949,8 +949,6 @@ export default function PdvPage() {
         </p>
       )}
 
-      {!mgr && <div className="hidden">{picker}</div>}
-
       <PdvAsaasChargeModal charge={asaasCharge} onPaid={() => void onAsaasPaid()} onClosed={onAsaasClosed} onKeep={onAsaasKeep} />
 
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_24.5rem]">
@@ -958,8 +956,8 @@ export default function PdvPage() {
         <div className="flex min-h-0 flex-col gap-2.5">
           {/* Card 1: Barra superior unificada (Loja + Origem + Cliente) */}
           <section className="shrink-0 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm">
-            <div className={cn('grid gap-3', mgr ? 'xl:grid-cols-[24rem_1fr]' : 'grid-cols-1')}>
-              {mgr && <div>{picker}</div>}
+            <div className={cn('grid gap-3', mgr ? 'xl:grid-cols-[24rem_1fr]' : 'xl:grid-cols-[14rem_1fr]')}>
+              {picker && <div>{picker}</div>}
 
               <div className="min-w-0">
                 {customer ? (

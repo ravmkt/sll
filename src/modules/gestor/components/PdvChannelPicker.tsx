@@ -14,7 +14,7 @@ type Props = {
   onChannelChange: (channel: string, warehouseId: string | null) => void;
   onOriginChange: (origin: SaleOrigin) => void;
   disabled?: boolean;
-  /** vendedor: nao ve a origem; so ve a loja se tiver mais de uma */
+  /** vendedor: ve a origem da venda; so ve a loja se tiver mais de uma */
   seller?: boolean;
 };
 
@@ -61,7 +61,7 @@ export default function PdvChannelPicker({ storeId, channel, origin, onChannelCh
   }
 
   const showStore = !seller || list.length > 1;
-  const showOrigin = !seller;
+  const showOrigin = true;
   if (!showStore && !showOrigin) return null;
 
   return (
