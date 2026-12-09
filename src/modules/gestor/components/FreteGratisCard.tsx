@@ -228,6 +228,19 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
   const toggleRegion = (key: RegionKey) =>
     setOpenRegions((prev) => ({ ...prev, [key]: !prev[key] }));
 
+  const toggleRegionAllStates = (reg: typeof REGIONS[number], nextEnabled: boolean) => {
+    setByUf((prev) => {
+      const next = { ...prev };
+      for (const s of reg.states) {
+        next[s.uf] = { ...next[s.uf], enabled: nextEnabled };
+      }
+      return next;
+    });
+    if (nextEnabled) {
+      setOpenRegions((prev) => ({ ...prev, [reg.key]: true }));
+    }
+  };
+
   const replicateFirstInRegion = (reg: typeof REGIONS[number]) => {
     const firstEnabled = reg.states.find((s) => byUf[s.uf]?.enabled) ?? reg.states[0];
     const source = byUf[firstEnabled.uf];
@@ -371,33 +384,54 @@ export default function FreteGratisCard({ storeId, canEdit }: Props) {
             {REGIONS.map((reg) => {
               const isOpen = openRegions[reg.key];
               const activeCount = reg.states.filter((s) => byUf[s.uf]?.enabled).length;
+              const allChecked = activeCount === reg.states.length;
+              const someChecked = activeCount > 0 && !allChecked;
 
               return (
                 <div
                   key={reg.key}
                   className="overflow-hidden rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] shadow-sm"
                 >
-                  <button
-                    type="button"
-                    onClick={() => toggleRegion(reg.key)}
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[color:var(--sll-surface-2)]"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-[color:var(--sll-b-tx-100)]">
-                        {reg.title}
-                      </span>
-                      {activeCount > 0 && (
-                        <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
-                          {activeCount} {activeCount === 1 ? 'estado ativo' : 'estados ativos'}
+                  <div className="flex w-full items-center justify-between gap-3 px-4 py-3 transition hover:bg-[color:var(--sll-surface-2)]">
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        className={checkCls}
+                        disabled={!editable}
+                        checked={allChecked}
+                        ref={(el) => { if (el) el.indeterminate = someChecked; }}
+                        aria-label={`Ativar ou desativar frete grátis na região ${reg.title}`}
+                        onChange={(e) => toggleRegionAllStates(reg, e.target.checked)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => toggleRegion(reg.key)}
+                        className="flex cursor-pointer items-center gap-2.5 text-left"
+                      >
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[color:var(--sll-b-tx-100)]">
+                          {reg.title}
                         </span>
-                      )}
+                        {activeCount > 0 && (
+                          <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
+                            {activeCount} {activeCount === 1 ? 'estado ativo' : 'estados ativos'}
+                          </span>
+                        )}
+                      </button>
                     </div>
-                    {isOpen ? (
-                      <ChevronDown size={16} className="text-[color:var(--sll-text-muted)]" />
-                    ) : (
-                      <ChevronRight size={16} className="text-[color:var(--sll-text-muted)]" />
-                    )}
-                  </button>
+
+                    <button
+                      type="button"
+                      aria-label={`Expandir região ${reg.title}`}
+                      onClick={() => toggleRegion(reg.key)}
+                      className="flex flex-1 cursor-pointer items-center justify-end py-0.5"
+                    >
+                      {isOpen ? (
+                        <ChevronDown size={16} className="text-[color:var(--sll-text-muted)]" />
+                      ) : (
+                        <ChevronRight size={16} className="text-[color:var(--sll-text-muted)]" />
+                      )}
+                    </button>
+                  </div>
 
                   {isOpen && (
                     <div className="border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-4 py-3">
