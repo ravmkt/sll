@@ -11,6 +11,7 @@ import {
 } from '../services/equipe';
 import type { MemberAccess, MemberType, TeamMember, TeamPermissions, TeamRole, TeamScope } from '../services/equipe';
 import { ROLE_LABEL, clonePerms, generatePassword } from '../services/teamConfig';
+import { listSellerRules, saveSellerRules, type SellerRule } from '../services/pdvComissao';
 import PermissionMatrix from '../components/PermissionMatrix';
 import UserTypesModal from '../components/UserTypesModal';
 import SellerChannelsModal from '../components/SellerChannelsModal';
@@ -19,11 +20,11 @@ const ADMIN = '__admin';
 
 type Form = {
   name: string; email: string; phone: string; typeId: string; scope: TeamScope;
-  commission: string; active: boolean; permissions: TeamPermissions; password: string;
+  commission: string; maxDiscount: string; active: boolean; permissions: TeamPermissions; password: string;
 };
 
 const EMPTY: Form = {
-  name: '', email: '', phone: '', typeId: '', scope: 'all', commission: '',
+  name: '', email: '', phone: '', typeId: '', scope: 'all', commission: '', maxDiscount: '',
   active: true, permissions: {}, password: '',
 };
 
@@ -47,6 +48,7 @@ export default function TeamPage() {
   const [access, setAccess] = useState<MemberAccess | null | undefined>(undefined);
   const [rows, setRows] = useState<TeamMember[]>([]);
   const [types, setTypes] = useState<MemberType[]>([]);
+  const [sellerRules, setSellerRules] = useState<SellerRule[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState('');
@@ -76,9 +78,10 @@ export default function TeamPage() {
       const a = await getMyAccess(storeId);
       setAccess(a);
       if (a && a.active && ['owner', 'admin'].includes(a.role)) {
-        const [list, ts] = await Promise.all([listTeam(storeId), listMemberTypes(storeId)]);
+        const [list, ts, rules] = await Promise.all([listTeam(storeId), listMemberTypes(storeId), listSellerRules(storeId).catch(() => [] as SellerRule[])]);
         setRows(list);
         setTypes(ts);
+        setSellerRules(rules);
       }
     } catch (e) {
       console.error('[Gestor]', e);
@@ -120,6 +123,7 @@ export default function TeamPage() {
   const selType = typeById.get(form.typeId);
   const isAdminSel = form.typeId === ADMIN;
   const showCommission = !isAdminSel && !!selType?.has_commission;
+  const isSellerSel = !isAdminSel && selType?.role === 'vendedor';
 
   function changeType(id: string) {
     const t = typeById.get(id);
@@ -140,10 +144,12 @@ export default function TeamPage() {
 
   function openEdit(m: TeamMember) {
     setEditing(m);
+    const sRule = sellerRules.find((r) => r.member_id === m.id || r.user_id === m.user_id);
     setForm({
       name: m.display_name || '', email: m.email || '', phone: m.phone || '',
       typeId: effTypeId(m), scope: m.scope,
       commission: m.commission_pct == null ? '' : String(m.commission_pct),
+      maxDiscount: sRule?.discount_max_pct == null ? '' : String(sRule.discount_max_pct),
       active: m.active, permissions: clonePerms(m.permissions || {}), password: '',
     });
     setOpen(true);
@@ -160,11 +166,33 @@ export default function TeamPage() {
     if (commission !== null && (!Number.isFinite(commission) || commission < 0 || commission > 100)) {
       showError('A comissão deve estar entre 0 e 100.'); return;
     }
+    const rawDisc = form.maxDiscount.trim().replace(',', '.');
+    const maxDiscount = isSellerSel && rawDisc !== '' ? Number(rawDisc) : null;
+    if (maxDiscount !== null && (!Number.isFinite(maxDiscount) || maxDiscount < 0 || maxDiscount > 100)) {
+      showError('O desconto máximo do vendedor deve estar entre 0 e 100.'); return;
+    }
     const role: TeamRole = isAdminSel ? 'admin' : (selType!.role as TeamRole);
     const perms = isAdminSel ? {} : form.permissions;
     const typeId = isAdminSel ? null : form.typeId;
     setSaving(true);
     try {
+      const applySellerDiscountRule = async (targetUserId: string, fallbackMemberId?: string) => {
+        if (role !== 'vendedor') return;
+        const latestRules = await listSellerRules(storeId).catch(() => [] as SellerRule[]);
+        const ruleHit = latestRules.find((r) => r.user_id === targetUserId || (fallbackMemberId && r.member_id === fallbackMemberId));
+        const memberId = ruleHit?.member_id ?? fallbackMemberId;
+        if (!memberId) return;
+        await saveSellerRules(storeId, memberId, {
+          discount_enabled: maxDiscount !== null ? true : null,
+          discount_max_pct: maxDiscount,
+          discount_max_value: ruleHit?.discount_max_value ?? null,
+          shipping_enabled: ruleHit?.shipping_enabled ?? null,
+          shipping_mode: ruleHit?.shipping_mode ?? null,
+          free_shipping_allowed: ruleHit?.free_shipping_allowed ?? null,
+          note_enabled: ruleHit?.note_enabled ?? null,
+        });
+      };
+
       if (!editing) {
         const email = form.email.trim().toLowerCase();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { showError('E-mail inválido.'); return; }
@@ -178,6 +206,10 @@ export default function TeamPage() {
           try { await setMemberType(storeId, res.user_id, typeId); }
           catch (e) { showError('Usuário criado, mas o tipo não foi gravado: ' + (e as Error).message); }
         }
+        if (res?.user_id && role === 'vendedor' && maxDiscount !== null) {
+          try { await applySellerDiscountRule(res.user_id); }
+          catch (e) { showError('Usuário criado, mas o desconto máximo não foi gravado: ' + (e as Error).message); }
+        }
         setOpen(false);
         setCreds({ title: 'Usuário criado', email, password: form.password });
       } else {
@@ -186,6 +218,9 @@ export default function TeamPage() {
           commission_pct: commission, scope: form.scope, permissions: perms, active: form.active,
         });
         await setMemberType(storeId, editing.user_id, typeId);
+        if (role === 'vendedor') {
+          await applySellerDiscountRule(editing.user_id, editing.id);
+        }
         showSuccess('Usuário atualizado.');
         setOpen(false);
       }
@@ -392,6 +427,20 @@ export default function TeamPage() {
               {showCommission && (
                 <SllField label="Comissão (%)">
                   <input className={sllFieldCls} inputMode="decimal" placeholder="Ex.: 5" value={form.commission} onChange={(e) => set('commission', e.target.value)} />
+                </SllField>
+              )}
+              {isSellerSel && (
+                <SllField label="Desconto máximo no PDV (%)">
+                  <input
+                    className={sllFieldCls}
+                    inputMode="decimal"
+                    placeholder="Herdar do PDV"
+                    value={form.maxDiscount}
+                    onChange={(e) => set('maxDiscount', e.target.value)}
+                  />
+                  <span className="mt-1 block text-[11px] text-slate-400">
+                    Sobrescreve o limite geral do PDV. Deixe vazio para herdar da loja.
+                  </span>
                 </SllField>
               )}
               {editing && (
