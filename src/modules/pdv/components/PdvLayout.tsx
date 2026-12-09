@@ -28,10 +28,18 @@ const ITEMS: Item[] = [
   { to: `${PDV_BASE}/pedidos`, label: 'Pedidos', icon: ClipboardList, area: 'pedidos', act: 'ver' },
   { to: `${PDV_BASE}/expedicao`, label: 'Expedição', icon: Truck, area: 'expedicao', act: 'ver' },
   { to: `${PDV_BASE}/comissao`, label: 'Comissão', icon: Percent, area: 'pedidos', act: 'ver' },
+  { to: `${PDV_BASE}/clientes`, label: 'Clientes', icon: Users, area: 'clientes', act: 'ver' },
   { to: `${PDV_BASE}/produtos`, label: 'Produtos', icon: Package, area: 'produtos', act: 'ver' },
 ];
 
-const SELLER_TO = new Set([PDV_BASE, `${PDV_BASE}/caixa`, `${PDV_BASE}/pedidos`, `${PDV_BASE}/expedicao`, `${PDV_BASE}/comissao`]);
+const SELLER_TO = new Set([
+  PDV_BASE,
+  `${PDV_BASE}/caixa`,
+  `${PDV_BASE}/pedidos`,
+  `${PDV_BASE}/expedicao`,
+  `${PDV_BASE}/comissao`,
+  `${PDV_BASE}/clientes`,
+]);
 
 export const PDV_CHANNEL_KEY = 'sll_pdv_channel';
 export const PDV_CHANNEL_EVENT = 'sll-pdv-channel';
