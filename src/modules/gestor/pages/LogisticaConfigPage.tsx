@@ -59,7 +59,7 @@ const BR_STATES = [
 const str = (n: number) => String(n).replace('.', ',');
 const num = (s: string): number => {
   const t = s.trim();
-  if (!t) return NaN;
+  if (!t) return 0;
   return t.includes(',') ? Number(t.replace(/\./g, '').replace(',', '.')) : Number(t);
 };
 
@@ -669,7 +669,9 @@ export default function LogisticaConfigPage() {
                     const checked = e.target.checked;
                     updateEditingRow({
                       is_pickup: checked,
-                      ...(checked ? {} : { pickup_address: '', pickup_hours: '' }),
+                      ...(checked
+                        ? (!editingRow.value.trim() ? { value: '0,00' } : {})
+                        : { pickup_address: '', pickup_hours: '' }),
                     });
                   }}
                 />
