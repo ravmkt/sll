@@ -4,7 +4,7 @@ import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { listShippingOptions } from '../services/logisticaFrete';
-import { carrierProps } from '../services/carrierStyle';
+import { SERVICE_COLOR_PRESETS, carrierProps } from '../services/carrierStyle';
 import {
   MELHOR_ENVIO_SERVICES, SHIPPING_KINDS, deleteShippingMethod, getShippingCatalog,
   linkShippingAlias, listUnlinkedShipping, saveShippingMethod, unlinkShippingAlias,
@@ -69,6 +69,7 @@ const emptyForm = (): ShippingMethodInput => ({
   name: '',
   carrier: '',
   kind: 'melhor_envio',
+  color: '',
   optionId: null,
   integrationProvider: 'melhorenvio',
   integrationServiceId: null,
@@ -81,8 +82,8 @@ function Tag({ tone, children }: { tone: Tone; children: string }) {
   return <span className={tagBase + TONE_CLS[tone]}>{children}</span>;
 }
 
-function CarrierTag({ name, carrier, label }: { name: string; carrier: string | null; label: string }) {
-  return <span {...carrierProps(name, carrier)}>{label}</span>;
+function CarrierTag({ name, carrier, label, color }: { name: string; carrier: string | null; label: string; color?: string | null }) {
+  return <span {...carrierProps(name, carrier, color)}>{label}</span>;
 }
 
 export default function FretesVinculosCard({ storeId, canEdit }: Props) {
@@ -194,6 +195,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
           name: s.name,
           carrier: s.carrier,
           kind: 'melhor_envio',
+  color: '',
           optionId: null,
           integrationProvider: 'melhorenvio',
           integrationServiceId: s.id,
@@ -338,7 +340,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
               <Tag tone="warning">Sem vínculo</Tag>
             ) : method ? (
               <div className="flex flex-col gap-0.5">
-                <CarrierTag name={method.name} carrier={method.carrier} label={method.name} />
+                <CarrierTag name={method.name} carrier={method.carrier} label={method.name} color={method.color} />
                 {method.integration_provider && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[color:var(--sll-b-tx-400)]">
                     <ArrowRight size={10} />
@@ -593,7 +595,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <CarrierTag name={m.name} carrier={m.carrier} label={kindLabel(m.kind)} />
+                    <CarrierTag name={m.name} carrier={m.carrier} label={m.carrier?.trim() || kindLabel(m.kind)} color={m.color} />
                     <Tag tone={m.active ? 'success' : 'neutral'}>{m.active ? 'Ativo' : 'Inativo'}</Tag>
                   </div>
                   <div className="flex items-center justify-end gap-1">
@@ -604,6 +606,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
                         name: m.name,
                         carrier: m.carrier ?? '',
                         kind: m.kind,
+                      color: m.color ?? '',
                         optionId: m.shipping_option_id,
                         integrationProvider: m.integration_provider ?? '',
                         integrationServiceId: m.integration_service_id ?? null,
@@ -738,6 +741,57 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
                 </select>
               </div>
             )}
+
+            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-100)] p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
+                  Cor da etiqueta (Logística e Expedição)
+                </span>
+                <CarrierTag
+                  name={form.name || 'Exemplo'}
+                  carrier={form.carrier || null}
+                  label={form.name.trim() || form.carrier.trim() || 'Prévia da etiqueta'}
+                  color={form.color}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {SERVICE_COLOR_PRESETS.map((preset) => {
+                  const selected = (form.color || '') === preset.hex;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      title={preset.label}
+                      onClick={() => setForm({ ...form, color: preset.hex })}
+                      className={
+                        'inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition ' +
+                        (selected
+                          ? 'border-[color:var(--sll-b-brand)] ring-2 ring-[color:var(--sll-b-brand)]/30'
+                          : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)]')
+                      }
+                    >
+                      {preset.hex ? (
+                        <span className="h-3.5 w-3.5 rounded-full border border-black/15" style={{ backgroundColor: preset.hex }} />
+                      ) : (
+                        <span className="h-3.5 w-3.5 rounded-full border border-dashed border-[color:var(--sll-text-muted)]" />
+                      )}
+                      {preset.hex ? '' : 'Auto'}
+                    </button>
+                  );
+                })}
+
+                <label className="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 text-xs font-medium text-[color:var(--sll-b-tx-200)]">
+                  <span>Outra cor</span>
+                  <input
+                    type="color"
+                    value={form.color || '#2563eb'}
+                    onChange={(e) => setForm({ ...form, color: e.target.value })}
+                    className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
+                  />
+                </label>
+              </div>
+            </section>
 
             <div>
               <label className={labelCls}>URL de rastreio (opcional)</label>

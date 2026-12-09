@@ -18,7 +18,9 @@ import {
   EXP_PAGE_SIZE, advanceOrders, cityUf, listExpedicao,
 } from '../services/expedicao';
 import type { AdvanceStatus, ExpRow, Stage } from '../services/expedicao';
-import { buildPrintHtml } from '../services/expedicaoPrint'; import { carrierProps } from '../services/carrierStyle';
+import { buildPrintHtml } from '../services/expedicaoPrint';
+import { carrierProps } from '../services/carrierStyle';
+import { getShippingCatalog } from '../services/fretesCatalogo';
 import type { PrintDoc, PrintPaper } from '../services/expedicaoPrint';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
@@ -511,7 +513,7 @@ export default function ExpedicaoPage() {
         const rs = rowStage(r); const auto = r.tracked && (rs === 'shipped' || rs === 'out_for_delivery');
         return (
           <div className="text-xs">
-            <span {...carrierProps(carrierOf(r), r.shipping_service)}>
+            <span {...carrierProps(carrierOf(r), r.shipping_service, methodColors[carrierOf(r).trim().toLowerCase()] ?? methodColors[(r.shipping_service ?? '').trim().toLowerCase()])}>
               {carrierOf(r)}
             </span>
             {r.kind === 'shipping' && r.shipping_provider && r.shipping_service && (

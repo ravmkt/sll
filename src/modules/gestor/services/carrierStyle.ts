@@ -1,8 +1,5 @@
 import type { CSSProperties } from 'react';
 
-// Excecao documentada: cores de marca das transportadoras (identidade de terceiros).
-// Todo o resto usa apenas tokens --sll-*. Ajuste as cores aqui.
-// Usado na Expedicao e em Configuracoes > Logistica (Fretes e vinculos): mesma cor em todo lugar.
 type Brand = { test: RegExp; bg: string; fg: string; bd?: string };
 
 const BRANDS: Brand[] = [
@@ -14,16 +11,50 @@ const BRANDS: Brand[] = [
   { test: /melhor envio/i, bg: 'var(--sll-carrier-navy)', fg: 'var(--sll-carrier-white)' },
 ];
 
-const BASE = 'inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold';
-// Frete simples (e qualquer frete proprio sem marca): azul da marca do tema.
+export const SERVICE_COLOR_PRESETS: { label: string; hex: string }[] = [
+  { label: 'Automático', hex: '' },
+  { label: 'Vermelho (J&T)', hex: '#dc2626' },
+  { label: 'Amarelo (Correios)', hex: '#facc15' },
+  { label: 'Azul Royal', hex: '#2563eb' },
+  { label: 'Verde (Retirada)', hex: '#16a34a' },
+  { label: 'Laranja', hex: '#ea580c' },
+  { label: 'Roxo', hex: '#7c3aed' },
+  { label: 'Marinho', hex: '#1e3a8a' },
+  { label: 'Cinza Grafite', hex: '#334155' },
+];
+
+const BASE = 'inline-flex min-w-[10.5rem] items-center justify-center whitespace-nowrap rounded-full px-3 py-0.5 text-[11px] font-bold';
 const DEFAULT_CLS = BASE + ' bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]';
-// Retirada: verde (token de sucesso), diferente do Frete simples.
 const PICKUP_CLS =
   BASE + ' bg-[color:color-mix(in_srgb,var(--sll-success)_16%,transparent)] text-[color:var(--sll-success)]';
-// Sem transportadora: neutro e apagado.
 const NEUTRAL_CLS = BASE + ' border border-[color:var(--sll-b-card-bd)] text-[color:var(--sll-b-tx-400)] opacity-70';
 
-export function carrierProps(label: string, hint?: string | null): { className: string; style?: CSSProperties } {
+function contrastText(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#ffffff';
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+  return yiq >= 155 ? '#0f172a' : '#ffffff';
+}
+
+export function carrierProps(
+  label: string,
+  hint?: string | null,
+  customColor?: string | null,
+): { className: string; style?: CSSProperties } {
+  const c = (customColor ?? '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(c)) {
+    return {
+      className: BASE,
+      style: {
+        backgroundColor: c,
+        color: contrastText(c),
+        border: c.toLowerCase() === '#ffffff' ? '1px solid #cbd5e1' : undefined,
+      },
+    };
+  }
   if (/sem transportadora/i.test(label)) return { className: NEUTRAL_CLS };
   if (/retirada|balc/i.test(label)) return { className: PICKUP_CLS };
   if (/frete simples/i.test(label)) return { className: DEFAULT_CLS };

@@ -32,6 +32,7 @@ export interface ShippingMethod {
   name: string;
   carrier: string | null;
   kind: ShippingKind;
+  color: string | null;
   shipping_option_id: string | null;
   option_label: string | null;
   option_amount: number | null;
@@ -74,6 +75,7 @@ export interface ShippingMethodInput {
   name: string;
   carrier: string;
   kind: ShippingKind;
+  color: string | null;
   optionId: string | null;
   integrationProvider: string;
   integrationServiceId: number | null;
@@ -109,6 +111,7 @@ export async function saveShippingMethod(storeId: string, m: ShippingMethodInput
     p_integration_provider: m.integrationProvider || null,
     p_integration_service_id: m.integrationServiceId ?? null,
     p_integration_service_name: m.integrationServiceName || null,
+    p_color: m.color || null,
   });
   if (error) throw new Error(error.message);
   return data as string;
