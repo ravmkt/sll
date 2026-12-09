@@ -37,17 +37,63 @@ const actDone =
   'inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-emerald-600 transition-colors hover:bg-emerald-50 dark:hover:bg-emerald-500/10';
 
 function ChannelCell({ value }: { value: string | null }) {
-  const x = String(value || '').toLowerCase();
+  const raw = String(value || '').trim();
+  const x = raw.toLowerCase();
   const key = normChannel(x) ?? (x.startsWith('yampi') ? 'yampi' : null);
   if (key) return <span className="inline-flex"><ChannelFavicon channel={key} size={20} /></span>;
-  if (x === 'pdv' || x.startsWith('pdv-')) {
+  if (x === 'pdv' || x.startsWith('pdv-') || x.startsWith('pdv ')) {
+    const suffix = x === 'pdv' ? '' : raw.replace(/^pdv[-_\s]*/i, '').trim();
     return (
-      <span title={x === 'pdv' ? 'PDV (loja física)' : 'Loja física: ' + x} className="inline-flex h-5 w-5 items-center justify-center rounded bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
+      <span
+        title={suffix ? `PDV ${suffix}` : 'PDV (loja física)'}
+        className="inline-flex items-center gap-1 rounded bg-[color:var(--sll-b-brand-soft)] px-1.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]"
+      >
         <StoreIcon size={13} />
+        {suffix && <span>{suffix}</span>}
       </span>
     );
   }
-  return <span className="text-slate-400">{value || '-'}</span>;
+  return <span className="text-slate-400">{raw || '-'}</span>;
+}
+
+const ORIGIN_META: Record<string, { label: string; cls: string }> = {
+  balcao: {
+    label: 'Balcão',
+    cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/25',
+  },
+  whatsapp: {
+    label: 'WhatsApp',
+    cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
+  },
+  live: {
+    label: 'Live',
+    cls: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/25',
+  },
+  evento: {
+    label: 'Evento',
+    cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25',
+  },
+  online: {
+    label: 'Loja Online',
+    cls: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
+  },
+};
+
+function OriginCell({ r }: { r: Row }) {
+  const rawOrigin = String(pick(r, 'origin', 'sale_origin') ?? '').trim().toLowerCase();
+  const ch = String(r.channel ?? '').trim().toLowerCase();
+  const isPdv = ch === 'pdv' || ch.startsWith('pdv-') || ch.startsWith('pdv ');
+  const key = rawOrigin || (!isPdv && ch ? 'online' : 'balcao');
+  const meta = ORIGIN_META[key] ?? {
+    label: rawOrigin ? rawOrigin.charAt(0).toUpperCase() + rawOrigin.slice(1) : 'Balcão',
+    cls: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/25',
+  };
+
+  return (
+    <span className={`inline-flex min-w-[5.25rem] items-center justify-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${meta.cls}`}>
+      {meta.label}
+    </span>
+  );
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
@@ -72,18 +118,20 @@ function ShippingCell({ r }: { r: Row }) {
   const label = [provider, service].filter(Boolean).join(' · ');
   const sub = 'text-[11px] text-[color:var(--sll-b-tx-400)]';
   const main = 'text-xs font-semibold text-slate-700 dark:text-slate-200';
-  if (/retir/i.test(service) || /retir/i.test(provider)) return <span className={main}>Retirada</span>;
+  if (/retir/i.test(service) || /retir/i.test(provider)) {
+    return <div className="flex justify-center"><span className={main}>Retirada</span></div>;
+  }
   if (r.free_shipping) {
     return (
-      <div className="leading-tight">
+      <div className="flex flex-col items-center text-center leading-tight">
         <div className={main}>Frete grátis</div>
         {label && <div className={sub}>{label}</div>}
       </div>
     );
   }
-  if (!label && cost <= 0) return <span className="text-slate-300">-</span>;
+  if (!label && cost <= 0) return <div className="flex justify-center"><span className="text-slate-300">-</span></div>;
   return (
-    <div className="leading-tight">
+    <div className="flex flex-col items-center text-center leading-tight">
       <div className={main}>{label || 'Frete'}</div>
       {cost > 0 && <div className={sub}>{brl(cost)}</div>}
     </div>
@@ -290,7 +338,8 @@ export default function OrdersPage() {
     { key: 'num', header: H('Pedido'), align: 'center', render: (r) => <OrderRefCell r={r} /> },
     { key: 'data', header: H('Data'), align: 'center', render: (r) => <span className="text-slate-500">{fmtDate(pick(r, 'created_at', 'ordered_at'))}</span> },
     { key: 'cli', header: H('Cliente'), align: 'left', render: (r) => <span className="text-sm font-semibold text-slate-800 dark:text-white">{customerName(r, r.customer)}</span> },
-    { key: 'canal', header: H('Canal'), align: 'center', className: 'w-20', render: (r) => <ChannelCell value={r.channel} /> },
+    { key: 'canal', header: H('Canal'), align: 'center', className: 'w-24', render: (r) => <ChannelCell value={r.channel} /> },
+    { key: 'origem', header: H('Origem'), align: 'center', className: 'w-28', render: (r) => <OriginCell r={r} /> },
     {
       key: 'status', header: H('Status'), align: 'center',
       render: (r) => {
@@ -300,7 +349,7 @@ export default function OrdersPage() {
         return <OrderStatusBadge status={stage} pickup={r.shipping_service === undefined ? undefined : /retir/i.test(String(r.shipping_service ?? ''))} />;
       },
     },
-        { key: 'frete', header: H('Frete'), align: 'left', render: (r) => <ShippingCell r={r} /> },
+    { key: 'frete', header: H('Frete'), align: 'center', render: (r) => <ShippingCell r={r} /> },
     { key: 'total', header: H('Total'), align: 'center', render: (r) => <span className="font-mono font-bold" title={Number(r.interest_total || 0) > 0 ? `Inclui ${brl(r.interest_total)} de juros` : undefined}>{brl(Number(r.paid_total ?? (Number(r.total || 0) + Number(r.interest_total || 0))))}</span> },
     {
       key: 'nf', header: H('NF'), align: 'center', className: 'w-28',
