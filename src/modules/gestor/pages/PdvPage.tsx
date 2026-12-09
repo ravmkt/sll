@@ -695,6 +695,24 @@ export default function PdvPage() {
       showError('Selecione uma opção de frete ou retirada antes de finalizar a venda.');
       return;
     }
+
+    const activeCustomerData = customer
+      ? { name: customer.name, document: customer.document, phone: customer.phone }
+      : pendingCust
+        ? { name: pendingCust.name, document: pendingCust.document, phone: pendingCust.phone }
+        : newCust
+          ? { name: newCust.name, document: newCust.document, phone: newCust.phone }
+          : { name: '', document: '', phone: '' };
+
+    const missingCust = missingCustomerFields(rules, activeCustomerData);
+    if (missingCust.length > 0) {
+      showError(
+        'Dados obrigatórios do cliente ausentes (' +
+          missingCust.map((m) => CUSTOMER_FIELD_LABEL[m]).join(', ') +
+          '). Selecione ou cadastre o cliente antes de finalizar.',
+      );
+      return;
+    }
     if (manualDisc > subtotal) { showError('Desconto maior que o subtotal.'); return; }
     if (manualDisc > maxD + 0.005) { showError(`Desconto acima do limite permitido (${brl(maxD)}).`); return; }
     if (preTotal <= 0 || total <= 0) { showError('O total da venda deve ser maior que zero.'); return; }
