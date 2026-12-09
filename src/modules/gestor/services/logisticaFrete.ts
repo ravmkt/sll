@@ -357,3 +357,22 @@ export async function saveShippingSettings(
   if (error) throw new Error(error.message);
   return normSettings(data);
 }
+
+export async function getPdvShippingSettings(storeId: string): Promise<Omit<ShippingSettings, 'can_edit'>> {
+  const res = await sb.rpc('gestor_shipping_settings_pdv_get', { p_store: storeId });
+  const raw = res.error
+    ? (await sb.rpc('gestor_shipping_settings_get', { p_store: storeId }))
+    : res;
+  if (raw.error) throw new Error(raw.error.message);
+  const d = raw.data ?? {};
+  const s = d?.sort_by === 'days' || d?.sort_by === 'manual' ? d.sort_by : 'price';
+  return {
+    handling_days: Number(d?.handling_days ?? 0),
+    round_up: d?.round_up === true,
+    sort_by: s,
+    blocked_regions: Array.isArray(d?.blocked_regions) ? d.blocked_regions.map(String) : [],
+    blocked_states: Array.isArray(d?.blocked_states) ? d.blocked_states.map(String) : [],
+    blocked_cep_ranges: Array.isArray(d?.blocked_cep_ranges) ? d.blocked_cep_ranges : [],
+    block_message: String(d?.block_message ?? ''),
+  };
+}
