@@ -29,6 +29,7 @@ const SEGMENT_AREA: Record<string, string> = {
   relatorios: 'relatorios',
   'config-financeiro': 'configuracoes', 'meios-pagamento': 'configuracoes',
   'config-logistica': 'configuracoes',
+  'config-etiquetas': 'configuracoes',
   canais: 'configuracoes',
   empresa: 'configuracoes',
   configuracoes: 'configuracoes',
