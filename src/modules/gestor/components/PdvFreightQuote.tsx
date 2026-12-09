@@ -187,10 +187,11 @@ export default function PdvFreightQuote({ storeId, channel, items, orderSubtotal
       onSelectRef.current(null);
     }
     try {
-      const [meRes, simpleRes, freeRes] = await Promise.allSettled([
+      const [meRes, simpleRes, freeRes, settingsRes] = await Promise.allSettled([
         fetchMelhorEnvio(storeId, zipDigits, items),
         listPdvShippingOptions(storeId, channel),
         listPdvFreeShippingRules(storeId),
+        getPdvShippingSettings(storeId),
       ]);
 
       const freeRules = freeRes.status === 'fulfilled' ? freeRes.value : [];
