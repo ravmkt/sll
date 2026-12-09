@@ -92,6 +92,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState<ShippingMethodInput | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
+  const [selectedMethodIds, setSelectedMethodIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<MapFilter>('all');
   const [busy, setBusy] = useState<string | null>(null);
   const [manual, setManual] = useState<{ provider: string; service: string; methodId: string } | null>(null);
@@ -186,12 +187,44 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     }
   };
 
+  const deletableMethods = useMemo(() => methods.filter((m) => m.aliases === 0), [methods]);
+
+  const toggleSelectMethod = (id: string) => {
+    setSelectedMethodIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAllMethods = (checked: boolean) => {
+    setSelectedMethodIds(checked ? deletableMethods.map((m) => m.id) : []);
+  };
+
+  const removeSelectedMethods = async () => {
+    const targets = methods.filter((m) => selectedMethodIds.includes(m.id) && m.aliases === 0);
+    if (targets.length === 0) return;
+    if (!window.confirm(`Excluir ${targets.length} serviço(s) selecionado(s)?`)) return;
+    setBusy('bulk-delete');
+    try {
+      for (const m of targets) {
+        await deleteShippingMethod(m.id);
+      }
+      setSelectedMethodIds([]);
+      showSuccess(`${targets.length} serviço(s) excluído(s).`);
+      await load();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const remove = async (id: string, name: string, aliases: number) => {
     if (aliases > 0) { showError('Este serviço tem vínculos. Desvincule antes de excluir.'); return; }
     if (!window.confirm(`Excluir o serviço "${name}"?`)) return;
     setBusy(id);
     try {
       await deleteShippingMethod(id);
+      setSelectedMethodIds((prev) => prev.filter((x) => x !== id));
       showSuccess('Serviço excluído.');
       await load();
     } catch (e) {
@@ -418,7 +451,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
       {manageOpen && (
         <SllModal
           open
-          onOpenChange={(v) => { if (!v && !form) setManageOpen(false); }}
+          onOpenChange={(v) => { if (!v && !form && busy !== 'bulk-delete') { setManageOpen(false); setSelectedMethodIds([]); } }}
           title="Serviços de Entrega do Gestor"
           size="lg"
           footer={(
@@ -440,60 +473,115 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
                     <Plus size={15} /> Novo serviço
                   </button>
                 )}
-                <button type="button" className={sllBtnGhost} onClick={() => setManageOpen(false)}>Fechar</button>
+                <button type="button" className={sllBtnGhost} onClick={() => { setManageOpen(false); setSelectedMethodIds([]); }}>Fechar</button>
               </div>
             </div>
           )}
         >
           <div className="space-y-2">
-            <p className="sll-caption mb-3">
+            <p className="sll-caption mb-2">
               Cada serviço padroniza como o pedido aparece na Expedição e define qual integração vai emitir a etiqueta.
             </p>
-            {methods.map((m) => (
-              <div key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-[color:var(--sll-b-tx-100)]">{m.name}</p>
-                  <p className="sll-caption truncate">
-                    {[
-                      m.integration_provider
-                        ? `Saída: ${m.integration_provider === 'melhorenvio' ? 'Melhor Envio' : m.integration_provider}${m.integration_service_name ? ` · ${m.integration_service_name}` : ''}`
-                        : 'Saída: Sem etiqueta automática',
-                      m.option_label ? `PDV: ${m.option_label}` : '',
-                      `${m.aliases} vínculo(s)`,
-                    ].filter(Boolean).join(' · ')}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <CarrierTag name={m.name} carrier={m.carrier} label={kindLabel(m.kind)} />
-                  <Tag tone={m.active ? 'success' : 'neutral'}>{m.active ? 'Ativo' : 'Inativo'}</Tag>
-                </div>
-                <div className="flex items-center justify-end gap-1">
+
+            {editable && deletableMethods.length > 0 && (
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-3 py-2">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[color:var(--sll-b-tx-100)]">
+                  <input
+                    type="checkbox"
+                    className={checkCls}
+                    disabled={busy === 'bulk-delete'}
+                    checked={deletableMethods.length > 0 && selectedMethodIds.length === deletableMethods.length}
+                    ref={(el) => {
+                      if (el) {
+                        el.indeterminate = selectedMethodIds.length > 0 && selectedMethodIds.length < deletableMethods.length;
+                      }
+                    }}
+                    onChange={(e) => toggleSelectAllMethods(e.target.checked)}
+                  />
+                  Selecionar todos ({deletableMethods.length})
+                </label>
+
+                {selectedMethodIds.length > 0 && (
                   <button
-                    type="button" title="Editar" aria-label="Editar" disabled={!editable} className={iconBtn}
-                    onClick={() => setForm({
-                      id: m.id,
-                      name: m.name,
-                      carrier: m.carrier ?? '',
-                      kind: m.kind,
-                      optionId: m.shipping_option_id,
-                      integrationProvider: m.integration_provider ?? '',
-                      integrationServiceId: m.integration_service_id ?? null,
-                      integrationServiceName: m.integration_service_name ?? '',
-                      trackingUrl: m.tracking_url ?? '',
-                      active: m.active,
-                    })}
+                    type="button"
+                    disabled={busy === 'bulk-delete'}
+                    onClick={() => void removeSelectedMethods()}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-[color:var(--sll-danger)] bg-[color:color-mix(in_srgb,var(--sll-danger)_10%,transparent)] px-3 text-xs font-semibold text-[color:var(--sll-danger)] transition hover:bg-[color:color-mix(in_srgb,var(--sll-danger)_18%,transparent)] disabled:opacity-50"
                   >
-                    <Pencil size={15} />
+                    {busy === 'bulk-delete' ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                    Excluir selecionados ({selectedMethodIds.length})
                   </button>
-                  <button
-                    type="button" title="Excluir" aria-label="Excluir" disabled={!editable || busy === m.id} className={dangerBtn}
-                    onClick={() => void remove(m.id, m.name, m.aliases)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
+                )}
               </div>
-            ))}
+            )}
+
+            {methods.map((m) => {
+              const hasLinks = m.aliases > 0;
+              const isChecked = selectedMethodIds.includes(m.id);
+
+              return (
+                <div
+                  key={m.id}
+                  className={
+                    'grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-xl border px-3 py-2.5 transition ' +
+                    (isChecked
+                      ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]/30'
+                      : 'border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]')
+                  }
+                >
+                  <input
+                    type="checkbox"
+                    className={checkCls}
+                    disabled={!editable || hasLinks || busy === 'bulk-delete'}
+                    checked={isChecked}
+                    title={hasLinks ? 'Desvincule antes de excluir este serviço' : `Selecionar ${m.name}`}
+                    aria-label={`Selecionar ${m.name}`}
+                    onChange={() => toggleSelectMethod(m.id)}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-[color:var(--sll-b-tx-100)]">{m.name}</p>
+                    <p className="sll-caption truncate">
+                      {[
+                        m.integration_provider
+                          ? `Saída: ${m.integration_provider === 'melhorenvio' ? 'Melhor Envio' : m.integration_provider}${m.integration_service_name ? ` · ${m.integration_service_name}` : ''}`
+                          : 'Saída: Sem etiqueta automática',
+                        m.option_label ? `PDV: ${m.option_label}` : '',
+                        `${m.aliases} vínculo(s)`,
+                      ].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <CarrierTag name={m.name} carrier={m.carrier} label={kindLabel(m.kind)} />
+                    <Tag tone={m.active ? 'success' : 'neutral'}>{m.active ? 'Ativo' : 'Inativo'}</Tag>
+                  </div>
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button" title="Editar" aria-label="Editar" disabled={!editable || busy === 'bulk-delete'} className={iconBtn}
+                      onClick={() => setForm({
+                        id: m.id,
+                        name: m.name,
+                        carrier: m.carrier ?? '',
+                        kind: m.kind,
+                        optionId: m.shipping_option_id,
+                        integrationProvider: m.integration_provider ?? '',
+                        integrationServiceId: m.integration_service_id ?? null,
+                        integrationServiceName: m.integration_service_name ?? '',
+                        trackingUrl: m.tracking_url ?? '',
+                        active: m.active,
+                      })}
+                    >
+                      <Pencil size={15} />
+                    </button>
+                    <button
+                      type="button" title="Excluir" aria-label="Excluir" disabled={!editable || busy === m.id || busy === 'bulk-delete'} className={dangerBtn}
+                      onClick={() => void remove(m.id, m.name, m.aliases)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
             {methods.length === 0 && (
               <p className="sll-body-muted py-4 text-center">
                 Nenhum serviço cadastrado. Clique em <strong>Importar serviços do Melhor Envio</strong> para criar os principais automaticamente.
