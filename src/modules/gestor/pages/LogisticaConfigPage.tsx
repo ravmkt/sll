@@ -17,7 +17,16 @@ import FreteRegrasGeraisCard from '../components/FreteRegrasGeraisCard';
 import PackageDefaultsCard, { type SectionSaveHandle } from '../components/PackageDefaultsCard';
 import PickupDetailsSection from '../components/PickupDetailsSection';
 
-type RegionScope = 'all' | 'states' | 'cep_ranges';
+type RegionScope = 'all' | 'regions' | 'states' | 'cep_ranges';
+type MacroRegionKey = 'sul' | 'sudeste' | 'centro_oeste' | 'norte' | 'nordeste';
+
+const MACRO_REGIONS: { key: MacroRegionKey; label: string; ufs: string[] }[] = [
+  { key: 'sul', label: 'Sul', ufs: ['PR', 'RS', 'SC'] },
+  { key: 'sudeste', label: 'Sudeste', ufs: ['ES', 'MG', 'RJ', 'SP'] },
+  { key: 'centro_oeste', label: 'Centro-Oeste', ufs: ['DF', 'GO', 'MT', 'MS'] },
+  { key: 'norte', label: 'Norte', ufs: ['AC', 'AP', 'AM', 'PA', 'RO', 'RR', 'TO'] },
+  { key: 'nordeste', label: 'Nordeste', ufs: ['AL', 'BA', 'CE', 'MA', 'PB', 'PE', 'PI', 'RN', 'SE'] },
+];
 
 type Row = {
   id: string | null;
@@ -26,10 +35,12 @@ type Row = {
   active: boolean;
   use_integration_days: boolean;
   scope: RegionScope;
+  regions: MacroRegionKey[];
   states: string[];
   cep_ranges: CepPair[];
   except_states: string[];
   except_cep_ranges: CepPair[];
+  is_pickup: boolean;
   pickup_address: string;
   pickup_hours: string;
 };
@@ -90,21 +101,44 @@ const toCepPayload = (p: CepPair): CepRange => {
   return { from: a, to: b || a };
 };
 
+const detectRegionsFromStates = (ufs: string[]): MacroRegionKey[] => {
+  if (!ufs || ufs.length === 0) return [];
+  const set = new Set(ufs.map((u) => u.toUpperCase()));
+  const matched = MACRO_REGIONS.filter((r) => r.ufs.every((u) => set.has(u)));
+  const totalMatchedUfs = matched.reduce((acc, r) => acc + r.ufs.length, 0);
+  return matched.length > 0 && totalMatchedUfs === set.size ? matched.map((r) => r.key) : [];
+};
+
 const toRows = (d: ShippingOptionsData): Row[] =>
-  d.options.map((o) => ({
-    id: o.id,
-    label: o.label,
-    value: str(o.value),
-    active: o.active,
-    use_integration_days: o.use_integration_days === true,
-    scope: o.scope === 'states' || o.scope === 'cep_ranges' ? o.scope : 'all',
-    states: o.states || [],
-    cep_ranges: (o.cep_ranges || []).map(toCepPair),
-    except_states: o.except_states || [],
-    except_cep_ranges: (o.except_cep_ranges || []).map(toCepPair),
-    pickup_address: o.pickup_address ?? '',
-    pickup_hours: o.pickup_hours ?? '',
-  }));
+  d.options.map((o) => {
+    const rawStates = o.states || [];
+    const matchedRegions = o.scope === 'states' ? detectRegionsFromStates(rawStates) : [];
+    const resolvedScope: RegionScope =
+      o.scope === 'cep_ranges'
+        ? 'cep_ranges'
+        : o.scope === 'states'
+          ? (matchedRegions.length > 0 ? 'regions' : 'states')
+          : 'all';
+    const pAddr = o.pickup_address ?? '';
+    const pHours = o.pickup_hours ?? '';
+    const isPickup = !!(pAddr.trim() || pHours.trim() || /retirada|retirar/i.test(o.label));
+    return {
+      id: o.id,
+      label: o.label,
+      value: str(o.value),
+      active: o.active,
+      use_integration_days: o.use_integration_days === true,
+      scope: resolvedScope,
+      regions: matchedRegions,
+      states: rawStates,
+      cep_ranges: (o.cep_ranges || []).map(toCepPair),
+      except_states: o.except_states || [],
+      except_cep_ranges: (o.except_cep_ranges || []).map(toCepPair),
+      is_pickup: isPickup,
+      pickup_address: pAddr,
+      pickup_hours: pHours,
+    };
+  });
 
 function CepRangeEditor({ value, onChange, addLabel, removeCls }: {
   value: CepPair[];
@@ -213,6 +247,10 @@ export default function LogisticaConfigPage() {
       if (seen.has(label.toLowerCase())) { showError(`A opção "${label}" está repetida.`); return false; }
       seen.add(label.toLowerCase());
 
+      if (r.scope === 'regions' && r.regions.length === 0) {
+        showError(`Selecione ao menos uma região para a opção "${label}".`);
+        return false;
+      }
       if (r.scope === 'states' && r.states.length === 0) {
         showError(`Selecione ao menos um estado para a opção "${label}".`);
         return false;
@@ -233,6 +271,13 @@ export default function LogisticaConfigPage() {
         if (err) { showError(`CEP de exceção em "${label}": ${err}.`); return false; }
       }
 
+      const effectiveStates =
+        r.scope === 'regions'
+          ? Array.from(new Set(r.regions.flatMap((rk) => MACRO_REGIONS.find((m) => m.key === rk)?.ufs ?? [])))
+          : r.scope === 'states'
+            ? r.states
+            : [];
+
       options.push({
         id: r.id,
         label,
@@ -240,10 +285,10 @@ export default function LogisticaConfigPage() {
         active: r.active,
         use_integration_days: r.use_integration_days,
         kind: 'fixed',
-        pickup_address: r.pickup_address.trim() || null,
-        pickup_hours: r.pickup_hours.trim() || null,
-        scope: r.scope,
-        states: r.scope === 'states' ? r.states : [],
+        pickup_address: r.is_pickup ? (r.pickup_address.trim() || null) : null,
+        pickup_hours: r.is_pickup ? (r.pickup_hours.trim() || null) : null,
+        scope: r.scope === 'regions' ? 'states' : r.scope,
+        states: effectiveStates,
         cep_ranges: r.scope === 'cep_ranges' ? r.cep_ranges.map(toCepPayload) : [],
         except_states: r.except_states,
         except_cep_ranges: r.except_cep_ranges.map(toCepPayload),
@@ -409,10 +454,12 @@ export default function LogisticaConfigPage() {
                 active: true,
                 use_integration_days: false,
                 scope: 'all',
+                regions: [],
                 states: [],
                 cep_ranges: [],
                 except_states: [],
                 except_cep_ranges: [],
+                is_pickup: false,
                 pickup_address: '',
                 pickup_hours: '',
               }]);
@@ -506,10 +553,38 @@ export default function LogisticaConfigPage() {
                   onChange={(e) => updateEditingRow({ scope: e.target.value as RegionScope })}
                 >
                   <option value="all">Todo o Brasil</option>
+                  <option value="regions">Apenas regiões selecionadas</option>
                   <option value="states">Apenas estados selecionados</option>
                   <option value="cep_ranges">Apenas faixas de CEP</option>
                 </select>
               </SllField>
+
+              {editingRow.scope === 'regions' && (
+                <div className={innerCardCls + ' mt-3'}>
+                  <p className="sll-caption mb-2.5">Marque as regiões atendidas por esta opção:</p>
+                  <div className="flex flex-wrap gap-2.5">
+                    {MACRO_REGIONS.map((reg) => (
+                      <label
+                        key={reg.key}
+                        className="flex cursor-pointer items-center gap-2 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-3 py-1.5 text-sm font-medium text-[color:var(--sll-b-tx-100)]"
+                      >
+                        <input
+                          type="checkbox"
+                          className={checkCls}
+                          checked={editingRow.regions.includes(reg.key)}
+                          onChange={(e) => {
+                            const next = e.target.checked
+                              ? [...editingRow.regions, reg.key]
+                              : editingRow.regions.filter((k) => k !== reg.key);
+                            updateEditingRow({ regions: next });
+                          }}
+                        />
+                        {reg.label}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {editingRow.scope === 'states' && (
                 <div className={innerCardCls + ' mt-3'}>
@@ -584,13 +659,40 @@ export default function LogisticaConfigPage() {
               </div>
             </section>
 
-            <PickupDetailsSection
-              storeId={storeId}
-              address={editingRow.pickup_address}
-              hours={editingRow.pickup_hours}
-              onChangeAddress={(val) => updateEditingRow({ pickup_address: val })}
-              onChangeHours={(val) => updateEditingRow({ pickup_hours: val })}
-            />
+            <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-[color:var(--sll-b-tx-100)]">
+                <input
+                  type="checkbox"
+                  className={checkCls + ' mt-0.5'}
+                  checked={editingRow.is_pickup}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    updateEditingRow({
+                      is_pickup: checked,
+                      ...(checked ? {} : { pickup_address: '', pickup_hours: '' }),
+                    });
+                  }}
+                />
+                <span>
+                  <strong className="block font-semibold">Este frete é para retirada na loja</strong>
+                  <span className="sll-caption block">
+                    Exibe o endereço e os horários de retirada para o cliente na cotação.
+                  </span>
+                </span>
+              </label>
+
+              {editingRow.is_pickup && (
+                <div className="mt-3">
+                  <PickupDetailsSection
+                    storeId={storeId}
+                    address={editingRow.pickup_address}
+                    hours={editingRow.pickup_hours}
+                    onChangeAddress={(val) => updateEditingRow({ pickup_address: val })}
+                    onChangeHours={(val) => updateEditingRow({ pickup_hours: val })}
+                  />
+                </div>
+              )}
+            </section>
           </div>
         </SllModal>
       )}
