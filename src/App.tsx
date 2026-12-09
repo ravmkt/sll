@@ -5,6 +5,7 @@ import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { SocialPopupOverlay } from '@/components/SocialPopupOverlay';
 import { Toaster } from 'sonner';
+import { GlobalAlertModal } from '@/components/common/AppModal';
 import ScrollToTop from '@/components/layout/ScrollToTop';
 import { useAuth } from './contexts/AuthContext';
 import { LojaProvider } from './contexts/LojaContext';
@@ -430,6 +431,7 @@ export default function App() {
       <LojaProvider>
         <AppRoutes />
         <Toaster richColors position="top-right" />
+        <GlobalAlertModal />
       </LojaProvider>
     </TryOnSwitch></Router>
   );

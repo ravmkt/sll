@@ -1,15 +1,16 @@
 import { toast } from "sonner";
+import { openAlertModal } from "@/components/common/AppModal";
 
 export const showSuccess = (message: string) => {
   toast.success(message);
 };
 
 export const showError = (message: string) => {
-  toast.error(message);
+  openAlertModal({ title: "ATENÇÃO", message, confirmLabel: "Entendi" });
 };
 
 export const showWarning = (message: string) => {
-  toast.warning(message);
+  openAlertModal({ title: "AVISO", message, confirmLabel: "Entendi" });
 };
 
 export const showInfo = (message: string) => {

@@ -198,4 +198,57 @@ export function PromptNameModal({
   );
 }
 
+export interface AlertNoticePayload {
+  title?: string;
+  message: string;
+  confirmLabel?: string;
+}
+
+type AlertListener = (payload: AlertNoticePayload) => void;
+const alertListeners = new Set<AlertListener>();
+
+export function openAlertModal(payload: AlertNoticePayload) {
+  alertListeners.forEach((fn) => fn(payload));
+}
+
+export function GlobalAlertModal() {
+  const [queue, setQueue] = React.useState<AlertNoticePayload[]>([]);
+
+  React.useEffect(() => {
+    const handler: AlertListener = (item) => {
+      setQueue((prev) => {
+        if (prev.some((x) => x.message === item.message)) return prev;
+        return [...prev, item];
+      });
+    };
+    alertListeners.add(handler);
+    return () => {
+      alertListeners.delete(handler);
+    };
+  }, []);
+
+  const current = queue[0] ?? null;
+  const closeCurrent = () => setQueue((prev) => prev.slice(1));
+
+  if (!current) return null;
+
+  return (
+    <AppModal
+      open
+      title={current.title || "ATENÇÃO"}
+      onClose={closeCurrent}
+      footer={
+        <button type="button" onClick={closeCurrent} className={btnMain}>
+          {current.confirmLabel || "Entendi"}
+        </button>
+      }
+    >
+      <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-full border border-amber-200/80 bg-amber-50/40">
+        <AlertTriangle className="h-9 w-9 stroke-[1.75] text-amber-500" />
+      </div>
+      <WarnBanner>{current.message}</WarnBanner>
+    </AppModal>
+  );
+}
+
 export default AppModal;

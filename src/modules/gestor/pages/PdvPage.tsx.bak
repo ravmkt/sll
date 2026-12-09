@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Loader2, Minus, Package, Plus, Trash2, UserPlus, Wifi, WifiOff, X } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import {
+  ArrowLeftRight, Banknote, ChevronDown, ChevronRight, CreditCard, Loader2, Minus, Package, Plus, QrCode,
+  Receipt as ReceiptIcon, Trash2, UserPlus, Wifi, WifiOff, X,
+} from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
+import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
-import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { listProducts } from '@/services/productsService';
@@ -12,47 +15,67 @@ import { hasRealVariants, listVariantsByProduct, variantLabel } from '@/componen
 import type { VariantRow } from '@/components/products/variantsData';
 import { showError, showSuccess } from '@/utils/toast';
 import { brl } from '../services/clientes';
-import { METHOD_LABEL, getFinConfig } from '../services/financeiro';
+import { METHOD_LABEL } from '../services/financeiro';
 import type { FinConfig, FinMethodKey } from '../services/financeiro';
 import { createPdvSale, newSaleKey } from '../services/pdv';
+import type { PdvMethod } from '../services/pdv';
 import { isContingency, usePdvNet } from '../services/pdvNet';
 import { cashCurrent } from '@/modules/pdv/services/caixa';
 import { cacheKeys, countQueue, loadCache, saveCache } from '../services/pdvOffline';
 import { companyBriefCached, finCached, loadSnapshot, saveSnapshot } from '../services/pdvCache';
 import {
-  buildReceiptHtml, installmentOptions, loadStockByWarehouse, norm, parseMoney, quickCustomer,
-  r2, searchCustomers,
+  buildReceiptHtml, installmentOptions, loadStockByWarehouse, norm, parseMoney, r2, searchCustomers,
 } from '../services/pdvVenda';
 import type { CustomerHit, Receipt, StockMap } from '../services/pdvVenda';
 import type { SaleOrigin } from '../services/canaisVenda';
 import PdvChannelPicker from '../components/PdvChannelPicker';
+import PdvFreightQuote, { type FreightPick } from '../components/PdvFreightQuote';
+import PdvCustomerAddress from '../components/PdvCustomerAddress';
+import PdvPixQr from '../components/PdvPixQr';
+import PdvAsaasChargeModal from '../components/PdvAsaasChargeModal';
+import { startAsaasSale } from '../services/asaasCharge';
+import type { AsaasPending } from '../services/asaasCharge';
+import { pixEffectiveCached } from '../services/pdvPix';
 import { useGestorAccess } from '../hooks/useGestorAccess';
+import {
+  CUSTOMER_FIELD_LABEL, canDiscount, canNote, canShipping, freeShipping, maxDiscount, missingCustomerFields, usePdvRules,
+} from '../services/pdvSettings';
 
-type Line = { variantId: string; name: string; sku: string; price: number; qty: number };
+const sb: any = supabase;
+
+type Line = { variantId: string; name: string; sku: string; price: number; qty: number; image?: string | null };
+type NewCust = { name: string; phone: string; document: string };
+type DoneInfo = { queued: boolean; provisional: string | null };
+type PayRow = { id: string; method: FinMethodKey; amount: string; installments: number; cashGiven: string };
 
 const PAGE = 40;
 
-type DoneInfo = { queued: boolean; provisional: string | null };
+const PAY_ICON: Record<string, LucideIcon> = {
+  cash: Banknote, pix: QrCode, debit: CreditCard, credit: CreditCard, transfer: ArrowLeftRight, receivable: ReceiptIcon,
+};
 
-function Card({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
-  return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/50">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</h3>
-        {actions}
-      </div>
-      {children}
-    </section>
-  );
-}
+const SHORT_METHOD_LABEL: Record<FinMethodKey, string> = {
+  cash: 'Dinheiro',
+  pix: 'Pix',
+  debit: 'Débito',
+  credit: 'Crédito',
+  transfer: 'Transferência',
+  receivable: 'A prazo',
+  boleto: 'Boleto',
+};
+
+const fmtInputMoney = (n: number): string => (n > 0 ? r2(n).toFixed(2).replace('.', ',') : '');
 
 const qtyBtn =
-  'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300';
+  'inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--sll-b-bd-200)] text-[color:var(--sll-b-tx-300)] transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40';
 
 export default function PdvPage() {
-  const { can } = useGestorAccess();
+  const { can, isManager: accMgr } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
   const net = usePdvNet();
+  const { rules: rawRules } = usePdvRules(storeId);
+  const mgr = !!accMgr || rawRules.is_manager;
+  const rules = useMemo(() => ({ ...rawRules, is_manager: mgr }), [rawRules, mgr]);
 
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [variants, setVariants] = useState<Map<string, VariantRow[]>>(new Map());
@@ -68,24 +91,25 @@ export default function PdvPage() {
   const [flat, setFlat] = useState<Record<string, number> | null>(null);
 
   const [search, setSearch] = useState('');
-  const [cat, setCat] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(PAGE);
 
   const [cart, setCart] = useState<Line[]>([]);
   const [customer, setCustomer] = useState<CustomerHit | null>(null);
+  const [pendingCust, setPendingCust] = useState<NewCust | null>(null);
   const [custTerm, setCustTerm] = useState('');
   const [hits, setHits] = useState<CustomerHit[]>([]);
-  const [newCust, setNewCust] = useState<{ name: string; phone: string; document: string } | null>(null);
+  const [newCust, setNewCust] = useState<NewCust | null>(null);
   const [custBusy, setCustBusy] = useState(false);
 
   const [note, setNote] = useState('');
   const [discount, setDiscount] = useState('');
   const [shipping, setShipping] = useState('');
-  const [method, setMethod] = useState<FinMethodKey | ''>('');
-  const [inst, setInst] = useState(1);
-  const [given, setGiven] = useState('');
-  const [toExp, setToExp] = useState(false);
+  const [custZip, setCustZip] = useState('');
+  useEffect(() => { if (!customer) setCustZip(''); }, [customer]);
+  const [payRows, setPayRows] = useState<PayRow[]>([]);
+  const [freightPick, setFreightPick] = useState<FreightPick | null>(null);
+  const [asaasCharge, setAsaasCharge] = useState<AsaasPending | null>(null);
 
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Receipt | null>(null);
@@ -147,14 +171,15 @@ export default function PdvPage() {
     return () => { on = false; };
   }, [storeId, channel, source]);
 
+  // busca de clientes: só com conexão
   useEffect(() => {
     const t = custTerm.trim();
-    if (!storeId || t.length < 2 || customer) { setHits([]); return; }
+    if (!storeId || t.length < 2 || customer || net.contingency) { setHits([]); return; }
     const h = setTimeout(() => {
-      searchCustomers(storeId, t).then(setHits).catch(() => setHits([]));
+      searchCustomers(storeId, t).then(setHits).catch((e) => { console.error('[PDV] busca de cliente', e); setHits([]); });
     }, 300);
     return () => clearTimeout(h);
-  }, [custTerm, storeId, customer]);
+  }, [custTerm, storeId, customer, net.contingency]);
 
   const stockOf = useCallback((v: VariantRow): number => {
     if (source === 'cache' && flat) return Number(flat[v.id] ?? 0);
@@ -163,13 +188,15 @@ export default function PdvPage() {
     return v.stock;
   }, [stock, warehouse, source, flat]);
 
-  // voltou a conexão: recarrega do servidor
+  // voltou a conexão ou a fila sincronizou: recarrega do servidor
   useEffect(() => {
     const h = () => { if (storeId) void load(); };
     window.addEventListener('online', h);
     window.addEventListener('sll-pdv-synced', h);
-    return () => window.removeEventListener('online', h);
+    return () => {
+      window.removeEventListener('online', h);
       window.removeEventListener('sll-pdv-synced', h);
+    };
   }, [storeId, load]);
 
   // saiu da contingência: recarrega do servidor
@@ -185,8 +212,13 @@ export default function PdvPage() {
       .catch(() => undefined);
   }, [storeId, channel, source, net.contingency]);
 
-  // saldo por variação do depósito escolhido (base das travas offline).
-  // Online: grava, mas só sem venda na fila (senão apagaria o que foi vendido offline).
+  // guarda a chave Pix do canal neste aparelho: o QR funciona offline
+  useEffect(() => {
+    if (!storeId || !channel || net.contingency) return;
+    void pixEffectiveCached(storeId, channel).catch(() => undefined);
+  }, [storeId, channel, source, net.contingency]);
+
+  // saldo por variação do depósito escolhido (base das travas offline)
   useEffect(() => {
     if (!storeId) return;
     const key = cacheKeys.stock(storeId, warehouse);
@@ -205,24 +237,46 @@ export default function PdvPage() {
   }, [storeId, warehouse, source, variants, stock, tick]);
 
   // ---------- catalogo ----------
-  const categories = useMemo(
-    () => Array.from(new Set(products.map((p) => p.category || '').filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [products],
-  );
+  const q = search.trim();
+  const showList = q.length > 0;
 
   const list = useMemo(() => {
-    const q = norm(search.trim());
+    const t = norm(q);
+    if (!t) return [];
     return products.filter((p) => {
-      const vs = variants.get(p.id) ?? [];
+      const vs = Array.isArray(variants.get(p.id)) ? (variants.get(p.id) as VariantRow[]) : [];
       if (vs.length === 0) return false;
-      if (cat && p.category !== cat) return false;
-      if (!q) return true;
-      return norm(p.name).includes(q) || norm(p.category).includes(q) || norm(p.sku).includes(q)
-        || vs.some((v) => norm(variantLabel(v)).includes(q) || norm(v.sku).includes(q));
+      return norm(p.name).includes(t) || norm(p.category).includes(t) || norm(p.sku).includes(t)
+        || vs.some((v) => norm(variantLabel(v)).includes(t) || norm(v.sku).includes(t));
     });
-  }, [products, variants, search, cat]);
+  }, [products, variants, q]);
 
-  useEffect(() => { setLimit(PAGE); }, [search, cat]);
+  // Atalhos rápidos (até 6 produtos/variações com estoque)
+  const quickCards = useMemo(() => {
+    const out: { key: string; product: CatalogProduct; variant: VariantRow; title: string; price: number; avail: number }[] = [];
+    if (!Array.isArray(products) || !(variants instanceof Map)) return out;
+    for (const p of products) {
+      const rawVs = variants.get(p.id);
+      const vs = Array.isArray(rawVs) ? rawVs : [];
+      const multi = hasRealVariants(vs);
+      for (const v of vs) {
+        const avail = stockOf(v);
+        if (avail <= 0) continue;
+        out.push({
+          key: v.id,
+          product: p,
+          variant: v,
+          title: multi ? `${p.name} — ${variantLabel(v)}` : p.name,
+          price: Number(v.price ?? p.price ?? 0),
+          avail,
+        });
+        if (out.length >= 6) return out;
+      }
+    }
+    return out;
+  }, [products, variants, stockOf]);
+
+  useEffect(() => { setLimit(PAGE); }, [search]);
 
   const toggleOpen = (id: string) =>
     setOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -232,15 +286,17 @@ export default function PdvPage() {
     const avail = stockOf(v);
     if (avail <= 0) { showError('Sem estoque.'); return; }
     const price = v.price ?? p.price ?? 0;
-    const name = hasRealVariants(variants.get(p.id)) ? `${p.name} - ${variantLabel(v)}` : p.name;
+    const name = hasRealVariants(variants.get(p.id)) ? `${p.name} — ${variantLabel(v)}` : p.name;
     setCart((prev) => {
       const cur = prev.find((l) => l.variantId === v.id);
       if (cur) {
         if (cur.qty + 1 > avail) { showError('Estoque insuficiente.'); return prev; }
         return prev.map((l) => (l.variantId === v.id ? { ...l, qty: l.qty + 1 } : l));
       }
-      return [...prev, { variantId: v.id, name, sku: v.sku, price: Number(price), qty: 1 }];
+      return [...prev, { variantId: v.id, name, sku: v.sku, price: Number(price), qty: 1, image: v.image_url || p.image_url || null }];
     });
+    setSearch('');
+    setOpen(new Set());
   };
 
   const variantById = useMemo(() => {
@@ -260,53 +316,242 @@ export default function PdvPage() {
     }));
   };
 
+  // ---------- cotação de frete (Melhor Envio) ----------
+  const quoteItems = useMemo(() => {
+    const owner = new Map<string, string>();
+    variants.forEach((vs, pid) => vs.forEach((v) => owner.set(v.id, pid)));
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    return cart.flatMap((l) => {
+      const pid = owner.get(l.variantId);
+      if (!pid) return [];
+      return [{ product_id: pid, variant_id: uuid.test(l.variantId) ? l.variantId : null, quantity: l.qty, unit_value: l.price }];
+    });
+  }, [cart, variants]);
+
+  // ---------- regras do gestor ----------
+  const showDisc = canDiscount(rules);
+  const showShip = canShipping(rules);
+  const freeShip = freeShipping(rules);
+  const showNote = canNote(rules);
+
+  useEffect(() => { if (!showDisc && discount) setDiscount(''); }, [showDisc, discount]);
+  useEffect(() => { if (!showShip && shipping) setShipping(''); }, [showShip, shipping]);
+  useEffect(() => { if (!showNote && note) setNote(''); }, [showNote, note]);
+
   // ---------- valores ----------
+  const totalItemsQty = cart.reduce((s, l) => s + l.qty, 0);
   const subtotal = r2(cart.reduce((s, l) => s + l.price * l.qty, 0));
-  const disc = parseMoney(discount);
+  const maxD = maxDiscount(rules, subtotal);
+  // Hierarquia: vazio => autoDiscount = true; "0" => autoDiscount = false (anula desconto do meio); > 0 => manual apenas
+  const discountTrimmed = discount.trim();
+  const manualDisc = parseMoney(discount);
+  const autoDiscountActive = discountTrimmed === '';
   const ship = parseMoney(shipping);
-  const total = r2(subtotal - disc + ship);
+  const merchNet = r2(Math.max(subtotal - manualDisc, 0));
+  const preTotal = r2(merchNet + ship);
 
   const methods = useMemo<FinMethodKey[]>(
-    () => (fin?.methods ?? []).filter((m) => m.enabled && m.scope !== 'ecommerce').map((m) => m.method),
+    () => (Array.isArray(fin?.methods) ? fin.methods : []).filter((m) => m.enabled && m.scope !== 'ecommerce' && (m.method !== 'boleto' || (fin?.gateway_provider === 'asaas' && !!fin?.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret)))).map((m) => m.method),
     [fin],
   );
 
-  useEffect(() => {
-    if (methods.length && (!method || !methods.includes(method))) setMethod(methods[0]);
-  }, [methods, method]);
-
-  const opts = useMemo(() => {
-    if (!fin || method !== 'credit') return [];
-    return installmentOptions(
-      total > 0 ? total : 0, fin.settings.max_installments, fin.settings.max_interest_free,
-      fin.settings.min_installment_value, fin.fees.filter((f) => f.method === 'credit'),
-    );
-  }, [fin, method, total]);
+  const methodDiscountPctMap = useMemo(() => {
+    const m = new Map<FinMethodKey, number>();
+    for (const item of (Array.isArray(fin?.methods) ? fin.methods : [])) {
+      if (item.enabled && item.scope !== 'ecommerce') {
+        m.set(item.method, Number(item.discount_pct || 0));
+      }
+    }
+    return m;
+  }, [fin]);
 
   useEffect(() => {
-    if (method !== 'credit') { if (inst !== 1) setInst(1); return; }
-    if (opts.length && (inst > opts.length || opts[inst - 1]?.blocked)) setInst(1);
-  }, [method, opts, inst]);
+    if (methods.length === 0) return;
+    setPayRows((prev) => {
+      if (prev.length === 0) {
+        return [{ id: crypto.randomUUID(), method: methods[0], amount: fmtInputMoney(preTotal), installments: 1, cashGiven: '' }];
+      }
+      return prev.map((r) => (methods.includes(r.method) ? r : { ...r, method: methods[0], installments: 1 }));
+    });
+  }, [methods]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const picked = method === 'credit' ? opts[inst - 1] : undefined;
-  const charged = picked ? picked.total : total;
-  const interest = r2(charged - total);
-  const givenN = parseMoney(given);
-  const change = method === 'cash' && givenN > 0 ? r2(Math.max(givenN - total, 0)) : 0;
+  useEffect(() => {
+    setPayRows((prev) => {
+      if (prev.length !== 1) return prev;
+      const target = fmtInputMoney(preTotal);
+      if (prev[0].amount === target) return prev;
+      return [{ ...prev[0], amount: target }];
+    });
+  }, [preTotal]);
+
+  const isSplit = payRows.length > 1;
+  const singleMethod = payRows.length === 1 ? payRows[0].method : null;
+
+  const manualMethods = useMemo<FinMethodKey[]>(
+    () => methods.filter((m) => m !== 'boleto'),
+    [methods],
+  );
+
+  const asaasReady = !!fin && fin.gateway_provider === 'asaas'
+    && (Array.isArray(fin.gateways) ? fin.gateways : []).some((g) => g.provider === 'asaas' && g.enabled && g.has_secret);
+  const pixViaGateway = (fin?.pix_mode ?? 'gateway') === 'gateway';
+  const isRowAsaas = (m: FinMethodKey) =>
+    asaasReady && !net.contingency && ((m === 'pix' && pixViaGateway) || m === 'credit' || m === 'boleto');
+  const hasAsaasLine = payRows.some((r) => isRowAsaas(r.method));
+  const useAsaas = hasAsaasLine;
+
+  const computedPayments = useMemo(() => {
+    const creditFees = (Array.isArray(fin?.effective_fees) ? fin.effective_fees : Array.isArray(fin?.fees) ? fin.fees : []).filter((f) => f.method === 'credit');
+    let mRem = merchNet;
+    let bRem = preTotal;
+
+    return payRows.map((row, idx) => {
+      const isLast = idx === payRows.length - 1;
+      const gross = payRows.length === 1 ? preTotal : parseMoney(row.amount);
+      const pct = autoDiscountActive && merchNet > 0 ? (methodDiscountPctMap.get(row.method) ?? 0) : 0;
+
+      let merchPart = 0;
+      if (merchNet > 0 && preTotal > 0 && gross > 0) {
+        if (isLast && Math.abs(gross - bRem) < 0.015) {
+          merchPart = Math.max(mRem, 0);
+        } else {
+          merchPart = Math.min(mRem, r2(merchNet * (gross / preTotal)));
+        }
+      }
+      mRem = r2(mRem - merchPart);
+      bRem = r2(bRem - gross);
+
+      const methodDisc = pct > 0 && merchPart > 0 ? Math.min(merchPart, r2(merchPart * (pct / 100))) : 0;
+      const netAmount = r2(Math.max(gross - methodDisc, 0));
+
+      const gwInterestMode = fin?.gateway_provider === 'asaas' || fin?.settings.fees_source === 'gateway';
+      const opts = fin && row.method === 'credit'
+        ? installmentOptions(
+          netAmount > 0 ? netAmount : 0,
+          fin.settings.max_installments,
+          fin.settings.max_interest_free,
+          fin.settings.min_installment_value,
+          creditFees,
+          gwInterestMode,
+        )
+        : [];
+      const instValid = row.method === 'credit' ? Math.min(Math.max(1, row.installments), Math.max(1, opts.length)) : 1;
+      const pickedOpt = row.method === 'credit' ? opts[instValid - 1] : undefined;
+      const charged = pickedOpt ? pickedOpt.total : netAmount;
+      const interest = r2(charged - netAmount);
+      const givenN = row.method === 'cash' ? parseMoney(row.cashGiven) : 0;
+      const change = row.method === 'cash' && givenN > 0 ? r2(Math.max(givenN - netAmount, 0)) : 0;
+
+      return {
+        ...row,
+        gross,
+        pct,
+        merchPart,
+        methodDisc,
+        netAmount,
+        opts,
+        instValid,
+        pickedOpt,
+        charged,
+        interest,
+        givenN,
+        change,
+      };
+    });
+  }, [payRows, fin, merchNet, preTotal, autoDiscountActive, methodDiscountPctMap]);
+
+  const methodDiscTotal = r2(computedPayments.reduce((s, p) => s + p.methodDisc, 0));
+  const totalDiscDisplay = r2(manualDisc + methodDiscTotal);
+  const total = r2(Math.max(preTotal - methodDiscTotal, 0));
+  const interest = r2(computedPayments.reduce((s, p) => s + p.interest, 0));
+  const charged = r2(total + interest);
+  const change = r2(computedPayments.reduce((s, p) => s + p.change, 0));
+  const grossAllocated = r2(computedPayments.reduce((s, p) => s + p.gross, 0));
+  const grossRemaining = r2(preTotal - grossAllocated);
+
+  const addPaymentLine = () => {
+    const pool = manualMethods.length ? manualMethods : methods;
+    if (pool.length === 0) return;
+    const used = new Set(payRows.map((r) => r.method));
+    const nextMethod = pool.find((m) => !used.has(m)) ?? pool[0];
+    setPayRows((prev) => {
+      const rem = r2(preTotal - prev.reduce((s, r) => s + parseMoney(r.amount), 0));
+      return [
+        ...prev.map((r) => (r.method === 'boleto' ? { ...r, method: nextMethod, installments: 1 } : r)),
+        { id: crypto.randomUUID(), method: nextMethod, amount: fmtInputMoney(Math.max(rem, 0)), installments: 1, cashGiven: '' },
+      ];
+    });
+  };
+
+  const removePaymentLine = (id: string) => {
+    setPayRows((prev) => {
+      const next = prev.filter((r) => r.id !== id);
+      if (next.length === 1) {
+        return [{ ...next[0], amount: fmtInputMoney(preTotal) }];
+      }
+      return next;
+    });
+  };
+
+  const updatePaymentLine = (id: string, patch: Partial<PayRow>) => {
+    setPayRows((prev) => {
+      const next = prev.map((r) => {
+        if (r.id !== id) return r;
+        const updated = { ...r, ...patch };
+        if (patch.method && patch.method !== 'credit') updated.installments = 1;
+        if (patch.method && patch.method !== 'cash') updated.cashGiven = '';
+        return updated;
+      });
+      if (patch.amount !== undefined && next.length > 1) {
+        const editedIdx = next.findIndex((r) => r.id === id);
+        const targetIdx = editedIdx === next.length - 1 ? 0 : next.length - 1;
+        const otherSum = r2(next.reduce((s, r, idx) => (idx === targetIdx ? s : s + parseMoney(r.amount)), 0));
+        const rem = r2(Math.max(preTotal - otherSum, 0));
+        next[targetIdx] = { ...next[targetIdx], amount: fmtInputMoney(rem) };
+      }
+      return next;
+    });
+  };
+
+  const fillRemainingOnLine = (id: string) => {
+    setPayRows((prev) => {
+      const others = r2(prev.filter((r) => r.id !== id).reduce((s, r) => s + parseMoney(r.amount), 0));
+      const rem = r2(Math.max(preTotal - others, 0));
+      return prev.map((r) => (r.id === id ? { ...r, amount: fmtInputMoney(rem) } : r));
+    });
+  };
 
   const clearSale = () => {
-    setCart([]); setCustomer(null); setCustTerm(''); setNewCust(null); setNote('');
-    setDiscount(''); setShipping(''); setInst(1); setGiven(''); setToExp(false);
+    setCart([]); setCustomer(null); setPendingCust(null); setCustTerm(''); setNewCust(null); setNote('');
+    setDiscount(''); setShipping(''); setFreightPick(null); setSearch(''); setOpen(new Set());
+    setPayRows(methods.length ? [{ id: crypto.randomUUID(), method: methods[0], amount: '', installments: 1, cashGiven: '' }] : []);
   };
 
   // ---------- cliente ----------
   const saveNewCustomer = async () => {
     if (!storeId || !newCust) return;
+    const miss = missingCustomerFields(rules, { name: newCust.name, document: newCust.document, phone: newCust.phone });
+    if (miss.length) { showError('Informe: ' + miss.map((m) => CUSTOMER_FIELD_LABEL[m]).join(', ') + '.'); return; }
+    if (net.contingency || !navigator.onLine) {
+      setPendingCust(newCust); setNewCust(null); setCustTerm('');
+      showSuccess('Cliente anotado. Os dados seguem com a venda.');
+      return;
+    }
     setCustBusy(true);
     try {
-      const c = await quickCustomer(storeId, newCust);
-      setCustomer(c); setNewCust(null); setCustTerm(''); setHits([]);
-      showSuccess('Cliente cadastrado.');
+      const { data, error } = await sb.rpc('gestor_customer_resolve', {
+        p_store: storeId, p_name: newCust.name.trim(), p_document: newCust.document.trim(), p_phone: newCust.phone.trim(),
+      });
+      if (error) throw new Error(error.message);
+      const id = (data as { id?: string | null } | null)?.id ?? null;
+      if (id) {
+        setCustomer({ id, name: newCust.name.trim(), phone: newCust.phone.trim(), document: newCust.document.trim() } as CustomerHit);
+        showSuccess('Cliente cadastrado.');
+      } else {
+        setPendingCust(newCust);
+        showSuccess('Cliente anotado na venda (sem CPF ou WhatsApp válido para cadastrar).');
+      }
+      setNewCust(null); setCustTerm(''); setHits([]);
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -314,59 +559,219 @@ export default function PdvPage() {
     }
   };
 
+  // ---------- cobranca Asaas (Pix / credito / boleto): meio unico ou combinado ----------
+  const startAsaas = async (saleNote: string | null) => {
+    if (!storeId) return;
+    const asaasRows = computedPayments.filter((cp) => isRowAsaas(cp.method));
+    if (asaasRows.length === 0) return;
+    const primary = asaasRows[0];
+    const m = primary.method;
+    if (m !== 'pix' && m !== 'credit' && m !== 'boleto') return;
+
+    if (m === 'boleto') {
+      const docDigits = (customer?.document ?? pendingCust?.document ?? '').replace(/\D/g, '');
+      if (docDigits.length !== 11 && docDigits.length !== 14) throw new Error('Boleto exige cliente com CPF ou CNPJ válido.');
+      if (primary.netAmount < 5) throw new Error('Boleto exige valor mínimo de R$ 5,00.');
+    }
+    const autoExp = ship > 0 || (shipping !== '' && freightPick != null);
+    try {
+      const pend = await startAsaasSale({
+        storeId,
+        customerId: customer?.id ?? null,
+        items: cart.map((l) => ({ variant_id: l.variantId, qty: l.qty, unit_price: l.price, discount: 0 })),
+        discount: manualDisc,
+        autoDiscount: autoDiscountActive,
+        shipping: ship,
+        method: m,
+        installments: m === 'credit' ? primary.instValid : 1,
+        payments: computedPayments.map((cp) => ({
+          method: cp.method,
+          amount: cp.gross,
+          installments: cp.method === 'credit' ? cp.instValid : 1,
+          use_asaas: isRowAsaas(cp.method),
+          ...(cp.method === 'cash' ? { cash_given: cp.givenN > 0 ? cp.givenN : cp.netAmount } : {}),
+        })),
+        sendToExpedition: autoExp,
+        shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
+        shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
+        shippingServiceId: shipping !== '' ? (freightPick?.serviceId ?? null) : null,
+        warehouseId: warehouse,
+        note: saleNote,
+        idemKey: idem.current,
+        channel,
+        origin,
+        payer: {
+          name: (customer?.name ?? pendingCust?.name ?? '').trim() || null,
+          cpfCnpj: (customer?.document ?? pendingCust?.document ?? '').replace(/\D/g, '') || null,
+        },
+      });
+      setAsaasCharge(pend);
+    } catch (e) {
+      idem.current = newSaleKey();
+      throw e;
+    }
+  };
+
+  const onAsaasPaid = async () => {
+    const p = asaasCharge;
+    if (!p || !storeId) return;
+    const company = await companyBriefCached(storeId);
+    const payLabel = computedPayments.length <= 1
+      ? METHOD_LABEL[p.method]
+      : computedPayments.map((cp) => `${METHOD_LABEL[cp.method]} (${brl(cp.charged)})`).join(' + ');
+    const finalMdisc = Number(p.methodDiscountTotal ?? methodDiscTotal);
+    const finalTotal = Number(p.total ?? total);
+    const finalInt = Number(p.interest ?? interest);
+    setDone({
+      number: p.number,
+      date: new Date(),
+      company,
+      customer: customer
+        ? { name: customer.name, phone: customer.phone, document: customer.document }
+        : pendingCust
+          ? { name: pendingCust.name, phone: pendingCust.phone || null, document: pendingCust.document || null }
+          : null,
+      items: cart.map((l) => ({ name: l.name, sku: l.sku, qty: l.qty, unit: l.price })),
+      subtotal, discount: r2(manualDisc + finalMdisc), shipping: ship, total: finalTotal, interest: finalInt,
+      payment: {
+        label: payLabel,
+        installments: computedPayments.length <= 1 ? p.installments : 1,
+        charged: r2(finalTotal + finalInt),
+        given: null,
+        change: 0,
+      },
+      note: note.trim(),
+    } as Receipt);
+    setDoneInfo({ queued: false, provisional: null });
+    showSuccess(`Pagamento confirmado · pedido #${String(p.number).padStart(4, '0')}`);
+    idem.current = newSaleKey();
+    setAsaasCharge(null);
+    clearSale();
+    void load().then(() => setTick((t) => t + 1));
+  };
+
+  const onAsaasKeep = (msg: string) => {
+    setAsaasCharge(null);
+    idem.current = newSaleKey();
+    clearSale();
+    showSuccess(msg);
+    void load().then(() => setTick((t) => t + 1));
+  };
+
+  const onAsaasClosed = (msg: string, tone: 'info' | 'error') => {
+    setAsaasCharge(null);
+    idem.current = newSaleKey();
+    if (tone === 'error') showError(msg); else showSuccess(msg);
+    void load().then(() => setTick((t) => t + 1));
+  };
+
   // ---------- finalizar ----------
   const finalize = async () => {
     if (!storeId || busy) return;
     if (!channel) { showError('Escolha a loja da venda.'); return; }
     if (cart.length === 0) { showError('Venda sem produto.'); return; }
-    if (disc > subtotal) { showError('Desconto maior que o subtotal.'); return; }
-    if (total <= 0) { showError('O total da venda deve ser maior que zero.'); return; }
-    if (!method) { showError('Escolha a forma de pagamento.'); return; }
-    if (method === 'cash' && given.trim() && givenN < total) { showError('O valor recebido é menor que o total.'); return; }
+    if (manualDisc > subtotal) { showError('Desconto maior que o subtotal.'); return; }
+    if (manualDisc > maxD + 0.005) { showError(`Desconto acima do limite permitido (${brl(maxD)}).`); return; }
+    if (preTotal <= 0 || total <= 0) { showError('O total da venda deve ser maior que zero.'); return; }
+    if (computedPayments.length === 0) { showError('Escolha a forma de pagamento.'); return; }
+
+    for (const cp of computedPayments) {
+      if (cp.gross <= 0) { showError('Informe o valor de todas as linhas de pagamento.'); return; }
+      if (cp.netAmount <= 0) { showError('O desconto do meio deixou uma parcela zerada.'); return; }
+      if (cp.pickedOpt?.blocked) { showError(`Parcelamento em ${cp.instValid}x abaixo da parcela mínima.`); return; }
+      if (cp.method === 'cash' && cp.cashGiven.trim() && cp.givenN < cp.netAmount) {
+        showError('O valor recebido em dinheiro é menor que o valor a pagar nesse meio.');
+        return;
+      }
+    }
+    if (Math.abs(grossRemaining) >= 0.01) {
+      showError(grossRemaining > 0
+        ? `Falta alocar ${brl(grossRemaining)} nas formas de pagamento.`
+        : `A soma dos pagamentos excede o total em ${brl(Math.abs(grossRemaining))}.`);
+      return;
+    }
+
     for (const l of cart) {
       const v = variantById.get(l.variantId);
       if (!v) { showError('Produto removido. Refaça a venda.'); return; }
       if (l.qty > stockOf(v)) { showError(`Estoque insuficiente para ${l.name}.`); return; }
     }
 
+    const extra = pendingCust
+      ? '[Cliente novo para cadastrar] ' + [
+        pendingCust.name.trim(),
+        pendingCust.document.trim() && 'CPF ' + pendingCust.document.trim(),
+        pendingCust.phone.trim() && 'WhatsApp ' + pendingCust.phone.trim(),
+      ].filter(Boolean).join(' | ')
+      : '';
+    const saleNote = [note.trim(), extra].filter(Boolean).join('\n') || null;
+    const autoExp = ship > 0 || (shipping !== '' && freightPick != null);
+
     setBusy(true);
     try {
+      if (useAsaas) {
+        await startAsaas(saleNote);
+        return;
+      }
       const res = await createPdvSale({
         storeId,
         customerId: customer?.id ?? null,
         items: cart.map((l) => ({ variant_id: l.variantId, qty: l.qty, unit_price: l.price, discount: 0 })),
-        discount: disc,
+        discount: manualDisc,
+        autoDiscount: autoDiscountActive,
         shipping: ship,
-        payments: [{
-          method, amount: total, installments: method === 'credit' ? inst : 1,
-          ...(method === 'cash' ? { cash_given: givenN > 0 ? givenN : total } : {}),
-        }],
-        sendToExpedition: toExp,
-        note: note.trim() || null,
+        payments: computedPayments.map((cp) => ({
+          method: cp.method as PdvMethod,
+          amount: cp.gross,
+          installments: cp.method === 'credit' ? cp.instValid : 1,
+          preview_method_discount: cp.methodDisc,
+          ...(cp.method === 'cash' ? { cash_given: cp.givenN > 0 ? cp.givenN : cp.netAmount } : {}),
+        })),
+        sendToExpedition: autoExp,
+        shippingProvider: shipping !== '' ? (freightPick?.provider ?? null) : null,
+        shippingService: shipping !== '' ? (freightPick?.service ?? null) : null,
+        shippingServiceId: shipping !== '' ? (freightPick?.serviceId ?? null) : null,
+        note: saleNote,
         idemKey: idem.current,
-            warehouseId: warehouse,
+        warehouseId: warehouse,
         channel,
         origin,
       });
       const company = await companyBriefCached(storeId);
+      const serverMdisc = Number(res.method_discount_total ?? methodDiscTotal);
+      const finalDisc = r2(manualDisc + serverMdisc);
+      const finalTotal = Number(res.total ?? total);
+      const finalInterest = Number(res.interest_total || 0);
+      const payLabel = computedPayments.length === 1
+        ? METHOD_LABEL[computedPayments[0].method]
+        : computedPayments.map((p) => `${METHOD_LABEL[p.method]} (${brl(p.charged)})`).join(' + ');
+      const totalGiven = computedPayments.some((p) => p.method === 'cash')
+        ? r2(computedPayments.reduce((s, p) => s + (p.method === 'cash' ? (p.givenN > 0 ? p.givenN : p.netAmount) : 0), 0))
+        : null;
+
       setDone({
         number: res.number,
         date: new Date(),
         company,
-        customer: customer ? { name: customer.name, phone: customer.phone, document: customer.document } : null,
+        customer: customer
+          ? { name: customer.name, phone: customer.phone, document: customer.document }
+          : pendingCust
+            ? { name: pendingCust.name, phone: pendingCust.phone || null, document: pendingCust.document || null }
+            : null,
         items: cart.map((l) => ({ name: l.name, sku: l.sku, qty: l.qty, unit: l.price })),
-        subtotal, discount: disc, shipping: ship, total, interest: Number(res.interest_total || 0),
+        subtotal, discount: finalDisc, shipping: ship, total: finalTotal, interest: finalInterest,
         payment: {
-          label: METHOD_LABEL[method], installments: method === 'credit' ? inst : 1,
-          charged: total + Number(res.interest_total || 0),
-          given: method === 'cash' ? (givenN > 0 ? givenN : total) : null,
+          label: payLabel,
+          installments: computedPayments.length === 1 && computedPayments[0].method === 'credit' ? computedPayments[0].instValid : 1,
+          charged: r2(finalTotal + finalInterest),
+          given: totalGiven,
           change: Number(res.change_amount || 0),
         },
         note: note.trim(),
-      });
+      } as Receipt);
       setDoneInfo({ queued: !!res.queued, provisional: res.provisional ?? null });
-          if (res.queued) showSuccess(`Venda salva neste aparelho (${res.provisional ?? 'pendente'}). Será enviada quando a conexão voltar.`);
-          else showSuccess(`Venda registrada #${String(res.number).padStart(4, '0')}`);
+      if (res.queued) showSuccess(`Venda salva neste aparelho (${res.provisional ?? 'pendente'}). Será enviada quando a conexão voltar.`);
+      else showSuccess(`Venda registrada #${String(res.number).padStart(4, '0')}`);
       idem.current = newSaleKey();
       clearSale();
       void load().then(() => setTick((t) => t + 1));
@@ -395,282 +800,620 @@ export default function PdvPage() {
 
   if (!can('pedidos', 'editar')) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-slate-500 dark:border-slate-700 dark:bg-slate-800/50">
+      <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-10 text-center text-[color:var(--sll-b-tx-400)]">
         Seu perfil não tem permissão para registrar vendas.
       </div>
     );
   }
 
+  const req = rules.customer_required;
+  const star = (on: boolean) => (on ? ' *' : '');
+  const availablePool = isSplit ? (manualMethods.length ? manualMethods : methods) : methods;
+
+  const picker = storeId ? (
+    <PdvChannelPicker
+      storeId={storeId} channel={channel} origin={origin} disabled={busy}
+      onChannelChange={(c, w) => {
+        setChannel(c); setWarehouse(w);
+        try {
+          if (storeId) {
+            localStorage.setItem('sll_pdv_channel:' + storeId, c);
+            window.dispatchEvent(new Event('sll-pdv-channel'));
+          }
+        } catch { /* sem acesso ao storage */ }
+      }}
+      onOriginChange={setOrigin}
+    />
+  ) : null;
+
   return (
-    <div className="space-y-4">
-      <SllPageHeader title="PDV" subtitle="Venda rápida de balcão. A baixa de estoque e o pedido entram no Gestor na hora." className="mb-0" />
-
-      {net.contingency ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">
-              <span className="flex items-center gap-2">
-                <WifiOff size={16} />
-                {net.manual
-                  ? 'Modo offline manual ligado: as vendas ficam salvas neste aparelho e sobem quando você voltar ao online.'
-                  : 'Sem conexão com o servidor: as vendas ficam salvas neste aparelho e sobem sozinhas quando a conexão voltar.'}
-              </span>
-              {net.manual ? (
-                <button type="button" onClick={() => net.setManual(false)} className={sllBtnGhost}><Wifi size={14} /> Voltar ao online</button>
-              ) : (
-                <button type="button" onClick={() => void net.check()} className={sllBtnGhost}>Testar conexão</button>
-              )}
-            </div>
+    <div className="flex min-h-0 flex-col gap-2 lg:h-[calc(100vh-4.75rem)] lg:overflow-hidden">
+      {mgr && net.contingency && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">
+          <span className="flex items-center gap-2">
+            <WifiOff size={15} />
+            {net.manual
+              ? 'Modo offline manual ligado: as vendas ficam salvas neste aparelho e sobem quando você voltar ao online.'
+              : 'Sem conexão com o servidor: as vendas ficam salvas neste aparelho e sobem sozinhas quando a conexão voltar.'}
+          </span>
+          {net.manual ? (
+            <button type="button" onClick={() => net.setManual(false)} className={sllBtnGhost + ' !py-1 !text-xs'}><Wifi size={13} /> Voltar ao online</button>
           ) : (
-            <div className="flex justify-end">
-              <button type="button" onClick={() => net.setManual(true)} className="cursor-pointer text-[11px] font-medium text-slate-400 hover:text-[color:var(--sll-b-brand)]">
-                Internet instável? Usar modo offline
-              </button>
-            </div>
+            <button type="button" onClick={() => void net.check()} className={sllBtnGhost + ' !py-1 !text-xs'}>Testar conexão</button>
           )}
+        </div>
+      )}
 
-          {source === 'cache' && (
-        <p className="rounded-xl bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">
+      {source === 'cache' && (
+        <p className="shrink-0 rounded-xl bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">
           Sem conexão: usando o catálogo e o estoque salvos neste aparelho{cachedAt ? ` em ${new Date(cachedAt).toLocaleString('pt-BR')}` : ''}. Os saldos podem estar desatualizados.
         </p>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_26rem]">
-        <div className="space-y-4">
-          <Card title="Loja e origem">
-            {storeId && (
-              <PdvChannelPicker
-                storeId={storeId} channel={channel} origin={origin} disabled={busy}
-                onChannelChange={(c, w) => { setChannel(c); setWarehouse(w); }}
-                onOriginChange={setOrigin}
-              />
-            )}
-          </Card>
+      {!mgr && <div className="hidden">{picker}</div>}
 
-          <Card title="Dados do cliente (opcional)">
-            {customer ? (
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-4 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-slate-800 dark:text-white">{customer.name}</p>
-                  <p className="text-[11px] text-slate-500">{[customer.document, customer.phone].filter(Boolean).join(' · ') || 'Sem documento ou telefone'}</p>
-                </div>
-                <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn}><X size={14} /></button>
-              </div>
-            ) : newCust ? (
-              <div className="space-y-3">
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <SllField label="Nome *"><input className={sllFieldCls} value={newCust.name} onChange={(e) => setNewCust({ ...newCust, name: e.target.value })} /></SllField>
-                  <SllField label="CPF"><input className={sllFieldCls} inputMode="numeric" value={newCust.document} onChange={(e) => setNewCust({ ...newCust, document: e.target.value })} /></SllField>
-                  <SllField label="WhatsApp"><input className={sllFieldCls} inputMode="tel" value={newCust.phone} onChange={(e) => setNewCust({ ...newCust, phone: e.target.value })} /></SllField>
-                </div>
-                <div className="flex gap-2">
-                  <button type="button" disabled={custBusy} onClick={() => void saveNewCustomer()} className={sllBtnPrimary}>
-                    {custBusy && <Loader2 size={15} className="animate-spin" />}Cadastrar cliente
-                  </button>
-                  <button type="button" disabled={custBusy} onClick={() => setNewCust(null)} className={sllBtnGhost}>Cancelar</button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  <input className={sllFieldCls} placeholder="Buscar cliente por nome, CPF ou WhatsApp..." value={custTerm} onChange={(e) => setCustTerm(e.target.value)} />
-                  <button type="button" onClick={() => setNewCust({ name: custTerm.trim(), phone: '', document: '' })} className={sllBtnGhost + ' shrink-0'}>
-                    <UserPlus size={15} /> Novo
-                  </button>
-                </div>
-                {hits.length > 0 && (
-                  <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 dark:divide-slate-700 dark:border-slate-700">
-                    {hits.map((h) => (
-                      <li key={h.id}>
-                        <button type="button" onClick={() => { setCustomer(h); setHits([]); setCustTerm(''); }} className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800">
-                          <span className="truncate font-semibold">{h.name}</span>
-                          <span className="shrink-0 text-[11px] text-slate-400">{[h.document, h.phone].filter(Boolean).join(' · ')}</span>
+      <PdvAsaasChargeModal charge={asaasCharge} onPaid={() => void onAsaasPaid()} onClosed={onAsaasClosed} onKeep={onAsaasKeep} />
+
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_24.5rem]">
+        {/* ================= COLUNA ESQUERDA: LOJA/ORIGEM/CLIENTE + BUSCA + ATALHOS + CARRINHO ================= */}
+        <div className="flex min-h-0 flex-col gap-2.5">
+          {/* Card 1: Barra superior unificada (Loja + Origem + Cliente) */}
+          <section className="shrink-0 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm">
+            <div className={cn('grid gap-3', mgr ? 'xl:grid-cols-[24rem_1fr]' : 'grid-cols-1')}>
+              {mgr && <div>{picker}</div>}
+
+              <div className="min-w-0">
+                {customer ? (
+                  <div>
+                    <div className="flex h-[var(--sll-control-h)] items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3">
+                      <div className="min-w-0 truncate text-xs">
+                        <span className="font-bold text-[color:var(--sll-p-text)]">{customer.name}</span>
+                        {(customer.document || customer.phone) && (
+                          <span className="ml-2 text-[color:var(--sll-b-tx-400)]">{[customer.document, customer.phone].filter(Boolean).join(' · ')}</span>
+                        )}
+                      </div>
+                      <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn + ' !h-6 !w-6'}><X size={13} /></button>
+                    </div>
+                    {storeId && <PdvCustomerAddress storeId={storeId} customerId={customer.id} onZip={setCustZip} />}
+                  </div>
+                ) : pendingCust ? (
+                  <div className="flex h-[var(--sll-control-h)] items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 dark:bg-amber-950/30">
+                    <div className="min-w-0 truncate text-xs">
+                      <span className="font-bold text-[color:var(--sll-p-text)]">{pendingCust.name}</span>
+                      <span className="ml-2 text-amber-700 dark:text-amber-300">(cliente novo)</span>
+                    </div>
+                    <button type="button" title="Remover" onClick={() => setPendingCust(null)} className={qtyBtn + ' !h-6 !w-6'}><X size={13} /></button>
+                  </div>
+                ) : newCust ? (
+                  <div className="space-y-2">
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <SllField label={'Nome' + star(req.name)}><input className={sllFieldCls} value={newCust.name} onChange={(e) => setNewCust({ ...newCust, name: e.target.value })} /></SllField>
+                      <SllField label={'CPF' + star(req.cpf)}><input className={sllFieldCls} inputMode="numeric" value={newCust.document} onChange={(e) => setNewCust({ ...newCust, document: e.target.value })} /></SllField>
+                      <SllField label={'WhatsApp' + star(req.whatsapp)}><input className={sllFieldCls} inputMode="tel" value={newCust.phone} onChange={(e) => setNewCust({ ...newCust, phone: e.target.value })} /></SllField>
+                    </div>
+                    <div className="flex gap-2">
+                      <button type="button" disabled={custBusy} onClick={() => void saveNewCustomer()} className={sllBtnPrimary + ' !py-1.5 !text-xs'}>
+                        {custBusy && <Loader2 size={14} className="animate-spin" />}Cadastrar
+                      </button>
+                      <button type="button" disabled={custBusy} onClick={() => setNewCust(null)} className={sllBtnGhost + ' !py-1.5 !text-xs'}>Cancelar</button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    <SllField label="Cliente">
+                      <div className="flex gap-2">
+                        {net.contingency ? (
+                          <p className="flex-1 self-center text-xs text-amber-700 dark:text-amber-300">Offline: cadastre cliente novo.</p>
+                        ) : (
+                          <input
+                            className={sllFieldCls}
+                            placeholder="Nome, CPF ou WhatsApp..."
+                            value={custTerm}
+                            onChange={(e) => setCustTerm(e.target.value)}
+                          />
+                        )}
+                        <button type="button" onClick={() => setNewCust({ name: custTerm.trim(), phone: '', document: '' })} className={sllBtnGhost + ' shrink-0'}>
+                          <UserPlus size={15} /> Novo
                         </button>
+                      </div>
+                    </SllField>
+                    {hits.length > 0 && (
+                      <ul className="absolute left-0 right-0 top-[calc(100%+0.3rem)] z-30 max-h-44 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-card-bg)] shadow-lg">
+                        {hits.map((h) => (
+                          <li key={h.id}>
+                            <button
+                              type="button"
+                              onClick={() => { setCustomer(h); setHits([]); setCustTerm(''); }}
+                              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-[color:var(--sll-b-bg-100)]"
+                            >
+                              <span className="truncate font-semibold text-[color:var(--sll-p-text)]">{h.name}</span>
+                              <span className="shrink-0 text-[11px] text-[color:var(--sll-b-tx-400)]">{[h.document, h.phone].filter(Boolean).join(' · ')}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Card 2: Busca + Atalhos Rápidos + Carrinho */}
+          <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm">
+            {/* Busca com dropdown flutuante */}
+            <div className="relative z-20 shrink-0" onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setOpen(new Set()); } }}>
+              <SllSearch value={search} onChange={setSearch} placeholder="Buscar produto, categoria, variação ou SKU..." />
+              {showList && (
+                <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-30 overflow-hidden rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-card-bg)] shadow-xl">
+                  <div className="flex items-center justify-between border-b border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-[11px]">
+                    <span className="font-semibold text-[color:var(--sll-b-tx-400)]">{list.length} {list.length === 1 ? 'resultado' : 'resultados'}</span>
+                    <button type="button" onClick={() => { setSearch(''); setOpen(new Set()); }} className="cursor-pointer font-semibold text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]">
+                      Fechar (Esc)
+                    </button>
+                  </div>
+                  <ul className="max-h-72 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto">
+                    {list.slice(0, limit).map((p) => {
+                      const vs = Array.isArray(variants.get(p.id)) ? (variants.get(p.id) as VariantRow[]) : [];
+                      const multi = hasRealVariants(vs);
+                      const tot = vs.reduce((s, v) => s + stockOf(v), 0);
+                      const isOpen = multi && open.has(p.id);
+                      return (
+                        <Fragment key={p.id}>
+                          <li>
+                            <div
+                              className={cn('flex items-center gap-3 px-3 py-2 transition', multi && 'cursor-pointer hover:bg-[color:var(--sll-b-bg-100)]')}
+                              onClick={multi ? () => toggleOpen(p.id) : undefined}
+                            >
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                                {((!multi && vs[0]?.image_url) || p.image_url) ? <img src={((!multi && vs[0]?.image_url) || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={15} className="text-[color:var(--sll-b-tx-400)]" />}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{p.name}</p>
+                                {!multi && vs[0] && <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{vs[0].sku} · {brl(vs[0].price ?? p.price ?? 0)}</p>}
+                              </div>
+                              {mgr && <span className="hidden text-xs text-[color:var(--sll-b-tx-400)] md:block">{p.category || '-'}</span>}
+                              {multi && (isOpen ? <ChevronDown size={16} className="shrink-0 text-[color:var(--sll-b-brand)]" /> : <ChevronRight size={16} className="shrink-0 text-[color:var(--sll-b-tx-400)]" />)}
+                              <span className={cn('w-8 text-center font-mono text-xs font-bold', tot <= 0 && 'text-rose-600')}>{tot}</span>
+                              {!multi && vs[0] && (
+                                <button type="button" disabled={tot <= 0} onClick={(e) => { e.stopPropagation(); addVariant(p, vs[0]); }} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
+                              )}
+                            </div>
+                            {isOpen && vs.map((v) => {
+                              const st = stockOf(v);
+                              return (
+                                <div key={v.id} className="flex items-center gap-3 border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] py-1.5 pl-12 pr-3">
+                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)]">
+                                    {(v.image_url || p.image_url) ? <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" /> : <Package size={13} className="text-[color:var(--sll-b-tx-400)]" />}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-xs font-semibold text-[color:var(--sll-p-text)]">{variantLabel(v)}</p>
+                                    <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{v.sku} · {brl(v.price ?? p.price ?? 0)}</p>
+                                  </div>
+                                  <span className={cn('w-8 text-center font-mono text-xs font-bold', st <= 0 && 'text-rose-600')}>{st}</span>
+                                  <button type="button" disabled={st <= 0} onClick={() => addVariant(p, v)} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
+                                </div>
+                              );
+                            })}
+                          </li>
+                        </Fragment>
+                      );
+                    })}
+                    {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum produto encontrado.</li>}
+                  </ul>
+                  {list.length > limit && (
+                    <div className="border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-center">
+                      <button type="button" onClick={() => setLimit((l) => l + PAGE)} className={sllBtnGhost + ' !py-1 !text-xs'}>Mostrar mais ({list.length - limit})</button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Cards rápidos de produtos (1 clique) */}
+            {quickCards.length > 0 && (
+              <div className="mt-2.5 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+                {quickCards.map((qc) => (
+                  <button
+                    key={qc.key}
+                    type="button"
+                    onClick={() => addVariant(qc.product, qc.variant)}
+                    className="group flex cursor-pointer flex-col justify-between rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-card-bg)] px-2.5 py-2 text-left transition hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]"
+                  >
+                    <p className="line-clamp-1 text-xs font-semibold text-[color:var(--sll-p-text)]">{qc.title}</p>
+                    <p className="mt-1 font-mono text-xs font-bold text-[color:var(--sll-b-brand)]">{brl(qc.price)}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Carrinho */}
+            <div className="mt-3 flex min-h-0 flex-1 flex-col border-t border-[color:var(--sll-b-bd-200)] pt-2.5">
+              <div className="mb-1.5 flex shrink-0 items-center justify-between">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">
+                  CARRINHO ({totalItemsQty})
+                </h3>
+                {cart.length > 0 && (
+                  <span className="font-mono text-xs font-bold text-[color:var(--sll-b-brand)]">
+                    {brl(subtotal)}
+                  </span>
+                )}
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-auto">
+                {cart.length === 0 ? (
+                  <div className="flex h-full min-h-[10rem] flex-col items-center justify-center gap-1 text-center">
+                    <Package size={28} className="text-[color:var(--sll-b-tx-400)] opacity-50" />
+                    <p className="text-sm font-semibold text-[color:var(--sll-b-tx-400)]">Carrinho vazio</p>
+                    <p className="text-xs text-[color:var(--sll-b-tx-400)]">Busque ou toque em um produto para iniciar a venda.</p>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-[color:var(--sll-b-bd-200)]">
+                    {cart.map((l) => (
+                      <li key={l.variantId} className="flex items-center gap-3 py-2">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
+                          {l.image ? <img src={l.image} alt="" className="h-full w-full object-cover" /> : <Package size={15} className="text-[color:var(--sll-b-tx-400)]" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-[color:var(--sll-p-text)]">{l.name}</p>
+                          <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">{l.sku} · {brl(l.price)}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button type="button" onClick={() => changeQty(l.variantId, -1)} className={qtyBtn}><Minus size={13} /></button>
+                          <span className="w-6 text-center font-mono text-sm font-bold">{l.qty}</span>
+                          <button type="button" onClick={() => changeQty(l.variantId, 1)} className={qtyBtn}><Plus size={13} /></button>
+                        </div>
+                        <span className="w-24 shrink-0 text-right font-mono text-sm font-bold text-[color:var(--sll-p-text)]">{brl(l.price * l.qty)}</span>
+                        <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="shrink-0 cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"><Trash2 size={15} /></button>
                       </li>
                     ))}
                   </ul>
                 )}
-                <p className="text-[11px] text-slate-400">Sem cliente, a venda é registrada como consumidor não identificado.</p>
               </div>
-            )}
-          </Card>
-
-          <Card title="Produtos">
-            <div className="mb-3 flex flex-wrap items-end gap-3">
-              <SllSearch value={search} onChange={setSearch} placeholder="Produto, categoria, variação ou SKU..." />
-              <SllField label="Categoria" className="w-56">
-                <select className={sllFieldCls + ' cursor-pointer'} value={cat} onChange={(e) => setCat(e.target.value)}>
-                  <option value="">Todas</option>
-                  {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-              </SllField>
             </div>
+          </section>
+        </div>
 
-            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:bg-slate-800">
-                  <tr><th className="px-3 py-2 text-left">Produto</th><th className="px-3 py-2 text-center">Categoria</th><th className="px-3 py-2 text-center">Estoque</th></tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                  {list.slice(0, limit).map((p) => {
-                    const vs = variants.get(p.id) ?? [];
-                    const multi = hasRealVariants(vs);
-                    const total0 = vs.reduce((s, v) => s + stockOf(v), 0);
-                    const isOpen = multi && open.has(p.id);
-                    return (
-                      <FragmentRow key={p.id}>
-                        <tr className={cn('transition-colors', multi && 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800')} onClick={multi ? () => toggleOpen(p.id) : undefined}>
-                          <td className="px-3 py-2">
-                            <div className="flex items-center gap-3">
-                              <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800">
-                                {p.image_url ? <img src={p.image_url} alt="" className="h-full w-full object-cover" /> : <Package size={16} className="text-slate-400" />}
-                              </span>
-                              <div className="min-w-0">
-                                <p className="truncate font-semibold text-slate-800 dark:text-white">{p.name}</p>
-                                {!multi && vs[0] && <p className="text-[11px] text-slate-400">{vs[0].sku} · {brl(vs[0].price ?? p.price ?? 0)}</p>}
-                              </div>
-                              {multi && (isOpen ? <ChevronDown size={16} className="shrink-0 text-slate-400" /> : <ChevronRight size={16} className="shrink-0 text-slate-400" />)}
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 text-center text-xs text-slate-500">{p.category || '-'}</td>
-                          <td className="px-3 py-2 text-center">
-                            {multi ? (
-                              <span className={cn('font-mono text-xs font-bold', total0 <= 0 && 'text-rose-600')}>{total0}</span>
-                            ) : (
-                              <div className="flex items-center justify-center gap-2">
-                                <span className={cn('font-mono text-xs font-bold', total0 <= 0 && 'text-rose-600')}>{total0}</span>
-                                <button type="button" disabled={total0 <= 0} onClick={(e) => { e.stopPropagation(); addVariant(p, vs[0]); }} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                        {isOpen && vs.map((v) => {
-                          const st = stockOf(v);
+        {/* ================= COLUNA DIREITA: PAGAMENTO + AJUSTES + TOTAL ================= */}
+        <section className="flex min-h-0 flex-col rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5">
+            {/* Forma de pagamento */}
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">
+                  {isSplit ? `PAGAMENTO COMBINADO (${computedPayments.length} MEIOS)` : 'FORMA DE PAGAMENTO'}
+                </h3>
+                {fin && methods.length > 0 && preTotal > 0 && (
+                  <button
+                    type="button"
+                    onClick={addPaymentLine}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)] transition hover:opacity-90"
+                  >
+                    <Plus size={12} /> Combinar meio
+                  </button>
+                )}
+              </div>
+
+              {!fin ? (
+                <div className="flex justify-center py-4"><Loader2 size={18} className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
+              ) : methods.length === 0 ? (
+                <p className="text-xs text-amber-700">Nenhuma forma de pagamento liberada para esta loja.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {!isSplit && computedPayments[0] && (
+                    <>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {methods.map((m) => {
+                          const Icon = PAY_ICON[m] ?? CreditCard;
+                          const mPct = autoDiscountActive ? (methodDiscountPctMap.get(m) ?? 0) : 0;
+                          const active = computedPayments[0].method === m;
                           return (
-                            <tr key={v.id} className="bg-slate-50/70 dark:bg-slate-800/40">
-                              <td className="py-2 pl-16 pr-3">
-                                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{variantLabel(v)}</p>
-                                <p className="text-[11px] text-slate-400">{v.sku} · {brl(v.price ?? p.price ?? 0)}</p>
-                              </td>
-                              <td />
-                              <td className="px-3 py-2">
-                                <div className="flex items-center justify-center gap-2">
-                                  <span className={cn('font-mono text-xs font-bold', st <= 0 && 'text-rose-600')}>{st}</span>
-                                  <button type="button" disabled={st <= 0} onClick={() => addVariant(p, v)} className={sllBtnPrimary + ' !px-3 !py-1 !text-[11px] uppercase'}>Adicionar</button>
-                                </div>
-                              </td>
-                            </tr>
+                            <button
+                              key={m}
+                              type="button"
+                              onClick={() => updatePaymentLine(computedPayments[0].id, { method: m })}
+                              className={cn(
+                                'relative flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[11px] font-bold transition',
+                                active
+                                  ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                                  : 'border-[color:var(--sll-b-bd-200)] text-[color:var(--sll-p-text)] hover:border-[color:var(--sll-b-brand)]',
+                              )}
+                            >
+                              {mPct > 0 && (
+                                <span className="absolute -top-1.5 right-1 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[9px] font-extrabold leading-none text-white">
+                                  -{mPct}%
+                                </span>
+                              )}
+                              <Icon size={17} />
+                              <span className="truncate leading-tight">{SHORT_METHOD_LABEL[m]}</span>
+                            </button>
                           );
                         })}
-                      </FragmentRow>
-                    );
-                  })}
-                  {list.length === 0 && <tr><td colSpan={3} className="px-3 py-10 text-center text-sm text-slate-400">Nenhum produto encontrado.</td></tr>}
-                </tbody>
-              </table>
-            </div>
-            {list.length > limit && (
-              <button type="button" onClick={() => setLimit((l) => l + PAGE)} className={sllBtnGhost + ' mt-3'}>Mostrar mais ({list.length - limit})</button>
-            )}
-          </Card>
-        </div>
-
-        <div className="space-y-4">
-          <Card title={`Carrinho (${cart.reduce((s, l) => s + l.qty, 0)})`}>
-            {cart.length === 0 ? (
-              <p className="py-6 text-center text-sm text-slate-400">Nenhum item. Clique em Adicionar nos produtos.</p>
-            ) : (
-              <ul className="divide-y divide-slate-100 dark:divide-slate-700">
-                {cart.map((l) => (
-                  <li key={l.variantId} className="py-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-800 dark:text-white">{l.name}</p>
-                        <p className="text-[11px] text-slate-400">{l.sku} · {brl(l.price)}</p>
                       </div>
-                      <button type="button" title="Remover" onClick={() => setCart((p) => p.filter((x) => x.variantId !== l.variantId))} className="cursor-pointer text-slate-400 hover:text-rose-600"><Trash2 size={15} /></button>
-                    </div>
-                    <div className="mt-1.5 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => changeQty(l.variantId, -1)} className={qtyBtn}><Minus size={13} /></button>
-                        <span className="w-6 text-center font-mono text-sm font-bold">{l.qty}</span>
-                        <button type="button" onClick={() => changeQty(l.variantId, 1)} className={qtyBtn}><Plus size={13} /></button>
+
+                      {computedPayments[0].method === 'credit' && computedPayments[0].opts.length > 1 && (
+                        <SllField label="Parcelas">
+                          <select
+                            className={sllFieldCls + ' cursor-pointer'}
+                            value={computedPayments[0].instValid}
+                            onChange={(e) => updatePaymentLine(computedPayments[0].id, { installments: Number(e.target.value) })}
+                          >
+                            {computedPayments[0].opts.map((o) => (
+                              <option key={o.n} value={o.n} disabled={o.blocked}>
+                                {o.n}x de {brl(o.per)} {o.withInterest ? `com juros · total ${brl(o.total)}` : o.gatewayInterest ? '+ juros Asaas' : `sem juros · total ${brl(o.total)}`}{o.blocked ? ' (abaixo da parcela mínima)' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </SllField>
+                      )}
+
+                      {computedPayments[0].method === 'cash' && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <SllField label="Valor recebido">
+                            <input
+                              className={sllFieldCls + ' text-right font-mono font-bold'}
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              value={computedPayments[0].cashGiven}
+                              onChange={(e) => updatePaymentLine(computedPayments[0].id, { cashGiven: e.target.value })}
+                            />
+                          </SllField>
+                          <SllField label="Troco">
+                            <div className="flex h-[var(--sll-control-h)] items-center justify-end rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 font-mono text-sm font-bold text-[color:var(--sll-p-text)]">
+                              {brl(change)}
+                            </div>
+                          </SllField>
+                        </div>
+                      )}
+
+                      {useAsaas && (
+                        <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-2.5 py-1.5 text-[11px] leading-snug text-[color:var(--sll-b-tx-400)]">
+                          Cobrança Asaas: reserva o estoque e abre {singleMethod === 'pix' ? 'o QR Pix' : singleMethod === 'boleto' ? 'o boleto' : 'o QR Code e link de pagamento'}. Baixa automática após confirmação.
+                        </p>
+                      )}
+                      {singleMethod === 'pix' && !useAsaas && storeId && channel && total > 0 && (
+                        <PdvPixQr storeId={storeId} channel={channel} amount={total} />
+                      )}
+                    </>
+                  )}
+
+                  {isSplit && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-1 text-xs">
+                        <span className="text-[color:var(--sll-b-tx-400)]">Coberto: <strong className="font-mono text-[color:var(--sll-p-text)]">{brl(grossAllocated)}</strong></span>
+                        {Math.abs(grossRemaining) < 0.01 ? (
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400">Valor fechado</span>
+                        ) : grossRemaining > 0 ? (
+                          <span className="font-bold text-amber-600 dark:text-amber-400">Falta: <span className="font-mono">{brl(grossRemaining)}</span></span>
+                        ) : (
+                          <span className="font-bold text-rose-600">Excesso: <span className="font-mono">{brl(Math.abs(grossRemaining))}</span></span>
+                        )}
                       </div>
-                      <span className="font-mono text-sm font-bold">{brl(l.price * l.qty)}</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="mt-3 space-y-3">
-              <SllField label="Observação">
-                <textarea className={sllFieldCls} rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sai no recibo" />
-              </SllField>
-              <div className="grid grid-cols-2 gap-3">
-                <SllField label="Desconto (R$)"><input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={discount} onChange={(e) => setDiscount(e.target.value)} /></SllField>
-                <SllField label="Frete (R$)"><input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={shipping} onChange={(e) => setShipping(e.target.value)} /></SllField>
-              </div>
-            </div>
-          </Card>
 
-          <Card title="Forma de pagamento">
-            {!fin ? (
-              <div className="flex justify-center py-4"><Loader2 size={18} className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
-            ) : methods.length === 0 ? (
-              <p className="text-sm text-amber-700">Nenhuma forma de pagamento liberada para esta loja. Ative em Configurações › Financeiro.</p>
-            ) : (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2">
-                  {methods.map((m) => (
-                    <button
-                      key={m} type="button" onClick={() => setMethod(m)}
-                      className={cn('cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-semibold transition',
-                        method === m ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]' : 'border-slate-200 hover:border-[color:var(--sll-b-brand)] dark:border-slate-700')}
-                    >{METHOD_LABEL[m]}</button>
-                  ))}
-                </div>
+                      {computedPayments.map((cp, idx) => (
+                        <div key={cp.id} className="space-y-1.5 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wide text-[color:var(--sll-b-tx-400)]">
+                              Pagamento #{idx + 1}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {grossRemaining > 0.009 && (
+                                <button
+                                  type="button"
+                                  onClick={() => fillRemainingOnLine(cp.id)}
+                                  className="cursor-pointer rounded bg-[color:var(--sll-b-brand-soft)] px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-brand)]"
+                                >
+                                  Completar
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title="Remover pagamento"
+                                onClick={() => removePaymentLine(cp.id)}
+                                className="cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-rose-600"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
 
-                {method === 'credit' && opts.length > 1 && (
-                  <SllField label="Parcelas">
-                    <select className={sllFieldCls + ' cursor-pointer'} value={inst} onChange={(e) => setInst(Number(e.target.value))}>
-                      {opts.map((o) => (
-                        <option key={o.n} value={o.n} disabled={o.blocked}>
-                          {o.n}x de {brl(o.per)} {o.withInterest ? 'com juros' : 'sem juros'} · total {brl(o.total)}{o.blocked ? ' (abaixo da parcela mínima)' : ''}
-                        </option>
+                          <div className="grid grid-cols-[1fr_7rem] gap-1.5">
+                            <select
+                              className={sllFieldCls + ' cursor-pointer !text-xs'}
+                              value={cp.method}
+                              onChange={(e) => updatePaymentLine(cp.id, { method: e.target.value as FinMethodKey })}
+                            >
+                              {availablePool.map((m) => {
+                                const dPct = autoDiscountActive ? (methodDiscountPctMap.get(m) ?? 0) : 0;
+                                return (
+                                  <option key={m} value={m}>
+                                    {METHOD_LABEL[m]}{dPct > 0 ? ` (-${dPct}%)` : ''}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            <input
+                              className={sllFieldCls + ' text-right font-mono !text-xs font-bold'}
+                              inputMode="decimal"
+                              placeholder="0,00"
+                              value={cp.amount}
+                              onChange={(e) => updatePaymentLine(cp.id, { amount: e.target.value })}
+                            />
+                          </div>
+
+                          {cp.method === 'credit' && cp.opts.length > 1 && (
+                            <select
+                              className={sllFieldCls + ' cursor-pointer !text-xs'}
+                              value={cp.instValid}
+                              onChange={(e) => updatePaymentLine(cp.id, { installments: Number(e.target.value) })}
+                            >
+                              {cp.opts.map((o) => (
+                                <option key={o.n} value={o.n} disabled={o.blocked}>
+                                  {o.n}x de {brl(o.per)} {o.withInterest ? `c/ juros · ${brl(o.total)}` : o.gatewayInterest ? '+ juros Asaas' : `s/ juros · ${brl(o.total)}`}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
+                          {cp.method === 'cash' && (
+                            <div className="flex items-center gap-2">
+                              <span className="shrink-0 text-[11px] text-[color:var(--sll-b-tx-400)]">Recebido:</span>
+                              <input
+                                className={sllFieldCls + ' text-right font-mono !text-xs font-bold'}
+                                inputMode="decimal"
+                                placeholder={fmtInputMoney(cp.netAmount) || '0,00'}
+                                value={cp.cashGiven}
+                                onChange={(e) => updatePaymentLine(cp.id, { cashGiven: e.target.value })}
+                              />
+                            </div>
+                          )}
+
+                          {(cp.methodDisc > 0 || cp.interest > 0 || cp.change > 0) && (
+                            <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[color:var(--sll-b-bd-200)] pt-1 text-[10px]">
+                              {cp.methodDisc > 0 && (
+                                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                  Desc. ({cp.pct}%): -{brl(cp.methodDisc)}
+                                </span>
+                              )}
+                              {cp.interest > 0 && (
+                                <span className="text-[color:var(--sll-b-tx-400)]">Juros: +{brl(cp.interest)}</span>
+                              )}
+                              {cp.change > 0 && (
+                                <span className="font-semibold text-emerald-600 dark:text-emerald-400">Troco: {brl(cp.change)}</span>
+                              )}
+                              <span className="ml-auto font-mono font-bold text-[color:var(--sll-p-text)]">
+                                Líquido: {brl(cp.charged)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       ))}
-                    </select>
-                  </SllField>
-                )}
 
-                {method === 'cash' && (
-                  <SllField label="Valor recebido (R$)">
-                    <input className={sllFieldCls} inputMode="decimal" placeholder={total > 0 ? String(total).replace('.', ',') : '0,00'} value={given} onChange={(e) => setGiven(e.target.value)} />
-                  </SllField>
-                )}
+                      {useAsaas && (
+                        <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] px-2.5 py-1.5 text-[11px] leading-snug text-[color:var(--sll-b-tx-400)]">
+                          Cobrança Asaas: pedido entra pendente (estoque reservado) e abre QR Code + link. Liberado só após pagamento.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Ajustes */}
+            {(showDisc || showShip || showNote) && (
+              <div className="border-t border-[color:var(--sll-b-bd-200)] pt-2.5">
+                <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">AJUSTES</h3>
+                <div className="space-y-2">
+                  <div className={cn('grid gap-2', showDisc && showShip ? 'grid-cols-2' : 'grid-cols-1')}>
+                    {showDisc && (
+                      <SllField label={'Desconto (R$)' + (maxD !== Infinity ? ` · máx. ${brl(maxD)}` : '')}>
+                        <input
+                          className={sllFieldCls}
+                          inputMode="decimal"
+                          placeholder="Auto pelo meio"
+                          title="Vazio: aplica desconto automático do meio | 0: sem desconto | >0: desconto manual"
+                          value={discount}
+                          onChange={(e) => setDiscount(e.target.value)}
+                        />
+                      </SllField>
+                    )}
+                    {showShip && net.contingency && (
+                      <SllField label="Frete (R$)">
+                        <select className={sllFieldCls + ' cursor-pointer'} value={shipping} onChange={(e) => setShipping(e.target.value)}>
+                          <option value="">Sem frete</option>
+                          {rules.shipping_options.map((o, i) => <option key={i} value={String(o.value).replace('.', ',')}>{o.label} · {brl(o.value)}</option>)}
+                        </select>
+                      </SllField>
+                    )}
+                    {showShip && !net.contingency && freeShip && (
+                      <SllField label="Frete (R$)">
+                        <input className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={shipping} onChange={(e) => setShipping(e.target.value)} />
+                      </SllField>
+                    )}
+                    {showShip && !net.contingency && !freeShip && (
+                      <SllField label="Frete (R$)">
+                        <div className="flex h-[var(--sll-control-h)] items-center justify-between rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 text-xs">
+                          <span className="text-[color:var(--sll-b-tx-400)]">Cotado</span>
+                          <strong className="font-mono text-[color:var(--sll-p-text)]">{shipping !== '' ? brl(ship) : '0,00'}</strong>
+                        </div>
+                      </SllField>
+                    )}
+                  </div>
+
+                  {showShip && !net.contingency && storeId && (
+                    <PdvFreightQuote
+                      storeId={storeId}
+                      channel={channel || null}
+                      items={quoteItems}
+                      presetZip={custZip}
+                      disabled={busy}
+                      onSelect={(price, pick) => { setShipping(price == null ? '' : price.toFixed(2).replace('.', ',')); setFreightPick(pick ?? null); }}
+                    />
+                  )}
+
+                  {showNote && (
+                    <SllField label="Observação">
+                      <input className={sllFieldCls} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sai no recibo" />
+                    </SllField>
+                  )}
+                </div>
               </div>
             )}
-          </Card>
+          </div>
 
-          <Card title="Resumo">
-            <dl className="space-y-1.5 text-sm">
-              <div className="flex justify-between"><dt className="text-slate-500">Subtotal</dt><dd className="font-mono">{brl(subtotal)}</dd></div>
-              {disc > 0 && <div className="flex justify-between"><dt className="text-slate-500">Desconto</dt><dd className="font-mono text-emerald-600">- {brl(disc)}</dd></div>}
-              {ship > 0 && <div className="flex justify-between"><dt className="text-slate-500">Frete</dt><dd className="font-mono">{brl(ship)}</dd></div>}
-              {interest > 0 && <div className="flex justify-between"><dt className="text-slate-500">Juros do parcelamento</dt><dd className="font-mono">{brl(interest)}</dd></div>}
-              <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-extrabold dark:border-slate-700"><dt>Total</dt><dd className="font-mono">{brl(charged)}</dd></div>
-              {picked && inst > 1 && <p className="text-right text-[11px] text-slate-400">{inst}x de {brl(picked.per)}</p>}
-              {change > 0 && <div className="flex justify-between text-emerald-600"><dt>Troco</dt><dd className="font-mono font-bold">{brl(change)}</dd></div>}
+          {/* Rodapé fixo: Resumo + Visor Total + Ações */}
+          <div className="mt-2 shrink-0 border-t border-[color:var(--sll-b-bd-200)] pt-2">
+            <dl className="space-y-0.5 text-xs">
+              <div className="flex justify-between">
+                <dt className="text-[color:var(--sll-b-tx-400)]">Subtotal ({totalItemsQty} {totalItemsQty === 1 ? 'item' : 'itens'})</dt>
+                <dd className="font-mono">{brl(subtotal)}</dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-[color:var(--sll-b-tx-400)]">Desconto</dt>
+                <dd className={cn('font-mono', totalDiscDisplay > 0 && 'text-emerald-600 dark:text-emerald-400')}>
+                  {totalDiscDisplay > 0 ? `- ${brl(totalDiscDisplay)}` : brl(0)}
+                </dd>
+              </div>
+              <div className="flex justify-between">
+                <dt className="text-[color:var(--sll-b-tx-400)]">Frete</dt>
+                <dd className="font-mono">{brl(ship)}</dd>
+              </div>
+              {interest > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-[color:var(--sll-b-tx-400)]">Juros do parcelamento</dt>
+                  <dd className="font-mono">{brl(interest)}</dd>
+                </div>
+              )}
             </dl>
-            <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
-              <input type="checkbox" className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]" checked={toExp} onChange={(e) => setToExp(e.target.checked)} />
-              Enviar para a Expedição (retirada ou entrega depois)
-            </label>
-            <div className="mt-4 flex gap-2">
-              <button type="button" disabled={busy} onClick={clearSale} className={sllBtnGhost + ' flex-1'}>Limpar venda</button>
-              <button type="button" disabled={busy || cart.length === 0} onClick={() => void finalize()} className={sllBtnPrimary + ' flex-[2]'}>
-                {busy && <Loader2 size={15} className="animate-spin" />}Finalizar venda
+
+            <div className="mt-2 flex items-center justify-between rounded-xl bg-emerald-50 px-3 py-2 dark:bg-emerald-950/30">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300">TOTAL</span>
+                {!isSplit && computedPayments[0]?.pickedOpt && computedPayments[0].instValid > 1 && (
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                    {computedPayments[0].instValid}x de {brl(computedPayments[0].pickedOpt.per)}
+                  </p>
+                )}
+              </div>
+              <p className="font-mono text-3xl font-black leading-none text-emerald-600 dark:text-emerald-400">{brl(charged)}</p>
+            </div>
+
+            {isSplit && change > 0 && (
+              <div className="mt-1.5 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-1 dark:bg-emerald-950/30">
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Troco</span>
+                <span className="font-mono text-base font-black text-emerald-600 dark:text-emerald-400">{brl(change)}</span>
+              </div>
+            )}
+
+            <div className="mt-2 flex gap-2">
+              <button type="button" disabled={busy} onClick={clearSale} className={sllBtnGhost + ' flex-1 !py-2'}>Limpar</button>
+              <button type="button" disabled={busy || cart.length === 0} onClick={() => void finalize()} className={sllBtnPrimary + ' flex-[2] !py-2.5 !text-sm'}>
+                {busy && <Loader2 size={15} className="animate-spin" />}{useAsaas ? 'Gerar cobrança' : 'Finalizar venda'}
               </button>
             </div>
-          </Card>
-        </div>
+          </div>
+        </section>
       </div>
 
       <SllModal
@@ -686,12 +1429,12 @@ export default function PdvPage() {
         )}
       >
         {done && (
-          <div className="space-y-1 text-sm text-slate-700 dark:text-slate-200">
+          <div className="space-y-1 text-sm text-[color:var(--sll-p-text)]">
             {doneInfo?.queued ? (
-                  <p>Venda <strong>{doneInfo.provisional ?? 'pendente'}</strong> guardada neste aparelho. O pedido e a baixa de estoque são criados quando a conexão voltar.</p>
-                ) : (
-                  <p>Pedido <strong>#{String(done.number).padStart(4, '0')}</strong> registrado.</p>
-                )}
+              <p>Venda <strong>{doneInfo.provisional ?? 'pendente'}</strong> guardada neste aparelho. O pedido e a baixa de estoque são criados quando a conexão voltar.</p>
+            ) : (
+              <p>Pedido <strong>#{String(done.number).padStart(4, '0')}</strong> registrado.</p>
+            )}
             <p>Total: <strong>{brl(done.total + done.interest)}</strong> · {done.payment.label}{done.payment.installments > 1 ? ` em ${done.payment.installments}x` : ''}</p>
             {done.payment.given != null && done.payment.change > 0 && <p>Troco: <strong>{brl(done.payment.change)}</strong></p>}
           </div>
@@ -705,9 +1448,4 @@ function withPendingBanner(html: string, info: DoneInfo | null): string {
   if (!info?.queued) return html;
   const banner = `<p style="text-align:center;font-weight:bold;border:1px dashed #000;padding:4px;margin:4px 0">VENDA PENDENTE DE ENVIO<br/>${info.provisional ?? ''}</p>`;
   return /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + banner) : banner + html;
-}
-
-// Agrupa as linhas de um produto e das variacoes dentro do mesmo tbody
-function FragmentRow({ children }: { children: ReactNode }) {
-  return <>{children}</>;
 }

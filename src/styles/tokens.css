@@ -285,3 +285,16 @@
 
 /* SLL-MODAL: cor de borda padrao dentro de modais de modulo */
 :where(.sll-modal-scope) :is(div, button, input, select, textarea, span, label, p) { border-color: var(--sll-b-bd-200); }
+
+/* ==========================================================================
+   PADRAO DE MODAL E CARD DE AVISO (SLL HUB)
+   Componente oficial: src/components/common/AppModal.tsx
+   Disparo global: showError(msg) / showWarning(msg) em src/utils/toast.ts
+   Estrutura visual obrigatoria:
+   - Overlay: fixed inset-0 z-[100] bg-black/40 backdrop-blur-sm
+   - Cartao: rounded-3xl border border-slate-100 bg-white shadow-2xl max-w-md
+   - Cabecalho: titulo em caixa alta (text-sm font-extrabold uppercase tracking-wider text-slate-900) + botao fechar circular (X)
+   - Icone central: circulo h-20 w-20 rounded-full border-amber-200/80 bg-amber-50/40 com AlertTriangle text-amber-500
+   - Card de aviso (WarnBanner): rounded-2xl border border-amber-200/60 bg-amber-50/50 p-4 text-xs font-medium text-amber-900
+   - Rodape: botoes em pilula (rounded-2xl px-5 py-2.5 text-xs font-bold), primario bg-[color:var(--sll-b-brand)] text-white
+   ========================================================================== */
