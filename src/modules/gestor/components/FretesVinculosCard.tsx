@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Download, Loader2, Pencil, Plus, Settings2, Trash2, X } from 'lucide-react';
+import { ArrowRight, Download, EyeOff, Loader2, Pencil, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
@@ -90,14 +90,31 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
   const [unlinked, setUnlinked] = useState<UnlinkedShipping[]>([]);
   const [simple, setSimple] = useState<SimpleOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [dismissedKeys, setDismissedKeys] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem(`sll_dismissed_ship_${storeId}`);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch { return []; }
+  });
   const [form, setForm] = useState<ShippingMethodInput | null>(null);
+
+  const dismissPending = (rawK: string) => {
+    setDismissedKeys((prev) => {
+      const next = Array.from(new Set([...prev, rawK]));
+      try { localStorage.setItem(`sll_dismissed_ship_${storeId}`, JSON.stringify(next)); } catch {}
+      return next;
+    });
+    showSuccess('Frete ocultado da lista de pendentes.');
+  };
   const [manageOpen, setManageOpen] = useState(false);
   const [selectedMethodIds, setSelectedMethodIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<MapFilter>('all');
   const [busy, setBusy] = useState<string | null>(null);
   const [manual, setManual] = useState<{ provider: string; service: string; methodId: string } | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
     try {
       const [c, u, o] = await Promise.all([
         getShippingCatalog(storeId),
@@ -107,10 +124,12 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
       setCat(c);
       setUnlinked(u);
       setSimple((o?.options ?? []).filter((x) => !!x.id).map((x) => ({ id: x.id as string, label: x.label })));
+      if (isRefresh) showSuccess('Lista de fretes atualizada.');
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar os fretes.');
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [storeId]);
 
@@ -119,8 +138,13 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
   const methods = cat?.methods ?? [];
   const methodById = useMemo(() => new Map(methods.map((m) => [m.id, m])), [methods]);
 
+  const visibleUnlinked = useMemo(
+    () => unlinked.filter((u) => !dismissedKeys.includes(rawKey(u))),
+    [unlinked, dismissedKeys],
+  );
+
   const mapRows = useMemo<MapRow[]>(() => {
-    const pend: MapRow[] = unlinked.map((u) => ({
+    const pend: MapRow[] = visibleUnlinked.map((u) => ({
       key: `u:${rawKey(u)}`, provider: u.shipping_provider, service: u.shipping_service,
       channels: u.channels ?? null, pedidos: u.pedidos, alias: null, unlinked: u,
     }));
@@ -129,7 +153,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
       channels: a.channels ?? null, pedidos: Number(a.pedidos ?? 0), alias: a, unlinked: null,
     }));
     return [...pend, ...done];
-  }, [unlinked, cat]);
+  }, [visibleUnlinked, cat]);
 
   const shown = mapRows.filter((r) => filter === 'all' || (filter === 'pending' ? !!r.unlinked : !!r.alias));
   const editable = canEdit && !!cat?.can_edit;
@@ -343,14 +367,21 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
           </div>
 
           <div className="flex justify-end">
-            {r.alias && (
+            {r.alias ? (
               <button
                 type="button" title="Desvincular" aria-label="Desvincular" disabled={!editable || working}
                 className={dangerBtn} onClick={() => void unlink(r)}
               >
                 <X size={15} />
               </button>
-            )}
+            ) : r.unlinked && editable ? (
+              <button
+                type="button" title="Ignorar frete antigo" aria-label="Ignorar frete antigo" disabled={working}
+                className={iconBtn} onClick={() => dismissPending(rawKey(r.unlinked!))}
+              >
+                <EyeOff size={15} />
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -366,15 +397,26 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
             Padronize os fretes que chegam dos canais (Yampi, PDV, etc.) para um Serviço do Gestor e defina em qual integração (ex.: Melhor Envio) a etiqueta será gerada na Expedição.
           </p>
         </div>
-        <button type="button" className={sllBtnGhost} onClick={() => setManageOpen(true)}>
-          <Settings2 size={16} /> Serviços do Gestor ({methods.length})
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={refreshing}
+            onClick={() => void load(true)}
+            className={sllBtnGhost}
+            title="Atualizar lista de fretes"
+          >
+            <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /> Atualizar
+          </button>
+          <button type="button" className={sllBtnGhost} onClick={() => setManageOpen(true)}>
+            <Settings2 size={16} /> Serviços do Gestor ({methods.length})
+          </button>
+        </div>
       </div>
 
       <div className="mb-3 flex flex-wrap gap-1.5">
         <button type="button" className={pillCls(filter === 'all')} onClick={() => setFilter('all')}>Todos ({mapRows.length})</button>
-        <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({unlinked.length})</button>
-        <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({mapRows.length - unlinked.length})</button>
+        <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({visibleUnlinked.length})</button>
+        <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({mapRows.length - visibleUnlinked.length})</button>
         {editable && (
           <button type="button" className={sllBtnGhost + ' ml-auto'} onClick={() => setManual({ provider: '', service: '', methodId: '' })}>
             <Plus size={15} /> Novo vínculo
