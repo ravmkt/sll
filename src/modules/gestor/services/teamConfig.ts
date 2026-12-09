@@ -12,14 +12,12 @@ export const ROLE_LABEL: Record<string, string> = {
 export const AREAS = [
   { key: 'produtos', label: 'Produtos' },
   { key: 'estoque', label: 'Estoque' },
-  { key: 'fornecedores', label: 'Fornecedores' },
   { key: 'pedidos', label: 'Pedidos' },
   { key: 'clientes', label: 'Clientes' },
   { key: 'expedicao', label: 'Expedição' },
   { key: 'financeiro', label: 'Financeiro' },
   { key: 'notas_fiscais', label: 'Notas fiscais' },
   { key: 'relatorios', label: 'Relatórios' },
-  { key: 'configuracoes', label: 'Configurações' },
 ];
 
 export const ACTIONS = [

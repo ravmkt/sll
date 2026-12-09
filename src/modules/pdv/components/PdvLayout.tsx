@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
-  ClipboardList, Download, Loader2, LogOut, Package, Percent,
+  ClipboardList, Download, FileText, Loader2, LogOut, Package, Percent,
   RefreshCw, ShieldOff, ShoppingCart, Store, Truck, Users, Wallet, Wifi, WifiOff,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
