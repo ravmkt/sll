@@ -1,4 +1,5 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -24,9 +25,9 @@ async function refreshGoogleAccessToken(refreshToken: string): Promise<string> {
   });
   const data = await res.json();
   if (!res.ok || !data.access_token) {
-    throw new Error(`Falha ao renovar acesso Google Drive: ${data.error_description || data.error || res.status}`);
+    throw new Error(`Falha ao renovar token Google: ${data.error_description || data.error || res.status}`);
   }
-  return data.access_token;
+  return String(data.access_token).trim();
 }
 
 async function findOrCreateGoogleDriveFolder(token: string, folderName: string): Promise<string | null> {
@@ -64,6 +65,53 @@ async function findOrCreateGoogleDriveFolder(token: string, folderName: string):
   return null;
 }
 
+async function uploadToGoogleDriveResumable(
+  token: string,
+  fileName: string,
+  content: string,
+  folderId: string | null,
+): Promise<void> {
+  const metaObj: Record<string, unknown> = {
+    name: fileName,
+    mimeType: 'application/json',
+  };
+  if (folderId) metaObj.parents = [folderId];
+
+  const initRes = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': 'application/json',
+      },
+      body: JSON.stringify(metaObj),
+    },
+  );
+
+  if (!initRes.ok) {
+    const errText = await initRes.text();
+    throw new Error(`Google Drive recusou sessão de upload (${initRes.status}): ${errText.slice(0, 220)}`);
+  }
+
+  const uploadUrl = initRes.headers.get('Location');
+  if (!uploadUrl) {
+    throw new Error('Google Drive não retornou URL de sessão (Location) para upload.');
+  }
+
+  const putRes = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: content,
+  });
+
+  if (!putRes.ok) {
+    const errText = await putRes.text();
+    throw new Error(`Falha ao gravar arquivo no Google Drive (${putRes.status}): ${errText.slice(0, 220)}`);
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -85,7 +133,7 @@ serve(async (req) => {
       const clientId = (Deno.env.get('GOOGLE_CLIENT_ID') || '').trim();
       const clientSecret = (Deno.env.get('GOOGLE_CLIENT_SECRET') || '').trim();
       if (!clientId || !clientSecret) {
-        throw new Error('Credenciais OAuth do Google (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET) não configuradas no Supabase.');
+        throw new Error('Credenciais OAuth do Google não configuradas no Supabase.');
       }
       const res = await fetch('https://oauth2.googleapis.com/token', {
         method: 'POST',
@@ -125,7 +173,7 @@ serve(async (req) => {
       );
     }
 
-    const { provider, config, file_name, content } = body;
+    const { provider, config, file_name, content, store_id } = body;
     if (!provider || !file_name || !content) {
       return new Response(
         JSON.stringify({ error: `Parâmetros obrigatórios ausentes (action=${body.action || 'vazio'}).` }),
@@ -133,9 +181,27 @@ serve(async (req) => {
       );
     }
 
-    const token = String(config?.access_token || '').trim();
-    const refreshToken = String(config?.refresh_token || '').trim();
-    const folder = String(config?.folder || '').trim();
+    // Busca configuração fresca direto do banco se store_id foi enviado
+    let dbCfg = config || {};
+    if (store_id) {
+      const sbUrl = Deno.env.get('SUPABASE_URL') || '';
+      const sbKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+      if (sbUrl && sbKey) {
+        const admin = createClient(sbUrl, sbKey);
+        const { data: row } = await admin
+          .from('gestor_backup_settings')
+          .select('destinations')
+          .eq('store_id', store_id)
+          .maybeSingle();
+        if (row?.destinations?.[provider]) {
+          dbCfg = { ...dbCfg, ...row.destinations[provider] };
+        }
+      }
+    }
+
+    const token = String(dbCfg?.access_token || '').trim();
+    const refreshToken = String(dbCfg?.refresh_token || '').trim();
+    const folder = String(dbCfg?.folder || '').trim();
 
     if (provider === 'google_drive') {
       let validToken = token;
@@ -143,37 +209,13 @@ serve(async (req) => {
         validToken = await refreshGoogleAccessToken(refreshToken);
       }
       if (!validToken) {
-        throw new Error(`Conta Google Drive sem token válido (hasAccess=${Boolean(token)}, hasRefresh=${Boolean(refreshToken)}). Clique em "Reconectar / Trocar conta Google".`);
+        throw new Error('Conta Google Drive não conectada ou token ausente. Clique em "Reconectar / Trocar conta Google".');
       }
 
       const targetFolderName = folder || 'SLL Hub Backups';
       const folderId = await findOrCreateGoogleDriveFolder(validToken, targetFolderName);
+      await uploadToGoogleDriveResumable(validToken, file_name, content, folderId);
 
-      const boundary = 'sll_backup_boundary_' + Date.now();
-      const metaObj: Record<string, any> = {
-        name: file_name,
-        mimeType: 'application/json',
-      };
-      if (folderId) metaObj.parents = [folderId];
-
-      const multipartBody =
-        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metaObj)}\r\n` +
-        `--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n` +
-        `--${boundary}--`;
-
-      const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${validToken}`,
-          'Content-Type': `multipart/related; boundary=${boundary}`,
-        },
-        body: multipartBody,
-      });
-
-      if (!res.ok) {
-        const errText = await res.text();
-        throw new Error(`Google Drive recusou o envio (${res.status}): ${errText.slice(0, 180)}`);
-      }
       return new Response(
         JSON.stringify({ ok: true, message: `Salvo direto no Google Drive na pasta "${targetFolderName}"` }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
@@ -224,7 +266,7 @@ serve(async (req) => {
     }
 
     if (provider === 's3_custom') {
-      const endpoint = String(config?.endpoint || '').trim();
+      const endpoint = String(dbCfg?.endpoint || '').trim();
       if (!endpoint) throw new Error('URL do Servidor / Webhook não informada.');
       const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Backup-Filename': file_name };
       if (token) headers['Authorization'] = token.startsWith('Bearer ') ? token : `Bearer ${token}`;
@@ -247,5 +289,3 @@ serve(async (req) => {
     });
   }
 });
-
-

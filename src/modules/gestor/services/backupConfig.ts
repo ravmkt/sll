@@ -382,9 +382,11 @@ export async function dispatchBackupToCloud(
   config: DestinationConfig,
   fileName: string,
   jsonStr: string,
+  storeId?: string,
 ): Promise<{ ok: boolean; message: string }> {
   const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
     body: {
+      store_id: storeId,
       provider: destinationKey,
       config,
       file_name: fileName,
@@ -527,7 +529,7 @@ export async function runManualBackup(
   for (const key of ['google_drive', 'dropbox', 'onedrive', 's3_custom']) {
     const cfg = settings.destinations[key];
     if (cfg?.active) {
-      const res = await dispatchBackupToCloud(key, cfg, fileName, jsonStr);
+      const res = await dispatchBackupToCloud(key, cfg, fileName, jsonStr, storeId);
       const label = BACKUP_DESTINATIONS.find((d) => d.key === key)?.name || key;
       if (res.ok) {
         activeDests.push(label);
@@ -692,5 +694,6 @@ export async function finishGoogleDriveOAuth(code: string): Promise<{ access_tok
     email: data.email || '',
   };
 }
+
 
 
