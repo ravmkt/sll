@@ -65,6 +65,9 @@ export default function BackupConfigPage() {
   const [restoreModules, setRestoreModules] = useState<Record<string, boolean>>({ ...DEFAULT_BACKUP_MODULES });
   const [restoring, setRestoring] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // OAuth Google Drive: controle do retorno ?code=...&state=sll_gdrive_oauth
+  const oauthHandledRef = useRef(false);
+  const [oauthStatus, setOauthStatus] = useState<'idle' | 'connecting' | 'ok' | 'error'>('idle');
 
   const loadAll = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -88,6 +91,43 @@ export default function BackupConfigPage() {
   useEffect(() => {
     if (!lojaLoading) void loadAll();
   }, [lojaLoading, loadAll]);
+  // OAuth Google Drive: consome o ?code= retornado pelo Google e persiste os tokens
+  useEffect(() => {
+    if (lojaLoading || oauthHandledRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    if (!code || params.get('state') !== 'sll_gdrive_oauth') return;
+    if (!storeId) return; // espera o LojaContext resolver o store_id antes de persistir
+    oauthHandledRef.current = true;
+    // Limpa a URL na hora: evita reprocessar o mesmo code em refresh/F5
+    window.history.replaceState({}, '', window.location.pathname);
+    setOauthStatus('connecting');
+    void (async () => {
+      try {
+        const tokens = await finishGoogleDriveOAuth(code);
+        // Le o estado mais recente do banco e faz merge apenas do destino google_drive
+        const fresh = await getBackupSettings(storeId);
+        const previous = fresh.destinations.google_drive || {};
+        const gd = {
+          ...previous,
+          active: true,
+          access_token: tokens.access_token,
+          refresh_token: tokens.refresh_token || previous.refresh_token || '',
+          account_email: tokens.email || previous.account_email || '',
+          updated_at: new Date().toISOString(),
+        };
+        const nextDestinations = { ...fresh.destinations, google_drive: gd };
+        await saveBackupSettings(storeId, { ...fresh, destinations: nextDestinations });
+        setForm((f) => ({ ...f, destinations: { ...f.destinations, ...nextDestinations } }));
+        setDestDraft((d) => ({ ...d, ...gd }));
+        setOauthStatus('ok');
+        showSuccess(`Google Drive conectado${gd.account_email ? ` (${gd.account_email})` : ''}! Tokens salvos com renovacao automatica.`);
+      } catch (e) {
+        setOauthStatus('error');
+        showError(`Falha ao concluir a conexao com o Google Drive: ${(e as Error).message}`);
+      }
+    })();
+  }, [lojaLoading, storeId]);
 
   const activeDestinationsCount = useMemo(
     () => Object.values(form.destinations).filter((d) => d?.active).length,
@@ -655,7 +695,12 @@ export default function BackupConfigPage() {
                   className={sllBtnPrimary + ' !py-2 !text-xs'}
                 >
                   {destDraft.refresh_token || destDraft.access_token ? 'Reconectar / Trocar conta Google' : 'Conectar com Google Drive'}
-                </button>
+                </button>                {oauthStatus === 'connecting' && (
+                  <p className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <Loader2 size={13} className="animate-spin" />
+                    Concluindo autorizacao do Google...
+                  </p>
+                )}
               </div>
             )}
 
