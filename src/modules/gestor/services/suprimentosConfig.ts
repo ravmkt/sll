@@ -24,6 +24,23 @@ export const SUPPLY_CATEGORIES = [
   'Outros',
 ];
 
+export interface RegisteredSupplier {
+  id: string;
+  name: string;
+  document: string | null;
+  lead_time_days: number | null;
+}
+
+export interface SupplySupplierLink {
+  id?: string;
+  supplier_id: string;
+  supplier_name?: string;
+  supplier_sku: string;
+  unit_cost: number;
+  lead_time_days: number;
+  is_primary: boolean;
+}
+
 export interface SupplyItem {
   id: string;
   store_id: string;
@@ -34,8 +51,10 @@ export interface SupplyItem {
   current_stock: number;
   min_stock: number;
   unit_cost: number;
+  supplier_id: string | null;
   supplier_name: string | null;
   lead_time_days: number;
+  suppliers: SupplySupplierLink[];
   notes: string | null;
   active: boolean;
   updated_at: string;
@@ -49,8 +68,7 @@ export interface SupplyForm {
   current_stock: string;
   min_stock: string;
   unit_cost: string;
-  supplier_name: string;
-  lead_time_days: string;
+  suppliers: SupplySupplierLink[];
   notes: string;
 }
 
@@ -61,6 +79,14 @@ export interface RecipeItem {
   variant_id: string | null;
   supply_id: string;
   qty_required: number;
+}
+
+export interface EffectiveRecipeRow {
+  supply_id: string;
+  qty_required: number;
+  source: 'base' | 'override';
+  recipe_id: string; // ID do registro ativo (se override, é o da variação; se base, é o da base)
+  base_qty?: number;
 }
 
 export interface MtoProductRule {
@@ -77,7 +103,7 @@ export interface VariantCapacity {
   sku: string;
   currentStoreStock: number;
   maxProducible: number;
-  effectiveAvailable: number; // descontando reserva de segurança
+  effectiveAvailable: number;
   bottleneckSupplyName: string | null;
   bottleneckDetail: string | null;
   unitProductionCost: number;
@@ -92,12 +118,12 @@ export const EMPTY_SUPPLY_FORM: SupplyForm = {
   current_stock: '0',
   min_stock: '10',
   unit_cost: '0',
-  supplier_name: '',
-  lead_time_days: '3',
+  suppliers: [],
   notes: '',
 };
 
-const toNum = (v: string, fallback = 0): number => {
+const toNum = (v: string | number, fallback = 0): number => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : fallback;
   const n = Number(String(v ?? '').trim().replace(',', '.'));
   return Number.isFinite(n) ? n : fallback;
 };
@@ -107,25 +133,69 @@ export function fmtQty(qty: number, unit: string): string {
   return `${formatted} ${unit}`;
 }
 
-export async function listSupplies(storeId: string): Promise<SupplyItem[]> {
+export async function listRegisteredSuppliers(storeId: string): Promise<RegisteredSupplier[]> {
   const { data, error } = await sb
-    .from('gestor_supplies')
-    .select('*')
+    .schema('erp')
+    .from('suppliers')
+    .select('id, name, document, lead_time_days')
     .eq('store_id', storeId)
     .eq('active', true)
     .order('name');
   if (error) throw new Error(error.message);
-  return ((data || []) as any[]).map((r) => ({
-    ...r,
-    current_stock: Number(r.current_stock ?? 0),
-    min_stock: Number(r.min_stock ?? 0),
-    unit_cost: Number(r.unit_cost ?? 0),
-    lead_time_days: Number(r.lead_time_days ?? 3),
-  }));
+  return (data || []) as RegisteredSupplier[];
 }
 
-export async function saveSupply(storeId: string, id: string | null, form: SupplyForm): Promise<void> {
+export async function listSupplies(storeId: string): Promise<SupplyItem[]> {
+  const [supRes, linkRes, regSupList] = await Promise.all([
+    sb.from('gestor_supplies').select('*').eq('store_id', storeId).eq('active', true).order('name'),
+    sb.from('gestor_supply_suppliers').select('*').eq('store_id', storeId),
+    listRegisteredSuppliers(storeId).catch(() => [] as RegisteredSupplier[]),
+  ]);
+  if (supRes.error) throw new Error(supRes.error.message);
+
+  const regMap = new Map(regSupList.map((s) => [s.id, s]));
+  const linksBySupply = new Map<string, SupplySupplierLink[]>();
+
+  for (const l of (linkRes.data || []) as any[]) {
+    const supInfo = regMap.get(l.supplier_id);
+    const arr = linksBySupply.get(l.supply_id) || [];
+    arr.push({
+      id: l.id,
+      supplier_id: l.supplier_id,
+      supplier_name: supInfo?.name || 'Fornecedor',
+      supplier_sku: l.supplier_sku || '',
+      unit_cost: Number(l.unit_cost ?? 0),
+      lead_time_days: Number(l.lead_time_days ?? supInfo?.lead_time_days ?? 3),
+      is_primary: Boolean(l.is_primary),
+    });
+    linksBySupply.set(l.supply_id, arr);
+  }
+
+  return ((supRes.data || []) as any[]).map((r) => {
+    const links = (linksBySupply.get(r.id) || []).sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
+    const primary = links.find((x) => x.is_primary) || links[0];
+    return {
+      ...r,
+      current_stock: Number(r.current_stock ?? 0),
+      min_stock: Number(r.min_stock ?? 0),
+      unit_cost: Number(r.unit_cost ?? 0),
+      lead_time_days: primary ? primary.lead_time_days : Number(r.lead_time_days ?? 3),
+      supplier_id: primary ? primary.supplier_id : (r.supplier_id || null),
+      supplier_name: primary ? primary.supplier_name || null : (r.supplier_name || null),
+      suppliers: links,
+    };
+  });
+}
+
+export async function saveSupply(storeId: string, id: string | null, form: SupplyForm): Promise<string> {
   if (!form.name.trim()) throw new Error('Informe o nome do insumo.');
+
+  const cleanLinks = form.suppliers.filter((s) => Boolean(s.supplier_id));
+  if (cleanLinks.length > 0 && !cleanLinks.some((s) => s.is_primary)) {
+    cleanLinks[0].is_primary = true;
+  }
+  const primary = cleanLinks.find((s) => s.is_primary) || cleanLinks[0];
+
   const payload = {
     store_id: storeId,
     name: form.name.trim(),
@@ -134,23 +204,26 @@ export async function saveSupply(storeId: string, id: string | null, form: Suppl
     unit: form.unit || 'un',
     current_stock: Math.max(0, toNum(form.current_stock, 0)),
     min_stock: Math.max(0, toNum(form.min_stock, 0)),
-    unit_cost: Math.max(0, toNum(form.unit_cost, 0)),
-    supplier_name: form.supplier_name.trim() || null,
-    lead_time_days: Math.max(0, Math.round(toNum(form.lead_time_days, 3))),
+    unit_cost: Math.max(0, toNum(form.unit_cost, primary?.unit_cost || 0)),
+    supplier_id: primary?.supplier_id || null,
+    supplier_name: primary?.supplier_name || null,
+    lead_time_days: primary ? Math.max(0, Math.round(primary.lead_time_days)) : 3,
     notes: form.notes.trim() || null,
     updated_at: new Date().toISOString(),
   };
 
-  if (id) {
-    const { error } = await sb.from('gestor_supplies').update(payload).eq('id', id).eq('store_id', storeId);
+  let supplyId = id;
+  if (supplyId) {
+    const { error } = await sb.from('gestor_supplies').update(payload).eq('id', supplyId).eq('store_id', storeId);
     if (error) throw new Error(error.message);
   } else {
     const { data, error } = await sb.from('gestor_supplies').insert(payload).select('id, current_stock').single();
     if (error) throw new Error(error.message);
-    if (data && Number(data.current_stock) > 0) {
+    supplyId = data.id;
+    if (Number(data.current_stock) > 0) {
       await sb.from('gestor_supply_movements').insert({
         store_id: storeId,
-        supply_id: data.id,
+        supply_id: supplyId,
         type: 'adjustment',
         qty: Number(data.current_stock),
         balance_after: Number(data.current_stock),
@@ -158,6 +231,24 @@ export async function saveSupply(storeId: string, id: string | null, form: Suppl
       });
     }
   }
+
+  // Sincroniza múltiplos fornecedores vinculados ao insumo
+  await sb.from('gestor_supply_suppliers').delete().eq('supply_id', supplyId).eq('store_id', storeId);
+  if (cleanLinks.length > 0) {
+    const rows = cleanLinks.map((l) => ({
+      store_id: storeId,
+      supply_id: supplyId,
+      supplier_id: l.supplier_id,
+      supplier_sku: l.supplier_sku.trim() || null,
+      unit_cost: Math.max(0, toNum(l.unit_cost, 0)),
+      lead_time_days: Math.max(0, Math.round(toNum(l.lead_time_days, 3))),
+      is_primary: Boolean(l.is_primary),
+    }));
+    const { error: linkErr } = await sb.from('gestor_supply_suppliers').insert(rows);
+    if (linkErr) throw new Error(linkErr.message);
+  }
+
+  return supplyId!;
 }
 
 export async function deleteSupply(storeId: string, id: string): Promise<void> {
@@ -183,18 +274,67 @@ export async function moveSupplyStock(
   return Number(data ?? 0);
 }
 
-// ---------- Fichas Técnicas (Receitas) ----------
+// ---------- Fichas Técnicas (Receitas com Herança) ----------
 
 export async function listAllRecipes(storeId: string): Promise<RecipeItem[]> {
-  const { data, error } = await sb
-    .from('gestor_product_recipes')
-    .select('*')
-    .eq('store_id', storeId);
+  const { data, error } = await sb.from('gestor_product_recipes').select('*').eq('store_id', storeId);
   if (error) throw new Error(error.message);
   return ((data || []) as any[]).map((r) => ({
     ...r,
     qty_required: Number(r.qty_required),
   }));
+}
+
+/** Retorna a receita efetiva de uma variação já herdando os itens da Receita Base (variant_id = null). */
+export function resolveEffectiveRecipeForVariant(
+  productRecipes: RecipeItem[],
+  variantId: string | null,
+): EffectiveRecipeRow[] {
+  if (!variantId) {
+    return productRecipes
+      .filter((r) => r.variant_id === null)
+      .map((r) => ({
+        supply_id: r.supply_id,
+        qty_required: r.qty_required,
+        source: 'base' as const,
+        recipe_id: r.id,
+      }));
+  }
+
+  const baseMap = new Map<string, RecipeItem>();
+  for (const r of productRecipes) {
+    if (r.variant_id === null) baseMap.set(r.supply_id, r);
+  }
+
+  const overrideMap = new Map<string, RecipeItem>();
+  for (const r of productRecipes) {
+    if (r.variant_id === variantId) overrideMap.set(r.supply_id, r);
+  }
+
+  const allSupplyIds = new Set<string>([...baseMap.keys(), ...overrideMap.keys()]);
+  const out: EffectiveRecipeRow[] = [];
+
+  for (const supId of allSupplyIds) {
+    const ov = overrideMap.get(supId);
+    const bs = baseMap.get(supId);
+    if (ov) {
+      out.push({
+        supply_id: supId,
+        qty_required: ov.qty_required,
+        source: 'override',
+        recipe_id: ov.id,
+        base_qty: bs?.qty_required,
+      });
+    } else if (bs) {
+      out.push({
+        supply_id: supId,
+        qty_required: bs.qty_required,
+        source: 'base',
+        recipe_id: bs.id,
+      });
+    }
+  }
+  return out;
 }
 
 export async function upsertRecipeItem(
@@ -205,7 +345,6 @@ export async function upsertRecipeItem(
   qtyRequired: number,
 ): Promise<void> {
   if (qtyRequired <= 0) throw new Error('A quantidade consumida deve ser maior que zero.');
-  // Remove eventual registro anterior com mesma combinação (tratando variant_id null)
   let delQ = sb
     .from('gestor_product_recipes')
     .delete()
@@ -268,25 +407,16 @@ export async function saveMtoRule(
   if (error) throw new Error(error.message);
 }
 
-/** Calcula quantas unidades de uma variação podem ser fabricadas agora e qual insumo é o gargalo. */
 export function computeVariantCapacity(
   variant: { id: string; option_value: string | null; title: string | null; sku: string; stock: number },
   productRecipes: RecipeItem[],
-  supplyMap: Map<string, SupplyItem>,
+  supplyMap: Record<string, SupplyItem>,
   safetyBuffer = 0,
 ): VariantCapacity {
-  // Combina receita base do produto (variant_id === null) + receita específica da variação (sobrescreve o mesmo supply_id)
-  const merged = new Map<string, number>();
-  for (const r of productRecipes) {
-    if (r.variant_id === null) merged.set(r.supply_id, r.qty_required);
-  }
-  for (const r of productRecipes) {
-    if (r.variant_id === variant.id) merged.set(r.supply_id, r.qty_required);
-  }
-
+  const effectiveRows = resolveEffectiveRecipeForVariant(productRecipes, variant.id);
   const label = (variant.option_value || variant.title || variant.sku || 'Padrão').trim();
 
-  if (merged.size === 0) {
+  if (effectiveRows.length === 0) {
     return {
       variantId: variant.id,
       variantLabel: label,
@@ -306,18 +436,18 @@ export function computeVariantCapacity(
   let bottleneckDetail: string | null = null;
   let totalCost = 0;
 
-  for (const [supplyId, reqQty] of merged.entries()) {
-    const sup = supplyMap.get(supplyId);
+  for (const row of effectiveRows) {
+    const sup = supplyMap[row.supply_id];
     if (!sup) continue;
-    totalCost += reqQty * sup.unit_cost;
-    const possible = Math.floor((sup.current_stock + 1e-9) / reqQty);
+    totalCost += row.qty_required * sup.unit_cost;
+    const possible = Math.floor((sup.current_stock + 1e-9) / row.qty_required);
     if (possible < minUnits) {
       minUnits = possible;
       bottleneckName = sup.name;
       bottleneckDetail =
         possible === 0
-          ? `Falta ${sup.name} (precisa ${fmtQty(reqQty, sup.unit)}, tem ${fmtQty(sup.current_stock, sup.unit)})`
-          : `Limitado por ${sup.name} (${fmtQty(sup.current_stock, sup.unit)} ÷ ${fmtQty(reqQty, sup.unit)})`;
+          ? `Falta ${sup.name} (precisa ${fmtQty(row.qty_required, sup.unit)}, tem ${fmtQty(sup.current_stock, sup.unit)})`
+          : `Limitado por ${sup.name} (${fmtQty(sup.current_stock, sup.unit)} ÷ ${fmtQty(row.qty_required, sup.unit)})`;
     }
   }
 
@@ -338,7 +468,6 @@ export function computeVariantCapacity(
   };
 }
 
-/** Atualiza o estoque das variações na loja de acordo com a capacidade real dos suprimentos (Sob Demanda). */
 export async function syncVariantStocksFromSupplies(
   storeId: string,
   capacities: VariantCapacity[],
@@ -358,7 +487,6 @@ export async function syncVariantStocksFromSupplies(
   return updated;
 }
 
-/** Registra produção real e dá baixa automática nos insumos no banco. */
 export async function produceVariantUnits(
   storeId: string,
   productId: string,
@@ -376,5 +504,17 @@ export async function produceVariantUnits(
   if (error) throw new Error(error.message);
 }
 
+// ---------- Parser de Planilha CSV (Insumos e Fichas Técnicas) ----------
 
-
+export function parseCsvLines(rawText: string): string[][] {
+  const lines = rawText
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+  const sep = lines[0].includes(';') ? ';' : ',';
+  return lines.map((line) =>
+    line.split(sep).map((cell) => cell.replace(/^"(.*)"$/, '$1').trim()),
+  );
+}

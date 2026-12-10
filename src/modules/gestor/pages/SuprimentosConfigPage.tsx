@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowDownCircle, ArrowUpCircle, Boxes, CheckCircle2,
-  ClipboardList, Factory, Hammer, Layers, Loader2, PackageCheck, Pencil,
-  Plus, RefreshCw, Search, ShoppingCart, Sparkles, Trash2, XCircle,
+  AlertTriangle, ArrowDownCircle, ArrowUpCircle, Boxes, Check, CheckCircle2,
+  ClipboardList, Download, ExternalLink, Factory, FileSpreadsheet, Hammer,
+  Layers, Loader2, PackageCheck, Pencil, Plus, RefreshCw, RotateCcw,
+  ShoppingCart, Sparkles, Star, Trash2, Upload, XCircle,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
@@ -15,11 +17,15 @@ import { listGestorProducts, listGestorVariants } from '../services/gestor';
 import type { GProduct, GVariant } from '../services/gestor';
 import {
   EMPTY_SUPPLY_FORM, SUPPLY_CATEGORIES, SUPPLY_UNITS, computeVariantCapacity,
-  deleteSupply, fmtQty, listAllRecipes, listMtoRules, listSupplies,
-  moveSupplyStock, produceVariantUnits, removeRecipeItem, saveMtoRule,
-  saveSupply, syncVariantStocksFromSupplies, upsertRecipeItem,
+  deleteSupply, fmtQty, listAllRecipes, listMtoRules, listRegisteredSuppliers,
+  listSupplies, moveSupplyStock, parseCsvLines, produceVariantUnits,
+  removeRecipeItem, resolveEffectiveRecipeForVariant, saveMtoRule, saveSupply,
+  syncVariantStocksFromSupplies, upsertRecipeItem,
 } from '../services/suprimentosConfig';
-import type { MtoProductRule, RecipeItem, SupplyForm, SupplyItem } from '../services/suprimentosConfig';
+import type {
+  EffectiveRecipeRow, MtoProductRule, RecipeItem, RegisteredSupplier,
+  SupplyForm, SupplyItem, SupplySupplierLink,
+} from '../services/suprimentosConfig';
 
 type TabKey = 'insumos' | 'receitas' | 'sob_demanda' | 'compras';
 
@@ -33,8 +39,8 @@ export default function SuprimentosConfigPage() {
   const [tab, setTab] = useState<TabKey>('insumos');
   const [loading, setLoading] = useState(true);
 
-  // Dados principais
   const [supplies, setSupplies] = useState<SupplyItem[]>([]);
+  const [registeredSuppliers, setRegisteredSuppliers] = useState<RegisteredSupplier[]>([]);
   const [products, setProducts] = useState<GProduct[]>([]);
   const [recipes, setRecipes] = useState<RecipeItem[]>([]);
   const [mtoRules, setMtoRules] = useState<Record<string, MtoProductRule>>({});
@@ -45,48 +51,58 @@ export default function SuprimentosConfigPage() {
   const [supplyModalOpen, setSupplyModalOpen] = useState(false);
   const [editSupplyId, setEditSupplyId] = useState<string | null>(null);
   const [supplyForm, setSupplyForm] = useState<SupplyForm>(EMPTY_SUPPLY_FORM);
+  const [pickSupplierId, setPickSupplierId] = useState('');
   const [savingSupply, setSavingSupply] = useState(false);
 
-  // Modal de movimentação rápida de insumo (+ Compra / - Ajuste)
+  // Modal de movimentação rápida
   const [moveTarget, setMoveTarget] = useState<SupplyItem | null>(null);
   const [moveType, setMoveType] = useState<'purchase' | 'adjustment' | 'loss'>('purchase');
   const [moveQty, setMoveQty] = useState('');
   const [moveNote, setMoveNote] = useState('');
   const [moveBusy, setMoveBusy] = useState(false);
 
-  // Aba 2 & 3: Produto selecionado, variações e ficha técnica
+  // Modal Importar / Exportar Planilha CSV
+  const [sheetModalOpen, setSheetModalOpen] = useState(false);
+  const [sheetMode, setSheetMode] = useState<'supplies' | 'recipes'>('supplies');
+  const [sheetBusy, setSheetBusy] = useState(false);
+  const csvFileRef = useRef<HTMLInputElement>(null);
+
+  // Aba 2 & 3: Produto e Variações
   const [selectedProductId, setSelectedProductId] = useState<string>('');
   const [productSearch, setProductSearch] = useState('');
   const [variants, setVariants] = useState<GVariant[]>([]);
   const [loadingVariants, setLoadingVariants] = useState(false);
 
-  // Escopo da receita: 'all' (receita base para todas variações) ou variant.id
   const [recipeScope, setRecipeScope] = useState<string>('all');
   const [addSupplyId, setAddSupplyId] = useState<string>('');
   const [addReqQty, setAddReqQty] = useState<string>('');
+  const [editingRowSupplyId, setEditingRowSupplyId] = useState<string | null>(null);
+  const [editingRowQty, setEditingRowQty] = useState<string>('');
   const [recipeBusy, setRecipeBusy] = useState(false);
 
-  // Ações de Sob Demanda & Produção
+  // Sob Demanda & Produção
   const [syncingStock, setSyncingStock] = useState(false);
   const [produceModal, setProduceModal] = useState<{ variantId: string; label: string; max: number } | null>(null);
   const [produceUnits, setProduceUnits] = useState('1');
   const [produceAddStock, setProduceAddStock] = useState(false);
   const [producing, setProducing] = useState(false);
 
-  // Aba 4: Meta de produção para simulação de compras
+  // Aba 4: Compras
   const [targetRestockMultiplier, setTargetRestockMultiplier] = useState('2');
 
   const loadBase = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
     setLoading(true);
     try {
-      const [supList, prodList, recList, mtoMap] = await Promise.all([
+      const [supList, regSups, prodList, recList, mtoMap] = await Promise.all([
         listSupplies(storeId),
+        listRegisteredSuppliers(storeId).catch(() => [] as RegisteredSupplier[]),
         listGestorProducts(storeId),
         listAllRecipes(storeId),
         listMtoRules(storeId),
       ]);
       setSupplies(supList);
+      setRegisteredSuppliers(regSups);
       setProducts(prodList);
       setRecipes(recList);
       setMtoRules(mtoMap);
@@ -107,12 +123,12 @@ export default function SuprimentosConfigPage() {
     if (!lojaLoading) void loadBase();
   }, [lojaLoading, loadBase]);
 
-  // Carrega variações ao trocar o produto selecionado
   useEffect(() => {
     if (!selectedProductId) { setVariants([]); return; }
     let alive = true;
     setLoadingVariants(true);
     setRecipeScope('all');
+    setEditingRowSupplyId(null);
     listGestorVariants(selectedProductId)
       .then((list) => { if (alive) setVariants(list); })
       .catch((e) => { if (alive) showError((e as Error).message); })
@@ -120,7 +136,11 @@ export default function SuprimentosConfigPage() {
     return () => { alive = false; };
   }, [selectedProductId]);
 
-  const supplyMap = useMemo(() => new Map(supplies.map((s) => [s.id, s])), [supplies]);
+  const supplyMap = useMemo(() => {
+    const out: Record<string, SupplyItem> = {};
+    for (const s of supplies) out[s.id] = s;
+    return out;
+  }, [supplies]);
 
   const criticalSupplies = useMemo(
     () => supplies.filter((s) => s.current_stock <= s.min_stock),
@@ -136,7 +156,7 @@ export default function SuprimentosConfigPage() {
         s.name.toLowerCase().includes(q) ||
         (s.sku || '').toLowerCase().includes(q) ||
         (s.category || '').toLowerCase().includes(q) ||
-        (s.supplier_name || '').toLowerCase().includes(q)
+        s.suppliers.some((sup) => (sup.supplier_name || '').toLowerCase().includes(q))
       );
     });
   }, [supplies, searchSupply, filterLowOnly]);
@@ -157,32 +177,54 @@ export default function SuprimentosConfigPage() {
     [recipes, selectedProductId],
   );
 
+  // Receita efetiva para o escopo atual (quando seleciona PP, P, M, G, GG, já herda tudo da Receita Base!)
+  const effectiveRows: EffectiveRecipeRow[] = useMemo(
+    () => resolveEffectiveRecipeForVariant(currentProductRecipes, recipeScope === 'all' ? null : recipeScope),
+    [currentProductRecipes, recipeScope],
+  );
+
   const currentMto = useMemo(
-    () => (selectedProductId ? mtoRules[selectedProductId] : undefined) || {
-      store_id: storeId || '',
-      product_id: selectedProductId,
-      enabled: false,
-      auto_deduct_on_sale: true,
-      safety_buffer_units: 0,
-    },
+    () =>
+      (selectedProductId ? mtoRules[selectedProductId] : undefined) || {
+        store_id: storeId || '',
+        product_id: selectedProductId,
+        enabled: false,
+        auto_deduct_on_sale: true,
+        safety_buffer_units: 0,
+      },
     [mtoRules, selectedProductId, storeId],
   );
 
-  // Capacidade calculada para cada variação do produto selecionado
   const capacities = useMemo(() => {
     if (!selectedProductId) return [];
-    const list = variants.length > 0
-      ? variants
-      : [{ id: selectedProductId, product_id: selectedProductId, sku: selectedProduct?.sku || '', title: 'Padrão', option_name: null, option_value: 'Padrão', price: selectedProduct?.price || 0, sale_price: null, image_url: null, stock: 0, position: 0 }];
+    const list =
+      variants.length > 0
+        ? variants
+        : [
+            {
+              id: selectedProductId,
+              product_id: selectedProductId,
+              sku: selectedProduct?.sku || '',
+              title: 'Padrão',
+              option_name: null,
+              option_value: 'Padrão',
+              price: selectedProduct?.price || 0,
+              sale_price: null,
+              image_url: null,
+              stock: 0,
+              position: 0,
+            },
+          ];
     return list.map((v) =>
       computeVariantCapacity(v, currentProductRecipes, supplyMap, currentMto.safety_buffer_units),
     );
   }, [selectedProductId, selectedProduct, variants, currentProductRecipes, supplyMap, currentMto.safety_buffer_units]);
 
-  // ---------- Handlers Insumos ----------
+  // ---------- Handlers Insumos & Múltiplos Fornecedores ----------
   const openNewSupply = () => {
     setEditSupplyId(null);
     setSupplyForm(EMPTY_SUPPLY_FORM);
+    setPickSupplierId('');
     setSupplyModalOpen(true);
   };
 
@@ -196,11 +238,54 @@ export default function SuprimentosConfigPage() {
       current_stock: String(s.current_stock),
       min_stock: String(s.min_stock),
       unit_cost: String(s.unit_cost),
-      supplier_name: s.supplier_name || '',
-      lead_time_days: String(s.lead_time_days),
+      suppliers: s.suppliers.map((l) => ({ ...l })),
       notes: s.notes || '',
     });
+    setPickSupplierId('');
     setSupplyModalOpen(true);
+  };
+
+  const handleAddSupplierToSupply = () => {
+    if (!pickSupplierId) return;
+    if (supplyForm.suppliers.some((x) => x.supplier_id === pickSupplierId)) {
+      showError('Este fornecedor já está vinculado a este insumo.');
+      return;
+    }
+    const found = registeredSuppliers.find((s) => s.id === pickSupplierId);
+    if (!found) return;
+    const isFirst = supplyForm.suppliers.length === 0;
+    const nextLink: SupplySupplierLink = {
+      supplier_id: found.id,
+      supplier_name: found.name,
+      supplier_sku: '',
+      unit_cost: Number(String(supplyForm.unit_cost || '0').replace(',', '.')) || 0,
+      lead_time_days: found.lead_time_days ?? 3,
+      is_primary: isFirst,
+    };
+    setSupplyForm((f) => ({ ...f, suppliers: [...f.suppliers, nextLink] }));
+    setPickSupplierId('');
+  };
+
+  const updateSupplierLink = (supplierId: string, patch: Partial<SupplySupplierLink>) => {
+    setSupplyForm((f) => ({
+      ...f,
+      suppliers: f.suppliers.map((l) => {
+        if (patch.is_primary) {
+          return { ...l, is_primary: l.supplier_id === supplierId };
+        }
+        return l.supplier_id === supplierId ? { ...l, ...patch } : l;
+      }),
+    }));
+  };
+
+  const removeSupplierLink = (supplierId: string) => {
+    setSupplyForm((f) => {
+      const filtered = f.suppliers.filter((l) => l.supplier_id !== supplierId);
+      if (filtered.length > 0 && !filtered.some((l) => l.is_primary)) {
+        filtered[0].is_primary = true;
+      }
+      return { ...f, suppliers: filtered };
+    });
   };
 
   const handleSaveSupply = async () => {
@@ -252,7 +337,7 @@ export default function SuprimentosConfigPage() {
     }
   };
 
-  // ---------- Handlers Receita ----------
+  // ---------- Handlers Receita com Herança ----------
   const handleAddRecipeItem = async () => {
     if (!storeId || !selectedProductId) return;
     if (!addSupplyId) { showError('Selecione um insumo.'); return; }
@@ -268,10 +353,13 @@ export default function SuprimentosConfigPage() {
         addSupplyId,
         qty,
       );
-      showSuccess('Insumo vinculado à ficha técnica.');
+      showSuccess(
+        recipeScope === 'all'
+          ? 'Insumo adicionado na Receita Base (aplicado automaticamente a todas as variações)!'
+          : 'Insumo personalizado salvo para esta variação!',
+      );
       setAddReqQty('');
-      const updatedRecipes = await listAllRecipes(storeId);
-      setRecipes(updatedRecipes);
+      setRecipes(await listAllRecipes(storeId));
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -279,17 +367,179 @@ export default function SuprimentosConfigPage() {
     }
   };
 
-  const handleRemoveRecipeItem = async (id: string) => {
-    if (!storeId) return;
+  const handleSaveRowInline = async (supplyId: string) => {
+    if (!storeId || !selectedProductId) return;
+    const qty = Number(editingRowQty.replace(',', '.'));
+    if (!Number.isFinite(qty) || qty <= 0) {
+      showError('Informe uma quantidade maior que zero.');
+      return;
+    }
     setRecipeBusy(true);
     try {
-      await removeRecipeItem(storeId, id);
-      const updatedRecipes = await listAllRecipes(storeId);
-      setRecipes(updatedRecipes);
+      await upsertRecipeItem(
+        storeId,
+        selectedProductId,
+        recipeScope === 'all' ? null : recipeScope,
+        supplyId,
+        qty,
+      );
+      setEditingRowSupplyId(null);
+      setRecipes(await listAllRecipes(storeId));
+      showSuccess(
+        recipeScope === 'all'
+          ? 'Receita base atualizada para todas as variações.'
+          : 'Consumo personalizado salvo apenas para esta variação!',
+      );
     } catch (e) {
       showError((e as Error).message);
     } finally {
       setRecipeBusy(false);
+    }
+  };
+
+  const handleRemoveOrRevertRow = async (row: EffectiveRecipeRow) => {
+    if (!storeId) return;
+    setRecipeBusy(true);
+    try {
+      await removeRecipeItem(storeId, row.recipe_id);
+      setRecipes(await listAllRecipes(storeId));
+      if (row.source === 'override') {
+        showSuccess('Exceção removida: esta variação voltou a herdar o valor da Receita Base.');
+      } else {
+        showSuccess('Insumo removido da ficha técnica.');
+      }
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setRecipeBusy(false);
+    }
+  };
+
+  // ---------- Importação / Exportação Planilha CSV ----------
+  const downloadCsv = (filename: string, content: string) => {
+    const blob = new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadTemplate = () => {
+    if (sheetMode === 'supplies') {
+      const header = 'nome_insumo;sku;categoria;unidade;estoque_atual;estoque_minimo;custo_unitario;nome_fornecedor';
+      const rows =
+        supplies.length > 0
+          ? supplies.map(
+              (s) =>
+                `${s.name};${s.sku || ''};${s.category || 'Outros'};${s.unit};${s.current_stock};${s.min_stock};${s.unit_cost};${s.supplier_name || ''}`,
+            )
+          : [
+              'Tecido Gabardine Preto;GAB-PRT;Tecido / Malha;m;50;15;24.90;',
+              'Botao 4 Furos 12mm;BOT-12;Aviamento (Botão, Zíper, Linha);un;500;100;0.15;',
+              'Linha Poliester Preta;LIN-PRT;Aviamento (Botão, Zíper, Linha);m;2000;300;0.02;',
+            ];
+      downloadCsv('modelo-insumos-sll.csv', [header, ...rows].join('\n'));
+    } else {
+      const header = 'sku_produto;sku_variacao;nome_insumo;quantidade_consumida';
+      const rows = [
+        `${selectedProduct?.sku || 'SKU-BLUSA'};;Tecido Gabardine Preto;1.5`,
+        `${selectedProduct?.sku || 'SKU-BLUSA'};;Botao 4 Furos 12mm;5`,
+        `${selectedProduct?.sku || 'SKU-BLUSA'};SKU-BLUSA-XGG;Tecido Gabardine Preto;1.8`,
+      ];
+      downloadCsv('modelo-ficha-tecnica-sll.csv', [header, ...rows].join('\n'));
+    }
+  };
+
+  const handleImportCsvFile = async (file?: File) => {
+    if (csvFileRef.current) csvFileRef.current.value = '';
+    if (!file || !storeId) return;
+    setSheetBusy(true);
+    try {
+      const text = await file.text();
+      const matrix = parseCsvLines(text);
+      if (matrix.length < 2) throw new Error('A planilha precisa ter o cabeçalho e pelo menos 1 linha de dados.');
+
+      const dataRows = matrix.slice(1);
+      if (sheetMode === 'supplies') {
+        let imported = 0;
+        const supByName = new Map(supplies.map((s) => [s.name.trim().toLowerCase(), s]));
+        const regByName = new Map(registeredSuppliers.map((s) => [s.name.trim().toLowerCase(), s]));
+
+        for (const cols of dataRows) {
+          const [name, sku, category, unit, curStr, minStr, costStr, supplierName] = cols;
+          if (!name) continue;
+          const existing = supByName.get(name.toLowerCase());
+          const matchedSup = supplierName ? regByName.get(supplierName.toLowerCase()) : undefined;
+          const links: SupplySupplierLink[] = existing?.suppliers ? [...existing.suppliers] : [];
+          if (matchedSup && !links.some((l) => l.supplier_id === matchedSup.id)) {
+            links.push({
+              supplier_id: matchedSup.id,
+              supplier_name: matchedSup.name,
+              supplier_sku: '',
+              unit_cost: Number(String(costStr || '0').replace(',', '.')) || 0,
+              lead_time_days: matchedSup.lead_time_days ?? 3,
+              is_primary: links.length === 0,
+            });
+          }
+
+          await saveSupply(storeId, existing?.id || null, {
+            name,
+            sku: sku || existing?.sku || '',
+            category: category || existing?.category || 'Outros',
+            unit: unit || existing?.unit || 'un',
+            current_stock: curStr || String(existing?.current_stock ?? 0),
+            min_stock: minStr || String(existing?.min_stock ?? 10),
+            unit_cost: costStr || String(existing?.unit_cost ?? 0),
+            suppliers: links,
+            notes: existing?.notes || '',
+          });
+          imported++;
+        }
+        showSuccess(`${imported} insumo(s) importado(s)/atualizado(s) com sucesso!`);
+        await loadBase();
+        setSheetModalOpen(false);
+      } else {
+        // Importação de Fichas Técnicas em lote
+        const prodBySku = new Map(
+          products.filter((p) => p.sku).map((p) => [p.sku!.trim().toLowerCase(), p]),
+        );
+        const prodByName = new Map(products.map((p) => [p.name.trim().toLowerCase(), p]));
+        const supByName = new Map(supplies.map((s) => [s.name.trim().toLowerCase(), s]));
+
+        // Busca variantes de todos os produtos referenciados
+        const allVarsBySku = new Map<string, { id: string; product_id: string }>();
+        for (const p of products) {
+          const vs = await listGestorVariants(p.id);
+          for (const v of vs) {
+            if (v.sku) allVarsBySku.set(v.sku.trim().toLowerCase(), { id: v.id, product_id: p.id });
+          }
+        }
+
+        let linked = 0;
+        for (const cols of dataRows) {
+          const [prodKey, varSku, supName, qtyStr] = cols;
+          if (!prodKey || !supName || !qtyStr) continue;
+          const prod = prodBySku.get(prodKey.toLowerCase()) || prodByName.get(prodKey.toLowerCase());
+          const sup = supByName.get(supName.toLowerCase());
+          const qty = Number(String(qtyStr).replace(',', '.'));
+          if (!prod || !sup || !Number.isFinite(qty) || qty <= 0) continue;
+
+          const varMatch = varSku ? allVarsBySku.get(varSku.toLowerCase()) : undefined;
+          await upsertRecipeItem(storeId, prod.id, varMatch ? varMatch.id : null, sup.id, qty);
+          linked++;
+        }
+        showSuccess(`${linked} item(ns) de ficha técnica importado(s) com sucesso!`);
+        await loadBase();
+        setSheetModalOpen(false);
+      }
+    } catch (e) {
+      showError((e as Error).message || 'Erro ao processar arquivo CSV.');
+    } finally {
+      setSheetBusy(false);
     }
   };
 
@@ -363,21 +613,24 @@ export default function SuprimentosConfigPage() {
     { key: 'compras', label: '4. Previsão de Compras', icon: ShoppingCart, badge: criticalSupplies.length || undefined },
   ];
 
-  const scopedRecipes = currentProductRecipes.filter((r) =>
-    recipeScope === 'all' ? r.variant_id === null : r.variant_id === recipeScope,
-  );
-
   return (
     <div className="space-y-5">
       <SllPageHeader
         title="Suprimentos & Produção Sob Demanda"
-        subtitle="Controle matérias-primas, monte a receita de cada produto/tamanho e bloqueie variações sem insumo automaticamente."
+        subtitle="Controle matérias-primas, vincule fornecedores cadastrados, monte a receita por tamanho e sincronize o estoque sob demanda."
         actions={
-          canEdit ? (
-            <button type="button" onClick={openNewSupply} className={sllBtnPrimary}>
-              <Plus size={15} /> Novo insumo
-            </button>
-          ) : undefined
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit && (
+              <button type="button" onClick={() => setSheetModalOpen(true)} className={sllBtnGhost}>
+                <FileSpreadsheet size={15} /> Importar / Exportar Planilha
+              </button>
+            )}
+            {canEdit && (
+              <button type="button" onClick={openNewSupply} className={sllBtnPrimary}>
+                <Plus size={15} /> Novo insumo
+              </button>
+            )}
+          </div>
         }
       />
 
@@ -490,17 +743,20 @@ export default function SuprimentosConfigPage() {
             <div className="rounded-2xl border border-dashed border-slate-300 bg-[color:var(--sll-b-bg-0)] p-10 text-center dark:border-slate-700">
               <Boxes size={34} className="mx-auto mb-2 text-slate-400" />
               <p className="text-sm font-extrabold text-slate-700 dark:text-slate-200">
-                {supplies.length === 0
-                  ? 'Nenhum insumo cadastrado ainda'
-                  : 'Nenhum insumo encontrado com esse filtro'}
+                {supplies.length === 0 ? 'Nenhum insumo cadastrado ainda' : 'Nenhum insumo encontrado com esse filtro'}
               </p>
               <p className="mx-auto mt-1 max-w-md text-xs text-slate-500">
-                Cadastre seus tecidos, botões, linhas, embalagens, frascos ou ingredientes para controlar o estoque e vincular às receitas dos produtos.
+                Cadastre manualmente ou importe uma planilha CSV com seus tecidos, botões, linhas, embalagens ou matérias-primas.
               </p>
               {canEdit && supplies.length === 0 && (
-                <button type="button" onClick={openNewSupply} className={sllBtnPrimary + ' mt-4'}>
-                  <Plus size={15} /> Cadastrar primeiro insumo
-                </button>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <button type="button" onClick={() => setSheetModalOpen(true)} className={sllBtnGhost}>
+                    <FileSpreadsheet size={15} /> Importar planilha CSV
+                  </button>
+                  <button type="button" onClick={openNewSupply} className={sllBtnPrimary}>
+                    <Plus size={15} /> Cadastrar primeiro insumo
+                  </button>
+                </div>
               )}
             </div>
           ) : (
@@ -560,7 +816,6 @@ export default function SuprimentosConfigPage() {
                         </span>
                       </div>
 
-                      {/* Barra visual de nível */}
                       <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
                         <div
                           className={cn(
@@ -571,10 +826,23 @@ export default function SuprimentosConfigPage() {
                         />
                       </div>
 
-                      {s.supplier_name && (
-                        <p className="mt-2 text-[11px] text-slate-500">
-                          Fornecedor: <strong>{s.supplier_name}</strong> ({s.lead_time_days}d entrega)
-                        </p>
+                      {s.suppliers.length > 0 && (
+                        <div className="mt-2.5 flex flex-wrap gap-1">
+                          {s.suppliers.map((sup) => (
+                            <span
+                              key={sup.supplier_id}
+                              className={cn(
+                                'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold',
+                                sup.is_primary
+                                  ? 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                              )}
+                            >
+                              {sup.is_primary && <Star size={9} className="fill-current" />}
+                              {sup.supplier_name}
+                            </span>
+                          ))}
+                        </div>
                       )}
                     </div>
 
@@ -591,7 +859,7 @@ export default function SuprimentosConfigPage() {
                         <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            title="Editar insumo"
+                            title="Editar insumo e fornecedores"
                             onClick={() => openEditSupply(s)}
                             className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800"
                           >
@@ -616,10 +884,9 @@ export default function SuprimentosConfigPage() {
         </div>
       )}
 
-      {/* ==================== ABA 2: FICHA TÉCNICA (RECEITA) ==================== */}
+      {/* ==================== ABA 2: FICHA TÉCNICA COM HERANÇA ==================== */}
       {tab === 'receitas' && (
         <div className="grid gap-4 lg:grid-cols-12">
-          {/* Coluna Esquerda: Lista de Produtos */}
           <section className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm lg:col-span-4">
             <h2 className="text-sm font-extrabold text-slate-800 dark:text-white">Escolha o Produto</h2>
             <SllSearch value={productSearch} onChange={setProductSearch} placeholder="Buscar produto..." />
@@ -646,7 +913,7 @@ export default function SuprimentosConfigPage() {
                     </div>
                     {count > 0 && (
                       <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
-                        {count} {count === 1 ? 'item' : 'itens'}
+                        {count} {count === 1 ? 'regra' : 'regras'}
                       </span>
                     )}
                   </button>
@@ -655,7 +922,6 @@ export default function SuprimentosConfigPage() {
             </div>
           </section>
 
-          {/* Coluna Direita: Editor de Receita + Simulador de Capacidade */}
           <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm lg:col-span-8">
             {!selectedProduct ? (
               <p className="py-10 text-center text-xs text-slate-400">Selecione um produto à esquerda.</p>
@@ -665,20 +931,20 @@ export default function SuprimentosConfigPage() {
                   <div>
                     <h3 className="text-base font-extrabold text-slate-800 dark:text-white">{selectedProduct.name}</h3>
                     <p className="text-xs text-slate-500">
-                      Defina os suprimentos gastos para fabricar <strong>1 unidade</strong> deste produto (ou ajuste por tamanho/variação).
+                      Tudo o que você configurar em <strong>Todas as variações</strong> já é herdado automaticamente para PP, P, M, G, GG e XGG.
                     </p>
                   </div>
                 </div>
 
-                {/* Seletor de Escopo: Receita Base (Todos) ou Variação específica */}
+                {/* Seletor de Escopo: Receita Base vs Variações */}
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Aplicar receita em:
+                    Visualizando receita de:
                   </label>
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
-                      onClick={() => setRecipeScope('all')}
+                      onClick={() => { setRecipeScope('all'); setEditingRowSupplyId(null); }}
                       className={cn(
                         'cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-bold transition',
                         recipeScope === 'all'
@@ -690,12 +956,12 @@ export default function SuprimentosConfigPage() {
                     </button>
                     {variants.map((v) => {
                       const label = v.option_value || v.title || v.sku || 'Variação';
-                      const hasOwn = currentProductRecipes.some((r) => r.variant_id === v.id);
+                      const hasOverride = currentProductRecipes.some((r) => r.variant_id === v.id);
                       return (
                         <button
                           key={v.id}
                           type="button"
-                          onClick={() => setRecipeScope(v.id)}
+                          onClick={() => { setRecipeScope(v.id); setEditingRowSupplyId(null); }}
                           className={cn(
                             'cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-bold transition',
                             recipeScope === v.id
@@ -703,17 +969,14 @@ export default function SuprimentosConfigPage() {
                               : 'border-slate-200 bg-white text-slate-700 hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
                           )}
                         >
-                          {label} {hasOwn ? '•' : ''}
+                          {label} {hasOverride ? '★' : ''}
                         </button>
                       );
                     })}
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    Dica: Coloque na <strong>Receita Base</strong> o que é igual em todos os tamanhos (ex: 5 botões, 10m de linha) e selecione cada <strong>Tamanho (P, M, G)</strong> apenas para o tecido que muda de metragem!
-                  </p>
                 </div>
 
-                {/* Formulário para adicionar insumo na receita */}
+                {/* Formulário para adicionar insumo */}
                 {canEdit && (
                   <div className="grid items-end gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/40 sm:grid-cols-12">
                     <div className="sm:col-span-6">
@@ -734,7 +997,7 @@ export default function SuprimentosConfigPage() {
                     </div>
 
                     <div className="sm:col-span-3">
-                      <SllField label={`Qtd p/ 1 un. ${addSupplyId && supplyMap.get(addSupplyId) ? `(${supplyMap.get(addSupplyId)!.unit})` : ''}`}>
+                      <SllField label={`Qtd p/ 1 un. ${addSupplyId && supplyMap[addSupplyId] ? `(${supplyMap[addSupplyId].unit})` : ''}`}>
                         <input
                           className={sllFieldCls + ' font-mono'}
                           placeholder="Ex.: 1,5"
@@ -758,44 +1021,100 @@ export default function SuprimentosConfigPage() {
                   </div>
                 )}
 
-                {/* Itens da receita no escopo atual */}
+                {/* Lista de Insumos (mostrando tanto os herdados quanto os personalizados da variação!) */}
                 <div className="space-y-2">
                   <p className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
                     {recipeScope === 'all'
-                      ? 'Insumos da Receita Base (aplicados a todas as variações)'
-                      : `Insumos específicos desta variação`}
+                      ? 'Composição Base (herdada automaticamente por todos os tamanhos/variações)'
+                      : 'Composição desta variação (clique no lápis para personalizar só este tamanho)'}
                   </p>
 
-                  {scopedRecipes.length === 0 ? (
+                  {effectiveRows.length === 0 ? (
                     <p className="rounded-xl border border-dashed border-slate-200 py-5 text-center text-xs text-slate-400 dark:border-slate-700">
-                      Nenhum insumo cadastrado neste nível ainda.
+                      Nenhum insumo cadastrado ainda. Adicione acima em "Todas as variações" para preencher todos os tamanhos de uma vez.
                     </p>
                   ) : (
                     <div className="space-y-2">
-                      {scopedRecipes.map((r) => {
-                        const sup = supplyMap.get(r.supply_id);
+                      {effectiveRows.map((row) => {
+                        const sup = supplyMap[row.supply_id];
+                        const isEditing = editingRowSupplyId === row.supply_id;
                         return (
                           <div
-                            key={r.id}
-                            className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs dark:border-slate-700"
+                            key={row.supply_id}
+                            className={cn(
+                              'flex flex-wrap items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs',
+                              row.source === 'override'
+                                ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40'
+                                : 'border-slate-200 dark:border-slate-700',
+                            )}
                           >
-                            <div>
+                            <div className="flex flex-wrap items-center gap-2">
                               <span className="font-bold text-slate-800 dark:text-white">{sup?.name || 'Insumo'}</span>
-                              <span className="ml-2 font-mono text-slate-500">
-                                Consome <strong>{fmtQty(r.qty_required, sup?.unit || 'un')}</strong> por peça
-                              </span>
+
+                              {isEditing ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <input
+                                    autoFocus
+                                    className={sllFieldCls + ' !h-7 !w-24 !py-0.5 font-mono !text-xs'}
+                                    value={editingRowQty}
+                                    onChange={(e) => setEditingRowQty(e.target.value)}
+                                  />
+                                  <span className="text-slate-500">{sup?.unit || 'un'}</span>
+                                  <button
+                                    type="button"
+                                    disabled={recipeBusy}
+                                    onClick={() => void handleSaveRowInline(row.supply_id)}
+                                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg bg-[color:var(--sll-b-brand)] px-2.5 text-[11px] font-bold text-white"
+                                  >
+                                    <Check size={12} /> Salvar
+                                  </button>
+                                </div>
+                              ) : (
+                                <span className="font-mono text-slate-600 dark:text-slate-300">
+                                  Consome <strong>{fmtQty(row.qty_required, sup?.unit || 'un')}</strong> / un.
+                                </span>
+                              )}
+
+                              {recipeScope !== 'all' && (
+                                row.source === 'override' ? (
+                                  <span className="rounded-full bg-[color:var(--sll-b-brand)] px-2 py-0.5 text-[10px] font-bold text-white">
+                                    Personalizado {row.base_qty ? `(Base: ${fmtQty(row.base_qty, sup?.unit || 'un')})` : ''}
+                                  </span>
+                                ) : (
+                                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                                    Herdado da base
+                                  </span>
+                                )
+                              )}
                             </div>
-                            <div className="flex items-center gap-3">
+
+                            <div className="flex items-center gap-2">
                               <span className="text-slate-500">
-                                Custo: <strong>{brl((sup?.unit_cost || 0) * r.qty_required)}</strong>
+                                Custo: <strong>{brl((sup?.unit_cost || 0) * row.qty_required)}</strong>
                               </span>
-                              {canEdit && (
+
+                              {canEdit && !isEditing && (
                                 <button
                                   type="button"
-                                  onClick={() => void handleRemoveRecipeItem(r.id)}
-                                  className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                  title={recipeScope === 'all' ? 'Editar quantidade na base' : 'Personalizar quantidade só para esta variação'}
+                                  onClick={() => {
+                                    setEditingRowSupplyId(row.supply_id);
+                                    setEditingRowQty(String(row.qty_required));
+                                  }}
+                                  className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800"
                                 >
-                                  <Trash2 size={14} />
+                                  <Pencil size={14} />
+                                </button>
+                              )}
+
+                              {canEdit && (recipeScope === 'all' || row.source === 'override') && (
+                                <button
+                                  type="button"
+                                  title={row.source === 'override' ? 'Voltar para valor da base' : 'Remover da receita'}
+                                  onClick={() => void handleRemoveOrRevertRow(row)}
+                                  className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                >
+                                  {row.source === 'override' ? <RotateCcw size={14} /> : <Trash2 size={14} />}
                                 </button>
                               )}
                             </div>
@@ -925,7 +1244,6 @@ export default function SuprimentosConfigPage() {
               </div>
             )}
 
-            {/* Tabela de disponibilidade por variação */}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
@@ -1042,7 +1360,7 @@ export default function SuprimentosConfigPage() {
                         <p className="text-slate-500">
                           Atual: <strong className="text-rose-600">{fmtQty(s.current_stock, s.unit)}</strong> · Mínimo:{' '}
                           <strong>{fmtQty(s.min_stock, s.unit)}</strong>
-                          {s.supplier_name ? ` · Fornecedor: ${s.supplier_name}` : ''}
+                          {s.supplier_name ? ` · Fornecedor principal: ${s.supplier_name}` : ''}
                         </p>
                       </div>
 
@@ -1078,10 +1396,11 @@ export default function SuprimentosConfigPage() {
         </div>
       )}
 
-      {/* ==================== MODAL: CADASTRAR / EDITAR INSUMO ==================== */}
+      {/* ==================== MODAL: CADASTRAR / EDITAR INSUMO + MÚLTIPLOS FORNECEDORES ==================== */}
       {supplyModalOpen && (
         <SllModal
           open
+          size="lg"
           onOpenChange={(o) => { if (!o && !savingSupply) setSupplyModalOpen(false); }}
           title={editSupplyId ? 'Editar insumo' : 'Novo insumo / matéria-prima'}
           footer={
@@ -1096,88 +1415,280 @@ export default function SuprimentosConfigPage() {
             </>
           }
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <SllField label="Nome do insumo *" className="sm:col-span-2">
-              <input
-                className={sllFieldCls}
-                placeholder="Ex.: Tecido Gabardine Preto, Botão 4 furos, Frasco 200ml..."
-                value={supplyForm.name}
-                onChange={(e) => setSupplyForm({ ...supplyForm, name: e.target.value })}
-              />
-            </SllField>
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <SllField label="Nome do insumo *" className="sm:col-span-2">
+                <input
+                  className={sllFieldCls}
+                  placeholder="Ex.: Tecido Gabardine Preto, Botão 4 furos, Frasco 200ml..."
+                  value={supplyForm.name}
+                  onChange={(e) => setSupplyForm({ ...supplyForm, name: e.target.value })}
+                />
+              </SllField>
 
-            <SllField label="Categoria">
-              <select
-                className={sllFieldCls}
-                value={supplyForm.category}
-                onChange={(e) => setSupplyForm({ ...supplyForm, category: e.target.value })}
+              <SllField label="Categoria">
+                <select
+                  className={sllFieldCls}
+                  value={supplyForm.category}
+                  onChange={(e) => setSupplyForm({ ...supplyForm, category: e.target.value })}
+                >
+                  {SUPPLY_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </SllField>
+
+              <SllField label="Unidade de medida *">
+                <select
+                  className={sllFieldCls}
+                  value={supplyForm.unit}
+                  onChange={(e) => setSupplyForm({ ...supplyForm, unit: e.target.value })}
+                >
+                  {SUPPLY_UNITS.map((u) => (
+                    <option key={u.value} value={u.value}>{u.label}</option>
+                  ))}
+                </select>
+              </SllField>
+
+              <SllField label={`Estoque atual (${supplyForm.unit})`}>
+                <input
+                  className={sllFieldCls + ' font-mono'}
+                  value={supplyForm.current_stock}
+                  onChange={(e) => setSupplyForm({ ...supplyForm, current_stock: e.target.value })}
+                />
+              </SllField>
+
+              <SllField label={`Estoque mínimo de alerta (${supplyForm.unit})`}>
+                <input
+                  className={sllFieldCls + ' font-mono'}
+                  value={supplyForm.min_stock}
+                  onChange={(e) => setSupplyForm({ ...supplyForm, min_stock: e.target.value })}
+                />
+              </SllField>
+
+              <SllField label={`Custo médio unitário (R$ por ${supplyForm.unit})`}>
+                <input
+                  className={sllFieldCls + ' font-mono'}
+                  value={supplyForm.unit_cost}
+                  onChange={(e) => setSupplyForm({ ...supplyForm, unit_cost: e.target.value })}
+                />
+              </SllField>
+
+              <SllField label="Código / SKU interno (opcional)">
+                <input
+                  className={sllFieldCls + ' font-mono'}
+                  value={supplyForm.sku}
+                  onChange={(e) => setSupplyForm({ ...supplyForm, sku: e.target.value })}
+                />
+              </SllField>
+            </div>
+
+            {/* Seção: Múltiplos Fornecedores Cadastrados */}
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/40">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                    Fornecedores deste Insumo (selecione do cadastro)
+                  </h4>
+                  <p className="text-[11px] text-slate-500">
+                    Você pode vincular mais de um fornecedor para comparar preços e prazos de reposição.
+                  </p>
+                </div>
+                <Link
+                  to="/dashboard/modules/gestor/fornecedores"
+                  target="_blank"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[color:var(--sll-b-brand)] hover:underline"
+                >
+                  Cadastrar novo fornecedor <ExternalLink size={12} />
+                </Link>
+              </div>
+
+              {registeredSuppliers.length === 0 ? (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900">
+                  Nenhum fornecedor cadastrado ainda em <strong>Cadastros → Fornecedores</strong>. Cadastre lá primeiro para vincular aqui.
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    className={sllFieldCls + ' min-w-[220px] flex-1'}
+                    value={pickSupplierId}
+                    onChange={(e) => setPickSupplierId(e.target.value)}
+                  >
+                    <option value="">Selecione um fornecedor cadastrado...</option>
+                    {registeredSuppliers.map((sup) => (
+                      <option key={sup.id} value={sup.id}>
+                        {sup.name} {sup.document ? `(${sup.document})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!pickSupplierId}
+                    onClick={handleAddSupplierToSupply}
+                    className={sllBtnGhost}
+                  >
+                    <Plus size={14} /> Vincular fornecedor
+                  </button>
+                </div>
+              )}
+
+              {supplyForm.suppliers.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  {supplyForm.suppliers.map((link) => (
+                    <div
+                      key={link.supplier_id}
+                      className="grid items-end gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900/50 sm:grid-cols-12"
+                    >
+                      <div className="sm:col-span-4">
+                        <p className="truncate text-xs font-extrabold text-slate-800 dark:text-white">
+                          {link.supplier_name}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => updateSupplierLink(link.supplier_id, { is_primary: true })}
+                          className={cn(
+                            'mt-1 inline-flex cursor-pointer items-center gap-1 text-[10px] font-bold',
+                            link.is_primary ? 'text-[color:var(--sll-b-brand)]' : 'text-slate-400 hover:text-slate-600',
+                          )}
+                        >
+                          <Star size={11} className={link.is_primary ? 'fill-current' : ''} />
+                          {link.is_primary ? 'Fornecedor principal' : 'Definir como principal'}
+                        </button>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <SllField label="Cód. no fornecedor">
+                          <input
+                            className={sllFieldCls + ' !h-8 font-mono !text-xs'}
+                            placeholder="Opcional"
+                            value={link.supplier_sku}
+                            onChange={(e) => updateSupplierLink(link.supplier_id, { supplier_sku: e.target.value })}
+                          />
+                        </SllField>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <SllField label="Custo (R$)">
+                          <input
+                            className={sllFieldCls + ' !h-8 font-mono !text-xs'}
+                            value={link.unit_cost}
+                            onChange={(e) => updateSupplierLink(link.supplier_id, { unit_cost: Number(e.target.value.replace(',', '.')) || 0 })}
+                          />
+                        </SllField>
+                      </div>
+
+                      <div className="flex items-center gap-1 sm:col-span-3">
+                        <SllField label="Prazo (dias)" className="flex-1">
+                          <input
+                            className={sllFieldCls + ' !h-8 font-mono !text-xs'}
+                            value={link.lead_time_days}
+                            onChange={(e) => updateSupplierLink(link.supplier_id, { lead_time_days: Number(e.target.value) || 0 })}
+                          />
+                        </SllField>
+                        <button
+                          type="button"
+                          title="Desvincular fornecedor"
+                          onClick={() => removeSupplierLink(link.supplier_id)}
+                          className="mt-5 inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </SllModal>
+      )}
+
+      {/* ==================== MODAL: IMPORTAR / EXPORTAR PLANILHA CSV ==================== */}
+      {sheetModalOpen && (
+        <SllModal
+          open
+          size="lg"
+          onOpenChange={(o) => { if (!o && !sheetBusy) setSheetModalOpen(false); }}
+          title="Importar / Exportar Suprimentos por Planilha (CSV)"
+          footer={
+            <button type="button" className={sllBtnGhost} disabled={sheetBusy} onClick={() => setSheetModalOpen(false)}>
+              Fechar
+            </button>
+          }
+        >
+          <div className="space-y-4">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setSheetMode('supplies')}
+                className={cn(
+                  'cursor-pointer rounded-xl border px-4 py-2 text-xs font-bold transition',
+                  sheetMode === 'supplies'
+                    ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+                    : 'border-slate-200 dark:border-slate-700',
+                )}
               >
-                {SUPPLY_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </SllField>
-
-            <SllField label="Unidade de medida *">
-              <select
-                className={sllFieldCls}
-                value={supplyForm.unit}
-                onChange={(e) => setSupplyForm({ ...supplyForm, unit: e.target.value })}
+                1. Planilha de Insumos & Estoque
+              </button>
+              <button
+                type="button"
+                onClick={() => setSheetMode('recipes')}
+                className={cn(
+                  'cursor-pointer rounded-xl border px-4 py-2 text-xs font-bold transition',
+                  sheetMode === 'recipes'
+                    ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+                    : 'border-slate-200 dark:border-slate-700',
+                )}
               >
-                {SUPPLY_UNITS.map((u) => (
-                  <option key={u.value} value={u.value}>{u.label}</option>
-                ))}
-              </select>
-            </SllField>
+                2. Planilha de Fichas Técnicas (Receitas em Lote)
+              </button>
+            </div>
 
-            <SllField label={`Estoque atual (${supplyForm.unit})`}>
-              <input
-                className={sllFieldCls + ' font-mono'}
-                value={supplyForm.current_stock}
-                onChange={(e) => setSupplyForm({ ...supplyForm, current_stock: e.target.value })}
-              />
-            </SllField>
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+              {sheetMode === 'supplies' ? (
+                <>
+                  <p className="font-bold text-slate-800 dark:text-white">Como funciona a planilha de Insumos:</p>
+                  <p className="mt-1">
+                    Baixe o modelo abaixo (se você já tiver insumos cadastrados, ele já vem preenchido para edição rápida), altere no Excel ou Google Sheets e salve como <strong>CSV (separado por ponto e vírgula)</strong>.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-bold text-slate-800 dark:text-white">Como funciona a planilha de Fichas Técnicas:</p>
+                  <p className="mt-1">
+                    Preencha <strong>sku_produto</strong>, deixe <strong>sku_variacao</strong> vazio para aplicar a todas as variações (receita base) ou informe o SKU específico (ex: tamanho XGG) para sobrescrever apenas aquela variação.
+                  </p>
+                </>
+              )}
 
-            <SllField label={`Estoque mínimo de alerta (${supplyForm.unit})`}>
-              <input
-                className={sllFieldCls + ' font-mono'}
-                value={supplyForm.min_stock}
-                onChange={(e) => setSupplyForm({ ...supplyForm, min_stock: e.target.value })}
-              />
-            </SllField>
+              <button type="button" onClick={handleDownloadTemplate} className={sllBtnGhost + ' mt-3 !py-1.5 !text-xs'}>
+                <Download size={14} /> Baixar modelo CSV ({sheetMode === 'supplies' ? 'Insumos' : 'Fichas Técnicas'})
+              </button>
+            </div>
 
-            <SllField label={`Custo unitário (R$ por ${supplyForm.unit})`}>
+            <div>
               <input
-                className={sllFieldCls + ' font-mono'}
-                value={supplyForm.unit_cost}
-                onChange={(e) => setSupplyForm({ ...supplyForm, unit_cost: e.target.value })}
+                ref={csvFileRef}
+                type="file"
+                accept=".csv,text/csv"
+                className="hidden"
+                onChange={(e) => void handleImportCsvFile(e.target.files?.[0])}
               />
-            </SllField>
-
-            <SllField label="Código / SKU interno (opcional)">
-              <input
-                className={sllFieldCls + ' font-mono'}
-                value={supplyForm.sku}
-                onChange={(e) => setSupplyForm({ ...supplyForm, sku: e.target.value })}
-              />
-            </SllField>
-
-            <SllField label="Fornecedor principal (opcional)">
-              <input
-                className={sllFieldCls}
-                placeholder="Ex.: Têxtil Curitiba"
-                value={supplyForm.supplier_name}
-                onChange={(e) => setSupplyForm({ ...supplyForm, supplier_name: e.target.value })}
-              />
-            </SllField>
-
-            <SllField label="Prazo de entrega (dias)">
-              <input
-                className={sllFieldCls + ' font-mono'}
-                value={supplyForm.lead_time_days}
-                onChange={(e) => setSupplyForm({ ...supplyForm, lead_time_days: e.target.value })}
-              />
-            </SllField>
+              <div
+                onClick={() => !sheetBusy && csvFileRef.current?.click()}
+                className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white p-6 text-center transition hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]/30 dark:border-slate-700 dark:bg-slate-900/40"
+              >
+                {sheetBusy ? (
+                  <Loader2 size={26} className="mb-2 animate-spin text-[color:var(--sll-b-brand)]" />
+                ) : (
+                  <Upload size={26} className="mb-2 text-[color:var(--sll-b-brand)]" />
+                )}
+                <p className="text-sm font-bold text-slate-800 dark:text-white">
+                  {sheetBusy ? 'Processando planilha...' : 'Clique aqui para selecionar seu arquivo .CSV'}
+                </p>
+                <p className="mt-1 text-xs text-slate-400">Compatível com Excel, LibreOffice e Google Planilhas</p>
+              </div>
+            </div>
           </div>
         </SllModal>
       )}
@@ -1301,4 +1812,3 @@ export default function SuprimentosConfigPage() {
     </div>
   );
 }
-
