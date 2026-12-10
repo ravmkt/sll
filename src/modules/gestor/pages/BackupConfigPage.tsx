@@ -13,7 +13,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   BACKUP_DESTINATIONS, BACKUP_MODULES, DEFAULT_BACKUP_MODULES, EMPTY_BACKUP_SETTINGS,
-  dispatchBackupToCloud, fmtBytes, getBackupSettings, getBackupSnapshot, isScheduledBackupOverdue,
+  dispatchBackupToCloud, finishGoogleDriveOAuth, fmtBytes, getBackupSettings, getBackupSnapshot, isScheduledBackupOverdue, startGoogleDriveOAuth,
   getSelectedLocalDirectoryName, listBackupHistory, pickLocalBackupDirectory,
   restoreBackupSnapshot, runManualBackup, saveBackupSettings,
 } from '../services/backupConfig';
@@ -602,7 +602,7 @@ export default function BackupConfigPage() {
               <button type="button" className={sllBtnGhost} disabled={saving || testingCloud} onClick={() => setDestModal(null)}>
                 Cancelar
               </button>
-              {destModal.needsToken || destModal.isWebhookOrS3 ? (
+              {destModal.needsToken || destModal.isWebhookOrS3 || destModal.key === 'google_drive' ? (
                 <button
                   type="button"
                   className={sllBtnGhost}
@@ -641,6 +641,23 @@ export default function BackupConfigPage() {
                 onChange={(e) => setDestDraft((d) => ({ ...d, active: e.target.checked }))}
               />
             </label>
+
+            {destModal.key === 'google_drive' && (
+              <div className="space-y-2.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40 p-3.5">
+                <p className="text-xs font-bold text-slate-800 dark:text-white">
+                  {destDraft.refresh_token || destDraft.access_token
+                    ? `Conta conectada${destDraft.account_email ? `: ${destDraft.account_email}` : ' com sucesso'}`
+                    : 'Autorize o acesso à sua conta Google Drive:'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void startGoogleDriveOAuth().catch((e) => showError((e as Error).message))}
+                  className={sllBtnPrimary + ' !py-2 !text-xs'}
+                >
+                  {destDraft.refresh_token || destDraft.access_token ? 'Reconectar / Trocar conta Google' : 'Conectar com Google Drive'}
+                </button>
+              </div>
+            )}
 
             {destModal.isLocalFolder && (
               <div className="space-y-2 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40 p-3.5">
@@ -835,5 +852,6 @@ export default function BackupConfigPage() {
     </div>
   );
 }
+
 
 

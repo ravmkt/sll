@@ -9,6 +9,7 @@ export interface DestinationConfig {
   folder?: string;
   account_email?: string;
   access_token?: string;
+  refresh_token?: string;
   bucket?: string;
   endpoint?: string;
   updated_at?: string;
@@ -95,9 +96,8 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
     initials: 'GD',
     folderLabel: 'Pasta de destino no Google Drive',
     folderPlaceholder: 'SLL Hub Backups',
-    needsToken: true,
-    tokenLabel: 'Access Token OAuth 2.0 (Google Drive API)',
-    tokenHelp: 'Cole um token válido com escopo drive.file para envio automático via API.',
+    needsToken: false,
+    tokenHelp: 'Clique em "Conectar com Google Drive" para autorizar sua conta com 1 clique (renovação automática).',
   },
   {
     key: 'dropbox',
@@ -653,5 +653,40 @@ export async function restoreBackupSnapshot(
   }
 
   return restored;
+}
+
+export async function startGoogleDriveOAuth(): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
+    body: { action: 'google_oauth_config' },
+  });
+  if (error || !data?.client_id) {
+    throw new Error('Configure GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no Supabase antes de conectar o Google Drive.');
+  }
+  const redirectUri = `${window.location.origin}/dashboard/modules/gestor/config-backup`;
+  const params = new URLSearchParams({
+    client_id: data.client_id,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email',
+    access_type: 'offline',
+    prompt: 'consent',
+    state: 'sll_gdrive_oauth',
+  });
+  window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+export async function finishGoogleDriveOAuth(code: string): Promise<{ access_token: string; refresh_token: string; email: string }> {
+  const redirectUri = `${window.location.origin}/dashboard/modules/gestor/config-backup`;
+  const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
+    body: { action: 'google_oauth_exchange', code, redirect_uri: redirectUri },
+  });
+  if (error || data?.error || !data?.access_token) {
+    throw new Error(data?.error || error?.message || 'Não foi possível concluir a conexão com o Google Drive.');
+  }
+  return {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || '',
+    email: data.email || '',
+  };
 }
 
