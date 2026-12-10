@@ -404,6 +404,8 @@ export interface OperationRule {
   cfop_internal: string;
   cfop_interstate: string;
   csosn: string;
+  consumer_final?: boolean;
+  icms_rate?: string;
   is_default_sale?: boolean;
   is_default_return?: boolean;
   active: boolean;
@@ -421,7 +423,9 @@ export interface NfSettingsFull extends NfSettings {
   operation_rules: OperationRule[];
   complementary_info: string | null;
   print_format: 'a4' | 'a4_simplificado';
-  pdv_print_format: '80mm' | '58mm';
+  pdv_print_format: '80mm' | '58mm' | '76mm' | '100x150mm' | 'custom';
+  pdv_custom_mm?: number;
+  fisco_info?: string | null;
   show_logo_danfe: boolean;
   show_sku_danfe: boolean;
   auto_send_email: boolean;
@@ -513,5 +517,34 @@ export async function getHighestIssuedNumber(storeId: string, serie: number): Pr
     .maybeSingle();
   if (error) throw new Error(error.message);
   return Number(data?.number || 0);
+}
+
+export interface NfCartaCorrecao {
+  id: string;
+  nota_id: string;
+  message: string | null;
+  created_at: string;
+  nota?: { serie: number; number: number; recipient_name: string | null } | null;
+}
+
+export async function listCartasCorrecao(storeId: string): Promise<NfCartaCorrecao[]> {
+  const { data: notas, error: e1 } = await sb
+    .from('gestor_nf_notas')
+    .select('id, serie, number, recipient_name')
+    .eq('store_id', storeId);
+  if (e1) throw new Error(e1.message);
+  const map = new Map<string, { serie: number; number: number; recipient_name: string | null }>();
+  for (const n of notas ?? []) map.set(n.id, n);
+  const ids = Array.from(map.keys());
+  if (ids.length === 0) return [];
+
+  const { data: evs, error: e2 } = await sb
+    .from('gestor_nf_events')
+    .select('id, nota_id, type, message, created_at')
+    .in('nota_id', ids)
+    .ilike('type', '%corre%')
+    .order('created_at', { ascending: false });
+  if (e2) throw new Error(e2.message);
+  return (evs ?? []).map((ev: any) => ({ ...ev, nota: map.get(ev.nota_id) ?? null }));
 }
 

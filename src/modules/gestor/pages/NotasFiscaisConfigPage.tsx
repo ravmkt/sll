@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, FileCheck2, FileText,
+  AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, FileCheck2, FileEdit, FileText,
   Hash, Loader2, Mail, Plus, Printer, QrCode, Receipt, RefreshCw, Save,
   ShieldCheck, Sparkles, Tag, Trash2, Wand2,
 } from 'lucide-react';
@@ -18,9 +18,10 @@ import { getDigitalCertificate } from '../services/certificadoConfig';
 import type { DigitalCertificate } from '../services/certificadoConfig';
 import {
   NF_MIN_REASON, OPERATION_PRESETS, TAX_REGIMES, fmtDateTime, getFullNfSettings,
-  getHighestIssuedNumber, inutilizar, listInutilizadas, saveFullNfSettings, validateReason,
+  getHighestIssuedNumber, inutilizar, listCartasCorrecao, listInutilizadas,
+  saveFullNfSettings, validateReason,
 } from '../services/notas';
-import type { NfInutilizada, OperationRule } from '../services/notas';
+import type { NfCartaCorrecao, NfInutilizada, OperationRule } from '../services/notas';
 import FiscalRulesDialog from '../components/FiscalRulesDialog';
 
 type TabKey = 'emissao' | 'regras' | 'impressao' | 'inutilizacao';
@@ -59,13 +60,11 @@ export default function NotasFiscaisConfigPage() {
   const [saving, setSaving] = useState(false);
   const [syncingNum, setSyncingNum] = useState(false);
 
-  // Status externos (Certificado + Empresa)
   const [cert, setCert] = useState<DigitalCertificate | null>(null);
   const [companyIe, setCompanyIe] = useState('');
   const [companyCnpj, setCompanyCnpj] = useState('');
   const [companyUf, setCompanyUf] = useState('');
 
-  // Campos de Configuração Fiscal
   const [mode, setMode] = useState<'manual' | 'provedor'>('manual');
   const [provider, setProvider] = useState('');
   const [environment, setEnvironment] = useState<'homologacao' | 'producao'>('homologacao');
@@ -73,56 +72,56 @@ export default function NotasFiscaisConfigPage() {
   const [cnpj, setCnpj] = useState('');
   const [ie, setIe] = useState('');
 
-  // Numeração NF-e
   const [serie, setSerie] = useState('1');
   const [nextNumber, setNextNumber] = useState('1');
 
-  // Numeração & CSC NFC-e
   const [nfceEnabled, setNfceEnabled] = useState(false);
   const [nfceSerie, setNfceSerie] = useState('1');
   const [nfceNextNumber, setNfceNextNumber] = useState('1');
   const [nfceCscId, setNfceCscId] = useState('');
   const [nfceCscToken, setNfceCscToken] = useState('');
 
-  // Regras de Operação & Tributação
   const [defaultCfop, setDefaultCfop] = useState('5102');
   const [defaultCfopInter, setDefaultCfopInter] = useState('6102');
   const [defaultCsosn, setDefaultCsosn] = useState('102');
   const [presence, setPresence] = useState('2');
   const [rules, setRules] = useState<OperationRule[]>([]);
   const [compInfo, setCompInfo] = useState('');
+  const [fiscoInfo, setFiscoInfo] = useState('');
   const [ncmDialogOpen, setNcmDialogOpen] = useState(false);
 
-  // Impressão & Envio Automático
   const [printFormat, setPrintFormat] = useState<'a4' | 'a4_simplificado'>('a4');
-  const [pdvPrintFormat, setPdvPrintFormat] = useState<'80mm' | '58mm'>('80mm');
+  const [pdvPrintFormat, setPdvPrintFormat] = useState<'80mm' | '58mm' | '76mm' | '100x150mm' | 'custom'>('80mm');
+  const [pdvCustomMm, setPdvCustomMm] = useState('80');
   const [showLogo, setShowLogo] = useState(true);
   const [showSku, setShowSku] = useState(true);
   const [autoEmail, setAutoEmail] = useState(true);
   const [autoWhatsapp, setAutoWhatsapp] = useState(false);
   const [autoEmitPaid, setAutoEmitPaid] = useState(false);
 
-  // Inutilização de numeração
   const [inutSerie, setInutSerie] = useState('1');
   const [inutFrom, setInutFrom] = useState('');
   const [inutTo, setInutTo] = useState('');
   const [inutReason, setInutReason] = useState('');
   const [inutList, setInutList] = useState<NfInutilizada[]>([]);
+  const [cceList, setCceList] = useState<NfCartaCorrecao[]>([]);
   const [inutBusy, setInutBusy] = useState(false);
 
   const loadAll = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
     setLoading(true);
     try {
-      const [cfg, certData, compRes, inuts] = await Promise.all([
+      const [cfg, certData, compRes, inuts, cces] = await Promise.all([
         getFullNfSettings(storeId),
         getDigitalCertificate(storeId).catch(() => null),
         getCompany(storeId).catch(() => null),
         listInutilizadas(storeId).catch(() => [] as NfInutilizada[]),
+        listCartasCorrecao(storeId).catch(() => [] as NfCartaCorrecao[]),
       ]);
 
       setCert(certData);
       setInutList(inuts);
+      setCceList(cces);
 
       const comp = compRes?.company;
       const compCnpjFmt = comp?.cnpj ? fmtCnpjCpf(comp.cnpj) : '';
@@ -151,12 +150,14 @@ export default function NotasFiscaisConfigPage() {
         setPresence(cfg.presence_indicator || '2');
         setRules(
           cfg.operation_rules.length > 0
-            ? cfg.operation_rules
-            : OPERATION_PRESETS.slice(0, 2).map((p, idx) => ({ ...p, id: `preset-${idx + 1}` })),
+            ? cfg.operation_rules.map((r) => ({ consumer_final: true, icms_rate: '', ...r }))
+            : OPERATION_PRESETS.slice(0, 2).map((p, idx) => ({ ...p, consumer_final: true, icms_rate: '', id: `preset-${idx + 1}` })),
         );
         setCompInfo(cfg.complementary_info || '');
+        setFiscoInfo(cfg.fisco_info || '');
         setPrintFormat(cfg.print_format || 'a4');
         setPdvPrintFormat(cfg.pdv_print_format || '80mm');
+        setPdvCustomMm(String(cfg.pdv_custom_mm || 80));
         setShowLogo(cfg.show_logo_danfe);
         setShowSku(cfg.show_sku_danfe);
         setAutoEmail(cfg.auto_send_email);
@@ -165,7 +166,7 @@ export default function NotasFiscaisConfigPage() {
       } else {
         setCnpj(compCnpjFmt);
         setIe(compIe);
-        setRules(OPERATION_PRESETS.slice(0, 2).map((p, idx) => ({ ...p, id: `preset-${idx + 1}` })));
+        setRules(OPERATION_PRESETS.slice(0, 2).map((p, idx) => ({ ...p, consumer_final: true, icms_rate: '', id: `preset-${idx + 1}` })));
       }
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar configurações fiscais.');
@@ -178,14 +179,11 @@ export default function NotasFiscaisConfigPage() {
     if (!lojaLoading) void loadAll();
   }, [lojaLoading, loadAll]);
 
-  // Checklist de prontidão em tempo real
   const readiness = useMemo(() => {
     const certValid = Boolean(cert && cert.status === 'active' && (!cert.valid_until || new Date(cert.valid_until).getTime() > Date.now()));
     const companyOk = onlyDigits(cnpj).length === 14 && Boolean(ie.trim());
-    const rulesOk = defaultCfop.length === 4 && defaultCfopInter.length === 4;
-    const nfceOk = !nfceEnabled || (Boolean(nfceCscId.trim()) && Boolean(nfceCscToken.trim()));
-    return { certValid, companyOk, rulesOk, nfceOk };
-  }, [cert, cnpj, ie, defaultCfop, defaultCfopInter, nfceEnabled, nfceCscId, nfceCscToken]);
+    return { certValid, companyOk };
+  }, [cert, cnpj, ie]);
 
   const handleSave = async () => {
     if (!storeId) return;
@@ -224,8 +222,10 @@ export default function NotasFiscaisConfigPage() {
         nfce_csc_token: nfceCscToken.trim(),
         operation_rules: rules,
         complementary_info: compInfo.trim(),
+        fisco_info: fiscoInfo.trim(),
         print_format: printFormat,
         pdv_print_format: pdvPrintFormat,
+        pdv_custom_mm: Number(pdvCustomMm || 80),
         show_logo_danfe: showLogo,
         show_sku_danfe: showSku,
         auto_send_email: autoEmail,
@@ -257,7 +257,7 @@ export default function NotasFiscaisConfigPage() {
 
   const addRuleFromPreset = (preset: Omit<OperationRule, 'id'>) => {
     const id = `rule-${Date.now()}`;
-    setRules((prev) => [...prev, { ...preset, id }]);
+    setRules((prev) => [...prev, { consumer_final: true, icms_rate: '', ...preset, id }]);
     showSuccess(`Regra "${preset.name}" adicionada.`);
   };
 
@@ -299,7 +299,7 @@ export default function NotasFiscaisConfigPage() {
     { key: 'emissao', label: '1. Emissão & Numeração', icon: Hash },
     { key: 'regras', label: '2. Regras de Venda & CFOP', icon: Tag },
     { key: 'impressao', label: '3. Impressão & Envio', icon: Printer },
-    { key: 'inutilizacao', label: '4. Inutilizar Faixa', icon: FileText },
+    { key: 'inutilizacao', label: '4. Inutilizações & CC-e', icon: FileText },
   ];
 
   return (
@@ -424,7 +424,6 @@ export default function NotasFiscaisConfigPage() {
       {/* ==================== ABA 1: EMISSÃO & NUMERAÇÃO ==================== */}
       {tab === 'emissao' && (
         <div className="space-y-4">
-          {/* Bloco 1: Ambiente e Dados do Emitente */}
           <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -438,7 +437,6 @@ export default function NotasFiscaisConfigPage() {
               )}
             </div>
 
-            {/* Cards visuais para Homologação vs Produção */}
             <div className="grid gap-3 md:grid-cols-2">
               <button
                 type="button"
@@ -532,7 +530,6 @@ export default function NotasFiscaisConfigPage() {
             )}
           </section>
 
-          {/* Bloco 2: Numeração NF-e (Modelo 55) */}
           <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -576,7 +573,6 @@ export default function NotasFiscaisConfigPage() {
             </div>
           </section>
 
-          {/* Bloco 3: NFC-e (Modelo 65 — Cupom Fiscal de PDV) */}
           <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
@@ -644,7 +640,6 @@ export default function NotasFiscaisConfigPage() {
       {/* ==================== ABA 2: REGRAS DE VENDA & CFOP ==================== */}
       {tab === 'regras' && (
         <div className="space-y-4">
-          {/* Tributação Padrão Simplificada */}
           <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
             <div>
               <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Tributação Padrão da Loja</h2>
@@ -684,7 +679,7 @@ export default function NotasFiscaisConfigPage() {
                 </select>
               </SllField>
 
-              <SllField label="Situação Tributária Padrão (CSOSN)" className="sm:col-span-2 lg:col-span-3">
+              <SllField label="Situação Tributária Padrão (CSOSN / CST)" className="sm:col-span-2 lg:col-span-3">
                 <select className={sllFieldCls} value={defaultCsosn} onChange={(e) => setDefaultCsosn(e.target.value)}>
                   {CSOSN_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
@@ -694,12 +689,13 @@ export default function NotasFiscaisConfigPage() {
             </div>
           </section>
 
-          {/* Operações Fiscais (Naturezas simplificadas sem matriz de 27 estados) */}
           <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Naturezas de Operação (Atalhos Prontos)</h3>
-                <p className="text-xs text-slate-500">Em vez de configurar 27 estados manualmente, o sistema escolhe automaticamente entre CFOP Interno e Interestadual pelo CEP do cliente.</p>
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Naturezas de Operação (Sem matriz complexa de 27 estados)</h3>
+                <p className="text-xs text-slate-500">
+                  O SLL escolhe automaticamente entre CFOP Interno e Fora do Estado pelo CEP do cliente, sem você precisar cadastrar estado por estado.
+                </p>
               </div>
               {canEdit && (
                 <button
@@ -710,6 +706,8 @@ export default function NotasFiscaisConfigPage() {
                     cfop_internal: '5102',
                     cfop_interstate: '6102',
                     csosn: '102',
+                    consumer_final: true,
+                    icms_rate: '',
                     active: true,
                   })}
                   className={sllBtnPrimary + ' !py-2 !text-xs'}
@@ -719,7 +717,6 @@ export default function NotasFiscaisConfigPage() {
               )}
             </div>
 
-            {/* Presets com 1 clique */}
             {canEdit && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Modelos rápidos:</span>
@@ -740,104 +737,156 @@ export default function NotasFiscaisConfigPage() {
               {rules.map((rule) => (
                 <div
                   key={rule.id}
-                  className="grid items-end gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 dark:border-slate-700 dark:bg-slate-800/30 sm:grid-cols-12"
+                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 dark:border-slate-700 dark:bg-slate-800/30"
                 >
-                  <div className="sm:col-span-4">
-                    <SllField label="Descrição na nota">
+                  <div className="grid items-end gap-3 sm:grid-cols-12">
+                    <div className="sm:col-span-4">
+                      <SllField label="Descrição na nota">
+                        <input
+                          className={sllFieldCls}
+                          value={rule.name}
+                          onChange={(e) => updateRule(rule.id, { name: e.target.value })}
+                        />
+                      </SllField>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <SllField label="Tipo">
+                        <select
+                          className={sllFieldCls}
+                          value={rule.type}
+                          onChange={(e) => updateRule(rule.id, { type: e.target.value as 'saida' | 'entrada' })}
+                        >
+                          <option value="saida">Saída (Venda)</option>
+                          <option value="entrada">Entrada (Devol.)</option>
+                        </select>
+                      </SllField>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <SllField label="CFOP Interno">
+                        <input
+                          className={sllFieldCls + ' font-mono'}
+                          maxLength={4}
+                          value={rule.cfop_internal}
+                          onChange={(e) => updateRule(rule.id, { cfop_internal: digits(e.target.value, 4) })}
+                        />
+                      </SllField>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <SllField label="CFOP Fora UF">
+                        <input
+                          className={sllFieldCls + ' font-mono'}
+                          maxLength={4}
+                          value={rule.cfop_interstate}
+                          onChange={(e) => updateRule(rule.id, { cfop_interstate: digits(e.target.value, 4) })}
+                        />
+                      </SllField>
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <SllField label="CSOSN / CST">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            className={sllFieldCls + ' font-mono text-center'}
+                            maxLength={3}
+                            value={rule.csosn}
+                            onChange={(e) => updateRule(rule.id, { csosn: digits(e.target.value, 3) })}
+                          />
+                          {canEdit && (
+                            <button
+                              type="button"
+                              title="Remover operação"
+                              onClick={() => removeRule(rule.id)}
+                              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </SllField>
+                    </div>
+                  </div>
+
+                  {/* Linha secundária limpa com Consumidor Final e % ICMS opcional */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-2.5 text-xs dark:border-slate-700/70">
+                    <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
                       <input
-                        className={sllFieldCls}
-                        value={rule.name}
-                        onChange={(e) => updateRule(rule.id, { name: e.target.value })}
+                        type="checkbox"
+                        className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+                        checked={rule.consumer_final ?? true}
+                        onChange={(e) => updateRule(rule.id, { consumer_final: e.target.checked })}
                       />
-                    </SllField>
-                  </div>
+                      <span>Operação com Consumidor Final (CPF ou CNPJ não contribuinte)</span>
+                    </label>
 
-                  <div className="sm:col-span-2">
-                    <SllField label="Tipo">
-                      <select
-                        className={sllFieldCls}
-                        value={rule.type}
-                        onChange={(e) => updateRule(rule.id, { type: e.target.value as 'saida' | 'entrada' })}
-                      >
-                        <option value="saida">Saída (Venda)</option>
-                        <option value="entrada">Entrada (Devol.)</option>
-                      </select>
-                    </SllField>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <SllField label="CFOP Interno">
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-500">% ICMS / Crédito (opcional):</span>
                       <input
-                        className={sllFieldCls + ' font-mono'}
-                        maxLength={4}
-                        value={rule.cfop_internal}
-                        onChange={(e) => updateRule(rule.id, { cfop_internal: digits(e.target.value, 4) })}
+                        className={sllFieldCls + ' !h-8 !w-20 !py-1 text-right font-mono !text-xs'}
+                        placeholder="0,00"
+                        value={rule.icms_rate || ''}
+                        onChange={(e) => updateRule(rule.id, { icms_rate: e.target.value })}
                       />
-                    </SllField>
-                  </div>
-
-                  <div className="sm:col-span-2">
-                    <SllField label="CFOP Fora UF">
-                      <input
-                        className={sllFieldCls + ' font-mono'}
-                        maxLength={4}
-                        value={rule.cfop_interstate}
-                        onChange={(e) => updateRule(rule.id, { cfop_interstate: digits(e.target.value, 4) })}
-                      />
-                    </SllField>
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 sm:col-span-2">
-                    <input
-                      className={sllFieldCls + ' !w-20 font-mono text-center'}
-                      title="CSOSN / CST"
-                      maxLength={3}
-                      value={rule.csosn}
-                      onChange={(e) => updateRule(rule.id, { csosn: digits(e.target.value, 3) })}
-                    />
-                    {canEdit && (
-                      <button
-                        type="button"
-                        title="Remover"
-                        onClick={() => removeRule(rule.id)}
-                        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    )}
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
           </section>
 
-          {/* Informações Complementares com variáveis clicáveis */}
-          <section className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Observações Padrão no Rodapé da Nota (DANFE)</h3>
-              <p className="text-xs text-slate-500">Clique nas etiquetas abaixo para inserir dados automáticos do pedido na observação da nota.</p>
+          <section className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Informações Complementares (Comercial / Pedido)</h3>
+                <p className="text-xs text-slate-500">Aparece no campo de dados adicionais da DANFE para o cliente.</p>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {COMPLEMENTARY_VARS.map((v) => (
+                  <button
+                    key={v.tag}
+                    type="button"
+                    onClick={() => setCompInfo((prev) => `${prev ? prev + ' ' : ''}${v.label}: ${v.tag}`)}
+                    className="cursor-pointer rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-1 text-xs font-bold text-[color:var(--sll-b-brand)] transition hover:opacity-80"
+                  >
+                    + {v.label}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={3}
+                className={sllFieldCls}
+                placeholder="Ex.: Pedido: {numero_pedido} · Canal: {canal_venda}"
+                value={compInfo}
+                onChange={(e) => setCompInfo(e.target.value)}
+              />
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {COMPLEMENTARY_VARS.map((v) => (
-                <button
-                  key={v.tag}
-                  type="button"
-                  onClick={() => setCompInfo((prev) => `${prev ? prev + ' ' : ''}${v.label}: ${v.tag}`)}
-                  className="cursor-pointer rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-1 text-xs font-bold text-[color:var(--sll-b-brand)] transition hover:opacity-80"
-                >
-                  + {v.label} ({v.tag})
-                </button>
-              ))}
-            </div>
+            <div className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Informações Adicionais de Interesse do Fisco</h3>
+                <p className="text-xs text-slate-500">Texto legal exigido pela contabilidade (ex: enquadramento Simples Nacional).</p>
+              </div>
 
-            <textarea
-              rows={3}
-              className={sllFieldCls}
-              placeholder="Ex.: Documento emitido por ME ou EPP optante pelo Simples Nacional. Pedido: {numero_pedido}."
-              value={compInfo}
-              onChange={(e) => setCompInfo(e.target.value)}
-            />
+              <button
+                type="button"
+                onClick={() => setFiscoInfo('DOCUMENTO EMITIDO POR ME OU EPP OPTANTE PELO SIMPLES NACIONAL. NÃO GERA DIREITO A CRÉDITO FISCAL DE IPI.')}
+                className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              >
+                + Inserir texto padrão Simples Nacional
+              </button>
+
+              <textarea
+                rows={3}
+                className={sllFieldCls}
+                placeholder="Ex.: Documento emitido por ME ou EPP optante pelo Simples Nacional..."
+                value={fiscoInfo}
+                onChange={(e) => setFiscoInfo(e.target.value)}
+              />
+            </div>
           </section>
         </div>
       )}
@@ -861,12 +910,27 @@ export default function NotasFiscaisConfigPage() {
               </select>
             </SllField>
 
-            <SllField label="Impressora Térmica PDV (NFC-e)">
-              <select className={sllFieldCls} value={pdvPrintFormat} onChange={(e) => setPdvPrintFormat(e.target.value as '80mm' | '58mm')}>
-                <option value="80mm">Bobina Térmica 80mm (Padrão)</option>
-                <option value="58mm">Bobina Térmica 58mm (Compacta)</option>
+            <SllField label="Bobina Térmica PDV / Etiqueta (NFC-e)">
+              <select className={sllFieldCls} value={pdvPrintFormat} onChange={(e) => setPdvPrintFormat(e.target.value as any)}>
+                <option value="80mm">Bobina Térmica 80mm (Padrão Elgin / Bematech / Epson)</option>
+                <option value="58mm">Bobina Térmica 58mm (Mini impressora compacta)</option>
+                <option value="76mm">Bobina Térmica 76mm (Matricial / Híbrida)</option>
+                <option value="100x150mm">Etiqueta Térmica 100 × 150mm (DANFE Simplificado)</option>
+                <option value="custom">Largura personalizada (mm)...</option>
               </select>
             </SllField>
+
+            {pdvPrintFormat === 'custom' && (
+              <SllField label="Largura personalizada da bobina (em milímetros)">
+                <input
+                  className={sllFieldCls}
+                  inputMode="numeric"
+                  placeholder="Ex.: 72"
+                  value={pdvCustomMm}
+                  onChange={(e) => setPdvCustomMm(digits(e.target.value, 3))}
+                />
+              </SllField>
+            )}
 
             <div className="space-y-2 pt-1">
               <label className="flex cursor-pointer items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -944,16 +1008,16 @@ export default function NotasFiscaisConfigPage() {
         </div>
       )}
 
-      {/* ==================== ABA 4: INUTILIZAÇÃO DE NUMERAÇÃO ==================== */}
+      {/* ==================== ABA 4: INUTILIZAÇÕES & CARTAS DE CORREÇÃO ==================== */}
       {tab === 'inutilizacao' && (
         <div className="space-y-4">
           <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
             <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/20 dark:text-amber-200">
               <AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-600" />
               <div>
-                <p className="font-bold">Quando inutilizar uma numeração?</p>
+                <p className="font-bold">Inutilizar faixa de numeração</p>
                 <p className="mt-0.5">
-                  Apenas quando houver salto na sequência de notas (ex.: pulou do nº 104 para o 106) e o número 105 nunca foi autorizado nem cancelado.
+                  Use apenas quando houver salto na sequência de notas (ex.: pulou do nº 104 para o 106) e o número intermediário nunca foi utilizado.
                 </p>
               </div>
             </div>
@@ -990,26 +1054,60 @@ export default function NotasFiscaisConfigPage() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
-            <h3 className="mb-3 text-sm font-extrabold text-slate-800 dark:text-white">Histórico de Faixas Inutilizadas</h3>
-            {inutList.length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-400">Nenhuma numeração inutilizada até o momento.</p>
-            ) : (
-              <div className="space-y-2">
-                {inutList.map((item) => (
-                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-xs dark:border-slate-700">
-                    <div>
-                      <span className="font-bold text-slate-800 dark:text-white">
-                        Série {item.serie} · {item.number_from === item.number_to ? `Nº ${item.number_from}` : `Nº ${item.number_from} até ${item.number_to}`}
-                      </span>
-                      <p className="mt-0.5 text-slate-500">{item.reason}</p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+              <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold text-slate-800 dark:text-white">
+                <FileText size={16} className="text-[color:var(--sll-b-brand)]" />
+                Histórico de Faixas Inutilizadas
+              </h3>
+              {inutList.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">Nenhuma numeração inutilizada até o momento.</p>
+              ) : (
+                <div className="space-y-2">
+                  {inutList.map((item) => (
+                    <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs dark:border-slate-700">
+                      <div>
+                        <span className="font-bold text-slate-800 dark:text-white">
+                          Série {item.serie} · {item.number_from === item.number_to ? `Nº ${item.number_from}` : `Nº ${item.number_from} até ${item.number_to}`}
+                        </span>
+                        <p className="mt-0.5 text-slate-500">{item.reason}</p>
+                      </div>
+                      <span className="text-slate-400">{fmtDateTime(item.created_at)}</span>
                     </div>
-                    <span className="text-slate-400">{fmtDateTime(item.created_at)}</span>
-                  </div>
-                ))}
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-800 dark:text-white">
+                  <FileEdit size={16} className="text-[color:var(--sll-b-brand)]" />
+                  Cartas de Correção (CC-e)
+                </h3>
+                <Link to="/dashboard/modules/gestor/notas-fiscais" className="text-xs font-bold text-[color:var(--sll-b-brand)] hover:underline">
+                  Ir para Notas Fiscais →
+                </Link>
               </div>
-            )}
-          </section>
+              {cceList.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-400">Nenhuma carta de correção registrada ainda.</p>
+              ) : (
+                <div className="space-y-2">
+                  {cceList.map((c) => (
+                    <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-2.5 text-xs dark:border-slate-700">
+                      <div>
+                        <span className="font-bold text-slate-800 dark:text-white">
+                          NF {c.nota ? `${c.nota.number} / s${c.nota.serie}` : '-'} {c.nota?.recipient_name ? `· ${c.nota.recipient_name}` : ''}
+                        </span>
+                        <p className="mt-0.5 text-slate-500">{c.message || '-'}</p>
+                      </div>
+                      <span className="text-slate-400">{fmtDateTime(c.created_at)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
         </div>
       )}
 
