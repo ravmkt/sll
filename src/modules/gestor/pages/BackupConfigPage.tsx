@@ -599,6 +599,44 @@ export default function BackupConfigPage() {
           })}
           </div>
         </section>
+
+      {/* ==================== HISTÓRICO DE BACKUPS RECENTES ==================== */}
+      {history.length > 0 && (
+        <section className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+          <div className="flex items-center gap-2">
+            <History size={17} className="text-[color:var(--sll-b-brand)]" />
+            <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Histórico de Backups Realizados</h3>
+          </div>
+
+          <div className="space-y-2">
+            {history.map((h) => (
+              <div
+                key={h.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-2.5 text-xs dark:border-slate-700"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-bold text-slate-800 dark:text-white">{h.file_name}</span>
+                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                      {h.trigger_type === 'manual' ? 'Manual' : 'Agendado'}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-slate-500">
+                    {fmtDateTime(h.created_at)} · {h.records_count} registro(s) · {fmtBytes(h.size_bytes)} · Destino: {h.destination}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadHistoryItem(h)}
+                  className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                >
+                  <Download size={13} /> Baixar arquivo
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* ==================== MODAL: CONFIGURAR DESTINO DE BACKUP ==================== */}
