@@ -134,15 +134,16 @@ export function fmtQty(qty: number, unit: string): string {
 }
 
 export async function listRegisteredSuppliers(storeId: string): Promise<RegisteredSupplier[]> {
-  const { data, error } = await sb
-    .schema('erp')
-    .from('suppliers')
-    .select('id, name, document, lead_time_days')
-    .eq('store_id', storeId)
-    .eq('active', true)
-    .order('name');
+  const { data, error } = await sb.rpc('gestor_suppliers', { p_store: storeId });
   if (error) throw new Error(error.message);
-  return (data || []) as RegisteredSupplier[];
+  return ((data || []) as any[])
+    .filter((s) => s.active !== false)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      document: s.document ?? null,
+      lead_time_days: s.lead_time_days ?? null,
+    }));
 }
 
 export async function listSupplies(storeId: string): Promise<SupplyItem[]> {
@@ -518,3 +519,4 @@ export function parseCsvLines(rawText: string): string[][] {
     line.split(sep).map((cell) => cell.replace(/^"(.*)"$/, '$1').trim()),
   );
 }
+
