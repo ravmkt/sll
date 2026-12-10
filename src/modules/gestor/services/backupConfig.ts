@@ -106,16 +106,16 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
   },
   {
     key: 's3_custom',
-    name: 'Servidor Próprio / Webhook / S3',
-    tagline: 'Envia o backup ao seu servidor, NAS ou webhook.',
-    badge: 'Servidor / NAS',
+    name: 'Computador / HD Externo / Rede',
+    tagline: 'Grava o backup direto no PC, HD externo ou pasta de rede.',
+    badge: 'Local',
     accentBg: 'bg-amber-100 dark:bg-amber-950/60',
     accentText: 'text-amber-800 dark:text-amber-300',
     initials: 'SRV',
     logo: '/assets/platforms/drive-servidor.png',
-    folderLabel: 'Pasta / Prefixo',
-    folderPlaceholder: 'backups/gestor/',
-    isWebhookOrS3: true,
+    folderLabel: 'Nome de referência da pasta',
+    folderPlaceholder: 'Ex.: Backups-SLL (HD Externo)',
+    isLocalFolder: true,
   },
 ];
 
@@ -151,7 +151,7 @@ export const EMPTY_BACKUP_SETTINGS: Omit<BackupSettings, 'store_id'> = {
     sll_cloud: { active: true },
     google_drive: { active: false, folder: 'SLL Hub Backups' },
     dropbox: { active: false, folder: '/SLL Hub Backups' },
-    s3_custom: { active: false, bucket: '', endpoint: '' },
+    s3_custom: { active: false, folder: 'Pasta local (selecione ao fazer backup)' },
   },
   last_backup_at: null,
   last_backup_size_bytes: null,
@@ -502,7 +502,7 @@ export async function runManualBackup(
     activeDests.push('Nuvem SLL');
   }
 
-  for (const key of ['google_drive', 'dropbox', 's3_custom']) {
+  for (const key of ['google_drive', 'dropbox']) {
     const cfg = settings.destinations[key];
     if (cfg?.active) {
       const res = await dispatchBackupToCloud(key, cfg, fileName, jsonStr, storeId);
@@ -516,7 +516,7 @@ export async function runManualBackup(
     }
   }
 
-  if (settings.destinations.local_folder?.active) {
+  if (settings.destinations.s3_custom?.active) {
     const writtenDirect = await writeToLocalDirectoryIfSelected(fileName, jsonStr);
     if (writtenDirect) {
       activeDests.push(`Pasta (${getSelectedLocalDirectoryName()})`);
