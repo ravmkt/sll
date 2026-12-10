@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Clock, Cloud, DatabaseBackup, Download,
-  FolderSync, HardDriveDownload, History, Loader2, Plug, RotateCcw,
-  Save, ShieldCheck, Upload,
+  FolderOpen, FolderSync, HardDriveDownload, History, Loader2, Plug, RotateCcw,
+  Save, Send, ShieldCheck, Upload,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
@@ -13,7 +13,8 @@ import { showError, showSuccess } from '@/utils/toast';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   BACKUP_DESTINATIONS, BACKUP_MODULES, DEFAULT_BACKUP_MODULES, EMPTY_BACKUP_SETTINGS,
-  fmtBytes, getBackupSettings, getBackupSnapshot, listBackupHistory,
+  dispatchBackupToCloud, fmtBytes, getBackupSettings, getBackupSnapshot,
+  getSelectedLocalDirectoryName, listBackupHistory, pickLocalBackupDirectory,
   restoreBackupSnapshot, runManualBackup, saveBackupSettings,
 } from '../services/backupConfig';
 import type {
@@ -47,15 +48,15 @@ export default function BackupConfigPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
+  const [testingCloud, setTestingCloud] = useState(false);
 
   const [form, setForm] = useState<Omit<BackupSettings, 'store_id'>>(EMPTY_BACKUP_SETTINGS);
   const [history, setHistory] = useState<BackupHistoryItem[]>([]);
+  const [pickedFolderName, setPickedFolderName] = useState<string | null>(() => getSelectedLocalDirectoryName());
 
-  // Modal de Integração de Destino (Google Drive, Dropbox, OneDrive, S3...)
   const [destModal, setDestModal] = useState<BackupDestinationMeta | null>(null);
   const [destDraft, setDestDraft] = useState<DestinationConfig>({ active: true, folder: '' });
 
-  // Modal de Restauração de Backup
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreSource, setRestoreSource] = useState<'history' | 'file'>('history');
   const [selectedHistoryId, setSelectedHistoryId] = useState<string>('');
@@ -110,8 +111,9 @@ export default function BackupConfigPage() {
     if (!storeId) return;
     setBackingUp(true);
     try {
-      const item = await runManualBackup(storeId, form, true);
-      showSuccess(`Backup gerado (${item.records_count} registros · ${fmtBytes(item.size_bytes)}) e baixado!`);
+      const { item, cloudMessages } = await runManualBackup(storeId, form, true);
+      const extra = cloudMessages.length > 0 ? ` (${cloudMessages.join(' · ')})` : '';
+      showSuccess(`Backup gerado (${item.records_count} registros · ${fmtBytes(item.size_bytes)})${extra}!`);
       await loadAll();
     } catch (e) {
       showError((e as Error).message || 'Erro ao gerar backup.');
@@ -130,14 +132,48 @@ export default function BackupConfigPage() {
     setDestModal(meta);
   };
 
+  const handlePickLocalFolder = async () => {
+    try {
+      const folderName = await pickLocalBackupDirectory();
+      setPickedFolderName(folderName);
+      setDestDraft((d) => ({ ...d, active: true, folder: folderName }));
+      showSuccess(`Pasta "${folderName}" vinculada! Os próximos backups manuais gravarão direto nela.`);
+    } catch (e) {
+      showError((e as Error).message);
+    }
+  };
+
+  const handleTestCloudSend = async () => {
+    if (!destModal || !storeId) return;
+    setTestingCloud(true);
+    try {
+      const testPayload = JSON.stringify({
+        test: true,
+        app: 'SLL Hub — Gestor',
+        store_id: storeId,
+        tested_at: new Date().toISOString(),
+      }, null, 2);
+      const res = await dispatchBackupToCloud(destModal.key, destDraft, 'sll-teste-conexao.json', testPayload);
+      if (res.ok) {
+        showSuccess(`Conexão validada! Arquivo de teste enviado para ${destModal.name}.`);
+      } else {
+        showError(res.message);
+      }
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setTestingCloud(false);
+    }
+  };
+
   const saveDestinationModal = async () => {
     if (!destModal || !storeId) return;
     if (destModal.needsToken && destDraft.active && !destDraft.access_token?.trim()) {
-      showError(`Informe o ${destModal.tokenLabel || 'token/conta'} para ativar ${destModal.name}.`);
+      showError(`Informe o ${destModal.tokenLabel || 'token'} para ativar ${destModal.name}.`);
       return;
     }
-    if (destModal.isS3 && destDraft.active && !destDraft.bucket?.trim()) {
-      showError('Informe o nome do Bucket S3 / R2.');
+    if (destModal.isWebhookOrS3 && destDraft.active && !destDraft.endpoint?.trim() && !destDraft.bucket?.trim()) {
+      showError('Informe a URL do Servidor / Webhook ou o nome do Bucket.');
       return;
     }
 
@@ -157,7 +193,7 @@ export default function BackupConfigPage() {
     setSaving(true);
     try {
       await saveBackupSettings(storeId, nextForm);
-      showSuccess(`Destino ${destModal.name} atualizado.`);
+      showSuccess(`Destino ${destModal.name} salvo e ativado!`);
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -239,7 +275,7 @@ export default function BackupConfigPage() {
     <div className="space-y-5">
       <SllPageHeader
         title="Backup & Restauração"
-        subtitle="Proteja os dados do seu Gestor com backups automáticos agendados e cópias em nuvem."
+        subtitle="Proteja os dados do seu Gestor com backups automáticos agendados, salvamento em HD externo/servidor local ou nuvem."
         actions={
           canEdit ? (
             <button type="button" disabled={saving} onClick={() => void handleSave()} className={sllBtnPrimary}>
@@ -263,7 +299,6 @@ export default function BackupConfigPage() {
             </div>
           </div>
 
-          {/* Seletor Ativar / Desativar */}
           <button
             type="button"
             disabled={!canEdit}
@@ -292,7 +327,6 @@ export default function BackupConfigPage() {
           </button>
         </div>
 
-        {/* Agendamento por Dia e Hora */}
         <div className={cn('grid gap-4 sm:grid-cols-2 lg:grid-cols-4', !form.enabled && 'opacity-65')}>
           <SllField label="Frequência *">
             <select
@@ -367,7 +401,6 @@ export default function BackupConfigPage() {
           </SllField>
         </div>
 
-        {/* Módulos incluídos no backup */}
         <div className="space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Dados incluídos no backup:</p>
           <div className="flex flex-wrap gap-2">
@@ -399,7 +432,6 @@ export default function BackupConfigPage() {
           </div>
         </div>
 
-        {/* Barra de Status do Último Backup + Botões Manual e Restaurar */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-700 dark:bg-slate-800/40">
           <div className="flex items-start gap-3">
             <Clock size={20} className="mt-0.5 shrink-0 text-[color:var(--sll-b-brand)]" />
@@ -409,7 +441,7 @@ export default function BackupConfigPage() {
               </p>
               <p className="mt-0.5 text-slate-500">
                 {form.last_backup_at
-                  ? `${form.last_backup_records ?? 0} registro(s) salvos · Tamanho: ${fmtBytes(form.last_backup_size_bytes)} · Destino: ${form.last_backup_destination || 'SLL Cloud'}`
+                  ? `${form.last_backup_records ?? 0} registro(s) salvos · Tamanho: ${fmtBytes(form.last_backup_size_bytes)} · Destino: ${form.last_backup_destination || 'Nuvem SLL'}`
                   : 'Clique em "Fazer backup manual" para gerar sua primeira cópia de segurança agora.'}
               </p>
             </div>
@@ -450,18 +482,25 @@ export default function BackupConfigPage() {
           <div className="flex items-center gap-2.5">
             <Cloud size={19} className="text-[color:var(--sll-b-brand)]" />
             <div>
-              <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Local do Backup (Nuvem & Integrações)</h2>
+              <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Local do Backup (Computador, HD Externo, Servidor & Nuvem)</h2>
               <p className="text-xs text-slate-500">
-                Escolha onde os arquivos de backup serão armazenados automaticamente ({activeDestinationsCount} destino(s) ativo(s)).
+                Escolha onde salvar seus backups ({activeDestinationsCount} destino(s) ativo(s)). Clique em um card para configurar.
               </p>
             </div>
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {BACKUP_DESTINATIONS.map((dest) => {
             const cfg = form.destinations[dest.key];
             const isConnected = Boolean(cfg?.active);
+            const subtitleFolder =
+              dest.isLocalFolder && pickedFolderName
+                ? `Pasta vinculada: ${pickedFolderName}`
+                : cfg?.folder
+                  ? `Pasta: ${cfg.folder}`
+                  : null;
+
             return (
               <button
                 key={dest.key}
@@ -496,11 +535,16 @@ export default function BackupConfigPage() {
                   <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                     {dest.tagline}
                   </p>
+                  {isConnected && subtitleFolder && (
+                    <p className="mt-2 truncate font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      {subtitleFolder}
+                    </p>
+                  )}
                 </div>
 
                 <div className="mt-4 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs font-bold text-[color:var(--sll-b-brand)] dark:border-slate-800">
                   <Plug size={13} />
-                  <span>{isConnected ? 'Configurar pasta / destino' : 'Conectar destino'}</span>
+                  <span>{isConnected ? 'Configurar / Testar destino' : 'Ativar este destino'}</span>
                 </div>
               </button>
             );
@@ -547,21 +591,32 @@ export default function BackupConfigPage() {
         </section>
       )}
 
-      {/* ==================== MODAL: CONFIGURAR DESTINO DE NUVEM ==================== */}
+      {/* ==================== MODAL: CONFIGURAR DESTINO DE BACKUP ==================== */}
       {destModal && (
         <SllModal
           open
-          onOpenChange={(o) => { if (!o && !saving) setDestModal(null); }}
+          onOpenChange={(o) => { if (!o && !saving && !testingCloud) setDestModal(null); }}
           title={`Local do Backup — ${destModal.name}`}
           footer={
             <>
-              <button type="button" className={sllBtnGhost} disabled={saving} onClick={() => setDestModal(null)}>
+              <button type="button" className={sllBtnGhost} disabled={saving || testingCloud} onClick={() => setDestModal(null)}>
                 Cancelar
               </button>
+              {destModal.needsToken || destModal.isWebhookOrS3 ? (
+                <button
+                  type="button"
+                  className={sllBtnGhost}
+                  disabled={saving || testingCloud || !destDraft.active}
+                  onClick={() => void handleTestCloudSend()}
+                >
+                  {testingCloud ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                  Testar envio agora
+                </button>
+              ) : null}
               {canEdit && (
-                <button type="button" className={sllBtnPrimary} disabled={saving} onClick={() => void saveDestinationModal()}>
+                <button type="button" className={sllBtnPrimary} disabled={saving || testingCloud} onClick={() => void saveDestinationModal()}>
                   {saving && <Loader2 size={15} className="animate-spin" />}
-                  Salvar destino
+                  Salvar e ativar
                 </button>
               )}
             </>
@@ -570,11 +625,14 @@ export default function BackupConfigPage() {
           <div className="space-y-4">
             <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
               <FolderSync size={18} className="mt-0.5 shrink-0 text-[color:var(--sll-b-brand)]" />
-              <p>{destModal.tagline}</p>
+              <div>
+                <p>{destModal.tagline}</p>
+                {destModal.tokenHelp && <p className="mt-1 font-semibold text-slate-700 dark:text-slate-200">{destModal.tokenHelp}</p>}
+              </div>
             </div>
 
             <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold dark:border-slate-700">
-              <span>Enviar backups para {destModal.name}</span>
+              <span>Ativar backup neste destino</span>
               <input
                 type="checkbox"
                 disabled={!canEdit}
@@ -583,6 +641,21 @@ export default function BackupConfigPage() {
                 onChange={(e) => setDestDraft((d) => ({ ...d, active: e.target.checked }))}
               />
             </label>
+
+            {destModal.isLocalFolder && (
+              <div className="space-y-2 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40 p-3.5">
+                <p className="text-xs font-bold text-slate-800 dark:text-white">
+                  Gravação direta em HD Externo, Pen Drive ou Pasta do Servidor:
+                </p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                  Clique abaixo para apontar a pasta no seu computador ou unidade de rede. Se nenhuma pasta for escolhida, o navegador baixa automaticamente na pasta Downloads.
+                </p>
+                <button type="button" onClick={() => void handlePickLocalFolder()} className={sllBtnPrimary + ' !py-2 !text-xs'}>
+                  <FolderOpen size={14} />
+                  {pickedFolderName ? `Pasta selecionada: ${pickedFolderName} (Trocar)` : 'Escolher pasta no PC / HD Externo'}
+                </button>
+              </div>
+            )}
 
             <SllField label={destModal.folderLabel}>
               <input
@@ -595,35 +668,35 @@ export default function BackupConfigPage() {
             </SllField>
 
             {destModal.needsToken && (
-              <SllField label={`${destModal.tokenLabel || 'Credencial / Token'} *`}>
+              <SllField label={`${destModal.tokenLabel || 'Token de Acesso'} *`}>
                 <input
                   disabled={!canEdit}
                   className={sllFieldCls + ' font-mono'}
-                  placeholder="Cole o token ou e-mail vinculado"
+                  placeholder="Cole aqui o Access Token da API"
                   value={destDraft.access_token || ''}
                   onChange={(e) => setDestDraft((d) => ({ ...d, access_token: e.target.value }))}
                 />
               </SllField>
             )}
 
-            {destModal.isS3 && (
+            {destModal.isWebhookOrS3 && (
               <>
-                <SllField label="Nome do Bucket S3 / R2 *">
+                <SllField label="URL do Servidor / Webhook (HTTP POST) *">
                   <input
                     disabled={!canEdit}
                     className={sllFieldCls + ' font-mono'}
-                    placeholder="ex: minha-empresa-backups"
-                    value={destDraft.bucket || ''}
-                    onChange={(e) => setDestDraft((d) => ({ ...d, bucket: e.target.value }))}
-                  />
-                </SllField>
-                <SllField label="Endpoint / URL (opcional para AWS)">
-                  <input
-                    disabled={!canEdit}
-                    className={sllFieldCls + ' font-mono'}
-                    placeholder="https://s3.sa-east-1.amazonaws.com"
+                    placeholder="https://meu-servidor-loja.com.br/api/backup"
                     value={destDraft.endpoint || ''}
                     onChange={(e) => setDestDraft((d) => ({ ...d, endpoint: e.target.value }))}
+                  />
+                </SllField>
+                <SllField label="Chave / Header Authorization (opcional)">
+                  <input
+                    disabled={!canEdit}
+                    className={sllFieldCls + ' font-mono'}
+                    placeholder="Bearer meu-token-secreto"
+                    value={destDraft.access_token || ''}
+                    onChange={(e) => setDestDraft((d) => ({ ...d, access_token: e.target.value }))}
                   />
                 </SllField>
               </>

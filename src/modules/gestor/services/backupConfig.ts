@@ -56,53 +56,69 @@ export interface BackupDestinationMeta {
   folderPlaceholder: string;
   needsToken?: boolean;
   tokenLabel?: string;
-  isS3?: boolean;
+  tokenHelp?: string;
+  isLocalFolder?: boolean;
+  isWebhookOrS3?: boolean;
   isNative?: boolean;
 }
 
 export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
   {
     key: 'sll_cloud',
-    name: 'Cofre SLL Cloud',
-    tagline: 'Armazenamento redundante dentro da própria infraestrutura segura do SLL Hub.',
+    name: 'Nuvem SLL (Histórico)',
+    tagline: 'Salva o backup dentro da própria conta do SLL Hub para restauração com 1 clique.',
     badge: 'Nativo · Inclusivo',
     accentBg: 'bg-sky-100 dark:bg-sky-950/60',
     accentText: 'text-sky-700 dark:text-sky-300',
     initials: 'SLL',
-    folderLabel: 'Diretório no Cofre',
+    folderLabel: 'Identificação do Armazenamento',
     folderPlaceholder: '/backups-sll',
     isNative: true,
   },
   {
+    key: 'local_folder',
+    name: 'Computador / HD Externo / Rede',
+    tagline: 'Grava o arquivo direto em uma pasta do seu PC, HD externo ou servidor local da loja.',
+    badge: 'Local / Servidor',
+    accentBg: 'bg-slate-200 dark:bg-slate-800',
+    accentText: 'text-slate-800 dark:text-slate-200',
+    initials: 'HD',
+    folderLabel: 'Caminho de referência (ex: D:\\Backups-SLL ou \\\\Servidor\\Backup)',
+    folderPlaceholder: 'D:\\Backups-SLL',
+    isLocalFolder: true,
+  },
+  {
     key: 'google_drive',
     name: 'Google Drive',
-    tagline: 'Envia uma cópia automática em JSON/ZIP direto para uma pasta do seu Google Drive.',
-    badge: 'Google Workspace',
+    tagline: 'Envia o arquivo JSON do backup direto para a sua conta Google Drive.',
+    badge: 'Google Cloud',
     accentBg: 'bg-emerald-100 dark:bg-emerald-950/60',
     accentText: 'text-emerald-700 dark:text-emerald-300',
     initials: 'GD',
-    folderLabel: 'Nome da Pasta no Google Drive',
+    folderLabel: 'Pasta de destino no Google Drive',
     folderPlaceholder: 'SLL Hub Backups',
     needsToken: true,
-    tokenLabel: 'E-mail da conta Google ou Token OAuth',
+    tokenLabel: 'Access Token OAuth 2.0 (Google Drive API)',
+    tokenHelp: 'Cole um token válido com escopo drive.file para envio automático via API.',
   },
   {
     key: 'dropbox',
     name: 'Dropbox',
-    tagline: 'Sincroniza automaticamente os snapshots do Gestor na sua conta Dropbox.',
-    badge: 'Cloud Sync',
+    tagline: 'Faz upload automático do backup para uma pasta na sua conta Dropbox.',
+    badge: 'Dropbox API',
     accentBg: 'bg-indigo-100 dark:bg-indigo-950/60',
     accentText: 'text-indigo-700 dark:text-indigo-300',
     initials: 'DB',
-    folderLabel: 'Caminho da Pasta no Dropbox',
+    folderLabel: 'Pasta no Dropbox (começando com /)',
     folderPlaceholder: '/SLL Hub Backups',
     needsToken: true,
-    tokenLabel: 'Access Token do App Dropbox',
+    tokenLabel: 'Generated Access Token (App Dropbox)',
+    tokenHelp: 'No Dropbox App Console (dropbox.com/developers), gere um token com permissão files.content.write.',
   },
   {
     key: 'onedrive',
     name: 'Microsoft OneDrive',
-    tagline: 'Backup automatizado para contas Microsoft 365 / OneDrive pessoal ou empresarial.',
+    tagline: 'Envia o arquivo de backup para a sua pasta do OneDrive pessoal ou corporativo.',
     badge: 'Microsoft 365',
     accentBg: 'bg-cyan-100 dark:bg-cyan-950/60',
     accentText: 'text-cyan-700 dark:text-cyan-300',
@@ -110,19 +126,20 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
     folderLabel: 'Pasta no OneDrive',
     folderPlaceholder: 'SLL Hub Backups',
     needsToken: true,
-    tokenLabel: 'E-mail Microsoft ou Token de Acesso',
+    tokenLabel: 'Access Token Microsoft Graph (Files.ReadWrite)',
+    tokenHelp: 'Token OAuth da Microsoft Graph API para gravação automática no OneDrive.',
   },
   {
     key: 's3_custom',
-    name: 'Amazon S3 / Cloudflare R2',
-    tagline: 'Para empresas que mantêm bucket S3 próprio ou storage compatível para retenção longa.',
-    badge: 'S3 Compatible',
+    name: 'Servidor Próprio / Webhook / S3',
+    tagline: 'Envia o JSON do backup via HTTP POST (Webhook) para o servidor da loja, NAS ou API própria.',
+    badge: 'Servidor / NAS',
     accentBg: 'bg-amber-100 dark:bg-amber-950/60',
     accentText: 'text-amber-800 dark:text-amber-300',
-    initials: 'S3',
-    folderLabel: 'Prefixo / Pasta no Bucket',
+    initials: 'SRV',
+    folderLabel: 'Pasta / Prefixo',
     folderPlaceholder: 'backups/gestor/',
-    isS3: true,
+    isWebhookOrS3: true,
   },
 ];
 
@@ -156,6 +173,7 @@ export const EMPTY_BACKUP_SETTINGS: Omit<BackupSettings, 'store_id'> = {
   included_modules: { ...DEFAULT_BACKUP_MODULES },
   destinations: {
     sll_cloud: { active: true, folder: '/backups-sll' },
+    local_folder: { active: true, folder: 'Downloads / Pasta Local' },
     google_drive: { active: false, folder: 'SLL Hub Backups' },
     dropbox: { active: false, folder: '/SLL Hub Backups' },
     onedrive: { active: false, folder: 'SLL Hub Backups' },
@@ -249,69 +267,158 @@ export async function getBackupSnapshot(historyId: string): Promise<any> {
   return data;
 }
 
-/** Executa coleta real dos dados do Gestor da loja, gera arquivo JSON, salva no histórico e dispara download. */
+// Referência em memória da pasta local escolhida pelo usuário (HD externo / rede / PC)
+let localDirectoryHandle: any = null;
+
+export function hasSelectedLocalDirectory(): boolean {
+  return Boolean(localDirectoryHandle);
+}
+
+export function getSelectedLocalDirectoryName(): string | null {
+  return localDirectoryHandle?.name || null;
+}
+
+export async function pickLocalBackupDirectory(): Promise<string> {
+  const picker = (window as any).showDirectoryPicker;
+  if (typeof picker !== 'function') {
+    throw new Error('Seu navegador não permite selecionar pasta direta. O backup será baixado automaticamente na pasta Downloads.');
+  }
+  const handle = await picker({ mode: 'readwrite' });
+  localDirectoryHandle = handle;
+  return handle.name || 'Pasta selecionada';
+}
+
+async function writeToLocalDirectoryIfSelected(fileName: string, jsonStr: string): Promise<boolean> {
+  if (!localDirectoryHandle) return false;
+  try {
+    const fileHandle = await localDirectoryHandle.getFileHandle(fileName, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(jsonStr);
+    await writable.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Dispara envio real do arquivo de backup para Google Drive, Dropbox, OneDrive ou Webhook/Servidor via Edge Function. */
+export async function dispatchBackupToCloud(
+  destinationKey: string,
+  config: DestinationConfig,
+  fileName: string,
+  jsonStr: string,
+): Promise<{ ok: boolean; message: string }> {
+  const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
+    body: {
+      provider: destinationKey,
+      config,
+      file_name: fileName,
+      content: jsonStr,
+    },
+  });
+  if (error) {
+    return { ok: false, message: error.message || 'Falha ao conectar com o serviço de nuvem.' };
+  }
+  if (data?.error) {
+    return { ok: false, message: String(data.error) };
+  }
+  return { ok: true, message: data?.message || 'Arquivo enviado com sucesso!' };
+}
+
+/** Executa coleta real dos dados do Gestor da loja, salva no histórico, envia às nuvens ativas e baixa/grava localmente. */
 export async function runManualBackup(
   storeId: string,
   settings: Omit<BackupSettings, 'store_id'>,
   downloadLocal = true,
-): Promise<BackupHistoryItem> {
+): Promise<{ item: BackupHistoryItem; cloudMessages: string[] }> {
   const inc = settings.included_modules;
   const tables: Record<string, any[]> = {};
   const summary: Record<string, number> = {};
 
   if (inc.produtos) {
-    const [p, v] = await Promise.all([
-      sb.from('products').select('*').eq('store_id', storeId),
-      sb.from('product_variants').select('*').eq('store_id', storeId),
-    ]);
-    tables.products = p.data || [];
-    tables.product_variants = v.data || [];
-    summary.produtos = tables.products.length;
-    summary.variacoes = tables.product_variants.length;
+    try {
+      const [p, v] = await Promise.all([
+        sb.from('products').select('*').eq('store_id', storeId),
+        sb.from('product_variants').select('*').eq('store_id', storeId),
+      ]);
+      tables.products = p.data || [];
+      tables.product_variants = v.data || [];
+      summary.produtos = tables.products.length;
+      summary.variacoes = tables.product_variants.length;
+    } catch {
+      tables.products = [];
+      tables.product_variants = [];
+    }
   }
 
   if (inc.clientes) {
-    const c = await sb.from('customers').select('*').eq('store_id', storeId);
-    tables.customers = c.data || [];
-    summary.clientes = tables.customers.length;
+    try {
+      const c = await sb.from('customers').select('*').eq('store_id', storeId);
+      tables.customers = c.data || [];
+      summary.clientes = tables.customers.length;
+    } catch {
+      tables.customers = [];
+    }
   }
 
   if (inc.fornecedores) {
-    const sup = await sb.rpc('gestor_suppliers', { p_store: storeId }).catch(() => ({ data: [] }));
-    tables.suppliers = sup.data || [];
-    summary.fornecedores = tables.suppliers.length;
+    try {
+      const { data: supData } = await sb.rpc('gestor_suppliers', { p_store: storeId });
+      tables.suppliers = Array.isArray(supData) ? supData : [];
+      summary.fornecedores = tables.suppliers.length;
+    } catch {
+      tables.suppliers = [];
+    }
   }
 
   if (inc.pedidos) {
-    const o = await sb.from('orders').select('*').eq('store_id', storeId).order('created_at', { ascending: false }).limit(2000);
-    tables.orders = o.data || [];
-    summary.pedidos = tables.orders.length;
+    try {
+      const o = await sb.from('orders').select('*').eq('store_id', storeId).order('created_at', { ascending: false }).limit(2000);
+      tables.orders = o.data || [];
+      summary.pedidos = tables.orders.length;
+    } catch {
+      tables.orders = [];
+    }
   }
 
   if (inc.notas_fiscais) {
-    const nf = await sb.from('gestor_nf_notas').select('*').eq('store_id', storeId).limit(2000);
-    tables.notas_fiscais = nf.data || [];
-    summary.notas_fiscais = tables.notas_fiscais.length;
+    try {
+      const nf = await sb.from('gestor_nf_notas').select('*').eq('store_id', storeId).limit(2000);
+      tables.notas_fiscais = nf.data || [];
+      summary.notas_fiscais = tables.notas_fiscais.length;
+    } catch {
+      tables.notas_fiscais = [];
+    }
   }
 
   if (inc.suprimentos) {
-    const [sp, rc] = await Promise.all([
-      sb.from('gestor_supplies').select('*').eq('store_id', storeId),
-      sb.from('gestor_product_recipes').select('*').eq('store_id', storeId),
-    ]);
-    tables.supplies = sp.data || [];
-    tables.recipes = rc.data || [];
-    summary.suprimentos = tables.supplies.length;
+    try {
+      const [sp, rc] = await Promise.all([
+        sb.from('gestor_supplies').select('*').eq('store_id', storeId),
+        sb.from('gestor_product_recipes').select('*').eq('store_id', storeId),
+      ]);
+      tables.supplies = sp.data || [];
+      tables.recipes = rc.data || [];
+      summary.suprimentos = tables.supplies.length;
+    } catch {
+      tables.supplies = [];
+      tables.recipes = [];
+    }
   }
 
   if (inc.configuracoes) {
-    const [nfCfg, contabCfg] = await Promise.all([
-      sb.from('gestor_nf_settings').select('*').eq('store_id', storeId).maybeSingle(),
-      sb.from('gestor_contabilidade_settings').select('*').eq('store_id', storeId).maybeSingle(),
-    ]);
-    tables.nf_settings = nfCfg.data ? [nfCfg.data] : [];
-    tables.contabilidade_settings = contabCfg.data ? [contabCfg.data] : [];
-    summary.configuracoes = tables.nf_settings.length + tables.contabilidade_settings.length;
+    try {
+      const [nfCfg, contabCfg] = await Promise.all([
+        sb.from('gestor_nf_settings').select('*').eq('store_id', storeId).maybeSingle(),
+        sb.from('gestor_contabilidade_settings').select('*').eq('store_id', storeId).maybeSingle(),
+      ]);
+      tables.nf_settings = nfCfg.data ? [nfCfg.data] : [];
+      tables.contabilidade_settings = contabCfg.data ? [contabCfg.data] : [];
+      summary.configuracoes = tables.nf_settings.length + tables.contabilidade_settings.length;
+    } catch {
+      tables.nf_settings = [];
+      tables.contabilidade_settings = [];
+    }
   }
 
   const totalRecords = Object.values(summary).reduce((a, b) => a + b, 0);
@@ -334,10 +441,48 @@ export async function runManualBackup(
   const jsonStr = JSON.stringify(snapshot, null, 2);
   const sizeBytes = new Blob([jsonStr]).size;
 
-  const activeDests = Object.entries(settings.destinations)
-    .filter(([, v]) => v?.active)
-    .map(([k]) => k);
-  const destLabel = activeDests.length > 0 ? activeDests.join(', ') : 'sll_cloud';
+  const activeDests: string[] = [];
+  const cloudMessages: string[] = [];
+
+  if (settings.destinations.sll_cloud?.active !== false) {
+    activeDests.push('Nuvem SLL');
+  }
+
+  // Envio para nuvens externas ativas (Google Drive, Dropbox, OneDrive, Servidor/Webhook)
+  for (const key of ['google_drive', 'dropbox', 'onedrive', 's3_custom']) {
+    const cfg = settings.destinations[key];
+    if (cfg?.active) {
+      const res = await dispatchBackupToCloud(key, cfg, fileName, jsonStr);
+      const label = BACKUP_DESTINATIONS.find((d) => d.key === key)?.name || key;
+      if (res.ok) {
+        activeDests.push(label);
+        cloudMessages.push(`${label}: enviado`);
+      } else {
+        cloudMessages.push(`${label}: ${res.message}`);
+      }
+    }
+  }
+
+  // Grava na pasta local/HD externo escolhida ou faz download no computador
+  if (settings.destinations.local_folder?.active || downloadLocal) {
+    const writtenDirect = await writeToLocalDirectoryIfSelected(fileName, jsonStr);
+    if (writtenDirect) {
+      activeDests.push(`Pasta (${getSelectedLocalDirectoryName()})`);
+    } else if (downloadLocal) {
+      activeDests.push('Computador (Download)');
+      const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  const destLabel = activeDests.length > 0 ? activeDests.join(', ') : 'Nuvem SLL';
 
   const { data: histRow, error: histErr } = await sb
     .from('gestor_backup_history')
@@ -376,19 +521,7 @@ export async function runManualBackup(
     { onConflict: 'store_id' },
   );
 
-  if (downloadLocal) {
-    const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  }
-
-  return histRow as BackupHistoryItem;
+  return { item: histRow as BackupHistoryItem, cloudMessages };
 }
 
 /** Restaura dados a partir de um objeto snapshot validado. */
