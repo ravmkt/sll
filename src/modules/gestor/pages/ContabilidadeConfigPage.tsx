@@ -644,7 +644,7 @@ export default function ContabilidadeConfigPage() {
                   )}
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className={cn("grid gap-3", group.key === "outros" ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3")}>
                   {group.items.map((item) => {
                     const checked = Boolean(form.selected_files[item.key]);
                     const Icon = group.key === 'xml' ? FileArchive : group.key === 'relatorios' ? FileSpreadsheet : FileText;
@@ -666,7 +666,7 @@ export default function ContabilidadeConfigPage() {
                             size={17}
                             className={cn('shrink-0', checked ? 'text-[color:var(--sll-b-brand)]' : 'text-slate-400')}
                           />
-                          <span className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">
+                          <span className="text-sm font-bold leading-snug text-slate-800 dark:text-slate-100">
                             {item.label}
                           </span>
                         </div>
@@ -781,3 +781,4 @@ export default function ContabilidadeConfigPage() {
     </div>
   );
 }
+

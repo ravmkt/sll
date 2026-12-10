@@ -121,6 +121,17 @@ export const ACCOUNTING_INTEGRATIONS: AccountingIntegrationMeta[] = [
     initials: 'CZ',
     docsHint: 'Informe o e-mail ou token de importação fiscal da sua conta Contabilizei.',
   },
+  {
+    key: 'contabilivre',
+    name: 'Contabilivre',
+    tagline: 'Envio integrado de XMLs fiscais, notas emitidas e relatórios mensais para a Contabilivre.',
+    badge: 'Contabilidade Online',
+    accentBg: 'bg-emerald-100 dark:bg-emerald-950/60',
+    accentText: 'text-emerald-700 dark:text-emerald-300',
+    initials: 'CL',
+    docsHint: 'Informe o token de integração ou chave de acesso gerada no portal da Contabilivre.',
+    needsCompanyCode: true,
+  },
 ];
 
 export const FILE_GROUPS: {
@@ -280,3 +291,4 @@ export async function saveContabilidadeSettings(
     .upsert(row, { onConflict: 'store_id' });
   if (error) throw new Error(error.message);
 }
+
