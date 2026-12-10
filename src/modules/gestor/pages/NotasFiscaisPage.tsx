@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, FileText, Plus, Settings } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
@@ -111,9 +112,9 @@ export default function NotasFiscaisPage() {
         actions={
           <>
             {canEdit && (
-              <button type="button" className={sllBtnGhost} onClick={() => setSettingsOpen(true)}>
+              <Link to="/dashboard/modules/gestor/config-notas-fiscais" className={sllBtnGhost}>
                 <Settings size={15} /> Configuração
-              </button>
+              </Link>
             )}
             {canEdit && (
               <button type="button" className={sllBtnGhost} onClick={() => setInutOpen(true)}>

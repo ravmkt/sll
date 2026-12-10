@@ -396,3 +396,122 @@ export async function listInutilizadas(storeId: string): Promise<NfInutilizada[]
   if (error) throw new Error(error.message);
   return (data ?? []) as NfInutilizada[];
 }
+
+export interface OperationRule {
+  id: string;
+  name: string;
+  type: 'saida' | 'entrada';
+  cfop_internal: string;
+  cfop_interstate: string;
+  csosn: string;
+  is_default_sale?: boolean;
+  is_default_return?: boolean;
+  active: boolean;
+}
+
+export interface NfSettingsFull extends NfSettings {
+  nfce_enabled: boolean;
+  nfce_serie: number;
+  nfce_next_number: number;
+  nfce_csc_id: string | null;
+  nfce_csc_token: string | null;
+  default_cfop_interstate: string;
+  default_csosn: string;
+  presence_indicator: string;
+  operation_rules: OperationRule[];
+  complementary_info: string | null;
+  print_format: 'a4' | 'a4_simplificado';
+  pdv_print_format: '80mm' | '58mm';
+  show_logo_danfe: boolean;
+  show_sku_danfe: boolean;
+  auto_send_email: boolean;
+  auto_send_whatsapp: boolean;
+  auto_emit_on_paid: boolean;
+}
+
+export const OPERATION_PRESETS: Omit<OperationRule, 'id'>[] = [
+  {
+    name: 'Venda de mercadoria (Padrão)',
+    type: 'saida',
+    cfop_internal: '5102',
+    cfop_interstate: '6102',
+    csosn: '102',
+    is_default_sale: true,
+    active: true,
+  },
+  {
+    name: 'Venda com Substituição Tributária (ST)',
+    type: 'saida',
+    cfop_internal: '5405',
+    cfop_interstate: '6404',
+    csosn: '500',
+    active: true,
+  },
+  {
+    name: 'Devolução / Troca de cliente',
+    type: 'entrada',
+    cfop_internal: '1202',
+    cfop_interstate: '2202',
+    csosn: '102',
+    is_default_return: true,
+    active: true,
+  },
+  {
+    name: 'Simples remessa / Brinde / Amostra',
+    type: 'saida',
+    cfop_internal: '5910',
+    cfop_interstate: '6910',
+    csosn: '400',
+    active: true,
+  },
+];
+
+export async function getFullNfSettings(storeId: string): Promise<NfSettingsFull | null> {
+  const { data, error } = await sb.from('gestor_nf_settings').select('*').eq('store_id', storeId).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  return {
+    ...data,
+    nfce_enabled: Boolean(data.nfce_enabled),
+    nfce_serie: Number(data.nfce_serie || 1),
+    nfce_next_number: Number(data.nfce_next_number || 1),
+    nfce_csc_id: data.nfce_csc_id ?? '',
+    nfce_csc_token: data.nfce_csc_token ?? '',
+    default_cfop_interstate: data.default_cfop_interstate || '6102',
+    default_csosn: data.default_csosn || '102',
+    presence_indicator: data.presence_indicator || '2',
+    operation_rules: Array.isArray(data.operation_rules) ? data.operation_rules : [],
+    complementary_info: data.complementary_info ?? '',
+    print_format: data.print_format || 'a4',
+    pdv_print_format: data.pdv_print_format || '80mm',
+    show_logo_danfe: data.show_logo_danfe ?? true,
+    show_sku_danfe: data.show_sku_danfe ?? true,
+    auto_send_email: data.auto_send_email ?? true,
+    auto_send_whatsapp: data.auto_send_whatsapp ?? false,
+    auto_emit_on_paid: data.auto_emit_on_paid ?? false,
+  } as NfSettingsFull;
+}
+
+export async function saveFullNfSettings(storeId: string, payload: Record<string, any>): Promise<void> {
+  const cnpj = onlyDigits(payload.cnpj);
+  if (cnpj && cnpj.length !== 14) throw new Error('CNPJ inválido. Informe 14 dígitos.');
+  const { error } = await sb.rpc('gestor_nf_settings_save_v2', {
+    p_store: storeId,
+    p_payload: { ...payload, cnpj: cnpj || '' },
+  });
+  if (error) throw new Error(error.message);
+}
+
+export async function getHighestIssuedNumber(storeId: string, serie: number): Promise<number> {
+  const { data, error } = await sb
+    .from('gestor_nf_notas')
+    .select('number')
+    .eq('store_id', storeId)
+    .eq('serie', serie)
+    .order('number', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return Number(data?.number || 0);
+}
+

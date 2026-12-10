@@ -67,7 +67,7 @@ const GROUPS: Group[] = [
       { label: 'Meios de pagamento', to: `${BASE}/meios-pagamento` },
       { label: 'PDV', to: `${BASE}/config-pdv` },
       { label: 'Status dos pedidos', to: `${BASE}/config-status` },
-      { label: 'Notas fiscais' },
+      { label: 'Notas fiscais', to: ${BASE}/config-notas-fiscais },
       { label: 'Certificado digital', to: `${BASE}/config-certificado` },
       { label: 'Etiquetas', to: `${BASE}/config-etiquetas` },
       { label: 'Logística', to: `${BASE}/config-logistica` },
@@ -315,3 +315,4 @@ export default function GestorLayout() {
     </GestorAccessProvider>
   );
 }
+
