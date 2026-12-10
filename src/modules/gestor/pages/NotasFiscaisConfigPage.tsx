@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, FileCheck2, FileEdit, FileText,
-  Hash, Loader2, Mail, Plus, Printer, QrCode, Receipt, RefreshCw, Save,
-  ShieldCheck, Sparkles, Tag, Trash2, Wand2,
+  AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, ChevronUp,
+  FileCheck2, FileEdit, FileText, Hash, Loader2, Mail, Plus, Printer, QrCode,
+  Receipt, RefreshCw, Save, ShieldCheck, SlidersHorizontal, Sparkles, Tag,
+  Trash2, Wand2,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
@@ -21,24 +22,32 @@ import {
   getHighestIssuedNumber, inutilizar, listCartasCorrecao, listInutilizadas,
   saveFullNfSettings, validateReason,
 } from '../services/notas';
-import type { NfCartaCorrecao, NfInutilizada, OperationRule } from '../services/notas';
+import type { NfCartaCorrecao, NfInutilizada, OperationRule, StateTaxException } from '../services/notas';
 import FiscalRulesDialog from '../components/FiscalRulesDialog';
 
 type TabKey = 'emissao' | 'regras' | 'impressao' | 'inutilizacao';
+type AdvSubTab = 'icms_uf' | 'ipi' | 'pis_cofins' | 'outros';
 
 const PRESENCE_OPTIONS = [
   { value: '2', label: '2 — Operação não presencial, pela Internet (E-commerce)' },
   { value: '1', label: '1 — Operação presencial (Loja física / PDV)' },
   { value: '3', label: '3 — Operação não presencial, Teleatendimento / WhatsApp' },
+  { value: '4', label: '4 — NFC-e em operação com entrega a domicílio' },
   { value: '9', label: '9 — Operação não presencial, outros' },
 ];
 
 const CSOSN_OPTIONS = [
-  { value: '102', label: '102 — Tributada pelo Simples Nacional sem permissão de crédito (Mais comum)' },
-  { value: '101', label: '101 — Tributada pelo Simples Nacional com permissão de crédito' },
-  { value: '500', label: '500 — ICMS cobrado anteriormente por Substituição Tributária (ST)' },
-  { value: '400', label: '400 — Não tributada pelo Simples Nacional' },
-  { value: '300', label: '300 — Imune' },
+  { value: '102', label: '102 — Simples Nacional: Tributada sem permissão de crédito (Mais comum)' },
+  { value: '101', label: '101 — Simples Nacional: Tributada com permissão de crédito' },
+  { value: '500', label: '500 — Simples Nacional: ICMS cobrado anteriormente por ST' },
+  { value: '400', label: '400 — Simples Nacional: Não tributada' },
+  { value: '300', label: '300 — Simples Nacional: Imune' },
+  { value: '900', label: '900 — Simples Nacional: Outros' },
+  { value: '00', label: '00 — Regime Normal (Presumido/Real): Tributada integralmente' },
+  { value: '20', label: '20 — Regime Normal: Com redução de base de cálculo' },
+  { value: '40', label: '40 — Regime Normal: Isenta' },
+  { value: '41', label: '41 — Regime Normal: Não tributada' },
+  { value: '60', label: '60 — Regime Normal: ICMS cobrado anteriormente por ST' },
 ];
 
 const COMPLEMENTARY_VARS = [
@@ -86,6 +95,8 @@ export default function NotasFiscaisConfigPage() {
   const [defaultCsosn, setDefaultCsosn] = useState('102');
   const [presence, setPresence] = useState('2');
   const [rules, setRules] = useState<OperationRule[]>([]);
+  const [expandedRuleId, setExpandedRuleId] = useState<string | null>(null);
+  const [advSubTab, setAdvSubTab] = useState<AdvSubTab>('icms_uf');
   const [compInfo, setCompInfo] = useState('');
   const [fiscoInfo, setFiscoInfo] = useState('');
   const [ncmDialogOpen, setNcmDialogOpen] = useState(false);
@@ -150,8 +161,14 @@ export default function NotasFiscaisConfigPage() {
         setPresence(cfg.presence_indicator || '2');
         setRules(
           cfg.operation_rules.length > 0
-            ? cfg.operation_rules.map((r) => ({ consumer_final: true, icms_rate: '', ...r }))
-            : OPERATION_PRESETS.slice(0, 2).map((p, idx) => ({ ...p, consumer_final: true, icms_rate: '', id: `preset-${idx + 1}` })),
+            ? cfg.operation_rules.map((r) => ({
+                consumer_final: true,
+                is_billed: true,
+                is_return: r.type === 'entrada',
+                state_exceptions: [],
+                ...r,
+              }))
+            : OPERATION_PRESETS.slice(0, 2).map((p, idx) => ({ ...p, id: `preset-${idx + 1}` })),
         );
         setCompInfo(cfg.complementary_info || '');
         setFiscoInfo(cfg.fisco_info || '');
@@ -166,7 +183,7 @@ export default function NotasFiscaisConfigPage() {
       } else {
         setCnpj(compCnpjFmt);
         setIe(compIe);
-        setRules(OPERATION_PRESETS.slice(0, 2).map((p, idx) => ({ ...p, consumer_final: true, icms_rate: '', id: `preset-${idx + 1}` })));
+        setRules(OPERATION_PRESETS.slice(0, 2).map((p, idx) => ({ ...p, id: `preset-${idx + 1}` })));
       }
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar configurações fiscais.');
@@ -257,8 +274,8 @@ export default function NotasFiscaisConfigPage() {
 
   const addRuleFromPreset = (preset: Omit<OperationRule, 'id'>) => {
     const id = `rule-${Date.now()}`;
-    setRules((prev) => [...prev, { consumer_final: true, icms_rate: '', ...preset, id }]);
-    showSuccess(`Regra "${preset.name}" adicionada.`);
+    setRules((prev) => [...prev, { state_exceptions: [], ...preset, id }]);
+    showSuccess(`Operação "${preset.name}" adicionada.`);
   };
 
   const updateRule = (id: string, patch: Partial<OperationRule>) => {
@@ -267,6 +284,49 @@ export default function NotasFiscaisConfigPage() {
 
   const removeRule = (id: string) => {
     setRules((prev) => prev.filter((r) => r.id !== id));
+    if (expandedRuleId === id) setExpandedRuleId(null);
+  };
+
+  const addStateException = (ruleId: string) => {
+    const newEx: StateTaxException = {
+      id: `uf-${Date.now()}`,
+      ufs: companyUf ? companyUf.toUpperCase() : 'SP, RJ, MG',
+      cfop: '5102',
+      csosn_cst: '102',
+      icms_rate: '0',
+      icms_reduction: '0',
+      mva_st: '0',
+      icms_st_rate: '0',
+      fcp_rate: '0',
+    };
+    setRules((prev) =>
+      prev.map((r) =>
+        r.id === ruleId ? { ...r, state_exceptions: [...(r.state_exceptions || []), newEx] } : r,
+      ),
+    );
+  };
+
+  const updateStateException = (ruleId: string, exId: string, patch: Partial<StateTaxException>) => {
+    setRules((prev) =>
+      prev.map((r) =>
+        r.id === ruleId
+          ? {
+              ...r,
+              state_exceptions: (r.state_exceptions || []).map((ex) => (ex.id === exId ? { ...ex, ...patch } : ex)),
+            }
+          : r,
+      ),
+    );
+  };
+
+  const removeStateException = (ruleId: string, exId: string) => {
+    setRules((prev) =>
+      prev.map((r) =>
+        r.id === ruleId
+          ? { ...r, state_exceptions: (r.state_exceptions || []).filter((ex) => ex.id !== exId) }
+          : r,
+      ),
+    );
   };
 
   const handleInutilizar = async () => {
@@ -297,7 +357,7 @@ export default function NotasFiscaisConfigPage() {
 
   const tabs: { key: TabKey; label: string; icon: any }[] = [
     { key: 'emissao', label: '1. Emissão & Numeração', icon: Hash },
-    { key: 'regras', label: '2. Regras de Venda & CFOP', icon: Tag },
+    { key: 'regras', label: '2. Naturezas & Tributação', icon: Tag },
     { key: 'impressao', label: '3. Impressão & Envio', icon: Printer },
     { key: 'inutilizacao', label: '4. Inutilizações & CC-e', icon: FileText },
   ];
@@ -306,7 +366,7 @@ export default function NotasFiscaisConfigPage() {
     <div className="space-y-5">
       <SllPageHeader
         title="Configurações de Notas Fiscais"
-        subtitle="Configure apenas o essencial para emitir NF-e e NFC-e sem burocracia."
+        subtitle="Simples para quem quer começar rápido, completo para atender qualquer regime tributário."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/dashboard/modules/gestor/notas-fiscais" className={sllBtnGhost}>
@@ -637,14 +697,14 @@ export default function NotasFiscaisConfigPage() {
         </div>
       )}
 
-      {/* ==================== ABA 2: REGRAS DE VENDA & CFOP ==================== */}
+      {/* ==================== ABA 2: NATUREZAS & TRIBUTAÇÃO COMPLETA ==================== */}
       {tab === 'regras' && (
         <div className="space-y-4">
           <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
             <div>
               <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Tributação Padrão da Loja</h2>
               <p className="text-xs text-slate-500">
-                Preenchido com o padrão do Simples Nacional. Se o produto tiver NCM/CFOP específico na categoria, ele tem prioridade.
+                Usada como base quando nenhuma exceção por estado ou NCM de categoria estiver definida.
               </p>
             </div>
 
@@ -692,9 +752,9 @@ export default function NotasFiscaisConfigPage() {
           <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Naturezas de Operação (Sem matriz complexa de 27 estados)</h3>
+                <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Naturezas de Operação (Rápido ou Completo)</h3>
                 <p className="text-xs text-slate-500">
-                  O SLL escolhe automaticamente entre CFOP Interno e Fora do Estado pelo CEP do cliente, sem você precisar cadastrar estado por estado.
+                  Configure no modo simples ou abra <strong>"Tributação Completa (UF / IPI / PIS / COFINS)"</strong> em qualquer regra para cobrir 100% dos cenários fiscais.
                 </p>
               </div>
               {canEdit && (
@@ -707,7 +767,8 @@ export default function NotasFiscaisConfigPage() {
                     cfop_interstate: '6102',
                     csosn: '102',
                     consumer_final: true,
-                    icms_rate: '',
+                    is_billed: true,
+                    is_return: false,
                     active: true,
                   })}
                   className={sllBtnPrimary + ' !py-2 !text-xs'}
@@ -719,7 +780,7 @@ export default function NotasFiscaisConfigPage() {
 
             {canEdit && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Modelos rápidos:</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Modelos prontos:</span>
                 {OPERATION_PRESETS.map((p) => (
                   <button
                     key={p.name}
@@ -733,106 +794,428 @@ export default function NotasFiscaisConfigPage() {
               </div>
             )}
 
-            <div className="space-y-2.5">
-              {rules.map((rule) => (
-                <div
-                  key={rule.id}
-                  className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 dark:border-slate-700 dark:bg-slate-800/30"
-                >
-                  <div className="grid items-end gap-3 sm:grid-cols-12">
-                    <div className="sm:col-span-4">
-                      <SllField label="Descrição na nota">
-                        <input
-                          className={sllFieldCls}
-                          value={rule.name}
-                          onChange={(e) => updateRule(rule.id, { name: e.target.value })}
-                        />
-                      </SllField>
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <SllField label="Tipo">
-                        <select
-                          className={sllFieldCls}
-                          value={rule.type}
-                          onChange={(e) => updateRule(rule.id, { type: e.target.value as 'saida' | 'entrada' })}
-                        >
-                          <option value="saida">Saída (Venda)</option>
-                          <option value="entrada">Entrada (Devol.)</option>
-                        </select>
-                      </SllField>
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <SllField label="CFOP Interno">
-                        <input
-                          className={sllFieldCls + ' font-mono'}
-                          maxLength={4}
-                          value={rule.cfop_internal}
-                          onChange={(e) => updateRule(rule.id, { cfop_internal: digits(e.target.value, 4) })}
-                        />
-                      </SllField>
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <SllField label="CFOP Fora UF">
-                        <input
-                          className={sllFieldCls + ' font-mono'}
-                          maxLength={4}
-                          value={rule.cfop_interstate}
-                          onChange={(e) => updateRule(rule.id, { cfop_interstate: digits(e.target.value, 4) })}
-                        />
-                      </SllField>
-                    </div>
-
-                    <div className="sm:col-span-2">
-                      <SllField label="CSOSN / CST">
-                        <div className="flex items-center gap-1.5">
+            <div className="space-y-3">
+              {rules.map((rule) => {
+                const isExpanded = expandedRuleId === rule.id;
+                const ufCount = (rule.state_exceptions || []).length;
+                return (
+                  <div
+                    key={rule.id}
+                    className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 dark:border-slate-700 dark:bg-slate-800/30"
+                  >
+                    {/* Linha Principal (Visão Rápida) */}
+                    <div className="grid items-end gap-3 sm:grid-cols-12">
+                      <div className="sm:col-span-4">
+                        <SllField label="Descrição na nota">
                           <input
-                            className={sllFieldCls + ' font-mono text-center'}
-                            maxLength={3}
-                            value={rule.csosn}
-                            onChange={(e) => updateRule(rule.id, { csosn: digits(e.target.value, 3) })}
+                            className={sllFieldCls}
+                            value={rule.name}
+                            onChange={(e) => updateRule(rule.id, { name: e.target.value })}
                           />
-                          {canEdit && (
+                        </SllField>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <SllField label="Tipo">
+                          <select
+                            className={sllFieldCls}
+                            value={rule.type}
+                            onChange={(e) => updateRule(rule.id, {
+                              type: e.target.value as 'saida' | 'entrada',
+                              is_return: e.target.value === 'entrada',
+                            })}
+                          >
+                            <option value="saida">Saída</option>
+                            <option value="entrada">Entrada</option>
+                          </select>
+                        </SllField>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <SllField label="CFOP Interno">
+                          <input
+                            className={sllFieldCls + ' font-mono'}
+                            maxLength={4}
+                            value={rule.cfop_internal}
+                            onChange={(e) => updateRule(rule.id, { cfop_internal: digits(e.target.value, 4) })}
+                          />
+                        </SllField>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <SllField label="CFOP Fora UF">
+                          <input
+                            className={sllFieldCls + ' font-mono'}
+                            maxLength={4}
+                            value={rule.cfop_interstate}
+                            onChange={(e) => updateRule(rule.id, { cfop_interstate: digits(e.target.value, 4) })}
+                          />
+                        </SllField>
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <SllField label="CSOSN / CST">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              className={sllFieldCls + ' font-mono text-center'}
+                              maxLength={3}
+                              value={rule.csosn}
+                              onChange={(e) => updateRule(rule.id, { csosn: digits(e.target.value, 3) })}
+                            />
+                            {canEdit && (
+                              <button
+                                type="button"
+                                title="Remover operação"
+                                onClick={() => removeRule(rule.id)}
+                                className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
+                          </div>
+                        </SllField>
+                      </div>
+                    </div>
+
+                    {/* Barra de Flags Rápidas + Botão Gaveta Completa */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-2.5 text-xs dark:border-slate-700/70">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+                            checked={rule.consumer_final ?? true}
+                            onChange={(e) => updateRule(rule.id, { consumer_final: e.target.checked })}
+                          />
+                          <span>Consumidor final</span>
+                        </label>
+
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+                            checked={rule.is_billed ?? true}
+                            onChange={(e) => updateRule(rule.id, { is_billed: e.target.checked })}
+                          />
+                          <span>Faturada</span>
+                        </label>
+
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+                            checked={rule.is_return ?? false}
+                            onChange={(e) => updateRule(rule.id, { is_return: e.target.checked })}
+                          />
+                          <span>Devolução</span>
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setExpandedRuleId(isExpanded ? null : rule.id)}
+                        className={cn(
+                          'inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition',
+                          isExpanded
+                            ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
+                        )}
+                      >
+                        <SlidersHorizontal size={13} />
+                        Tributação Completa (UF / IPI / PIS / COFINS)
+                        {ufCount > 0 && (
+                          <span className="rounded-full bg-[color:var(--sll-b-brand)] px-1.5 py-0.2 text-[10px] text-white">
+                            {ufCount} UF
+                          </span>
+                        )}
+                        {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+                    </div>
+
+                    {/* ==================== GAVETA AVANÇADA (100% COBERTURA FISCAL) ==================== */}
+                    {isExpanded && (
+                      <div className="space-y-4 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-0)] p-4">
+                        <div className="flex flex-wrap gap-1.5 border-b border-slate-200 pb-2.5 dark:border-slate-700">
+                          {[
+                            { id: 'icms_uf' as AdvSubTab, label: 'ICMS & Exceções por UF / ST' },
+                            { id: 'ipi' as AdvSubTab, label: 'IPI' },
+                            { id: 'pis_cofins' as AdvSubTab, label: 'PIS & COFINS' },
+                            { id: 'outros' as AdvSubTab, label: 'Série, Presença, Exportação & ISS' },
+                          ].map((st) => (
                             <button
+                              key={st.id}
                               type="button"
-                              title="Remover operação"
-                              onClick={() => removeRule(rule.id)}
-                              className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                              onClick={() => setAdvSubTab(st.id)}
+                              className={cn(
+                                'cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition',
+                                advSubTab === st.id
+                                  ? 'bg-[color:var(--sll-b-brand)] text-white'
+                                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300',
+                              )}
                             >
-                              <Trash2 size={15} />
+                              {st.label}
                             </button>
-                          )}
+                          ))}
                         </div>
-                      </SllField>
-                    </div>
-                  </div>
 
-                  {/* Linha secundária limpa com Consumidor Final e % ICMS opcional */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-2.5 text-xs dark:border-slate-700/70">
-                    <label className="inline-flex cursor-pointer items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
-                        checked={rule.consumer_final ?? true}
-                        onChange={(e) => updateRule(rule.id, { consumer_final: e.target.checked })}
-                      />
-                      <span>Operação com Consumidor Final (CPF ou CNPJ não contribuinte)</span>
-                    </label>
+                        {advSubTab === 'icms_uf' && (
+                          <div className="space-y-4">
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <SllField label="Alíquota ICMS Próprio (%) — Regime Normal">
+                                <input
+                                  className={sllFieldCls + ' font-mono'}
+                                  placeholder="Ex.: 18.00"
+                                  value={rule.icms_rate || ''}
+                                  onChange={(e) => updateRule(rule.id, { icms_rate: e.target.value })}
+                                />
+                              </SllField>
+                              <SllField label="% Crédito ICMS (Simples Nacional CSOSN 101)">
+                                <input
+                                  className={sllFieldCls + ' font-mono'}
+                                  placeholder="Ex.: 2.80"
+                                  value={rule.icms_credit_rate || ''}
+                                  onChange={(e) => updateRule(rule.id, { icms_credit_rate: e.target.value })}
+                                />
+                              </SllField>
+                            </div>
 
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-500">% ICMS / Crédito (opcional):</span>
-                      <input
-                        className={sllFieldCls + ' !h-8 !w-20 !py-1 text-right font-mono !text-xs'}
-                        placeholder="0,00"
-                        value={rule.icms_rate || ''}
-                        onChange={(e) => updateRule(rule.id, { icms_rate: e.target.value })}
-                      />
-                    </div>
+                            <div className="space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <p className="text-xs font-extrabold text-slate-800 dark:text-white">
+                                    Regras Específicas por Estado (UF) ou Substituição Tributária (ST)
+                                  </p>
+                                  <p className="text-[11px] text-slate-500">
+                                    Opcional: adicione apenas se algum estado tiver MVA/ST, FCP ou CFOP diferente do padrão acima.
+                                  </p>
+                                </div>
+                                {canEdit && (
+                                  <button
+                                    type="button"
+                                    onClick={() => addStateException(rule.id)}
+                                    className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                                  >
+                                    <Plus size={13} /> Adicionar regra por UF
+                                  </button>
+                                )}
+                              </div>
+
+                              {(rule.state_exceptions || []).length === 0 ? (
+                                <p className="rounded-lg border border-dashed border-slate-200 py-3 text-center text-xs text-slate-400 dark:border-slate-700">
+                                  Nenhuma exceção estadual cadastrada. Usando CFOP {rule.cfop_internal} (interno) e {rule.cfop_interstate} (fora UF).
+                                </p>
+                              ) : (
+                                <div className="space-y-2">
+                                  {(rule.state_exceptions || []).map((ex) => (
+                                    <div
+                                      key={ex.id}
+                                      className="grid items-end gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2.5 dark:border-slate-700 dark:bg-slate-800/40 sm:grid-cols-12"
+                                    >
+                                      <div className="sm:col-span-3">
+                                        <SllField label="Destino(s) UF">
+                                          <input
+                                            className={sllFieldCls + ' !h-8 !text-xs uppercase'}
+                                            placeholder="SP, RJ, MG"
+                                            value={ex.ufs}
+                                            onChange={(e) => updateStateException(rule.id, ex.id, { ufs: e.target.value.toUpperCase() })}
+                                          />
+                                        </SllField>
+                                      </div>
+                                      <div className="sm:col-span-2">
+                                        <SllField label="CFOP">
+                                          <input
+                                            className={sllFieldCls + ' !h-8 font-mono !text-xs'}
+                                            maxLength={4}
+                                            value={ex.cfop}
+                                            onChange={(e) => updateStateException(rule.id, ex.id, { cfop: digits(e.target.value, 4) })}
+                                          />
+                                        </SllField>
+                                      </div>
+                                      <div className="sm:col-span-2">
+                                        <SllField label="CSOSN/CST">
+                                          <input
+                                            className={sllFieldCls + ' !h-8 font-mono !text-xs'}
+                                            maxLength={3}
+                                            value={ex.csosn_cst}
+                                            onChange={(e) => updateStateException(rule.id, ex.id, { csosn_cst: digits(e.target.value, 3) })}
+                                          />
+                                        </SllField>
+                                      </div>
+                                      <div className="sm:col-span-1">
+                                        <SllField label="ICMS%">
+                                          <input
+                                            className={sllFieldCls + ' !h-8 font-mono !text-xs'}
+                                            value={ex.icms_rate}
+                                            onChange={(e) => updateStateException(rule.id, ex.id, { icms_rate: e.target.value })}
+                                          />
+                                        </SllField>
+                                      </div>
+                                      <div className="sm:col-span-2">
+                                        <SllField label="MVA ST%">
+                                          <input
+                                            className={sllFieldCls + ' !h-8 font-mono !text-xs'}
+                                            value={ex.mva_st || ''}
+                                            onChange={(e) => updateStateException(rule.id, ex.id, { mva_st: e.target.value })}
+                                          />
+                                        </SllField>
+                                      </div>
+                                      <div className="flex items-center gap-1 sm:col-span-2">
+                                        <SllField label="FCP%" className="flex-1">
+                                          <input
+                                            className={sllFieldCls + ' !h-8 font-mono !text-xs'}
+                                            value={ex.fcp_rate || ''}
+                                            onChange={(e) => updateStateException(rule.id, ex.id, { fcp_rate: e.target.value })}
+                                          />
+                                        </SllField>
+                                        <button
+                                          type="button"
+                                          onClick={() => removeStateException(rule.id, ex.id)}
+                                          className="mt-5 inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                                        >
+                                          <Trash2 size={14} />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {advSubTab === 'ipi' && (
+                          <div className="grid gap-3 sm:grid-cols-3">
+                            <SllField label="CST IPI">
+                              <select
+                                className={sllFieldCls}
+                                value={rule.ipi_cst || '53'}
+                                onChange={(e) => updateRule(rule.id, { ipi_cst: e.target.value })}
+                              >
+                                <option value="53">53 — Saída não-tributada (Padrão varejo)</option>
+                                <option value="50">50 — Saída tributada</option>
+                                <option value="51">51 — Saída tributada com alíquota zero</option>
+                                <option value="52">52 — Saída isenta</option>
+                                <option value="55">55 — Saída com suspensão (Exportação)</option>
+                                <option value="99">99 — Outras saídas</option>
+                                <option value="49">49 — Outras entradas (Devolução)</option>
+                              </select>
+                            </SllField>
+                            <SllField label="Alíquota IPI (%)">
+                              <input
+                                className={sllFieldCls + ' font-mono'}
+                                placeholder="0.00"
+                                value={rule.ipi_rate || ''}
+                                onChange={(e) => updateRule(rule.id, { ipi_rate: e.target.value })}
+                              />
+                            </SllField>
+                            <SllField label="Código Enquadramento Legal">
+                              <input
+                                className={sllFieldCls + ' font-mono'}
+                                placeholder="999"
+                                maxLength={3}
+                                value={rule.ipi_enquadramento || '999'}
+                                onChange={(e) => updateRule(rule.id, { ipi_enquadramento: digits(e.target.value, 3) })}
+                              />
+                            </SllField>
+                          </div>
+                        )}
+
+                        {advSubTab === 'pis_cofins' && (
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <SllField label="CST PIS">
+                              <select
+                                className={sllFieldCls}
+                                value={rule.pis_cst || '49'}
+                                onChange={(e) => updateRule(rule.id, { pis_cst: e.target.value })}
+                              >
+                                <option value="49">49 — Outras Operações (Simples)</option>
+                                <option value="01">01 — Tributável (Presumido/Real)</option>
+                                <option value="06">06 — Alíquota Zero</option>
+                                <option value="07">07 — Isenta da Contribuição</option>
+                                <option value="08">08 — Sem Incidência</option>
+                                <option value="99">99 — Outras Operações</option>
+                              </select>
+                            </SllField>
+                            <SllField label="Alíquota PIS (%)">
+                              <input
+                                className={sllFieldCls + ' font-mono'}
+                                placeholder="0.65"
+                                value={rule.pis_rate || ''}
+                                onChange={(e) => updateRule(rule.id, { pis_rate: e.target.value })}
+                              />
+                            </SllField>
+                            <SllField label="CST COFINS">
+                              <select
+                                className={sllFieldCls}
+                                value={rule.cofins_cst || '49'}
+                                onChange={(e) => updateRule(rule.id, { cofins_cst: e.target.value })}
+                              >
+                                <option value="49">49 — Outras Operações (Simples)</option>
+                                <option value="01">01 — Tributável (Presumido/Real)</option>
+                                <option value="06">06 — Alíquota Zero</option>
+                                <option value="07">07 — Isenta da Contribuição</option>
+                                <option value="08">08 — Sem Incidência</option>
+                                <option value="99">99 — Outras Operações</option>
+                              </select>
+                            </SllField>
+                            <SllField label="Alíquota COFINS (%)">
+                              <input
+                                className={sllFieldCls + ' font-mono'}
+                                placeholder="3.00"
+                                value={rule.cofins_rate || ''}
+                                onChange={(e) => updateRule(rule.id, { cofins_rate: e.target.value })}
+                              />
+                            </SllField>
+                          </div>
+                        )}
+
+                        {advSubTab === 'outros' && (
+                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                            <SllField label="Série específica (opcional)">
+                              <input
+                                className={sllFieldCls + ' font-mono'}
+                                placeholder="Usa padrão"
+                                maxLength={3}
+                                value={rule.serie_override || ''}
+                                onChange={(e) => updateRule(rule.id, { serie_override: digits(e.target.value, 3) })}
+                              />
+                            </SllField>
+                            <SllField label="Indicador de Presença específico">
+                              <select
+                                className={sllFieldCls}
+                                value={rule.presence_override || ''}
+                                onChange={(e) => updateRule(rule.id, { presence_override: e.target.value })}
+                              >
+                                <option value="">Usar padrão da loja</option>
+                                {PRESENCE_OPTIONS.map((o) => (
+                                  <option key={o.value} value={o.value}>{o.label}</option>
+                                ))}
+                              </select>
+                            </SllField>
+                            <SllField label="CFOP Exterior (Exportação)">
+                              <input
+                                className={sllFieldCls + ' font-mono'}
+                                placeholder="7102"
+                                maxLength={4}
+                                value={rule.cfop_export || ''}
+                                onChange={(e) => updateRule(rule.id, { cfop_export: digits(e.target.value, 4) })}
+                              />
+                            </SllField>
+                            <SllField label="Alíquota ISSQN (%) — Serviços">
+                              <input
+                                className={sllFieldCls + ' font-mono'}
+                                placeholder="0.00"
+                                value={rule.issqn_rate || ''}
+                                onChange={(e) => updateRule(rule.id, { issqn_rate: e.target.value })}
+                              />
+                            </SllField>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
 

@@ -397,50 +397,81 @@ export async function listInutilizadas(storeId: string): Promise<NfInutilizada[]
   return (data ?? []) as NfInutilizada[];
 }
 
+export interface StateTaxException {
+  id: string;
+  ufs: string; // Ex: "PR" ou "SP, RJ, MG" ou "EX"
+  ncm_filter?: string; // Opcional: aplica só a um NCM/prefixo
+  cfop: string;
+  csosn_cst: string;
+  icms_rate: string;
+  icms_reduction?: string;
+  mva_st?: string;
+  icms_st_rate?: string;
+  fcp_rate?: string;
+}
+
 export interface OperationRule {
   id: string;
   name: string;
   type: 'saida' | 'entrada';
+  serie_override?: string;
+  presence_override?: string;
   cfop_internal: string;
   cfop_interstate: string;
+  cfop_export?: string;
   csosn: string;
   consumer_final?: boolean;
+  is_billed?: boolean; // Faturada (gera contas a receber/pagar)
+  is_return?: boolean; // Operação de devolução (finNFe=4)
   icms_rate?: string;
+  icms_credit_rate?: string; // % Aproveitamento crédito Simples (CSOSN 101)
+  // Tributação Avançada (100% cobertura: Presumido, Real, Indústria, ST)
+  ipi_cst?: string;
+  ipi_rate?: string;
+  ipi_enquadramento?: string;
+  pis_cst?: string;
+  pis_rate?: string;
+  cofins_cst?: string;
+  cofins_rate?: string;
+  issqn_rate?: string;
+  state_exceptions?: StateTaxException[];
   is_default_sale?: boolean;
   is_default_return?: boolean;
   active: boolean;
 }
 
-export interface NfSettingsFull extends NfSettings {
-  nfce_enabled: boolean;
-  nfce_serie: number;
-  nfce_next_number: number;
-  nfce_csc_id: string | null;
-  nfce_csc_token: string | null;
-  default_cfop_interstate: string;
-  default_csosn: string;
-  presence_indicator: string;
-  operation_rules: OperationRule[];
-  complementary_info: string | null;
-  print_format: 'a4' | 'a4_simplificado';
-  pdv_print_format: '80mm' | '58mm' | '76mm' | '100x150mm' | 'custom';
-  pdv_custom_mm?: number;
-  fisco_info?: string | null;
-  show_logo_danfe: boolean;
-  show_sku_danfe: boolean;
-  auto_send_email: boolean;
-  auto_send_whatsapp: boolean;
-  auto_emit_on_paid: boolean;
-}
-
 export const OPERATION_PRESETS: Omit<OperationRule, 'id'>[] = [
   {
-    name: 'Venda de mercadoria (Padrão)',
+    name: 'Venda de mercadoria (Simples Nacional)',
     type: 'saida',
     cfop_internal: '5102',
     cfop_interstate: '6102',
+    cfop_export: '7102',
     csosn: '102',
+    consumer_final: true,
+    is_billed: true,
+    is_return: false,
+    ipi_cst: '53',
+    pis_cst: '49',
+    cofins_cst: '49',
     is_default_sale: true,
+    active: true,
+  },
+  {
+    name: 'Venda Tributada Integral (Lucro Presumido / Real)',
+    type: 'saida',
+    cfop_internal: '5102',
+    cfop_interstate: '6102',
+    csosn: '00',
+    consumer_final: true,
+    is_billed: true,
+    is_return: false,
+    icms_rate: '18',
+    ipi_cst: '53',
+    pis_cst: '01',
+    pis_rate: '0.65',
+    cofins_cst: '01',
+    cofins_rate: '3.00',
     active: true,
   },
   {
@@ -449,23 +480,62 @@ export const OPERATION_PRESETS: Omit<OperationRule, 'id'>[] = [
     cfop_internal: '5405',
     cfop_interstate: '6404',
     csosn: '500',
+    consumer_final: true,
+    is_billed: true,
+    is_return: false,
+    ipi_cst: '53',
+    pis_cst: '49',
+    cofins_cst: '49',
     active: true,
   },
   {
-    name: 'Devolução / Troca de cliente',
+    name: 'Venda para Revenda / Contribuinte CNPJ (B2B)',
+    type: 'saida',
+    cfop_internal: '5102',
+    cfop_interstate: '6102',
+    csosn: '101',
+    consumer_final: false,
+    is_billed: true,
+    is_return: false,
+    icms_credit_rate: '2.80',
+    active: true,
+  },
+  {
+    name: 'Devolução / Troca de Cliente',
     type: 'entrada',
     cfop_internal: '1202',
     cfop_interstate: '2202',
     csosn: '102',
+    consumer_final: true,
+    is_billed: false,
+    is_return: true,
     is_default_return: true,
     active: true,
   },
   {
-    name: 'Simples remessa / Brinde / Amostra',
+    name: 'Simples Remessa / Brinde / Bonificação',
     type: 'saida',
     cfop_internal: '5910',
     cfop_interstate: '6910',
     csosn: '400',
+    consumer_final: true,
+    is_billed: false,
+    is_return: false,
+    active: true,
+  },
+  {
+    name: 'Venda para Exterior (Exportação)',
+    type: 'saida',
+    cfop_internal: '7102',
+    cfop_interstate: '7102',
+    cfop_export: '7102',
+    csosn: '300',
+    consumer_final: true,
+    is_billed: true,
+    is_return: false,
+    ipi_cst: '55',
+    pis_cst: '08',
+    cofins_cst: '08',
     active: true,
   },
 ];
@@ -547,4 +617,5 @@ export async function listCartasCorrecao(storeId: string): Promise<NfCartaCorrec
   if (e2) throw new Error(e2.message);
   return (evs ?? []).map((ev: any) => ({ ...ev, nota: map.get(ev.nota_id) ?? null }));
 }
+
 
