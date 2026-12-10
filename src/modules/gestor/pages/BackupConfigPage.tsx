@@ -542,7 +542,7 @@ export default function BackupConfigPage() {
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {BACKUP_DESTINATIONS.map((dest) => {
             const cfg = form.destinations[dest.key];
             const isConnected = Boolean(cfg?.active);
@@ -566,10 +566,13 @@ export default function BackupConfigPage() {
                 )}
               >
                 <div>
-                  <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="mb-3 flex items-center justify-between gap-2">                  {dest.logo ? (
+                    <img src={dest.logo} alt={dest.name} className="h-11 w-11 rounded-xl object-contain" />
+                  ) : (
                     <div className={cn('flex h-11 w-11 items-center justify-center rounded-xl text-sm font-black tracking-tight', dest.accentBg, dest.accentText)}>
                       {dest.initials}
                     </div>
+                  )}
                     {isConnected ? (
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
                         <CheckCircle2 size={11} /> Ativo

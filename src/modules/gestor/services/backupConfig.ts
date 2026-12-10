@@ -47,6 +47,7 @@ export interface BackupHistoryItem {
 
 export interface BackupDestinationMeta {
   key: string;
+  logo?: string;
   name: string;
   tagline: string;
   badge: string;
@@ -72,19 +73,8 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
     accentBg: 'bg-sky-100 dark:bg-sky-950/60',
     accentText: 'text-sky-700 dark:text-sky-300',
     initials: 'SLL',
+    logo: '/assets/platforms/drive-sllhubcloud.png',
     isNative: true,
-  },
-  {
-    key: 'local_folder',
-    name: 'Computador / HD Externo / Rede',
-    tagline: 'Grava no PC ou HD externo. Se o PC estiver desligado no horário agendado, salva assim que você abrir o sistema.',
-    badge: 'Local / Servidor',
-    accentBg: 'bg-slate-200 dark:bg-slate-800',
-    accentText: 'text-slate-800 dark:text-slate-200',
-    initials: 'HD',
-    folderLabel: 'Nome ou caminho de referência da pasta',
-    folderPlaceholder: 'Ex.: Backups-SLL (HD Externo)',
-    isLocalFolder: true,
   },
   {
     key: 'google_drive',
@@ -94,6 +84,7 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
     accentBg: 'bg-emerald-100 dark:bg-emerald-950/60',
     accentText: 'text-emerald-700 dark:text-emerald-300',
     initials: 'GD',
+    logo: '/assets/platforms/drive-google.png',
     folderLabel: 'Pasta de destino no Google Drive',
     folderPlaceholder: 'SLL Hub Backups',
     needsToken: false,
@@ -107,23 +98,11 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
     accentBg: 'bg-indigo-100 dark:bg-indigo-950/60',
     accentText: 'text-indigo-700 dark:text-indigo-300',
     initials: 'DB',
+    logo: '/assets/platforms/drive-dropbox.png',
     folderLabel: 'Pasta no Dropbox (começando com /)',
     folderPlaceholder: '/SLL Hub Backups',
     needsToken: false,
     tokenHelp: 'Clique em "Conectar com Dropbox" para autorizar sua conta com 1 clique (renovação automática).',
-  },
-  {
-    key: 'onedrive',
-    name: 'Microsoft OneDrive',
-    tagline: 'Envia o arquivo de backup para a sua pasta do OneDrive pessoal ou corporativo.',
-    badge: 'Microsoft 365',
-    accentBg: 'bg-cyan-100 dark:bg-cyan-950/60',
-    accentText: 'text-cyan-700 dark:text-cyan-300',
-    initials: 'OD',
-    folderLabel: 'Pasta no OneDrive',
-    folderPlaceholder: 'SLL Hub Backups',
-    needsToken: false,
-    tokenHelp: 'Clique em "Conectar com OneDrive" para autorizar sua conta Microsoft com 1 clique (renovação automática).',
   },
   {
     key: 's3_custom',
@@ -169,10 +148,8 @@ export const EMPTY_BACKUP_SETTINGS: Omit<BackupSettings, 'store_id'> = {
   included_modules: { ...DEFAULT_BACKUP_MODULES },
   destinations: {
     sll_cloud: { active: true },
-    local_folder: { active: false, folder: 'Downloads / Pasta Local' },
     google_drive: { active: false, folder: 'SLL Hub Backups' },
     dropbox: { active: false, folder: '/SLL Hub Backups' },
-    onedrive: { active: false, folder: 'SLL Hub Backups' },
     s3_custom: { active: false, bucket: '', endpoint: '' },
   },
   last_backup_at: null,
@@ -524,7 +501,7 @@ export async function runManualBackup(
     activeDests.push('Nuvem SLL');
   }
 
-  for (const key of ['google_drive', 'dropbox', 'onedrive', 's3_custom']) {
+  for (const key of ['google_drive', 'dropbox', 's3_custom']) {
     const cfg = settings.destinations[key];
     if (cfg?.active) {
       const res = await dispatchBackupToCloud(key, cfg, fileName, jsonStr, storeId);
