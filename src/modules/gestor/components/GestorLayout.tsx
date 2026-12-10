@@ -68,7 +68,7 @@ const GROUPS: Group[] = [
       { label: 'PDV', to: `${BASE}/config-pdv` },
       { label: 'Status dos pedidos', to: `${BASE}/config-status` },
       { label: 'Notas fiscais' },
-      { label: 'Certificado digital' },
+      { label: 'Certificado digital', to: ${BASE}/config-certificado },
       { label: 'Etiquetas', to: `${BASE}/config-etiquetas` },
       { label: 'Logística', to: `${BASE}/config-logistica` },
       { label: 'Suprimentos' },
