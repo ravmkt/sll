@@ -659,8 +659,11 @@ export async function startGoogleDriveOAuth(): Promise<void> {
   const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
     body: { action: 'google_oauth_config' },
   });
-  if (error || !data?.client_id) {
-    throw new Error('Configure GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET no Supabase antes de conectar o Google Drive.');
+  if (error) {
+    throw new Error(`Falha ao chamar gestor-cloud-backup: ${error.message}`);
+  }
+  if (!data?.client_id) {
+    throw new Error('GOOGLE_CLIENT_ID vazio na Edge Function. Verifique os secrets no Supabase.');
   }
   const redirectUri = `${window.location.origin}/dashboard/modules/gestor/config-backup`;
   const params = new URLSearchParams({
@@ -689,4 +692,5 @@ export async function finishGoogleDriveOAuth(code: string): Promise<{ access_tok
     email: data.email || '',
   };
 }
+
 
