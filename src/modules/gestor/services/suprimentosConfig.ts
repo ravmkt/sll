@@ -233,20 +233,20 @@ export async function removeRecipeItem(storeId: string, recipeId: string): Promi
 
 // ---------- Regras Sob Demanda (Make-to-Order) ----------
 
-export async function listMtoRules(storeId: string) {
+export async function listMtoRules(storeId: string): Promise<Record<string, MtoProductRule>> {
   const { data, error } = await sb.from('gestor_mto_products').select('*').eq('store_id', storeId);
   if (error) throw new Error(error.message);
-  const map = new Map<string, MtoProductRule>();
+  const out: Record<string, MtoProductRule> = {};
   for (const r of (data || []) as any[]) {
-    map.set(r.product_id, {
+    out[r.product_id] = {
       store_id: r.store_id,
       product_id: r.product_id,
       enabled: Boolean(r.enabled),
       auto_deduct_on_sale: Boolean(r.auto_deduct_on_sale),
       safety_buffer_units: Number(r.safety_buffer_units ?? 0),
-    });
+    };
   }
-  return map;
+  return out;
 }
 
 export async function saveMtoRule(
@@ -375,5 +375,6 @@ export async function produceVariantUnits(
   });
   if (error) throw new Error(error.message);
 }
+
 
 

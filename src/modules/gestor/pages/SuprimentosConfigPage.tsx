@@ -37,7 +37,7 @@ export default function SuprimentosConfigPage() {
   const [supplies, setSupplies] = useState<SupplyItem[]>([]);
   const [products, setProducts] = useState<GProduct[]>([]);
   const [recipes, setRecipes] = useState<RecipeItem[]>([]);
-  const [mtoRules, setMtoRules] = useState>(new Map());
+  const [mtoRules, setMtoRules] = useState<Record<string, MtoProductRule>>({});
 
   // Aba 1: Insumos
   const [searchSupply, setSearchSupply] = useState('');
@@ -158,7 +158,7 @@ export default function SuprimentosConfigPage() {
   );
 
   const currentMto = useMemo(
-    () => mtoRules.get(selectedProductId) || {
+    () => (selectedProductId ? mtoRules[selectedProductId] : undefined) || {
       store_id: storeId || '',
       product_id: selectedProductId,
       enabled: false,
@@ -1301,3 +1301,4 @@ export default function SuprimentosConfigPage() {
     </div>
   );
 }
+
