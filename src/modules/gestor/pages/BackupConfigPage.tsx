@@ -559,10 +559,10 @@ export default function BackupConfigPage() {
                 type="button"
                 onClick={() => openDestinationModal(dest)}
                 className={cn(
-                  'group flex cursor-pointer flex-col items-center justify-between gap-3 rounded-2xl border p-5 text-center transition hover:shadow-md',
+                  'group flex cursor-pointer flex-col items-center justify-between gap-3 rounded-2xl border bg-white p-5 text-center transition hover:shadow-md dark:bg-slate-900',
                   isConnected
-                    ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-700/60 dark:bg-emerald-950/20'
-                    : 'border-slate-200 bg-[color:var(--sll-b-bg-0)] hover:border-[color:var(--sll-b-brand)] dark:border-slate-700',
+                    ? 'border-emerald-400 dark:border-emerald-600'
+                    : 'border-slate-200 hover:border-[color:var(--sll-b-brand)] dark:border-slate-700',
                 )}
               >
                 <div className="flex h-20 w-full items-center justify-center">
@@ -584,10 +584,7 @@ export default function BackupConfigPage() {
                 )}
 
                 <div>
-                  <h3 className="text-sm font-extrabold text-slate-800 group-hover:text-[color:var(--sll-b-brand)] dark:text-white">
-                    {dest.name}
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                  <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                     {dest.tagline}
                   </p>
                   {isConnected && subtitleFolder && (
