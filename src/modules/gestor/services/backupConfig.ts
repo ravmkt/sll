@@ -680,10 +680,10 @@ export async function startGoogleDriveOAuth(): Promise<void> {
   window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
 }
 
-export async function finishGoogleDriveOAuth(code: string): Promise<{ access_token: string; refresh_token: string; email: string }> {
+export async function finishGoogleDriveOAuth(code: string, storeId?: string): Promise<{ access_token: string; refresh_token: string; email: string }> {
   const redirectUri = `${window.location.origin}/dashboard/modules/gestor/config-backup`;
   const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
-    body: { action: 'google_oauth_exchange', code, redirect_uri: redirectUri },
+    body: { action: 'google_oauth_exchange', code, redirect_uri: redirectUri, store_id: storeId || undefined },
   });
   if (error || data?.error || !data?.access_token) {
     throw new Error(data?.error || error?.message || 'Não foi possível concluir a conexão com o Google Drive.');

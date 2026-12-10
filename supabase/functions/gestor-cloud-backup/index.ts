@@ -279,6 +279,32 @@ serve(async (req) => {
       let validToken = token;
       if (refreshToken) {
         validToken = await refreshGoogleAccessToken(refreshToken);
+        // Persiste o access_token renovado (service role) para auditoria e diagnostico
+        if (validToken && validToken !== token && store_id) {
+          try {
+            const sbUrl = Deno.env.get('SUPABASE_URL') || '';
+            const sbKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+            if (sbUrl && sbKey) {
+              const admin = createClient(sbUrl, sbKey);
+              const { data: row } = await admin
+                .from('gestor_backup_settings')
+                .select('destinations')
+                .eq('store_id', store_id)
+                .maybeSingle();
+              if (row?.destinations?.google_drive) {
+                const nextDests = {
+                  ...row.destinations,
+                  google_drive: {
+                    ...row.destinations.google_drive,
+                    access_token: validToken,
+                    updated_at: new Date().toISOString(),
+                  },
+                };
+                await admin.from('gestor_backup_settings').update({ destinations: nextDests }).eq('store_id', store_id);
+              }
+            }
+          } catch { /* persistencia do token renovado nunca bloqueia o upload */ }
+        }
       }
       if (!validToken) {
         throw new Error('Conta Google Drive não conectada ou token ausente. Clique em "Reconectar / Trocar conta Google".');

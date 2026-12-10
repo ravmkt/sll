@@ -104,7 +104,7 @@ export default function BackupConfigPage() {
     setOauthStatus('connecting');
     void (async () => {
       try {
-        const tokens = await finishGoogleDriveOAuth(code);
+        const tokens = await finishGoogleDriveOAuth(code, storeId);
         // Le o estado mais recente do banco e faz merge apenas do destino google_drive
         const fresh = await getBackupSettings(storeId);
         const previous = fresh.destinations.google_drive || {};
