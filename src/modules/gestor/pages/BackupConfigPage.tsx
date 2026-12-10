@@ -565,11 +565,13 @@ export default function BackupConfigPage() {
                     : 'border-slate-200 bg-[color:var(--sll-b-bg-0)] hover:border-[color:var(--sll-b-brand)] dark:border-slate-700',
                 )}
               >
-                <img
-                  src={dest.logo}
-                  alt={dest.name}
-                  className="h-16 w-16 object-contain transition group-hover:scale-105"
-                />
+                <div className="flex h-20 w-full items-center justify-center">
+                  <img
+                    src={dest.logo}
+                    alt={dest.name}
+                    className="max-h-20 w-full object-contain transition group-hover:scale-105"
+                  />
+                </div>
 
                 {isConnected ? (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
