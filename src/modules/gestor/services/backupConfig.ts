@@ -68,7 +68,7 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
   {
     key: 'sll_cloud',
     name: 'Nuvem SLL (Restauração Rápida)',
-    tagline: 'Mantém os pontos de restauração salvos na lista abaixo para restaurar com 1 clique. Consome espaço do seu plano.',
+    tagline: 'Pontos de restauração com 1 clique. Consome espaço do seu plano.',
     badge: 'Nativo · 1 Clique',
     accentBg: 'bg-sky-100 dark:bg-sky-950/60',
     accentText: 'text-sky-700 dark:text-sky-300',
@@ -79,7 +79,7 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
   {
     key: 'google_drive',
     name: 'Google Drive',
-    tagline: 'Envia o arquivo JSON do backup direto para a sua conta Google Drive.',
+    tagline: 'Backup automático na sua conta Google Drive.',
     badge: 'Google Cloud',
     accentBg: 'bg-emerald-100 dark:bg-emerald-950/60',
     accentText: 'text-emerald-700 dark:text-emerald-300',
@@ -93,7 +93,7 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
   {
     key: 'dropbox',
     name: 'Dropbox',
-    tagline: 'Faz upload automático do backup para uma pasta na sua conta Dropbox.',
+    tagline: 'Backup automático na sua conta Dropbox.',
     badge: 'Dropbox API',
     accentBg: 'bg-indigo-100 dark:bg-indigo-950/60',
     accentText: 'text-indigo-700 dark:text-indigo-300',
@@ -107,7 +107,7 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
   {
     key: 's3_custom',
     name: 'Servidor Próprio / Webhook / S3',
-    tagline: 'Envia o JSON do backup via HTTP POST (Webhook) para o servidor da loja, NAS ou API própria.',
+    tagline: 'Envia o backup ao seu servidor, NAS ou webhook.',
     badge: 'Servidor / NAS',
     accentBg: 'bg-amber-100 dark:bg-amber-950/60',
     accentText: 'text-amber-800 dark:text-amber-300',

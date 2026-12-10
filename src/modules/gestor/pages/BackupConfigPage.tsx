@@ -559,31 +559,29 @@ export default function BackupConfigPage() {
                 type="button"
                 onClick={() => openDestinationModal(dest)}
                 className={cn(
-                  'group flex cursor-pointer flex-col justify-between rounded-2xl border p-4 text-left transition hover:shadow-md',
+                  'group flex cursor-pointer flex-col items-center justify-between gap-3 rounded-2xl border p-5 text-center transition hover:shadow-md',
                   isConnected
                     ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-700/60 dark:bg-emerald-950/20'
                     : 'border-slate-200 bg-[color:var(--sll-b-bg-0)] hover:border-[color:var(--sll-b-brand)] dark:border-slate-700',
                 )}
               >
-                <div>
-                  <div className="mb-3 flex items-center justify-between gap-2">                  {dest.logo ? (
-                    <img src={dest.logo} alt={dest.name} className="h-11 w-11 rounded-xl object-contain" />
-                  ) : (
-                    <div className={cn('flex h-11 w-11 items-center justify-center rounded-xl text-sm font-black tracking-tight', dest.accentBg, dest.accentText)}>
-                      {dest.initials}
-                    </div>
-                  )}
-                    {isConnected ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
-                        <CheckCircle2 size={11} /> Ativo
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                        {dest.badge}
-                      </span>
-                    )}
-                  </div>
+                <img
+                  src={dest.logo}
+                  alt={dest.name}
+                  className="h-16 w-16 object-contain transition group-hover:scale-105"
+                />
 
+                {isConnected ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
+                    <CheckCircle2 size={11} /> Ativo
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                    {dest.badge}
+                  </span>
+                )}
+
+                <div>
                   <h3 className="text-sm font-extrabold text-slate-800 group-hover:text-[color:var(--sll-b-brand)] dark:text-white">
                     {dest.name}
                   </h3>
@@ -596,52 +594,9 @@ export default function BackupConfigPage() {
                     </p>
                   )}
                 </div>
-
-                <div className="mt-4 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs font-bold text-[color:var(--sll-b-brand)] dark:border-slate-800">
-                  <Plug size={13} />
-                  <span>{isConnected ? 'Configurar / Testar destino' : 'Ativar este destino'}</span>
-                </div>
               </button>
             );
           })}
-        </div>
-      </section>
-
-      {/* ==================== HISTÓRICO DE BACKUPS RECENTES ==================== */}
-      {history.length > 0 && (
-        <section className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
-          <div className="flex items-center gap-2">
-            <History size={17} className="text-[color:var(--sll-b-brand)]" />
-            <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Histórico de Backups Realizados</h3>
-          </div>
-
-          <div className="space-y-2">
-            {history.map((h) => (
-              <div
-                key={h.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-2.5 text-xs dark:border-slate-700"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono font-bold text-slate-800 dark:text-white">{h.file_name}</span>
-                    <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                      {h.trigger_type === 'manual' ? 'Manual' : 'Agendado'}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-slate-500">
-                    {fmtDateTime(h.created_at)} · {h.records_count} registro(s) · {fmtBytes(h.size_bytes)} · Destino: {h.destination}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handleDownloadHistoryItem(h)}
-                  className={sllBtnGhost + ' !py-1.5 !text-xs'}
-                >
-                  <Download size={13} /> Baixar arquivo
-                </button>
-              </div>
-            ))}
           </div>
         </section>
       )}
