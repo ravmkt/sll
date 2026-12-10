@@ -51,3 +51,7 @@ verify_jwt = false
 
 [functions.gestor-asaas-sweeper]
 verify_jwt = false
+
+[functions.gestor-cloud-backup]
+verify_jwt = false
+
