@@ -25,6 +25,7 @@ import CertificadoConfigPage from './pages/CertificadoConfigPage';
 import NotasFiscaisConfigPage from './pages/NotasFiscaisConfigPage';
 import ContabilidadeConfigPage from './pages/ContabilidadeConfigPage';
 import SuprimentosConfigPage from './pages/SuprimentosConfigPage';
+import BackupConfigPage from './pages/BackupConfigPage';
 
 export default function GestorRoutes() {
   return (
@@ -56,6 +57,7 @@ export default function GestorRoutes() {
         <Route path="config-notas-fiscais" element={<NotasFiscaisConfigPage />} />
         <Route path="config-contabilidade" element={<ContabilidadeConfigPage />} />
         <Route path="config-suprimentos" element={<SuprimentosConfigPage />} />
+        <Route path="config-backup" element={<BackupConfigPage />} />
         <Route path="pdv" element={<PdvPage />} />
         {secaoRoutes}
         <Route path="*" element={<Navigate to="/dashboard/modules/gestor" replace />} />
@@ -63,6 +65,7 @@ export default function GestorRoutes() {
     </Routes>
   );
 }
+
 
 
 
