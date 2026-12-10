@@ -52,8 +52,8 @@ export interface BackupDestinationMeta {
   accentBg: string;
   accentText: string;
   initials: string;
-  folderLabel: string;
-  folderPlaceholder: string;
+  folderLabel?: string;
+  folderPlaceholder?: string;
   needsToken?: boolean;
   tokenLabel?: string;
   tokenHelp?: string;
@@ -65,26 +65,24 @@ export interface BackupDestinationMeta {
 export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
   {
     key: 'sll_cloud',
-    name: 'Nuvem SLL (Histórico)',
-    tagline: 'Salva o backup dentro da própria conta do SLL Hub para restauração com 1 clique.',
-    badge: 'Nativo · Inclusivo',
+    name: 'Nuvem SLL (Restauração Rápida)',
+    tagline: 'Mantém os pontos de restauração salvos na lista abaixo para restaurar com 1 clique. Consome espaço do seu plano.',
+    badge: 'Nativo · 1 Clique',
     accentBg: 'bg-sky-100 dark:bg-sky-950/60',
     accentText: 'text-sky-700 dark:text-sky-300',
     initials: 'SLL',
-    folderLabel: 'Identificação do Armazenamento',
-    folderPlaceholder: '/backups-sll',
     isNative: true,
   },
   {
     key: 'local_folder',
     name: 'Computador / HD Externo / Rede',
-    tagline: 'Grava o arquivo direto em uma pasta do seu PC, HD externo ou servidor local da loja.',
+    tagline: 'Grava no PC ou HD externo. Se o PC estiver desligado no horário agendado, salva assim que você abrir o sistema.',
     badge: 'Local / Servidor',
     accentBg: 'bg-slate-200 dark:bg-slate-800',
     accentText: 'text-slate-800 dark:text-slate-200',
     initials: 'HD',
-    folderLabel: 'Caminho de referência (ex: D:\\Backups-SLL ou \\\\Servidor\\Backup)',
-    folderPlaceholder: 'D:\\Backups-SLL',
+    folderLabel: 'Nome ou caminho de referência da pasta',
+    folderPlaceholder: 'Ex.: Backups-SLL (HD Externo)',
     isLocalFolder: true,
   },
   {
@@ -172,7 +170,7 @@ export const EMPTY_BACKUP_SETTINGS: Omit<BackupSettings, 'store_id'> = {
   retention_count: 10,
   included_modules: { ...DEFAULT_BACKUP_MODULES },
   destinations: {
-    sll_cloud: { active: true, folder: '/backups-sll' },
+    sll_cloud: { active: true },
     local_folder: { active: true, folder: 'Downloads / Pasta Local' },
     google_drive: { active: false, folder: 'SLL Hub Backups' },
     dropbox: { active: false, folder: '/SLL Hub Backups' },
@@ -191,6 +189,49 @@ export function fmtBytes(bytes: number | null | undefined): string {
   if (b < 1024) return `${b} B`;
   if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
   return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/** Busca paginada para garantir que lojas com mais de 1.000 produtos/variações/clientes tenham 100% dos registros no backup. */
+async function fetchAllRows(table: string, storeId: string, orderCol?: string): Promise<any[]> {
+  const out: any[] = [];
+  for (let from = 0; ; from += 1000) {
+    let q = sb.from(table).select('*').eq('store_id', storeId).range(from, from + 999);
+    if (orderCol) q = q.order(orderCol, { ascending: false });
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);
+    if (!data || data.length === 0) break;
+    out.push(...data);
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
+/** Verifica se existe um backup agendado vencido (ex: agendado para domingo e o usuário ligou o PC na segunda). */
+export function isScheduledBackupOverdue(s: Omit<BackupSettings, 'store_id'>): boolean {
+  if (!s.enabled) return false;
+  const now = new Date();
+  const [hh, mm] = (s.schedule_time || '03:00').split(':').map((n) => Number(n) || 0);
+
+  const scheduledToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+  let targetSlot = new Date(scheduledToday);
+
+  if (s.frequency === 'diario') {
+    if (now < scheduledToday) targetSlot.setDate(targetSlot.getDate() - 1);
+  } else if (s.frequency === 'semanal') {
+    const diffDays = (now.getDay() - s.weekday + 7) % 7;
+    targetSlot.setDate(targetSlot.getDate() - diffDays);
+    if (diffDays === 0 && now < scheduledToday) {
+      targetSlot.setDate(targetSlot.getDate() - 7);
+    }
+  } else if (s.frequency === 'mensal') {
+    targetSlot = new Date(now.getFullYear(), now.getMonth(), Math.min(28, Math.max(1, s.monthday)), hh, mm, 0);
+    if (now < targetSlot) {
+      targetSlot = new Date(now.getFullYear(), now.getMonth() - 1, Math.min(28, Math.max(1, s.monthday)), hh, mm, 0);
+    }
+  }
+
+  if (!s.last_backup_at) return now >= targetSlot;
+  return new Date(s.last_backup_at).getTime() < targetSlot.getTime();
 }
 
 export async function getBackupSettings(storeId: string): Promise<BackupSettings> {
@@ -247,7 +288,7 @@ export async function listBackupHistory(storeId: string): Promise<BackupHistoryI
     .select('id, store_id, trigger_type, status, destination, file_name, size_bytes, records_count, modules_summary, created_at')
     .eq('store_id', storeId)
     .order('created_at', { ascending: false })
-    .limit(25);
+    .limit(30);
   if (error) throw new Error(error.message);
   return ((data || []) as any[]).map((r) => ({
     ...r,
@@ -267,12 +308,47 @@ export async function getBackupSnapshot(historyId: string): Promise<any> {
   return data;
 }
 
-// Referência em memória da pasta local escolhida pelo usuário (HD externo / rede / PC)
-let localDirectoryHandle: any = null;
+/** Recalcula o espaço total ocupado pelos backups na Nuvem SLL e atualiza o consumo do plano da loja. */
+async function syncBackupStorageUsage(storeId: string, retentionCount: number): Promise<number> {
+  const { data: allHist } = await sb
+    .from('gestor_backup_history')
+    .select('id, size_bytes, snapshot_data')
+    .eq('store_id', storeId)
+    .order('created_at', { ascending: false });
 
-export function hasSelectedLocalDirectory(): boolean {
-  return Boolean(localDirectoryHandle);
+  const list = (allHist || []) as any[];
+  // Aplica retenção: apaga snapshots excedentes além do limite configurado para liberar espaço do plano
+  if (list.length > retentionCount) {
+    const toDeleteIds = list.slice(retentionCount).map((x) => x.id);
+    await sb.from('gestor_backup_history').delete().in('id', toDeleteIds);
+  }
+
+  const kept = list.slice(0, retentionCount);
+  const totalBackupBytes = kept.reduce(
+    (acc, item) => acc + (item.snapshot_data ? Number(item.size_bytes || 0) : 0),
+    0,
+  );
+
+  // Atualiza storage_used_bytes somando o uso atual de mídia/builder se existir
+  try {
+    const { data: st } = await sb
+      .from('stores')
+      .select('builder_storage_bytes')
+      .eq('id', storeId)
+      .maybeSingle();
+    const baseBytes = Number(st?.builder_storage_bytes || 0);
+    await sb
+      .from('stores')
+      .update({ storage_used_bytes: baseBytes + totalBackupBytes })
+      .eq('id', storeId);
+  } catch {
+    /* segue sem bloquear */
+  }
+
+  return totalBackupBytes;
 }
+
+let localDirectoryHandle: any = null;
 
 export function getSelectedLocalDirectoryName(): string | null {
   return localDirectoryHandle?.name || null;
@@ -301,7 +377,6 @@ async function writeToLocalDirectoryIfSelected(fileName: string, jsonStr: string
   }
 }
 
-/** Dispara envio real do arquivo de backup para Google Drive, Dropbox, OneDrive ou Webhook/Servidor via Edge Function. */
 export async function dispatchBackupToCloud(
   destinationKey: string,
   config: DestinationConfig,
@@ -325,11 +400,11 @@ export async function dispatchBackupToCloud(
   return { ok: true, message: data?.message || 'Arquivo enviado com sucesso!' };
 }
 
-/** Executa coleta real dos dados do Gestor da loja, salva no histórico, envia às nuvens ativas e baixa/grava localmente. */
 export async function runManualBackup(
   storeId: string,
   settings: Omit<BackupSettings, 'store_id'>,
   downloadLocal = true,
+  triggerType: 'manual' | 'scheduled' = 'manual',
 ): Promise<{ item: BackupHistoryItem; cloudMessages: string[] }> {
   const inc = settings.included_modules;
   const tables: Record<string, any[]> = {};
@@ -337,14 +412,14 @@ export async function runManualBackup(
 
   if (inc.produtos) {
     try {
-      const [p, v] = await Promise.all([
-        sb.from('products').select('*').eq('store_id', storeId),
-        sb.from('product_variants').select('*').eq('store_id', storeId),
+      const [prods, vars] = await Promise.all([
+        fetchAllRows('products', storeId),
+        fetchAllRows('product_variants', storeId),
       ]);
-      tables.products = p.data || [];
-      tables.product_variants = v.data || [];
-      summary.produtos = tables.products.length;
-      summary.variacoes = tables.product_variants.length;
+      tables.products = prods;
+      tables.product_variants = vars;
+      summary.produtos = prods.length;
+      summary.variacoes = vars.length;
     } catch {
       tables.products = [];
       tables.product_variants = [];
@@ -353,9 +428,9 @@ export async function runManualBackup(
 
   if (inc.clientes) {
     try {
-      const c = await sb.from('customers').select('*').eq('store_id', storeId);
-      tables.customers = c.data || [];
-      summary.clientes = tables.customers.length;
+      const custs = await fetchAllRows('customers', storeId);
+      tables.customers = custs;
+      summary.clientes = custs.length;
     } catch {
       tables.customers = [];
     }
@@ -373,9 +448,9 @@ export async function runManualBackup(
 
   if (inc.pedidos) {
     try {
-      const o = await sb.from('orders').select('*').eq('store_id', storeId).order('created_at', { ascending: false }).limit(2000);
-      tables.orders = o.data || [];
-      summary.pedidos = tables.orders.length;
+      const orders = await fetchAllRows('orders', storeId, 'created_at');
+      tables.orders = orders;
+      summary.pedidos = orders.length;
     } catch {
       tables.orders = [];
     }
@@ -383,9 +458,9 @@ export async function runManualBackup(
 
   if (inc.notas_fiscais) {
     try {
-      const nf = await sb.from('gestor_nf_notas').select('*').eq('store_id', storeId).limit(2000);
-      tables.notas_fiscais = nf.data || [];
-      summary.notas_fiscais = tables.notas_fiscais.length;
+      const notas = await fetchAllRows('gestor_nf_notas', storeId);
+      tables.notas_fiscais = notas;
+      summary.notas_fiscais = notas.length;
     } catch {
       tables.notas_fiscais = [];
     }
@@ -394,12 +469,12 @@ export async function runManualBackup(
   if (inc.suprimentos) {
     try {
       const [sp, rc] = await Promise.all([
-        sb.from('gestor_supplies').select('*').eq('store_id', storeId),
-        sb.from('gestor_product_recipes').select('*').eq('store_id', storeId),
+        fetchAllRows('gestor_supplies', storeId),
+        fetchAllRows('gestor_product_recipes', storeId),
       ]);
-      tables.supplies = sp.data || [];
-      tables.recipes = rc.data || [];
-      summary.suprimentos = tables.supplies.length;
+      tables.supplies = sp;
+      tables.recipes = rc;
+      summary.suprimentos = sp.length;
     } catch {
       tables.supplies = [];
       tables.recipes = [];
@@ -443,12 +518,12 @@ export async function runManualBackup(
 
   const activeDests: string[] = [];
   const cloudMessages: string[] = [];
+  const saveOnSllCloud = settings.destinations.sll_cloud?.active !== false;
 
-  if (settings.destinations.sll_cloud?.active !== false) {
+  if (saveOnSllCloud) {
     activeDests.push('Nuvem SLL');
   }
 
-  // Envio para nuvens externas ativas (Google Drive, Dropbox, OneDrive, Servidor/Webhook)
   for (const key of ['google_drive', 'dropbox', 'onedrive', 's3_custom']) {
     const cfg = settings.destinations[key];
     if (cfg?.active) {
@@ -463,7 +538,6 @@ export async function runManualBackup(
     }
   }
 
-  // Grava na pasta local/HD externo escolhida ou faz download no computador
   if (settings.destinations.local_folder?.active || downloadLocal) {
     const writtenDirect = await writeToLocalDirectoryIfSelected(fileName, jsonStr);
     if (writtenDirect) {
@@ -488,14 +562,15 @@ export async function runManualBackup(
     .from('gestor_backup_history')
     .insert({
       store_id: storeId,
-      trigger_type: 'manual',
+      trigger_type: triggerType,
       status: 'completed',
       destination: destLabel,
       file_name: fileName,
       size_bytes: sizeBytes,
       records_count: totalRecords,
       modules_summary: summary,
-      snapshot_data: snapshot,
+      // Só armazena o snapshot no banco (consumindo plano) se Nuvem SLL estiver ativada
+      snapshot_data: saveOnSllCloud ? snapshot : null,
     })
     .select('id, store_id, trigger_type, status, destination, file_name, size_bytes, records_count, modules_summary, created_at')
     .single();
@@ -521,10 +596,11 @@ export async function runManualBackup(
     { onConflict: 'store_id' },
   );
 
+  await syncBackupStorageUsage(storeId, settings.retention_count || 10);
+
   return { item: histRow as BackupHistoryItem, cloudMessages };
 }
 
-/** Restaura dados a partir de um objeto snapshot validado. */
 export async function restoreBackupSnapshot(
   storeId: string,
   snapshot: any,

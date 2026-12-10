@@ -13,7 +13,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   BACKUP_DESTINATIONS, BACKUP_MODULES, DEFAULT_BACKUP_MODULES, EMPTY_BACKUP_SETTINGS,
-  dispatchBackupToCloud, fmtBytes, getBackupSettings, getBackupSnapshot,
+  dispatchBackupToCloud, fmtBytes, getBackupSettings, getBackupSnapshot, isScheduledBackupOverdue,
   getSelectedLocalDirectoryName, listBackupHistory, pickLocalBackupDirectory,
   restoreBackupSnapshot, runManualBackup, saveBackupSettings,
 } from '../services/backupConfig';
@@ -498,7 +498,7 @@ export default function BackupConfigPage() {
               dest.isLocalFolder && pickedFolderName
                 ? `Pasta vinculada: ${pickedFolderName}`
                 : cfg?.folder
-                  ? `Pasta: ${cfg.folder}`
+                  ? (dest.isNative ? "Salvo na lista visual abaixo" : `Pasta: ${cfg.folder}`)
                   : null;
 
             return (
@@ -657,7 +657,7 @@ export default function BackupConfigPage() {
               </div>
             )}
 
-            <SllField label={destModal.folderLabel}>
+            {destModal.folderLabel && (<SllField label={destModal.folderLabel}>
               <input
                 disabled={!canEdit}
                 className={sllFieldCls}
@@ -835,3 +835,4 @@ export default function BackupConfigPage() {
     </div>
   );
 }
+
