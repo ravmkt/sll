@@ -112,6 +112,7 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
     accentBg: 'bg-amber-100 dark:bg-amber-950/60',
     accentText: 'text-amber-800 dark:text-amber-300',
     initials: 'SRV',
+    logo: '/assets/platforms/drive-servidor.png',
     folderLabel: 'Pasta / Prefixo',
     folderPlaceholder: 'backups/gestor/',
     isWebhookOrS3: true,
