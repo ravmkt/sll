@@ -109,9 +109,8 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
     initials: 'DB',
     folderLabel: 'Pasta no Dropbox (começando com /)',
     folderPlaceholder: '/SLL Hub Backups',
-    needsToken: true,
-    tokenLabel: 'Generated Access Token (App Dropbox)',
-    tokenHelp: 'No Dropbox App Console (dropbox.com/developers), gere um token com permissão files.content.write.',
+    needsToken: false,
+    tokenHelp: 'Clique em "Conectar com Dropbox" para autorizar sua conta com 1 clique (renovação automática).',
   },
   {
     key: 'onedrive',
@@ -123,9 +122,8 @@ export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
     initials: 'OD',
     folderLabel: 'Pasta no OneDrive',
     folderPlaceholder: 'SLL Hub Backups',
-    needsToken: true,
-    tokenLabel: 'Access Token Microsoft Graph (Files.ReadWrite)',
-    tokenHelp: 'Token OAuth da Microsoft Graph API para gravação automática no OneDrive.',
+    needsToken: false,
+    tokenHelp: 'Clique em "Conectar com OneDrive" para autorizar sua conta Microsoft com 1 clique (renovação automática).',
   },
   {
     key: 's3_custom',
@@ -698,3 +696,62 @@ export async function finishGoogleDriveOAuth(code: string, storeId?: string): Pr
 
 
 
+
+export async function startDropboxOAuth(): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
+    body: { action: 'dropbox_oauth_config' },
+  });
+  if (error) throw new Error(`Falha ao chamar gestor-cloud-backup: ${error.message}`);
+  if (!data?.client_id) throw new Error('DROPBOX_CLIENT_ID vazio na Edge Function. Verifique os secrets no Supabase.');
+  const redirectUri = `${window.location.origin}/dashboard/modules/gestor/config-backup`;
+  const params = new URLSearchParams({
+    client_id: data.client_id,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    token_access_type: 'offline',
+    scope: 'files.content.write',
+    state: 'sll_dropbox_oauth',
+  });
+  window.location.href = `https://www.dropbox.com/oauth2/authorize?${params.toString()}`;
+}
+
+export async function startOneDriveOAuth(): Promise<void> {
+  const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
+    body: { action: 'onedrive_oauth_config' },
+  });
+  if (error) throw new Error(`Falha ao chamar gestor-cloud-backup: ${error.message}`);
+  if (!data?.client_id) throw new Error('MS_CLIENT_ID vazio na Edge Function. Verifique os secrets no Supabase.');
+  const redirectUri = `${window.location.origin}/dashboard/modules/gestor/config-backup`;
+  const params = new URLSearchParams({
+    client_id: data.client_id,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    response_mode: 'query',
+    prompt: 'select_account',
+    scope: 'Files.ReadWrite offline_access user.read',
+    state: 'sll_onedrive_oauth',
+  });
+  window.location.href = `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`;
+}
+
+export async function finishDropboxOAuth(code: string, storeId?: string): Promise<{ access_token: string; refresh_token: string; email: string }> {
+  const redirectUri = `${window.location.origin}/dashboard/modules/gestor/config-backup`;
+  const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
+    body: { action: 'dropbox_oauth_exchange', code, redirect_uri: redirectUri, store_id: storeId || undefined },
+  });
+  if (error || data?.error || !data?.access_token) {
+    throw new Error(data?.error || error?.message || 'Nao foi possivel concluir a conexao com o Dropbox.');
+  }
+  return { access_token: data.access_token, refresh_token: data.refresh_token || '', email: data.email || '' };
+}
+
+export async function finishOneDriveOAuth(code: string, storeId?: string): Promise<{ access_token: string; refresh_token: string; email: string }> {
+  const redirectUri = `${window.location.origin}/dashboard/modules/gestor/config-backup`;
+  const { data, error } = await supabase.functions.invoke('gestor-cloud-backup', {
+    body: { action: 'onedrive_oauth_exchange', code, redirect_uri: redirectUri, store_id: storeId || undefined },
+  });
+  if (error || data?.error || !data?.access_token) {
+    throw new Error(data?.error || error?.message || 'Nao foi possivel concluir a conexao com o OneDrive.');
+  }
+  return { access_token: data.access_token, refresh_token: data.refresh_token || '', email: data.email || '' };
+}

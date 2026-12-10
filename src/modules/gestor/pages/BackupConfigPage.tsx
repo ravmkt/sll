@@ -13,7 +13,8 @@ import { showError, showSuccess } from '@/utils/toast';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   BACKUP_DESTINATIONS, BACKUP_MODULES, DEFAULT_BACKUP_MODULES, EMPTY_BACKUP_SETTINGS,
-  dispatchBackupToCloud, finishGoogleDriveOAuth, fmtBytes, getBackupSettings, getBackupSnapshot, isScheduledBackupOverdue, startGoogleDriveOAuth,
+  dispatchBackupToCloud, finishDropboxOAuth, finishGoogleDriveOAuth, finishOneDriveOAuth, fmtBytes, getBackupSettings, getBackupSnapshot,
+  isScheduledBackupOverdue, startDropboxOAuth, startGoogleDriveOAuth, startOneDriveOAuth,
   getSelectedLocalDirectoryName, listBackupHistory, pickLocalBackupDirectory,
   restoreBackupSnapshot, runManualBackup, saveBackupSettings,
 } from '../services/backupConfig';
@@ -91,12 +92,18 @@ export default function BackupConfigPage() {
   useEffect(() => {
     if (!lojaLoading) void loadAll();
   }, [lojaLoading, loadAll]);
-  // OAuth Google Drive: consome o ?code= retornado pelo Google e persiste os tokens
+  // OAuth backup: consome o ?code= retornado (Google Drive, Dropbox ou OneDrive) e persiste os tokens
   useEffect(() => {
     if (lojaLoading || oauthHandledRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const code = params.get('code');
-    if (!code || params.get('state') !== 'sll_gdrive_oauth') return;
+    const providerMap: Record<string, 'google_drive' | 'dropbox' | 'onedrive'> = {
+      sll_gdrive_oauth: 'google_drive',
+      sll_dropbox_oauth: 'dropbox',
+      sll_onedrive_oauth: 'onedrive',
+    };
+    const provider = providerMap[params.get('state') || ''];
+    if (!code || !provider) return;
     if (!storeId) return; // espera o LojaContext resolver o store_id antes de persistir
     oauthHandledRef.current = true;
     // Limpa a URL na hora: evita reprocessar o mesmo code em refresh/F5
@@ -104,11 +111,15 @@ export default function BackupConfigPage() {
     setOauthStatus('connecting');
     void (async () => {
       try {
-        const tokens = await finishGoogleDriveOAuth(code, storeId);
-        // Le o estado mais recente do banco e faz merge apenas do destino google_drive
+        const tokens = provider === 'google_drive'
+          ? await finishGoogleDriveOAuth(code, storeId)
+          : provider === 'dropbox'
+            ? await finishDropboxOAuth(code, storeId)
+            : await finishOneDriveOAuth(code, storeId);
+        // Le o estado mais recente do banco e faz merge apenas do destino conectado
         const fresh = await getBackupSettings(storeId);
-        const previous = fresh.destinations.google_drive || {};
-        const gd = {
+        const previous = fresh.destinations[provider] || {};
+        const destCfg = {
           ...previous,
           active: true,
           access_token: tokens.access_token,
@@ -116,15 +127,16 @@ export default function BackupConfigPage() {
           account_email: tokens.email || previous.account_email || '',
           updated_at: new Date().toISOString(),
         };
-        const nextDestinations = { ...fresh.destinations, google_drive: gd };
+        const nextDestinations = { ...fresh.destinations, [provider]: destCfg };
         await saveBackupSettings(storeId, { ...fresh, destinations: nextDestinations });
         setForm((f) => ({ ...f, destinations: { ...f.destinations, ...nextDestinations } }));
-        setDestDraft((d) => ({ ...d, ...gd }));
+        setDestDraft((d) => ({ ...d, ...destCfg }));
         setOauthStatus('ok');
-        showSuccess(`Google Drive conectado${gd.account_email ? ` (${gd.account_email})` : ''}! Tokens salvos com renovacao automatica.`);
+        const label = provider === 'google_drive' ? 'Google Drive' : provider === 'dropbox' ? 'Dropbox' : 'OneDrive';
+        showSuccess(`${label} conectado${destCfg.account_email ? ` (${destCfg.account_email})` : ''}! Tokens salvos com renovacao automatica.`);
       } catch (e) {
         setOauthStatus('error');
-        showError(`Falha ao concluir a conexao com o Google Drive: ${(e as Error).message}`);
+        showError(`Falha ao concluir a conexao: ${(e as Error).message}`);
       }
     })();
   }, [lojaLoading, storeId]);
@@ -642,7 +654,7 @@ export default function BackupConfigPage() {
               <button type="button" className={sllBtnGhost} disabled={saving || testingCloud} onClick={() => setDestModal(null)}>
                 Cancelar
               </button>
-              {destModal.needsToken || destModal.isWebhookOrS3 || destModal.key === 'google_drive' ? (
+              {destModal.needsToken || destModal.isWebhookOrS3 || ['google_drive', 'dropbox', 'onedrive'].includes(destModal.key) ? (
                 <button
                   type="button"
                   className={sllBtnGhost}
@@ -698,7 +710,31 @@ export default function BackupConfigPage() {
                 </button>                {oauthStatus === 'connecting' && (
                   <p className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
                     <Loader2 size={13} className="animate-spin" />
-                    Concluindo autorizacao do Google...
+                    Concluindo autorização do Google...
+                  </p>
+                )}
+              </div>
+            )}
+            {(destModal.key === 'dropbox' || destModal.key === 'onedrive') && (
+              <div className="space-y-2.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40 p-3.5">
+                <p className="text-xs font-bold text-slate-800 dark:text-white">
+                  {destModal.key === 'dropbox'
+                    ? 'Autorize o acesso à sua conta Dropbox:'
+                    : 'Autorize o acesso à sua conta Microsoft OneDrive:'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void (destModal.key === 'dropbox'
+                    ? startDropboxOAuth().catch((e) => showError((e as Error).message))
+                    : startOneDriveOAuth().catch((e) => showError((e as Error).message)))}
+                  className={sllBtnPrimary + ' !py-2 !text-xs'}
+                >
+                  {destModal.key === 'dropbox' ? 'Conectar com Dropbox' : 'Conectar com OneDrive'}
+                </button>
+                {oauthStatus === 'connecting' && (
+                  <p className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    <Loader2 size={13} className="animate-spin" />
+                    Concluindo autorização...
                   </p>
                 )}
               </div>
