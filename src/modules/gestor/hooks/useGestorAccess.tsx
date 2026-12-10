@@ -32,6 +32,7 @@ const SEGMENT_AREA: Record<string, string> = {
   'config-etiquetas': 'configuracoes',
   'config-certificado': 'configuracoes',
   'config-notas-fiscais': 'configuracoes',
+  'config-contabilidade': 'configuracoes',
   canais: 'configuracoes',
   empresa: 'configuracoes',
   configuracoes: 'configuracoes',
@@ -101,3 +102,4 @@ export function GestorAccessProvider({ children }: { children: ReactNode }) {
 }
 
 export const useGestorAccess = () => useContext(AccessContext);
+

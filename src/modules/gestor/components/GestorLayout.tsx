@@ -72,7 +72,7 @@ const GROUPS: Group[] = [
       { label: 'Etiquetas', to: `${BASE}/config-etiquetas` },
       { label: 'Logística', to: `${BASE}/config-logistica` },
       { label: 'Suprimentos' },
-      { label: 'Contabilidade' },
+      { label: 'Contabilidade', to: `${BASE}/config-contabilidade` },
       { label: 'Backup' },
     ],
   },
@@ -315,5 +315,6 @@ export default function GestorLayout() {
     </GestorAccessProvider>
   );
 }
+
 
 
