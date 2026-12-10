@@ -71,7 +71,7 @@ const GROUPS: Group[] = [
       { label: 'Certificado digital', to: `${BASE}/config-certificado` },
       { label: 'Etiquetas', to: `${BASE}/config-etiquetas` },
       { label: 'Logística', to: `${BASE}/config-logistica` },
-      { label: 'Suprimentos' },
+      { label: 'Suprimentos', to: `${BASE}/config-suprimentos` },
       { label: 'Contabilidade', to: `${BASE}/config-contabilidade` },
       { label: 'Backup' },
     ],
@@ -315,6 +315,7 @@ export default function GestorLayout() {
     </GestorAccessProvider>
   );
 }
+
 
 
 
