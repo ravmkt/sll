@@ -121,6 +121,33 @@ serve(async (req) => {
     const rawBody = await req.text();
     const body = rawBody ? JSON.parse(rawBody) : {};
 
+        if (body.action === 'google_oauth_diag') {
+      const sbUrl = Deno.env.get('SUPABASE_URL') || '';
+      const sbKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+      const admin = createClient(sbUrl, sbKey);
+      const { data: rows, error } = await admin
+        .from('gestor_backup_settings')
+        .select('store_id, updated_at, destinations');
+      const summary = (rows || []).map((r: any) => {
+        const gd = r.destinations?.google_drive || {};
+        return {
+          store_id: r.store_id,
+          updated_at: r.updated_at,
+          active: gd.active,
+          email: gd.account_email || '',
+          folder: gd.folder || '',
+          has_access_token: Boolean(gd.access_token),
+          access_prefix: gd.access_token ? String(gd.access_token).slice(0, 8) : '',
+          has_refresh_token: Boolean(gd.refresh_token),
+          refresh_prefix: gd.refresh_token ? String(gd.refresh_token).slice(0, 8) : '',
+        };
+      });
+      return new Response(JSON.stringify({ ok: true, error: error?.message || null, stores: summary }, null, 2), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     if (body.action === 'google_oauth_config') {
       const clientId = (Deno.env.get('GOOGLE_CLIENT_ID') || '').trim();
       return new Response(JSON.stringify({ ok: true, client_id: clientId }), {
@@ -161,6 +188,51 @@ serve(async (req) => {
           email = uData.email || '';
         }
       } catch { /* opcional */ }
+
+      // Grava diretamente no Supabase usando SERVICE_ROLE_KEY para garantir persistência imediata
+      if (body.store_id) {
+        const sbUrl = Deno.env.get('SUPABASE_URL') || '';
+        const sbKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+        if (sbUrl && sbKey) {
+          const admin = createClient(sbUrl, sbKey);
+          const { data: existing } = await admin
+            .from('gestor_backup_settings')
+            .select('*')
+            .eq('store_id', body.store_id)
+            .maybeSingle();
+
+          const curDests = existing?.destinations || {};
+          const curGd = curDests.google_drive || {};
+          const nextDests = {
+            ...curDests,
+            google_drive: {
+              ...curGd,
+              active: true,
+              folder: curGd.folder || 'SLL Hub Backups',
+              access_token: data.access_token,
+              refresh_token: data.refresh_token || (curGd.refresh_token && String(curGd.refresh_token).startsWith('1//') ? curGd.refresh_token : ''),
+              account_email: email || curGd.account_email || '',
+              updated_at: new Date().toISOString(),
+            },
+          };
+
+          await admin.from('gestor_backup_settings').upsert(
+            {
+              store_id: body.store_id,
+              enabled: existing?.enabled ?? false,
+              frequency: existing?.frequency ?? 'semanal',
+              weekday: existing?.weekday ?? 0,
+              monthday: existing?.monthday ?? 1,
+              schedule_time: existing?.schedule_time ?? '03:00',
+              retention_count: existing?.retention_count ?? 10,
+              included_modules: existing?.included_modules ?? {},
+              destinations: nextDests,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'store_id' },
+          );
+        }
+      }
 
       return new Response(
         JSON.stringify({
@@ -289,3 +361,5 @@ serve(async (req) => {
     });
   }
 });
+
+
