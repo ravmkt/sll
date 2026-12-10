@@ -657,7 +657,7 @@ export default function BackupConfigPage() {
               </div>
             )}
 
-            {destModal.folderLabel && (<SllField label={destModal.folderLabel}>
+            {destModal.folderLabel ? (<SllField label={destModal.folderLabel}>
               <input
                 disabled={!canEdit}
                 className={sllFieldCls}
@@ -665,7 +665,7 @@ export default function BackupConfigPage() {
                 value={destDraft.folder || ''}
                 onChange={(e) => setDestDraft((d) => ({ ...d, folder: e.target.value }))}
               />
-            </SllField>
+            </SllField>) : null}
 
             {destModal.needsToken && (
               <SllField label={`${destModal.tokenLabel || 'Token de Acesso'} *`}>
@@ -835,4 +835,5 @@ export default function BackupConfigPage() {
     </div>
   );
 }
+
 

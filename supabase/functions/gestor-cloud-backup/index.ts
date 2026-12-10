@@ -5,6 +5,41 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+async function findOrCreateGoogleDriveFolder(token: string, folderName: string): Promise<string | null> {
+  const cleanName = folderName.replace(/^\/+|\/+$/g, '').trim();
+  if (!cleanName) return null;
+
+  const q = encodeURIComponent(
+    `mimeType='application/vnd.google-apps.folder' and name='${cleanName.replace(/'/g, "\\'")}' and trashed=false`,
+  );
+  const searchRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=1`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (searchRes.ok) {
+    const searchData = await searchRes.json();
+    if (Array.isArray(searchData.files) && searchData.files[0]?.id) {
+      return searchData.files[0].id;
+    }
+  }
+
+  const createRes = await fetch('https://www.googleapis.com/drive/v3/files', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      name: cleanName,
+      mimeType: 'application/vnd.google-apps.folder',
+    }),
+  });
+  if (createRes.ok) {
+    const created = await createRes.json();
+    return created?.id || null;
+  }
+  return null;
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -53,13 +88,20 @@ serve(async (req) => {
 
     if (provider === 'google_drive') {
       if (!token) throw new Error('Access Token do Google Drive não informado.');
+      const targetFolderName = folder || 'SLL Hub Backups';
+      const folderId = await findOrCreateGoogleDriveFolder(token, targetFolderName);
+
       const boundary = 'sll_backup_boundary_' + Date.now();
-      const metadata = JSON.stringify({
+      const metaObj: Record<string, any> = {
         name: file_name,
         mimeType: 'application/json',
-      });
+      };
+      if (folderId) {
+        metaObj.parents = [folderId];
+      }
+
       const multipartBody =
-        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n` +
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metaObj)}\r\n` +
         `--${boundary}\r\nContent-Type: application/json\r\n\r\n${content}\r\n` +
         `--${boundary}--`;
 
@@ -76,9 +118,10 @@ serve(async (req) => {
         const errText = await res.text();
         throw new Error(`Google Drive recusou o envio (${res.status}): ${errText.slice(0, 180)}`);
       }
-      return new Response(JSON.stringify({ ok: true, message: `Enviado para o Google Drive (${file_name})` }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      return new Response(
+        JSON.stringify({ ok: true, message: `Salvo direto no Google Drive na pasta "${targetFolderName}"` }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+      );
     }
 
     if (provider === 'onedrive') {

@@ -171,7 +171,7 @@ export const EMPTY_BACKUP_SETTINGS: Omit<BackupSettings, 'store_id'> = {
   included_modules: { ...DEFAULT_BACKUP_MODULES },
   destinations: {
     sll_cloud: { active: true },
-    local_folder: { active: true, folder: 'Downloads / Pasta Local' },
+    local_folder: { active: false, folder: 'Downloads / Pasta Local' },
     google_drive: { active: false, folder: 'SLL Hub Backups' },
     dropbox: { active: false, folder: '/SLL Hub Backups' },
     onedrive: { active: false, folder: 'SLL Hub Backups' },
@@ -538,7 +538,7 @@ export async function runManualBackup(
     }
   }
 
-  if (settings.destinations.local_folder?.active || downloadLocal) {
+  if (settings.destinations.local_folder?.active) {
     const writtenDirect = await writeToLocalDirectoryIfSelected(fileName, jsonStr);
     if (writtenDirect) {
       activeDests.push(`Pasta (${getSelectedLocalDirectoryName()})`);
@@ -654,3 +654,4 @@ export async function restoreBackupSnapshot(
 
   return restored;
 }
+
