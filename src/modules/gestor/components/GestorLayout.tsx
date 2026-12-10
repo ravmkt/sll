@@ -74,7 +74,7 @@ const GROUPS: Group[] = [
       { label: 'Suprimentos', to: `${BASE}/config-suprimentos` },
       { label: 'Contabilidade', to: `${BASE}/config-contabilidade` },
       { label: 'Backup', to: `${BASE}/config-backup` },
-{ label: 'Migração de dados', to: ${BASE}/migracao },
+{ label: 'Migração de dados', to: `${BASE}/migracao` },
     ],
   },
   {
