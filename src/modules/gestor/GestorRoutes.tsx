@@ -28,6 +28,7 @@ import SuprimentosConfigPage from './pages/SuprimentosConfigPage';
 import BackupConfigPage from './pages/BackupConfigPage';
 import MigracaoPage from './pages/MigracaoPage';
 import MigracaoCompletaPage from './pages/MigracaoCompletaPage';
+import FinanceiroLancamentosPage from './pages/FinanceiroLancamentosPage';
 
 export default function GestorRoutes() {
   return (
@@ -46,6 +47,8 @@ export default function GestorRoutes() {
             <Route path="equipe" element={<Navigate to="../usuarios" relative="path" replace />} />
             <Route path="vendedores" element={<Navigate to="../usuarios" relative="path" replace />} />
         <Route path="notas-fiscais" element={<NotasFiscaisPage />} />
+        <Route path="contas-a-pagar" element={<FinanceiroLancamentosPage tipo="pagar" />} />
+        <Route path="contas-a-receber" element={<FinanceiroLancamentosPage tipo="receber" />} />
             <Route path="propostas" element={<ProposalsPage />} />
         <Route path="meios-pagamento" element={<MeiosPagamentoRoute />} />
 <Route path="config-financeiro" element={<RedirectKeepSearch to="/dashboard/modules/gestor/meios-pagamento" />} />
