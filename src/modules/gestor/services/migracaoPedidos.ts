@@ -1,0 +1,310 @@
+import { supabase } from '@/lib/supabase';
+import { parseCsv, toNumber } from './migracaoImport';
+
+const sb: any = supabase;
+
+export type PedidoImportError = { ref: string; msg: string };
+export interface PedidoImportResult {
+  created: number;
+  skipped: number;
+  items_created: number;
+  errors: PedidoImportError[];
+}
+
+const norm = (s: unknown) =>
+  String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+const ALIASES: Record<string, string[]> = {
+  number: ['numero pedido', 'numero', 'pedido', 'n pedido', 'numero da venda', 'numero da nota'],
+  order_date: ['data pedido', 'data', 'data venda', 'data de venda', 'data de compra'],
+  customer_name: ['cliente', 'nome cliente', 'nome do cliente', 'contato'],
+  customer_doc: ['cpf cnpj', 'cpf/cnpj', 'cnpj', 'cpf', 'documento'],
+  item_sku: ['sku', 'codigo', 'codigo item', 'codigo produto', 'sku item'],
+  item_name: ['produto', 'descricao', 'item', 'nome produto', 'produto item'],
+  item_qty: ['quantidade', 'qtde', 'qtd', 'qtd item', 'quantidade item'],
+  item_price: ['valor unit', 'valor unitario', 'preco unitario', 'preco item'],
+  item_total: ['valor total item', 'total item'],
+  order_total: ['total pedido', 'valor total', 'total venda', 'total'],
+  shipping: ['frete', 'valor frete'],
+  discount: ['desconto', 'valor desconto'],
+  status: ['situacao', 'status', 'status pedido'],
+  payment_method: ['forma pagamento', 'forma de pagamento', 'pagamento'],
+  tracking: ['rastreamento', 'codigo rastreamento'],
+  city: ['cidade', 'municipio'],
+  state: ['uf', 'estado'],
+  zip: ['cep'],
+};
+
+const STATUS_MAP: [string, string][] = [
+  ['cancelad', 'cancelled'],
+  ['devolv', 'cancelled'],
+  ['aguardando pagamento', 'pending'],
+  ['em aberto', 'pending'],
+  ['aguardando', 'pending'],
+  ['pendente', 'pending'],
+  ['vendido', 'paid'],
+  ['pago', 'paid'],
+  ['aprovado', 'paid'],
+  ['atendido', 'processing'],
+  ['preparacao', 'processing'],
+  ['em separacao', 'processing'],
+  ['preparando envio', 'processing'],
+  ['producao', 'processing'],
+  ['enviado', 'shipped'],
+  ['despachado', 'shipped'],
+  ['entregue', 'delivered'],
+  ['concluido', 'delivered'],
+  ['concluida', 'delivered'],
+  ['finalizado', 'delivered'],
+];
+
+function mapStatus(raw: string): string {
+  const n = norm(raw);
+  if (!n) return 'pending';
+  for (const [needle, st] of STATUS_MAP) if (n.includes(needle)) return st;
+  return 'pending';
+}
+
+/** Aceita dd/mm/aaaa hh:mm(:ss), aaaa-mm-dd hh:mm(:ss) e ISO. Devolve ISO UTC ou null. */
+export function parseDateTime(v: string): string | null {
+  if (!v) return null;
+  const t = v.trim();
+  let m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) {
+    const y = Number(m[3]) < 100 ? 2000 + Number(m[3]) : Number(m[3]);
+    const iso = new Date(Date.UTC(y, Number(m[2]) - 1, Number(m[1]), Number(m[4] ?? 12), Number(m[5] ?? 0), Number(m[6] ?? 0)));
+    return Number.isNaN(iso.getTime()) ? null : iso.toISOString();
+  }
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) {
+    const iso = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4] ?? 12), Number(m[5] ?? 0), Number(m[6] ?? 0)));
+    return Number.isNaN(iso.getTime()) ? null : iso.toISOString();
+  }
+  const d = new Date(t);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export interface ParsedPedidoItem {
+  sku: string;
+  name: string;
+  qty: number;
+  unit_price: number | null;
+  total: number | null;
+}
+
+export interface ParsedPedidoGroup {
+  number: string;
+  externalId: string;
+  status: string;
+  orderDate: string | null;
+  customerName: string;
+  customerDoc: string;
+  items: ParsedPedidoItem[];
+  orderTotal: number | null;
+  shipping: number | null;
+  discount: number | null;
+  paymentMethod: string;
+  tracking: string;
+  city: string;
+  state: string;
+  zip: string;
+}
+
+/** Le o CSV de pedidos do Bling/Tiny. Cada linha e um item; linhas com o mesmo numero de pedido sao agrupadas. */
+export function readPedidosCsv(text: string, plataforma: 'bling' | 'tiny' | 'generica'): ParsedPedidoGroup[] {
+  const { colunas, linhas } = parseCsv(text);
+  if (colunas.length === 0 || linhas.length === 0) {
+    throw new Error('Arquivo vazio ou em formato não reconhecido. Exporte um CSV do Bling ou Tiny.');
+  }
+  const cols: Record<string, string> = {};
+  for (const key of colunas) {
+    const n = norm(key);
+    for (const [field, names] of Object.entries(ALIASES)) {
+      if (!cols[field] && names.includes(n)) cols[field] = key;
+    }
+  }
+  if (!cols.number) throw new Error('Não encontrei a coluna "Número do Pedido" no arquivo. Confira o cabeçalho do CSV.');
+
+  const s = (l: LinhaMigracao_, k: string) => (cols[k] ? String(l[cols[k]] ?? '').trim() : '');
+  const groups = new Map<string, ParsedPedidoGroup>();
+
+  linhas.forEach((l, i) => {
+    const numRaw = s(l, 'number').replace(/\D/g, '');
+    if (!numRaw) return;
+    const lineRef = `Linha ${i + 2} · Pedido ${numRaw}`;
+    let g = groups.get(numRaw);
+    if (!g) {
+      const total = toNumber(s(l, 'order_total'));
+      g = {
+        number: numRaw,
+        externalId: `${plataforma}-${numRaw}`,
+        status: mapStatus(s(l, 'status')),
+        orderDate: parseDateTime(s(l, 'order_date')),
+        customerName: s(l, 'customer_name'),
+        customerDoc: s(l, 'customer_doc').replace(/\D/g, ''),
+        items: [],
+        orderTotal: total,
+        shipping: cols.shipping ? toNumber(s(l, 'shipping')) : null,
+        discount: cols.discount ? toNumber(s(l, 'discount')) : null,
+        paymentMethod: s(l, 'payment_method'),
+        tracking: s(l, 'tracking'),
+        city: s(l, 'city'),
+        state: s(l, 'state').toUpperCase().slice(0, 2),
+        zip: s(l, 'zip').replace(/\D/g, ''),
+      };
+      groups.set(numRaw, g);
+    }
+    const sku = s(l, 'item_sku');
+    const name = s(l, 'item_name');
+    if (sku || name) {
+      const qty = toNumber(s(l, 'item_qty')) ?? 1;
+      const total = toNumber(s(l, 'item_total'));
+      let unit = toNumber(s(l, 'item_price'));
+      if (unit == null && total != null && qty > 0) unit = total / qty;
+      g.items.push({ sku, name: name || sku, qty: Math.max(1, Math.round(qty)), unit_price: unit, total });
+    } else if (g.items.length === 0 && !cols.item_sku && !cols.item_name) {
+      // CSV sem colunas de item: um item generico por pedido
+      g.items.push({ sku: '', name: `Pedido ${numRaw}`, qty: 1, unit_price: g.orderTotal, total: g.orderTotal });
+    }
+  });
+
+  const out = Array.from(groups.values());
+  if (out.length === 0) throw new Error('Nenhuma linha com Número de Pedido válido foi encontrada.');
+  return out;
+}
+
+type LinhaMigracao_ = { [coluna: string]: string };
+
+/** Importa pedidos e itens. Nao duplica (external_id plataforma-numero) e nao gera movimento de estoque. */
+export async function importPedidos(
+  storeId: string,
+  plataforma: 'bling' | 'tiny' | 'generica',
+  groups: ParsedPedidoGroup[],
+  onProgress: (done: number, total: number) => void,
+): Promise<PedidoImportResult> {
+  const res: PedidoImportResult = { created: 0, skipped: 0, items_created: 0, errors: [] };
+
+  const existing: string[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb
+      .from('orders')
+      .select('external_id')
+      .eq('store_id', storeId)
+      .not('external_id', 'is', null)
+      .range(from, from + 999);
+    if (error) throw new Error(error.message);
+    existing.push(...((data || []).map((r: any) => r.external_id as string)));
+    if (!data || data.length < 1000) break;
+  }
+  const existingSet = new Set(existing);
+
+  const { data: variants } = await sb
+    .from('product_variants')
+    .select('id, product_id, sku')
+    .eq('store_id', storeId);
+  const variantBySku = new Map<string, { id: string; product_id: string | null }>();
+  for (const v of variants || []) if (v.sku) variantBySku.set(String(v.sku), { id: v.id, product_id: v.product_id });
+
+  const { data: customers } = await sb
+    .from('customers')
+    .select('id, document, name')
+    .eq('store_id', storeId);
+  const custByDoc = new Map<string, string>();
+  const custByName = new Map<string, string>();
+  for (const c of customers || []) {
+    const d = String(c.document || '').replace(/\D/g, '');
+    if (d) custByDoc.set(d, c.id);
+    custByName.set(norm(c.name), c.id);
+  }
+
+  let done = 0;
+  onProgress(0, groups.length);
+  for (const g of groups) {
+    try {
+      if (existingSet.has(g.externalId)) {
+        res.skipped++;
+        done++;
+        onProgress(done, groups.length);
+        continue;
+      }
+
+      let customerId: string | null = null;
+      if (g.customerDoc && custByDoc.has(g.customerDoc)) customerId = custByDoc.get(g.customerDoc)!;
+      else if (g.customerName && custByName.has(norm(g.customerName))) customerId = custByName.get(norm(g.customerName))!;
+      else if (g.customerName) {
+        const { data: nc, error: ncErr } = await sb
+          .from('customers')
+          .insert({ store_id: storeId, name: g.customerName, document: g.customerDoc || null, source_platform: plataforma })
+          .select('id')
+          .single();
+        if (!ncErr && nc) {
+          customerId = nc.id;
+          if (g.customerDoc) custByDoc.set(g.customerDoc, nc.id);
+          custByName.set(norm(g.customerName), nc.id);
+        }
+      }
+
+      const itemsSum = g.items.reduce((acc, it) => acc + (it.total ?? (it.unit_price ?? 0) * it.qty), 0);
+      const total = g.orderTotal ?? itemsSum;
+      const shipping = g.shipping ?? 0;
+      const discount = g.discount ?? 0;
+      const subtotal = Math.max(0, total - shipping + discount);
+      const paidLike = ['paid', 'processing', 'shipped', 'delivered'].includes(g.status);
+
+      const shippingAddress = g.city || g.state || g.zip
+        ? { zip: g.zip || null, city: g.city || null, state: g.state || null, street: null, number: null }
+        : null;
+
+      const { data: ord, error: ordErr } = await sb
+        .from('orders')
+        .insert({
+          store_id: storeId,
+          number: Number(g.number),
+          external_id: g.externalId,
+          customer_id: customerId,
+          channel: plataforma === 'generica' ? 'manual' : plataforma,
+          status: g.status,
+          payment_status: paidLike ? 'paid' : 'pending',
+          payment_method: g.paymentMethod || null,
+          subtotal,
+          discount,
+          shipping_cost: shipping,
+          total,
+          shipping_address: shippingAddress,
+          tracking_url: g.tracking.startsWith('http') ? g.tracking : null,
+          internal_note: g.tracking && !g.tracking.startsWith('http') ? `Rastreamento: ${g.tracking}` : null,
+          source_module: 'migracao',
+          paid_at: paidLike ? g.orderDate : null,
+          shipped_at: ['shipped', 'delivered'].includes(g.status) ? g.orderDate : null,
+          delivered_at: g.status === 'delivered' ? g.orderDate : null,
+          canceled_at: g.status === 'cancelled' ? g.orderDate : null,
+        })
+        .select('id')
+        .single();
+      if (ordErr) throw new Error(ordErr.message);
+
+      for (const it of g.items) {
+        const v = it.sku ? variantBySku.get(it.sku) : undefined;
+        const { error: itErr } = await sb.from('order_items').insert({
+          store_id: storeId,
+          order_id: ord.id,
+          product_id: v?.product_id ?? null,
+          variant_id: v?.id ?? null,
+          sku: it.sku || null,
+          name: it.name || 'Item',
+          qty: it.qty,
+          unit_price: it.unit_price ?? 0,
+          discount: 0,
+          total: it.total ?? (it.unit_price ?? 0) * it.qty,
+        });
+        if (!itErr) res.items_created++;
+      }
+      res.created++;
+    } catch (e) {
+      res.errors.push({ ref: `Pedido ${g.number}`, msg: (e as Error).message || 'Erro ao gravar pedido.' });
+    }
+    done++;
+    onProgress(done, groups.length);
+  }
+  return res;
+}
