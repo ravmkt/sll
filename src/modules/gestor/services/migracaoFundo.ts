@@ -1,0 +1,142 @@
+import { showError, showSuccess } from '@/utils/toast';
+import { importarArquivoUnico, importarXMLsTodos } from './migracaoBackupCompleto';
+import type { DetectedFile } from './migracaoBackupCompleto';
+
+export interface CardResult { ok: boolean; msg: string; }
+
+export interface EstadoFundo {
+  fileList: File[];
+  arquivos: DetectedFile[] | null;
+  resultados: Record<string, CardResult>;
+  importando: string | null;
+  progresso: { etapa: string; done: number; total: number } | null;
+  concluidoMsg: string | null;
+}
+
+type Listener = (e: EstadoFundo) => void;
+
+const estado: EstadoFundo = { fileList: [], arquivos: null, resultados: {}, importando: null, progresso: null, concluidoMsg: null };
+const listeners = new Set<Listener>();
+
+const notificar = () => {
+  const snap: EstadoFundo = { fileList: estado.fileList, arquivos: estado.arquivos, resultados: { ...estado.resultados }, importando: estado.importando, progresso: estado.progresso, concluidoMsg: estado.concluidoMsg };
+  for (const l of listeners) l(snap);
+};
+
+export const resumoTxt = (res: unknown): string => {
+  if (!res || typeof res !== 'object') return 'Concluído.';
+  const o = res as Record<string, unknown>;
+  const chaves = ['criados', 'inseridos', 'created', 'importados', 'updated', 'atualizados', 'notfound', 'errors'];
+  const parts: string[] = [];
+  for (const k of chaves) {
+    const v = o[k];
+    if (typeof v === 'number') parts.push(k + ': ' + v);
+    else if (Array.isArray(v) && v.length > 0) parts.push(k + ': ' + v.length);
+  }
+  const extras = Object.keys(o).filter((k) => !chaves.includes(k) && typeof o[k] === 'number');
+  for (const k of extras) parts.push(k + ': ' + String(o[k]));
+  return parts.length > 0 ? parts.join(' · ') : 'Concluído.';
+};
+
+// ---------- Widget flutuante de progresso (fora do React) ----------
+let widget: HTMLDivElement | null = null;
+let widgetTxt: HTMLSpanElement | null = null;
+let widgetBar: HTMLDivElement | null = null;
+
+const garantirWidget = () => {
+  if (!document.getElementById('gmig-spin-style')) {
+    const st = document.createElement('style');
+    st.id = 'gmig-spin-style';
+    st.textContent = '@keyframes gmig-spin{to{transform:rotate(360deg)}}';
+    document.head.appendChild(st);
+  }
+  if (widget) { widget.style.display = 'flex'; return; }
+  widget = document.createElement('div');
+  widget.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:9999;display:flex;align-items:center;gap:10px;padding:10px 14px;background:#ffffff;border:1px solid var(--sll-b-brand);border-left:4px solid var(--sll-b-brand);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,0.18);font-size:13px;color:var(--sll-b-brand)';
+  const sp = document.createElement('div');
+  sp.style.cssText = 'width:16px;height:16px;flex-shrink:0;border:2px solid var(--sll-b-brand);border-top-color:var(--sll-b-brand);border-radius:50%;animation:gmig-spin 1s linear infinite';
+  widgetTxt = document.createElement('span');
+  widgetTxt.style.maxWidth = '320px';
+  const barWrap = document.createElement('div');
+  barWrap.style.cssText = 'width:140px;height:6px;flex-shrink:0;background:var(--sll-b-brand);border-radius:9999px;overflow:hidden';
+  widgetBar = document.createElement('div');
+  widgetBar.style.cssText = 'height:100%;width:0%;background:var(--sll-b-brand);border-radius:9999px;transition:width 0.2s';
+  barWrap.appendChild(widgetBar);
+  widget.appendChild(sp);
+  widget.appendChild(widgetTxt);
+  widget.appendChild(barWrap);
+  document.body.appendChild(widget);
+};
+
+const atualizarWidget = (etapa: string, done: number, total: number) => {
+  if (!widget || !widgetTxt || !widgetBar) return;
+  widgetTxt.textContent = 'Importando em segundo plano: ' + etapa + ' (' + done + '/' + total + ')';
+  widgetBar.style.width = total > 0 ? Math.round((done / total) * 100) + '%' : '0%';
+};
+
+const esconderWidget = () => {
+  window.setTimeout(() => { if (widget) widget.style.display = 'none'; }, 8000);
+};
+
+const arquivoDe = (card: DetectedFile): File | null => {
+  const base = card.name.split(' → ')[0];
+  return estado.fileList.find((f) => f.name === card.name) ?? estado.fileList.find((f) => f.name === base) ?? null;
+};
+
+export const migracaoFundo = {
+  getEstado(): EstadoFundo {
+    return { fileList: estado.fileList, arquivos: estado.arquivos, resultados: { ...estado.resultados }, importando: estado.importando, progresso: estado.progresso, concluidoMsg: estado.concluidoMsg };
+  },
+  inscrever(l: Listener): () => void {
+    listeners.add(l);
+    l(migracaoFundo.getEstado());
+    return () => { listeners.delete(l); };
+  },
+  definirArquivos(files: File[], det: DetectedFile[]) {
+    estado.fileList = files;
+    estado.arquivos = det;
+    estado.resultados = {};
+    estado.concluidoMsg = null;
+    notificar();
+  },
+  async importarCards(storeId: string, cards: DetectedFile[], plataforma: 'bling' | 'tiny' | 'generica'): Promise<void> {
+    if (estado.importando || cards.length === 0) return;
+    garantirWidget();
+    let ok = 0;
+    for (const c of cards) {
+      estado.importando = c.name;
+      estado.progresso = { etapa: c.name, done: 0, total: Math.max(c.rows, 1) };
+      notificar();
+      atualizarWidget(c.name, 0, Math.max(c.rows, 1));
+      let cr: CardResult;
+      try {
+        let r: { motivo?: string; resumo?: unknown };
+        if (c.name.indexOf('XMLs de NF-e') === 0) {
+          const xmls = estado.fileList.filter((f) => f.name.toLowerCase().endsWith('.xml'));
+          r = await importarXMLsTodos(storeId, xmls, plataforma, (d, t) => {
+            estado.progresso = { etapa: c.name, done: d, total: t };
+            notificar();
+            atualizarWidget(c.name, d, t);
+          });
+        } else {
+          r = await importarArquivoUnico(storeId, arquivoDe(c), c.name, plataforma, (_etapa, d, t) => {
+            estado.progresso = { etapa: c.name, done: d, total: t };
+            notificar();
+            atualizarWidget(c.name, d, t);
+          });
+        }
+        cr = r.motivo ? { ok: false, msg: r.motivo } : { ok: true, msg: resumoTxt(r.resumo) };
+      } catch (e) {
+        cr = { ok: false, msg: (e as Error).message || 'Erro na importação.' };
+      }
+      estado.resultados[c.name] = cr;
+      if (cr.ok) ok++; else showError(c.name + ': ' + cr.msg);
+    }
+    estado.importando = null;
+    estado.progresso = null;
+    estado.concluidoMsg = 'Importação concluída: ' + ok + ' de ' + cards.length + ' arquivo(s) com sucesso.';
+    notificar();
+    showSuccess(estado.concluidoMsg);
+    esconderWidget();
+  },
+};

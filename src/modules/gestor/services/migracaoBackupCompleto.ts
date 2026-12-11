@@ -616,3 +616,26 @@ export function ordenarParaImportacao(arquivos: DetectedFile[]): DetectedFile[] 
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   });
 }
+
+/** Importa TODOS os XMLs de NF-e da selecao de uma vez (card virtual). */
+export async function importarXMLsTodos(
+  storeId: string,
+  files: File[],
+  plataforma: 'bling' | 'tiny' | 'generica',
+  onProgress: (d: number, t: number) => void,
+): Promise<{ motivo?: string; resumo?: unknown }> {
+  const linhas: string[] = [];
+  let lidos = 0;
+  for (const f of files) {
+    try {
+      const l = xmlParaLinhaNF(await f.text());
+      if (l) linhas.push(l);
+    } catch { /* xml ilegivel: ignora */ }
+    lidos++;
+    onProgress(lidos, files.length);
+  }
+  if (linhas.length === 0) return { motivo: 'Nenhum XML de NF-e legível na seleção.' };
+  const csv = 'numero,serie,situacao,data emissao,destinatario,cpf cnpj,email,valor total,chave de acesso,protocolo\n' + linhas.join('\n');
+  const r = await importNFs(storeId, plataforma, readNFsCsv(csv, plataforma), onProgress);
+  return { resumo: r };
+}
