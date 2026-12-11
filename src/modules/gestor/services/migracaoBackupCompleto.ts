@@ -541,6 +541,8 @@ async function importarCsvChunked(
   let mapa: any = null;
   let done = 0;
   let colunasChunk: string[] = [];
+  let lidasTot = 0;
+  let validasTot = 0;
   await porBlocos(source, async (txt, first) => {
     // Converte o bloco para {colunas, linhas} respeitando o delimitador
     // real do arquivo (Bling exporta com ";").
@@ -570,6 +572,14 @@ async function importarCsvChunked(
         throw new Error('Cabecalho de clientes reconhecido, mas as linhas vieram tortas. Delimitador: "' + delim + '". 1a linha: ' + (linhasBrutas[1] ?? '').slice(0, 160));
       }
     }
+    lidasTot += linhasObj.length;
+    const skuK = mapa?.sku as string | undefined;
+    const nameK = mapa?.name as string | undefined;
+    validasTot += linhasObj.filter((o) => {
+      const hasName = nameK ? String(o[nameK] ?? '').trim() !== '' : false;
+      const hasSku = skuK ? String(o[skuK] ?? '').trim() !== '' : true;
+      return hasName && hasSku;
+    }).length;
     if (parsed.linhas.length > 0 && mapa) {
       const r = entidade === 'produtos'
         ? await importarProdutos(storeId, parsed.linhas, mapa, plataforma, () => {})
@@ -579,7 +589,10 @@ async function importarCsvChunked(
       onProgress(done, done);
     }
   });
-  return res ?? undefined;
+  if (lidasTot > 0 && validasTot === 0) {
+    throw new Error('Linhas lidas: ' + lidasTot + ', mas NENHUMA com colunas validas preenchidas. Delimitador/cabecalho nao casam com o conteudo das linhas.');
+  }
+  return { linhasLidas: lidasTot, linhasValidas: validasTot, ...(res ?? {}) };
 }
 
 /** Importa UM card (um arquivo, ou o split do contatos.csv em cache). */
