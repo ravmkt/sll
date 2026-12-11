@@ -20,6 +20,8 @@ export default function MigracaoCompletaPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const [arquivos, setArquivos] = useState<DetectedFile[] | null>(null);
+  const [fileList, setFileList] = useState<File[]>([]);
+  const [reading, setReadingProgress] = useState({ done: 0, total: 0 });
   const [reading, setReading] = useState(false);
   const [importing, setImporting] = useState(false);
   const [etapa, setEtapa] = useState('');
@@ -33,7 +35,8 @@ export default function MigracaoCompletaPage() {
     try {
       const list = Array.from(files).filter((f) => /\.(csv|txt|xml)$/i.test(f.name));
       if (list.length === 0) { showError('Selecione arquivos .csv exportados do Bling (conteúdo do backup).'); return; }
-      const det = await detectarArquivos(list);
+      setFileList(list);
+      const det = await detectarArquivos(list, (idx, total) => setReadingProgress({ done: idx, total }));
       if (det.every((d) => d.type === 'desconhecido')) {
         showError('Nenhum arquivo reconhecido. Confira se são os CSVs do backup do Bling.');
       }
@@ -50,7 +53,7 @@ export default function MigracaoCompletaPage() {
     if (!storeId || !arquivos?.length) return;
     setImporting(true);
     try {
-      const r = await importarBackupCompleto(storeId, arquivos, 'bling', (etapa, done, total) => {
+      const r = await importarBackupCompleto(storeId, fileList, 'bling', (etapa, done, total) => {
         setEtapa(etapa);
         setProgress({ done, total });
       });
@@ -84,7 +87,7 @@ export default function MigracaoCompletaPage() {
         >
           <FileUp size={32} className="mb-3 text-[color:var(--sll-b-brand)]" />
           <p className="text-sm font-extrabold text-slate-800 dark:text-white">
-            {reading ? 'Analisando arquivos...' : 'Clique para escolher os CSVs do backup do Bling (pode selecionar vários)'}
+            {reading ? 'Analisando arquivos (' + readingProgress.done + '/' + readingProgress.total + ')...' : 'Clique para escolher os CSVs do backup do Bling (pode selecionar vários)'}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             No Bling: Configurações → Backup → tudo ativado → Formato CSV → Gerar arquivo. Extraia o ZIP, extraia também o nfe.zip e envie os CSVs + XMLs aqui de uma vez.
