@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, CheckCircle2, Clock, FileUp, Loader2, Package, RefreshCcw, Table2, Truck, Users,
+  ArrowRight, CheckCircle2, FileUp, Loader2, Package, Receipt, RefreshCcw,
+  ShoppingCart, Table2, Truck, Users,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
@@ -10,10 +11,38 @@ import {
   detectarMapeamento, importarClientes, importarProdutos, parseCsv,
 } from '../services/migracaoImport';
 import { importFornecedores, readSupplierCsv } from '../services/migracaoFornecedores';
+import { importPedidos, readPedidosCsv } from '../services/migracaoPedidos';
+import { importNFs, readNFsCsv } from '../services/migracaoNFs';
 import type { LinhaMigracao, PlataformaMigracao, ResumoImportacao } from '../services/migracaoImport';
 import type { ParsedSupplier, SupplierImportResult } from '../services/migracaoFornecedores';
+import type { ParsedPedidoGroup, PedidoImportResult } from '../services/migracaoPedidos';
+import type { ParsedNF, NFImportResult } from '../services/migracaoNFs';
 
-type TipoAba = 'produtos' | 'clientes' | 'fornecedores';
+type Tab = 'produtos' | 'clientes' | 'fornecedores' | 'pedidos' | 'nfs';
+
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'produtos', label: 'Produtos' },
+  { key: 'clientes', label: 'Clientes' },
+  { key: 'fornecedores', label: 'Fornecedores' },
+  { key: 'pedidos', label: 'Pedidos' },
+  { key: 'nfs', label: 'Notas Fiscais' },
+];
+
+const TAB_ICON: Record<Tab, any> = {
+  produtos: Package,
+  clientes: Users,
+  fornecedores: Truck,
+  pedidos: ShoppingCart,
+  nfs: Receipt,
+};
+
+const HELP_UPLOAD: Record<Tab, string> = {
+  produtos: 'Bling: Cadastros → Produtos → Exportar · Tiny: Produtos → Exportar (CSV)',
+  clientes: 'Bling: Cadastros → Clientes → Exportar · Tiny: Clientes → Exportar (CSV)',
+  fornecedores: 'Bling: Cadastros → Fornecedores → Exportar · Tiny: Fornecedores → Exportar (CSV)',
+  pedidos: 'Bling: Vendas → Pedidos de venda → Exportar (CSV) · Tiny: Vendas → Exportar (CSV)',
+  nfs: 'Bling: Notas Fiscais → Exportar (CSV) · Tiny: NFs → Exportar (CSV)',
+};
 
 const CAMPOS_PRODUTOS: { key: string; label: string }[] = [
   { key: 'sku', label: 'Código / SKU *' },
@@ -49,28 +78,33 @@ const NOME_PLATAFORMA: Record<PlataformaMigracao, string> = {
 };
 
 const PROXIMAS_FASES = [
-  { titulo: 'Notas Fiscais', desc: 'Importação do cadastro de NF-e/NFC-e emitidas.' },
-  { titulo: 'Pedidos & Vendas', desc: 'Histórico completo de pedidos do Bling/Tiny.' },
-  { titulo: 'Contas a Pagar/Receber', desc: 'Financeiro em aberto e realizado.' },
-  { titulo: 'Configurações da Empresa', desc: 'CNPJ, certificado e dados fiscais guiados.' },
+  { titulo: 'Contas a Pagar/Receber', desc: 'Financeiro em aberto e realizado do sistema de origem.' },
+  { titulo: 'Configurações da Empresa', desc: 'CNPJ, IE, certificado e dados fiscais em formulário guiado.' },
+  { titulo: 'Estoque Inicial', desc: 'Saldos por SKU derivados da importação de produtos.' },
+  { titulo: 'Migração via API', desc: 'Importação direta pelas APIs oficiais do Bling/Tiny (sem CSV).' },
 ];
 export default function MigracaoPage() {
   const { storeId } = useLoja();
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [tipo, setTipo] = useState<TipoAba>('produtos');
+  const [tipo, setTipo] = useState<Tab>('produtos');
   const [fileName, setFileName] = useState('');
   const [colunas, setColunas] = useState<string[]>([]);
   const [linhas, setLinhas] = useState<LinhaMigracao[]>([]);
   const [mapa, setMapa] = useState<Record<string, string | null>>({});
   const [plataforma, setPlataforma] = useState<PlataformaMigracao>('generica');
   const [fornRows, setFornRows] = useState<ParsedSupplier[] | null>(null);
+  const [pedGroups, setPedGroups] = useState<ParsedPedidoGroup[] | null>(null);
+  const [nfRows, setNFRows] = useState<ParsedNF[] | null>(null);
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [resumo, setResumo] = useState<ResumoImportacao | null>(null);
   const [resumoForn, setResumoForn] = useState<SupplierImportResult | null>(null);
+  const [resumoPed, setResumoPed] = useState<PedidoImportResult | null>(null);
+  const [resumoNF, setResumoNF] = useState<NFImportResult | null>(null);
 
   const campos = tipo === 'produtos' ? CAMPOS_PRODUTOS : CAMPOS_CLIENTES;
+  const usaMapeamento = tipo === 'produtos' || tipo === 'clientes';
   const preview = useMemo(() => linhas.slice(0, 10), [linhas]);
 
   const resetFlow = () => {
@@ -78,12 +112,16 @@ export default function MigracaoPage() {
     setLinhas([]);
     setColunas([]);
     setFornRows(null);
+    setPedGroups(null);
+    setNFRows(null);
     setResumo(null);
     setResumoForn(null);
+    setResumoPed(null);
+    setResumoNF(null);
     setProgress({ done: 0, total: 0 });
   };
 
-  const handleChangeTipo = (t: TipoAba) => {
+  const handleChangeTipo = (t: Tab) => {
     setTipo(t);
     resetFlow();
   };
@@ -94,11 +132,23 @@ export default function MigracaoPage() {
     try {
       const text = await file.text();
       setFileName(file.name);
-      setResumo(null);
-      setResumoForn(null);
+      resetFlow();
+      setFileName(file.name);
       if (tipo === 'fornecedores') {
         const rows = readSupplierCsv(text);
         setFornRows(rows);
+        setProgress({ done: 0, total: rows.length });
+      } else if (tipo === 'pedidos') {
+        const det = detectarMapeamento(parseCsv(text).colunas, 'produtos');
+        setPlataforma(det.plataforma);
+        const groups = readPedidosCsv(text, det.plataforma);
+        setPedGroups(groups);
+        setProgress({ done: 0, total: groups.length });
+      } else if (tipo === 'nfs') {
+        const det = detectarMapeamento(parseCsv(text).colunas, 'produtos');
+        setPlataforma(det.plataforma);
+        const rows = readNFsCsv(text, det.plataforma);
+        setNFRows(rows);
         setProgress({ done: 0, total: rows.length });
       } else {
         const parsed = parseCsv(text);
@@ -117,64 +167,77 @@ export default function MigracaoPage() {
     }
   };
 
+  const totalRegistros =
+    tipo === 'fornecedores' ? (fornRows?.length ?? 0)
+    : tipo === 'pedidos' ? (pedGroups?.length ?? 0)
+    : tipo === 'nfs' ? (nfRows?.length ?? 0)
+    : linhas.length;
+
+  const fileLoaded = totalRegistros > 0;
+
   const handleImport = async () => {
     if (!storeId) return;
-    if (tipo === 'fornecedores') {
-      if (!fornRows || fornRows.length === 0) { showError('Envie o arquivo de fornecedores primeiro.'); return; }
-      setImporting(true);
-      try {
-        const res = await importFornecedores(storeId, fornRows, (done, total) => setProgress({ done, total }));
-        setResumoForn(res);
-        showSuccess(`Fornecedores: ${res.created} importado(s), ${res.skipped} já existente(s).`);
-      } catch (e) {
-        showError((e as Error).message || 'Erro na importação.');
-      } finally {
-        setImporting(false);
-      }
-      return;
-    }
-    if (!mapa.sku && tipo === 'produtos') { showError('Mapeie a coluna Código / SKU antes de importar.'); return; }
-    if (!mapa.name) { showError('Mapeie a coluna de Nome/Descrição antes de importar.'); return; }
     setImporting(true);
     try {
-      const fn = tipo === 'produtos' ? importarProdutos : importarClientes;
-      const res = await fn(storeId, linhas, mapa, plataforma, (done, total) => setProgress({ done, total }));
-      setResumo(res);
-      showSuccess(`Importação concluída: ${res.atualizados} atualizado(s), ${res.criados} criado(s).`);
+      if (tipo === 'fornecedores') {
+        if (!fornRows?.length) throw new Error('Envie o arquivo de fornecedores primeiro.');
+        const r = await importFornecedores(storeId, fornRows, (d, t) => setProgress({ done: d, total: t }));
+        setResumoForn(r);
+        showSuccess(`Fornecedores: ${r.created} importado(s), ${r.skipped} já existente(s).`);
+      } else if (tipo === 'pedidos') {
+        if (!pedGroups?.length) throw new Error('Envie o arquivo de pedidos primeiro.');
+        const r = await importPedidos(storeId, plataforma, pedGroups, (d, t) => setProgress({ done: d, total: t }));
+        setResumoPed(r);
+        showSuccess(`Pedidos: ${r.created} importado(s), ${r.skipped} já existente(s).`);
+      } else if (tipo === 'nfs') {
+        if (!nfRows?.length) throw new Error('Envie o arquivo de notas fiscais primeiro.');
+        const r = await importNFs(storeId, plataforma, nfRows, (d, t) => setProgress({ done: d, total: t }));
+        setResumoNF(r);
+        showSuccess(`Notas fiscais: ${r.created} importada(s), ${r.skipped} já existente(s).`);
+      } else {
+        if (!mapa.sku && tipo === 'produtos') throw new Error('Mapeie a coluna Código / SKU antes de importar.');
+        if (!mapa.name) throw new Error('Mapeie a coluna de Nome/Descrição antes de importar.');
+        const fn = tipo === 'produtos' ? importarProdutos : importarClientes;
+        const r = await fn(storeId, linhas, mapa, plataforma, (d, t) => setProgress({ done: d, total: t }));
+        setResumo(r);
+        showSuccess(`Importação concluída: ${r.atualizados} atualizado(s), ${r.criados} criado(s).`);
+      }
     } catch (e) {
       showError((e as Error).message || 'Erro na importação.');
     } finally {
       setImporting(false);
     }
   };
+  const temResumo = Boolean(resumo || resumoForn || resumoPed || resumoNF);
 
-  const fileLoaded = tipo === 'fornecedores' ? Boolean(fornRows) : linhas.length > 0;
-  const totalRegistros = tipo === 'fornecedores' ? (fornRows?.length ?? 0) : linhas.length;
   return (
     <div className="space-y-5">
       <SllPageHeader
         title="Centro de Migração"
-        subtitle="Chegou de outra plataforma? Importe seus dados do Bling, Tiny ou outro sistema em poucos cliques: envie o CSV, confira e importe — sem duplicar nada."
+        subtitle="Chegou de outra plataforma? Importe produtos, clientes, fornecedores, pedidos e notas fiscais do Bling, Tiny ou outro sistema — sem duplicar nada."
       />
 
-      {/* Abas de tipo */}
+      {/* Abas + upload */}
       <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          {(['produtos', 'clientes', 'fornecedores'] as TipoAba[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => handleChangeTipo(t)}
-              className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition ${
-                tipo === t
-                  ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-                  : 'border-slate-200 text-slate-500 dark:border-slate-700'
-              }`}
-            >
-              {t === 'produtos' ? <Package size={15} /> : t === 'clientes' ? <Users size={15} /> : <Truck size={15} />}
-              {t === 'produtos' ? 'Produtos' : t === 'clientes' ? 'Clientes' : 'Fornecedores'}
-            </button>
-          ))}
+          {TABS.map((t) => {
+            const Icon = TAB_ICON[t.key];
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => handleChangeTipo(t.key)}
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition ${
+                  tipo === t.key
+                    ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                    : 'border-slate-200 text-slate-500 dark:border-slate-700'
+                }`}
+              >
+                <Icon size={15} />
+                {t.label}
+              </button>
+            );
+          })}
         </div>
 
         <div
@@ -185,11 +248,7 @@ export default function MigracaoPage() {
           <p className="text-sm font-extrabold text-slate-800 dark:text-white">
             {fileName || 'Clique para escolher o arquivo CSV exportado do Bling ou Tiny'}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {tipo === 'produtos' && 'Bling: Cadastros → Produtos → Exportar · Tiny: Produtos → Exportar (CSV)'}
-            {tipo === 'clientes' && 'Bling: Cadastros → Clientes → Exportar · Tiny: Clientes → Exportar (CSV)'}
-            {tipo === 'fornecedores' && 'Bling: Cadastros → Fornecedores → Exportar · Tiny: Fornecedores → Exportar (CSV)'}
-          </p>
+          <p className="mt-1 text-xs text-slate-500">{HELP_UPLOAD[tipo]}</p>
           <input
             ref={fileRef}
             type="file"
@@ -200,22 +259,20 @@ export default function MigracaoPage() {
         </div>
       </section>
 
-      {/* Mapeamento (produtos/clientes) ou deteccao automatica (fornecedores) */}
+      {/* Conferencia + importacao */}
       {fileLoaded && (
         <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-800 dark:text-white">
                 <Table2 size={18} className="text-[color:var(--sll-b-brand)]" />
-                {tipo === 'fornecedores' ? 'Fornecedores detectados' : 'Passo 2 · Conferir mapeamento'}
+                {usaMapeamento ? 'Passo 2 · Conferir mapeamento' : 'Colunas detectadas automaticamente'}
                 <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[10px] font-extrabold text-[color:var(--sll-b-brand)]">
-                  {tipo === 'fornecedores' ? `${totalRegistros} fornecedor(es)` : `${NOME_PLATAFORMA[plataforma]} · ${linhas.length} linha(s)`}
+                  {NOME_PLATAFORMA[plataforma]} · {totalRegistros} registro(s)
                 </span>
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                {tipo === 'fornecedores'
-                  ? 'As colunas foram identificadas automaticamente. Fornecedores já cadastrados (mesmo CNPJ/CPF ou nome) não são duplicados.'
-                  : 'Relacione as colunas do arquivo aos campos do Gestor. Registros com o mesmo SKU/CPF serão atualizados, não duplicados.'}
+                Registros já existentes (mesmo SKU, CPF/CNPJ ou número) não são duplicados.
               </p>
             </div>
             <button
@@ -229,7 +286,7 @@ export default function MigracaoPage() {
             </button>
           </div>
 
-          {tipo !== 'fornecedores' && (
+          {usaMapeamento && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {campos.map((c) => (
                 <SllField key={c.key} label={c.label}>
@@ -252,35 +309,59 @@ export default function MigracaoPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 dark:bg-slate-800/60">
                 <tr>
-                  {tipo === 'fornecedores'
-                    ? ['Nome', 'CNPJ/CPF', 'Contato', 'Telefone', 'Cidade'].map((h) => (
-                        <th key={h} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{h}</th>
-                      ))
-                    : campos.filter((c) => mapa[c.key]).map((c) => (
-                        <th key={c.key} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{c.label}</th>
-                      ))}
+                  {tipo === 'fornecedores' && ['Nome', 'CNPJ/CPF', 'Contato', 'Telefone', 'Cidade'].map((h) => (
+                    <th key={h} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{h}</th>
+                  ))}
+                  {tipo === 'pedidos' && ['Pedido', 'Cliente', 'Itens', 'Total', 'Situação'].map((h) => (
+                    <th key={h} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{h}</th>
+                  ))}
+                  {tipo === 'nfs' && ['NF', 'Série', 'Destinatário', 'Total', 'Situação'].map((h) => (
+                    <th key={h} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{h}</th>
+                  ))}
+                  {usaMapeamento && campos.filter((c) => mapa[c.key]).map((c) => (
+                    <th key={c.key} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{c.label}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {tipo === 'fornecedores'
-                  ? (fornRows || []).slice(0, 10).map((r, i) => (
-                      <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
-                        <td className="max-w-48 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.name}</td>
-                        <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.document}</td>
-                        <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.contact_name}</td>
-                        <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.phone}</td>
-                        <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.city}</td>
-                      </tr>
-                    ))
-                  : preview.map((l, i) => (
-                      <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
-                        {campos.filter((c) => mapa[c.key]).map((c) => (
-                          <td key={c.key} className="max-w-48 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">
-                            {mapa[c.key] ? (l[mapa[c.key]!] ?? '') : ''}
-                          </td>
-                        ))}
-                      </tr>
+                {tipo === 'fornecedores' && (fornRows || []).slice(0, 10).map((r, i) => (
+                  <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="max-w-48 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.name}</td>
+                    <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.document}</td>
+                    <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.contact_name}</td>
+                    <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.phone}</td>
+                    <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.city}</td>
+                  </tr>
+                ))}
+                {tipo === 'pedidos' && (pedGroups || []).slice(0, 10).map((g, i) => (
+                  <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-1.5 font-mono text-slate-600 dark:text-slate-300">{g.number}</td>
+                    <td className="max-w-40 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{g.customerName || '-'}</td>
+                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{g.items.length}</td>
+                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">
+                      {g.orderTotal != null ? g.orderTotal.toFixed(2) : '-'}
+                    </td>
+                    <td className="px-3 py-1.5 font-bold text-slate-700 dark:text-slate-200">{g.status}</td>
+                  </tr>
+                ))}
+                {tipo === 'nfs' && (nfRows || []).slice(0, 10).map((r, i) => (
+                  <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-1.5 font-mono text-slate-600 dark:text-slate-300">{r.number}</td>
+                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.serie}</td>
+                    <td className="max-w-40 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.recipient_name || '-'}</td>
+                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.total.toFixed(2)}</td>
+                    <td className="px-3 py-1.5 font-bold text-slate-700 dark:text-slate-200">{r.status}</td>
+                  </tr>
+                ))}
+                {usaMapeamento && preview.map((l, i) => (
+                  <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
+                    {campos.filter((c) => mapa[c.key]).map((c) => (
+                      <td key={c.key} className="max-w-48 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">
+                        {mapa[c.key] ? (l[mapa[c.key]!] ?? '') : ''}
+                      </td>
                     ))}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
@@ -289,7 +370,7 @@ export default function MigracaoPage() {
       )}
 
       {/* Progresso / resultado */}
-      {(importing || resumo || resumoForn) && (
+      {(importing || temResumo) && (
         <section className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
           <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-800 dark:text-white">
             <RefreshCcw
@@ -308,50 +389,50 @@ export default function MigracaoPage() {
             </div>
           )}
 
-          {resumo && (
-            <div className="flex flex-wrap gap-2 text-xs font-bold">
+          <div className="flex flex-wrap gap-2 text-xs font-bold">
+            {resumo && (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
                 <CheckCircle2 size={12} /> {resumo.criados + resumo.atualizados} registro(s) importado(s)
               </span>
-              {resumo.erros.length > 0 && (
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-800">{resumo.erros.length} aviso(s)</span>
-              )}
-            </div>
-          )}
-          {resumoForn && (
-            <div className="flex flex-wrap gap-2 text-xs font-bold">
+            )}
+            {resumoForn && (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
-                <CheckCircle2 size={12} /> {resumoForn.created} fornecedor(es) importado(s)
+                <CheckCircle2 size={12} /> {resumoForn.created} fornecedor(es) · {resumoForn.skipped} já existente(s)
               </span>
-              {resumoForn.skipped > 0 && (
-                <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  {resumoForn.skipped} já existente(s) - não duplicado(s)
-                </span>
-              )}
-              {resumoForn.errors.length > 0 && (
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-amber-800">{resumoForn.errors.length} erro(s)</span>
-              )}
-            </div>
-          )}
-          {(resumo?.erros?.length || resumoForn?.errors?.length) ? (
+            )}
+            {resumoPed && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
+                <CheckCircle2 size={12} /> {resumoPed.created} pedido(s) · {resumoPed.items_created} item(ns) · {resumoPed.skipped} já existente(s)
+              </span>
+            )}
+            {resumoNF && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
+                <CheckCircle2 size={12} /> {resumoNF.created} nota(s) · {resumoNF.skipped} já existente(s)
+              </span>
+            )}
+          </div>
+
+          {temResumo && (
             <div className="space-y-1">
-              {(resumo?.erros ?? []).map((err, i) => (
-                <p key={`r${i}`} className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">{err}</p>
-              ))}
-              {(resumoForn?.errors ?? []).map((err, i) => (
-                <p key={`f${i}`} className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                  {err.ref}: {err.msg}
+              {[
+                ...(resumo?.erros ?? []).map((e) => e),
+                ...(resumoForn?.errors ?? []).map((e) => `${e.ref}: ${e.msg}`),
+                ...(resumoPed?.errors ?? []).map((e) => `${e.ref}: ${e.msg}`),
+                ...(resumoNF?.errors ?? []).map((e) => `${e.ref}: ${e.msg}`),
+              ].map((msg, i) => (
+                <p key={i} className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                  {msg}
                 </p>
               ))}
             </div>
-          ) : null}
+          )}
         </section>
       )}
 
       {/* Proximas fases */}
       <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
         <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-800 dark:text-white">
-          <Clock size={17} className="text-[color:var(--sll-b-brand)]" />
+          <RefreshCcw size={17} className="text-[color:var(--sll-b-brand)]" />
           Próximas fases do Centro de Migração
         </h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
