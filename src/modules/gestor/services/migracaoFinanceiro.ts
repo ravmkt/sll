@@ -166,9 +166,16 @@ export async function readLancamentos(file: File, tipo: 'pagar' | 'receber'): Pr
 /** Upsert idempotente por (store_id, external_id='bling-<ID>'). */
 export async function importLancamentos(storeId: string, tipo: 'pagar' | 'receber', lans: Lancamento[], onProgress: (d: number, t: number) => void): Promise<LancResult> {
   const res: LancResult = { criados: 0, atualizados: 0 };
-  onProgress(0, lans.length);
-  for (let i = 0; i < lans.length; i += 500) {
-    const chunk = lans.slice(i, i + 500);
+  // dedupe: o Bling pode exportar o mesmo ID 2x (renegociacao/parcela);
+  // ON CONFLICT nao pode afetar a mesma linha 2x no mesmo comando.
+  const porId = new Map<string, Lancamento>();
+  for (const l of lans) porId.set(l.external_id, l);
+  const unicos = Array.from(porId.values());
+  const dupes = lans.length - unicos.length;
+  if (dupes > 0) console.info('[financeiro] ' + dupes + ' lancamento(s) duplicado(s) no CSV — mantido o ultimo.');
+  onProgress(0, unicos.length);
+  for (let i = 0; i < unicos.length; i += 500) {
+    const chunk = unicos.slice(i, i + 500);
     const ids = chunk.map((l) => 'bling-' + l.external_id);
     const { data: existentes, error: eSel } = await sb
       .from('gestor_fin_lancamentos')
@@ -202,7 +209,7 @@ export async function importLancamentos(storeId: string, tipo: 'pagar' | 'recebe
     const { error } = await sb.from('gestor_fin_lancamentos').upsert(rows, { onConflict: 'store_id,external_id' });
     if (error) throw new Error(error.message);
     for (const r of rows) { if (jaTem.has(r.external_id)) res.atualizados++; else res.criados++; }
-    onProgress(Math.min(i + chunk.length, lans.length), lans.length);
+    onProgress(Math.min(i + chunk.length, unicos.length), unicos.length);
   }
   return res;
 }
