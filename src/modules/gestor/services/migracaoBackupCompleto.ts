@@ -584,6 +584,12 @@ async function importarCsvChunked(
       const r = entidade === 'produtos'
         ? await importarProdutos(storeId, parsed.linhas, mapa, plataforma, () => {})
         : await importarClientes(storeId, parsed.linhas, mapa, plataforma, () => {});
+      const totIns = r && typeof r === 'object'
+        ? ((r.criados ?? 0) + (r.created ?? 0) + (r.atualizados ?? 0) + (r.updated ?? 0))
+        : 0;
+      if (!r || totIns === 0) {
+        throw new Error('Resultado suspeito: ' + validasTot + ' linhas validas lidas, mas o importador nao informou nenhum registro inserido/atualizado. Detalhe: ' + JSON.stringify(r ?? null).slice(0, 220));
+      }
       res = somaResumo(res, r);
       done += parsed.linhas.length;
       onProgress(done, done);

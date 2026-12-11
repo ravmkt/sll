@@ -149,7 +149,7 @@ export default function MigracaoCompletaPage() {
                           <div className="mt-1 text-sm font-bold text-emerald-700">Novos: {r.novos.toLocaleString('pt-BR')}</div>
                         )}
                         {ok && r.novos !== undefined && r.novos === 0 && (
-                          <div className="mt-1 text-xs text-amber-700">Nenhum item novo — ou tudo já existia, ou nada foi inserido (confira o Console F12 se suspeitar).</div>
+                          <div className="mt-1 text-xs text-amber-700">Tudo certo — os registros deste arquivo já estavam no sistema.</div>
                         )}
                         {r !== undefined && (
                           <div className={'mt-1 flex items-start gap-1 text-xs ' + (r.ok ? 'text-emerald-700' : 'text-red-600')}>
