@@ -31,6 +31,7 @@ const MOTIVO_FUTURO = 'Entidade ainda não suportada (fase futura).';
 export function detectType(fileName: string, headerLine: string): BackupFileType {
   const n = norm(fileName);
   if (n.includes('produto')) return 'produtos';
+  if (n.includes('pedidos compra')) return 'desconhecido';
   if (n.includes('pedidos_venda') || n.includes('pedidos de venda') || n.includes('pedidos') || n.includes('pedido')) return 'pedidos';
   if (n.includes('contatos') || n.includes('clientes') || n.includes('fornecedores')) {
     if (n.includes('forneced')) return 'fornecedores';
@@ -39,8 +40,8 @@ export function detectType(fileName: string, headerLine: string): BackupFileType
   }
   if (n.includes('saldos')) return 'saldos';
   if (n.endsWith('.xml') || n.includes('nfe')) return 'nfs';
-  if (n.includes('contas_pagar')) return 'fin_pagar';
-  if (n.includes('contas_receber')) return 'fin_receber';
+  if (n.includes('contas pagar')) return 'fin_pagar';
+  if (n.includes('contas receber')) return 'fin_receber';
   if (n.includes('caixa') || n.includes('guia') || n.includes('pedidos_compra')) return 'desconhecido';
 
   const h = norm(headerLine);
