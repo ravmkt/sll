@@ -11,9 +11,9 @@ import type { NFImportResult } from './migracaoNFs';
 const sb: any = supabase;
 
 export type BackupFileType =
-  | 'produtos' | 'clientes' | 'fornecedores' | 'pedidos' | 'nfs' | 'saldos' | 'desconhecido';
+  | 'produtos' | 'clientes' | 'fornecedores' | 'contatos' | 'pedidos' | 'nfs' | 'saldos' | 'desconhecido';
 
-/** Metadados do arquivo — SEM o conteudo na memoria (o texto e consumido na hora da importacao). */
+/** Metadados do arquivo — SEM conteudo na memoria. */
 export interface DetectedFile {
   name: string;
   type: BackupFileType;
@@ -30,7 +30,11 @@ export function detectType(fileName: string, headerLine: string): BackupFileType
   const n = norm(fileName);
   if (n.includes('produto')) return 'produtos';
   if (n.includes('pedidos_venda') || n.includes('pedidos de venda')) return 'pedidos';
-  if (n.includes('contatos') || n.includes('clientes') || n.includes('fornecedores')) return 'contatos';
+  if (n.includes('contatos') || n.includes('clientes') || n.includes('fornecedores')) {
+    if (n.includes('forneced')) return 'fornecedores';
+    if (n.includes('client')) return 'clientes';
+    return 'contatos';
+  }
   if (n.includes('saldos')) return 'saldos';
   if (n.endsWith('.xml') || n.includes('nfe')) return 'nfs';
   if (n.includes('caixa') || n.includes('contas') || n.includes('guia') || n.includes('pedidos_compra')) return 'desconhecido';
@@ -46,57 +50,81 @@ export function detectType(fileName: string, headerLine: string): BackupFileType
 
 const csvEsc = (v: string) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
 
-/** Divide o contatos.csv do Bling em clientes/fornecedores (por coluna Tipo ou doc CPF/CNPJ). */
-export function splitContatos(text: string): { clientes: string; fornecedores: string } {
-  const { colunas, linhas } = parseCsv(text);
-  if (colunas.length === 0) throw new Error('contatos: CSV vazio ou ilegível.');
-
-  const colTipo = colunas.find((c) => ['tipo', 'tipo contato', 'tipo de contato'].includes(norm(c)));
-  const g = (l: Record<string, string>, names: string[]) => {
-    const col = colunas.find((c) => names.includes(norm(c)));
-    return col ? String(l[col] ?? '').trim() : '';
-  };
-
-  const headC = 'nome,cpf_cnpj,email,telefone,cep,endereco,numero,complemento,bairro,cidade,uf';
-  const headF = 'nome,razao social,cnpj cpf,inscricao estadual,contato,email,telefone,cep,endereco,numero,bairro,cidade,uf';
-  const rowsC: string[] = [];
-  const rowsF: string[] = [];
-
-  for (const l of linhas) {
-    const f = {
-      nome: g(l, ['nome', 'nome fantasia']),
-      razao: g(l, ['razao social', 'nome legal']) || g(l, ['nome']),
-      doc: g(l, ['cpf cnpj', 'cnpj', 'cpf', 'documento']).replace(/\D/g, ''),
-      ie: g(l, ['inscricao estadual', 'ie']),
-      contato: g(l, ['contato', 'nome do contato']),
-      email: g(l, ['email', 'e mail', 'e-mail']),
-      fone: g(l, ['telefone', 'celular', 'fone']),
-      cep: g(l, ['cep']),
-      end: g(l, ['endereco', 'logradouro', 'rua']),
-      num: g(l, ['numero']),
-      comp: g(l, ['complemento']),
-      bairro: g(l, ['bairro']),
-      cid: g(l, ['cidade', 'municipio']),
-      uf: g(l, ['uf', 'estado']),
-      tipo: colTipo ? String(l[colTipo] ?? '').trim() : '',
-    };
-    if (!f.nome && !f.doc) continue;
-    const t = norm(f.tipo);
-    const ehC = t.includes('client') || t.includes('ambos');
-    const ehF = t.includes('fornec') || t.includes('ambos');
-    if (!colTipo) {
-      if (f.doc.length === 14) rowsF.push([f.nome, f.razao, f.doc, f.ie, f.contato, f.email, f.fone, f.cep, f.end, f.num, f.bairro, f.cid, f.uf].map(csvEsc).join(','));
-      else rowsC.push([f.nome, f.doc, f.email, f.fone, f.cep, f.end, f.num, f.comp, f.bairro, f.cid, f.uf].map(csvEsc).join(','));
-      continue;
-    }
-    if (ehC) rowsC.push([f.nome, f.doc, f.email, f.fone, f.cep, f.end, f.num, f.comp, f.bairro, f.cid, f.uf].map(csvEsc).join(','));
-    if (ehF) rowsF.push([f.nome, f.razao, f.doc, f.ie, f.contato, f.email, f.fone, f.cep, f.end, f.num, f.bairro, f.cid, f.uf].map(csvEsc).join(','));
+/** Parser de UMA linha CSV (campos entre aspas, aspas duplas escapadas). */
+export function parseLinhaCsv(row: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let q = false;
+  for (let i = 0; i < row.length; i++) {
+    const c = row[i];
+    if (c === '"') {
+      if (q && row[i + 1] === '"') { cur += '"'; i++; } else q = !q;
+    } else if (c === ',' && !q) {
+      out.push(cur); cur = '';
+    } else cur += c;
   }
-  return {
-    clientes: rowsC.length > 0 ? headC + '\n' + rowsC.join('\n') : '',
-    fornecedores: rowsF.length > 0 ? headF + '\n' + rowsF.join('\n') : '',
-  };
+  out.push(cur);
+  return out;
 }
+
+/**
+ * Streaming: le o arquivo em blocos (file.stream() quando disponivel)
+ * e entrega CADA LINHA completa — nunca carrega o arquivo inteiro.
+ * Controla aspas entre blocos (linha citada quebra de linha incluida).
+ */
+export async function streamCsvRows(file: File, onRow: (fields: string[]) => void): Promise<void> {
+  let buf = '';
+  let inQ = false;
+  let first = true;
+
+  const emit = (raw: string) => {
+    let row = raw;
+    if (row.endsWith('\r')) row = row.slice(0, -1);
+    if (first) { if (row.charCodeAt(0) === 0xfeff) row = row.slice(1); first = false; }
+    if (row.length === 0) return;
+    onRow(parseLinhaCsv(row));
+  };
+  const consumir = (chunk: string) => {
+    buf += chunk;
+    let i = 0;
+    let start = 0;
+    while (i < buf.length) {
+      const ch = buf[i];
+      if (ch === '"') {
+        if (inQ && buf[i + 1] === '"') { i += 2; continue; }
+        inQ = !inQ; i++; continue;
+      }
+      if (ch === '\n' && !inQ) { emit(buf.slice(start, i)); start = i + 1; }
+      i++;
+    }
+    buf = buf.slice(start);
+  };
+
+  const anyFile = file as any;
+  if (typeof anyFile.stream === 'function') {
+    const dec = new TextDecoder('utf-8');
+    const reader = anyFile.stream().getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      consumir(dec.decode(value, { stream: true }));
+    }
+    consumir(dec.decode());
+  } else {
+    consumir(await file.text());
+  }
+  if (buf.length > 0) emit(buf);
+}
+
+const idxDe = (headers: string[], names: string[]): number => {
+  for (const n of names) {
+    const i = headers.findIndex((h) => norm(h) === n);
+    if (i >= 0) return i;
+  }
+  return -1;
+};
+
+const g = (row: string[], i: number) => (i >= 0 ? String(row[i] ?? '').trim() : '');
 
 /** Converte UM XML de NF-e para uma linha do CSV sintetico. */
 export function xmlParaLinhaNF(text: string): string | null {
@@ -129,22 +157,27 @@ export function xmlParaLinhaNF(text: string): string | null {
   }
 }
 
-/** Le o saldos_estoque.csv e devolve pares sku -> saldo. */
-export function readSaldos(text: string): { sku: string; saldo: number }[] {
-  const { colunas, linhas } = parseCsv(text);
-  const colSku = colunas.find((c) => ['codigo', 'sku', 'codigo produto'].includes(norm(c)));
-  const colSaldo = colunas.find((c) => ['saldo', 'estoque atual', 'saldo atual', 'estoque', 'fisico'].includes(norm(c)));
-  if (!colSku || !colSaldo) return [];
-  const out: { sku: string; saldo: number }[] = [];
-  for (const l of linhas) {
-    const sku = String(l[colSku] ?? '').trim();
-    const n = Number(String(l[colSaldo] ?? '').replace(/\./g, '').replace(',', '.'));
-    if (sku && Number.isFinite(n)) out.push({ sku, saldo: Math.round(n) });
-  }
-  return out;
-}
-
 export interface SaldoResult { updated: number; notfound: number; }
+
+/** Le saldos em streaming: devolve pares sku -> saldo sem parseCsv. */
+export async function lerSaldosStream(file: File): Promise<{ sku: string; saldo: number }[]> {
+  const pares: { sku: string; saldo: number }[] = [];
+  let header: string[] | null = null;
+  let iSku = -1;
+  let iSaldo = -1;
+  await streamCsvRows(file, (fields) => {
+    if (!header) {
+      header = fields;
+      iSku = idxDe(header, ['codigo', 'sku', 'codigo produto']);
+      iSaldo = idxDe(header, ['saldo', 'estoque atual', 'saldo atual', 'estoque', 'fisico']);
+      return;
+    }
+    const sku = g(fields, iSku);
+    const n = Number(g(fields, iSaldo).replace(/\./g, '').replace(',', '.'));
+    if (sku && Number.isFinite(n)) pares.push({ sku, saldo: Math.round(n) });
+  });
+  return pares;
+}
 
 export async function importSaldos(storeId: string, pares: { sku: string; saldo: number }[], onProgress: (d: number, t: number) => void): Promise<SaldoResult> {
   const res: SaldoResult = { updated: 0, notfound: 0 };
@@ -170,50 +203,107 @@ export async function importSaldos(storeId: string, pares: { sku: string; saldo:
   return res;
 }
 
-/** Analisa TODOS os arquivos UM POR UM — nunca dois textos na memoria ao mesmo tempo. */
+/**
+ * Analisa TODOS os arquivos UM POR UM, em STREAMING — nenhum CSV
+ * grande vira objeto na memoria; so contamos linhas.
+ */
 export async function detectarArquivos(
   files: File[],
   onProgress: (index: number, total: number) => void,
 ): Promise<DetectedFile[]> {
   const out: DetectedFile[] = [];
   let xmlCount = 0;
-  let xmlRows: string[] = [];
+  const xmlRows: string[] = [];
+  (window as any).__sll_clientes_csv = undefined;
+  (window as any).__sll_fornecedores_csv = undefined;
 
   for (let i = 0; i < files.length; i++) {
     onProgress(i, files.length);
     const f = files[i];
 
-    // XML de NF-e: nao guarda o texto — converte na hora e descarta
     if (f.name.toLowerCase().endsWith('.xml')) {
       xmlCount++;
       try {
         const linha = xmlParaLinhaNF(await f.text());
         if (linha) xmlRows.push(linha);
-      } catch { /* xml ilegivel: conta como nao lido */ }
+      } catch { /* xml ilegivel: ignora */ }
       continue;
     }
 
-    const text = (await f.text()).replace(/^\uFEFF/, '');
-    const headerLine = text.split('\n')[0] || '';
+    // Cabecalho para o tipo: primeiros 64 KB (nao carrega o arquivo)
+    const head = (await f.slice(0, 64 * 1024).text()).replace(/^\uFEFF/, '');
+    const headerLine = head.split('\n')[0] || '';
     const type = detectType(f.name, headerLine);
 
     try {
       if (type === 'contatos') {
-        const split = splitContatos(text);
-        if (split.clientes) out.push({ name: f.name + ' → Clientes', type: 'clientes', rows: split.clientes.split('\n').length - 1 });
-        if (split.fornecedores) out.push({ name: f.name + ' → Fornecedores', type: 'fornecedores', rows: split.fornecedores.split('\n').length - 1 });
-        if (!split.clientes && !split.fornecedores) out.push({ name: f.name, type: 'desconhecido', rows: 0, motivo: 'Nenhuma linha reconhecida no contatos.csv.' });
+        // Split streaming: acumula so as linhas de saida (strings)
+        const headC = 'nome,cpf_cnpj,email,telefone,cep,endereco,numero,complemento,bairro,cidade,uf';
+        const headF = 'nome,razao social,cnpj cpf,inscricao estadual,contato,email,telefone,cep,endereco,numero,bairro,cidade,uf';
+        const rowsC: string[] = [];
+        const rowsF: string[] = [];
+        let header: string[] | null = null;
+        let colTipo = -1;
+        let iNome = -1, iRazao = -1, iDoc = -1, iIE = -1, iContato = -1, iEmail = -1, iFone = -1, iCep = -1, iEnd = -1, iNum = -1, iComp = -1, iBairro = -1, iCid = -1, iUf = -1;
+
+        await streamCsvRows(f, (fields) => {
+          if (!header) {
+            header = fields;
+            colTipo = idxDe(header, ['tipo', 'tipo contato', 'tipo de contato']);
+            iNome = idxDe(header, ['nome', 'nome fantasia']);
+            iRazao = idxDe(header, ['razao social', 'nome legal']);
+            iDoc = idxDe(header, ['cpf cnpj', 'cnpj', 'cpf', 'documento']);
+            iIE = idxDe(header, ['inscricao estadual', 'ie']);
+            iContato = idxDe(header, ['contato', 'nome do contato']);
+            iEmail = idxDe(header, ['email', 'e mail', 'e-mail']);
+            iFone = idxDe(header, ['telefone', 'celular', 'fone']);
+            iCep = idxDe(header, ['cep']);
+            iEnd = idxDe(header, ['endereco', 'logradouro', 'rua']);
+            iNum = idxDe(header, ['numero']);
+            iComp = idxDe(header, ['complemento']);
+            iBairro = idxDe(header, ['bairro']);
+            iCid = idxDe(header, ['cidade', 'municipio']);
+            iUf = idxDe(header, ['uf', 'estado']);
+            return;
+          }
+          const nome = g(fields, iNome) || g(fields, iRazao);
+          const doc = g(fields, iDoc).replace(/\D/g, '');
+          if (!nome && !doc) return;
+          const t = norm(g(fields, colTipo));
+          const ehC = t.includes('client') || t.includes('ambos');
+          const ehF = t.includes('fornec') || t.includes('ambos');
+          if (!colTipo || colTipo < 0) {
+            if (doc.length === 14) rowsF.push([nome, g(fields, iRazao) || nome, doc, g(fields, iIE), g(fields, iContato), g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
+            else rowsC.push([nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
+            return;
+          }
+          if (ehC) rowsC.push([nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
+          if (ehF) rowsF.push([nome, g(fields, iRazao) || nome, doc, g(fields, iIE), g(fields, iContato), g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
+        });
+
+        if (rowsC.length > 0) {
+          (window as any).__sll_clientes_csv = headC + '\n' + rowsC.join('\n');
+          out.push({ name: f.name + ' → Clientes', type: 'clientes', rows: rowsC.length });
+        }
+        if (rowsF.length > 0) {
+          (window as any).__sll_fornecedores_csv = headF + '\n' + rowsF.join('\n');
+          out.push({ name: f.name + ' → Fornecedores', type: 'fornecedores', rows: rowsF.length });
+        }
+        if (rowsC.length === 0 && rowsF.length === 0) {
+          out.push({ name: f.name, type: 'desconhecido', rows: 0, motivo: 'Nenhuma linha reconhecida no contatos.csv.' });
+        }
       } else if (type === 'desconhecido') {
         out.push({ name: f.name, type, rows: 0, motivo: MOTIVO_FUTURO });
-      } else if (type === 'saldos') {
-        out.push({ name: f.name, type, rows: readSaldos(text).length });
       } else {
-        const parsed = parseCsv(text);
+        // So CONTA linhas em streaming — zero parse de objetos
+        let rows = 0;
+        let first = true;
+        await streamCsvRows(f, () => { if (first) { first = false; return; } rows++; });
         out.push({
           name: f.name,
           type,
-          rows: parsed.linhas.length,
-          motivo: parsed.linhas.length === 0 ? 'Arquivo sem linhas de dados.' : undefined,
+          rows,
+          motivo: rows === 0 ? 'Arquivo sem linhas de dados.' : undefined,
         });
       }
     } catch (e) {
@@ -228,9 +318,9 @@ export async function detectarArquivos(
       rows: xmlRows.length,
       motivo: xmlRows.length === 0 ? 'Nenhum XML de NF-e legível.' : undefined,
     });
-    // Persiste o CSV sintetico para a importacao (memoria controlada: so as linhas extraidas)
     (window as any).__sll_nf_csv = 'numero,serie,situacao,data emissao,destinatario,cpf cnpj,email,valor total,chave de acesso,protocolo\n' + xmlRows.join('\n');
-    xmlRows = [];
+  } else {
+    (window as any).__sll_nf_csv = undefined;
   }
 
   onProgress(files.length, files.length);
@@ -248,7 +338,7 @@ export interface BackupFullResult {
   ordem: string[];
 }
 
-/** Importa tudo na ordem segura, re-Lendo cada arquivo so na sua vez (memoria: 1 por vez). */
+/** Importa tudo na ordem segura, re-lendo cada arquivo so na sua vez. */
 export async function importarBackupCompleto(
   storeId: string,
   files: File[],
@@ -257,16 +347,11 @@ export async function importarBackupCompleto(
 ): Promise<BackupFullResult> {
   const res: BackupFullResult = { ignorados: [], ordem: [] };
 
-  // Identifica os arquivos de novo (rapido: so cabecalho)
   const tipos = new Map<string, BackupFileType>();
-  const nomes = new Map<string, string>();
   for (const f of files) {
-    if (f.name.toLowerCase().endsWith('.xml')) { tipos.set(f.name, 'nfs'); nomes.set(f.name, f.name); continue; }
+    if (f.name.toLowerCase().endsWith('.xml')) { tipos.set(f.name, 'nfs'); continue; }
     const head = (await f.slice(0, 64 * 1024).text()).replace(/^\uFEFF/, '');
-    const headerLine = head.split('\n')[0] || '';
-    const t = detectType(f.name, headerLine);
-    tipos.set(f.name, t);
-    nomes.set(f.name, f.name);
+    tipos.set(f.name, detectType(f.name, head.split('\n')[0] || ''));
   }
 
   const tem = (t: BackupFileType) => Array.from(tipos.values()).includes(t);
@@ -289,7 +374,6 @@ export async function importarBackupCompleto(
       const file = files.find((f) => f.name === fname);
       if (!file) continue;
 
-      // XML de NF: usa o CSV sintetico gerado na deteccao
       if (et.type === 'nfs' && fname.toLowerCase().endsWith('.xml')) {
         const csv = (window as any).__sll_nf_csv as string;
         if (csv && csv.includes('\n')) {
@@ -299,7 +383,6 @@ export async function importarBackupCompleto(
       }
       if (ftype === 'desconhecido') { res.ignorados.push({ name: fname, motivo: MOTIVO_FUTURO }); continue; }
 
-      // Le o arquivo INTEIRO so agora, processa e o texto sai de escopo
       const text = (await file.text()).replace(/^\uFEFF/, '');
 
       if (et.type === 'fornecedores') {
@@ -310,7 +393,7 @@ export async function importarBackupCompleto(
         if (!det.mapa.sku || !det.mapa.name) { res.ignorados.push({ name: fname, motivo: 'CSV de produtos sem Código/Descrição reconhecíveis.' }); continue; }
         res.produtos = await importarProdutos(storeId, parsed.linhas, det.mapa, plataforma, (d, t) => onProgress(et.label, d, t));
       } else if (et.type === 'saldos') {
-        const pares = readSaldos(text);
+        const pares = await lerSaldosStream(file);
         if (pares.length > 0) res.saldos = await importSaldos(storeId, pares, (d, t) => onProgress(et.label, d, t));
       } else if (et.type === 'clientes') {
         const parsed = parseCsv(text);
@@ -324,11 +407,30 @@ export async function importarBackupCompleto(
         res.nfs = await importNFs(storeId, plataforma, readNFsCsv(text, plataforma), (d, t) => onProgress(et.label, d, t));
       }
     }
+
+    // contatos.csv: usa o split em cache (feito na deteccao, streaming)
+    if (et.type === 'clientes' || et.type === 'fornecedores') {
+      const key = et.type === 'clientes' ? '__sll_clientes_csv' : '__sll_fornecedores_csv';
+      const csv = (window as any)[key] as string | undefined;
+      if (csv && csv.includes('\n')) {
+        if (et.type === 'clientes') {
+          const parsed = parseCsv(csv);
+          const det = detectarMapeamento(parsed.colunas, 'clientes');
+          if (det.mapa.name) {
+            res.clientes = await importarClientes(storeId, parsed.linhas, det.mapa, plataforma, (d, t) => onProgress('Clientes (contatos.csv)', d, t));
+          }
+        } else {
+          res.fornecedores = await importFornecedores(storeId, readSupplierCsv(csv), (d, t) => onProgress('Fornecedores (contatos.csv)', d, t));
+        }
+      }
+    }
   }
 
   for (const [fname, ftype] of tipos) {
     if (ftype === 'desconhecido') res.ignorados.push({ name: fname, motivo: MOTIVO_FUTURO });
   }
   (window as any).__sll_nf_csv = undefined;
+  (window as any).__sll_clientes_csv = undefined;
+  (window as any).__sll_fornecedores_csv = undefined;
   return res;
 }
