@@ -12,6 +12,7 @@ const TYPE_META: Record<BackupFileType, { label: string; icon: any }> = {
   fornecedores: { label: 'Fornecedores', icon: Truck },
   pedidos: { label: 'Pedidos', icon: ShoppingCart },
   nfs: { label: 'Notas Fiscais', icon: Receipt },
+  saldos: { label: 'Saldos de Estoque', icon: Boxes },
   desconhecido: { label: 'Não suportado (fase futura)', icon: Boxes },
 };
 export default function MigracaoCompletaPage() {
@@ -30,7 +31,7 @@ export default function MigracaoCompletaPage() {
     setReading(true);
     setResumo(null);
     try {
-      const list = Array.from(files).filter((f) => /\.(csv|txt)$/i.test(f.name));
+      const list = Array.from(files).filter((f) => /\.(csv|txt|xml)$/i.test(f.name));
       if (list.length === 0) { showError('Selecione arquivos .csv exportados do Bling (conteúdo do backup).'); return; }
       const det = await detectarArquivos(list);
       if (det.every((d) => d.type === 'desconhecido')) {
@@ -86,12 +87,12 @@ export default function MigracaoCompletaPage() {
             {reading ? 'Analisando arquivos...' : 'Clique para escolher os CSVs do backup do Bling (pode selecionar vários)'}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            No Bling: menu Configurações → Backup → manter tudo ativado → Formato CSV → Gerar arquivo. Extraia o ZIP e envie os CSVs aqui.
+            No Bling: Configurações → Backup → tudo ativado → Formato CSV → Gerar arquivo. Extraia o ZIP, extraia também o nfe.zip e envie os CSVs + XMLs aqui de uma vez.
           </p>
           <input
             ref={fileRef}
             type="file"
-            accept=".csv,.txt,text/csv"
+            accept=".csv,.txt,.xml,text/csv"
             multiple
             className="hidden"
             onChange={(e) => void handleFiles(e.target.files)}
@@ -183,7 +184,11 @@ export default function MigracaoCompletaPage() {
                 Pedidos: {resumo.pedidos.created} · Itens: {resumo.pedidos.items_created} · {resumo.pedidos.skipped} existente(s)
               </span>
             )}
-            {resumo.nfs && (
+            {resumo.saldos && (
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
+                Saldos: {resumo.saldos.updated} estoque(s) atualizado(s), {resumo.saldos.notfound} SKU não encontrado(s)
+              </span>
+            )}            {resumo.nfs && (
               <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
                 NFs: {resumo.nfs.created} · {resumo.nfs.skipped} existente(s)
               </span>
