@@ -27,6 +27,7 @@ import ContabilidadeConfigPage from './pages/ContabilidadeConfigPage';
 import SuprimentosConfigPage from './pages/SuprimentosConfigPage';
 import BackupConfigPage from './pages/BackupConfigPage';
 import MigracaoPage from './pages/MigracaoPage';
+import MigracaoCompletaPage from './pages/MigracaoCompletaPage';
 
 export default function GestorRoutes() {
   return (
@@ -60,6 +61,7 @@ export default function GestorRoutes() {
         <Route path="config-suprimentos" element={<SuprimentosConfigPage />} />
         <Route path="config-backup" element={<BackupConfigPage />} />
         <Route path="migracao" element={<MigracaoPage />} />
+        <Route path="migracao-completo" element={<MigracaoCompletaPage />} />
         <Route path="pdv" element={<PdvPage />} />
         {secaoRoutes}
         <Route path="*" element={<Navigate to="/dashboard/modules/gestor" replace />} />

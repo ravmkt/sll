@@ -1,8 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight, CheckCircle2, FileUp, Loader2, Package, Receipt, RefreshCcw,
-  ShoppingCart, Table2, Truck, Users,
-} from 'lucide-react';
+  ShoppingCart, Table2, Truck, Users, Boxes } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -216,6 +215,20 @@ export default function MigracaoPage() {
         title="Centro de Migração"
         subtitle="Chegou de outra plataforma? Importe produtos, clientes, fornecedores, pedidos e notas fiscais do Bling, Tiny ou outro sistema — sem duplicar nada."
       />
+
+      <button
+        type="button"
+        onClick={() => { window.location.href = "/dashboard/modules/gestor/migracao-completo"; }}
+        className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/50 p-4 text-left transition hover:shadow-md"
+      >
+        <div>
+          <p className="text-sm font-extrabold text-slate-800 dark:text-white">Veio do Bling? Use o Backup Completo</p>
+          <p className="text-xs text-slate-500">
+            Gere o backup completo no Bling (Formato CSV) e envie todos os arquivos de uma vez - clientes, fornecedores, produtos, pedidos e NFs.
+          </p>
+        </div>
+        <Boxes size={22} className="shrink-0 text-[color:var(--sll-b-brand)]" />
+      </button>
 
       {/* Abas + upload */}
       <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
