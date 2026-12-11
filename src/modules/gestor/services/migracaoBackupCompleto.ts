@@ -177,8 +177,10 @@ export async function lerSaldosStream(file: File): Promise<{ sku: string; saldo:
   await streamCsvRows(file, (fields) => {
     if (!header) {
       header = fields;
-      iSku = idxDe(header, ['codigo', 'sku', 'codigo produto']);
-      iSaldo = idxDe(header, ['saldo', 'estoque atual', 'saldo atual', 'estoque', 'fisico']);
+      const find = (names: string[]) => header!.findIndex((h) => { const nh = norm(h); return names.some((n) => nh === n || nh.includes(n)); });
+      iSku = find(['codigo', 'sku']);
+      iSaldo = find(['saldo', 'estoque']);
+      if (iSku < 0 || iSaldo < 0) console.info('[saldos] colunas do cabecalho: ' + header!.join(' | '));
       return;
     }
     const sku = g(fields, iSku);
@@ -538,8 +540,24 @@ async function importarCsvChunked(
   let res: any = null;
   let mapa: any = null;
   let done = 0;
+  let colunasChunk: string[] = [];
   await porBlocos(source, async (txt, first) => {
-    const parsed = parseCsv(txt);
+    // Converte o bloco para {colunas, linhas} respeitando o delimitador
+    // real do arquivo (Bling exporta com ";").
+    const l0 = txt.split('\n')[0] || '';
+    const delim = l0.split(';').length > l0.split(',').length ? ';' : ',';
+    const linhasBrutas = txt.split('\n').filter((l) => l.trim().length > 0);
+    if (first) {
+      colunasChunk = parseLinhaCsv(linhasBrutas[0] ?? '', delim);
+    }
+    const linhasObj: Record<string, string>[] = [];
+    for (let k = first ? 1 : 0; k < linhasBrutas.length; k++) {
+      const f = parseLinhaCsv(linhasBrutas[k], delim);
+      const o: Record<string, string> = {};
+      for (let c = 0; c < colunasChunk.length; c++) o[colunasChunk[c]] = f[c] ?? '';
+      linhasObj.push(o);
+    }
+    const parsed = { colunas: colunasChunk, linhas: linhasObj };
     if (first) {
       const det = detectarMapeamento(parsed.colunas, entidade);
       if (entidade === 'produtos' && (!det.mapa.sku || !det.mapa.name)) throw new Error('CSV de produtos sem Código/Descrição reconhecíveis.');
