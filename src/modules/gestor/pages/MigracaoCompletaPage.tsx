@@ -21,7 +21,7 @@ export default function MigracaoCompletaPage() {
 
   const [arquivos, setArquivos] = useState<DetectedFile[] | null>(null);
   const [fileList, setFileList] = useState<File[]>([]);
-  const [reading, setReadingProgress] = useState({ done: 0, total: 0 });
+  const [readingProgress, setReadingProg] = useState({ done: 0, total: 0 });
   const [reading, setReading] = useState(false);
   const [importing, setImporting] = useState(false);
   const [etapa, setEtapa] = useState('');
@@ -36,7 +36,7 @@ export default function MigracaoCompletaPage() {
       const list = Array.from(files).filter((f) => /\.(csv|txt|xml)$/i.test(f.name));
       if (list.length === 0) { showError('Selecione arquivos .csv exportados do Bling (conteúdo do backup).'); return; }
       setFileList(list);
-      const det = await detectarArquivos(list, (idx, total) => setReadingProgress({ done: idx, total }));
+      const det = await detectarArquivos(list, (idx, total) => setReadingProg({ done: idx, total }));
       if (det.every((d) => d.type === 'desconhecido')) {
         showError('Nenhum arquivo reconhecido. Confira se são os CSVs do backup do Bling.');
       }

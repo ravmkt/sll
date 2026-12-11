@@ -107,7 +107,7 @@ export function xmlParaLinhaNF(text: string): string | null {
     const numero = tag('nNF');
     if (!numero) return null;
     const infProt = doc.getElementsByTagName('infProt')[0];
-    const chave = (infProt?.getAttribute('Id') ?? tag('infNFe') && (doc.getElementsByTagName('infNFe')[0]?.getAttribute('Id') ?? '')).replace(/\D/g, '').slice(0, 44);
+    const chave = (infProt?.getAttribute('Id') ?? doc.getElementsByTagName('infNFe')[0]?.getAttribute('Id') ?? '').replace(/\D/g, '').slice(0, 44);
     const data = tag('dEmi') || tag('dhEmi');
     const dest = doc.getElementsByTagName('dest')[0];
     const tagDest = (t: string) => dest?.getElementsByTagName(t)[0]?.textContent?.trim() ?? '';
