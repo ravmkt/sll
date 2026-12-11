@@ -51,7 +51,7 @@ export function detectType(fileName: string, headerLine: string): BackupFileType
 const csvEsc = (v: string) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
 
 /** Parser de UMA linha CSV (campos entre aspas, aspas duplas escapadas). */
-export function parseLinhaCsv(row: string): string[] {
+export function parseLinhaCsv(row: string, delim = ','): string[] {
   const out: string[] = [];
   let cur = '';
   let q = false;
@@ -59,7 +59,7 @@ export function parseLinhaCsv(row: string): string[] {
     const c = row[i];
     if (c === '"') {
       if (q && row[i + 1] === '"') { cur += '"'; i++; } else q = !q;
-    } else if (c === ',' && !q) {
+    } else if (c === delim && !q) {
       out.push(cur); cur = '';
     } else cur += c;
   }
@@ -73,6 +73,10 @@ export function parseLinhaCsv(row: string): string[] {
  * Controla aspas entre blocos (linha citada quebra de linha incluida).
  */
 export async function streamCsvRows(file: File, onRow: (fields: string[]) => void): Promise<void> {
+  // Delimitador automatico: o Bling exporta com ";", Tiny/outros com ","
+  const headTxt = await file.slice(0, 64 * 1024).text();
+  const l0 = headTxt.split('\n')[0] || '';
+  const delim = l0.split(';').length > l0.split(',').length ? ';' : ',';
   let buf = '';
   let inQ = false;
   let first = true;
@@ -82,7 +86,7 @@ export async function streamCsvRows(file: File, onRow: (fields: string[]) => voi
     if (row.endsWith('\r')) row = row.slice(0, -1);
     if (first) { if (row.charCodeAt(0) === 0xfeff) row = row.slice(1); first = false; }
     if (row.length === 0) return;
-    onRow(parseLinhaCsv(row));
+    onRow(parseLinhaCsv(row, delim));
   };
   const consumir = (chunk: string) => {
     buf += chunk;
@@ -290,7 +294,8 @@ export async function detectarArquivos(
           out.push({ name: f.name + ' → Fornecedores', type: 'fornecedores', rows: rowsF.length });
         }
         if (rowsC.length === 0 && rowsF.length === 0) {
-          out.push({ name: f.name, type: 'desconhecido', rows: 0, motivo: 'Nenhuma linha reconhecida no contatos.csv.' });
+          const cols = (header || []).slice(0, 12).join(' | ');
+          out.push({ name: f.name, type: 'desconhecido', rows: 0, motivo: 'contatos sem classificacao. Cabecalho: ' + cols + ' || tipo@' + colTipo + ' doc@' + iDoc + ' nome@' + iNome + ' | linhas lidas: ' + ((header) ? 'sim' : 'nao') });
         }
       } else if (type === 'desconhecido') {
         out.push({ name: f.name, type, rows: 0, motivo: MOTIVO_FUTURO });
@@ -309,6 +314,7 @@ export async function detectarArquivos(
     } catch (e) {
       out.push({ name: f.name, type, rows: 0, motivo: (e as Error).message || 'Não foi possível interpretar o arquivo.' });
     }
+    onProgress(i + 1, files.length);
   }
 
   if (xmlCount > 0) {
@@ -433,4 +439,180 @@ export async function importarBackupCompleto(
   (window as any).__sll_clientes_csv = undefined;
   (window as any).__sll_fornecedores_csv = undefined;
   return res;
+}
+
+// ==================== IMPORTACAO POR CARD (memoria limitada) ====================
+
+const CHUNK_SIZE = 8 * 1024 * 1024;
+
+/** Indice logo apos a ultima quebra de linha FORA de aspas (-1 se nenhuma). */
+const lastCompleteLine = (s: string): number => {
+  let q = false;
+  let last = -1;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"') { if (q && s[i + 1] === '"') { i++; continue; } q = !q; }
+    else if (c === '\n' && !q) last = i + 1;
+  }
+  return last;
+};
+
+/** Percorre File ou string entregando BLOCOS de linhas completas (memoria limitada). */
+async function porBlocos(source: File | string, cb: (txt: string, first: boolean) => Promise<void>): Promise<void> {
+  if (typeof source === 'string') {
+    let rest = source.replace(/^\uFEFF/, '');
+    let first = true;
+    while (rest.length > 0) {
+      const cut = rest.length > CHUNK_SIZE ? lastCompleteLine(rest) : rest.length;
+      const txt = cut > 0 ? rest.slice(0, cut) : rest;
+      rest = cut > 0 ? rest.slice(cut) : '';
+      await cb(txt, first);
+      first = false;
+    }
+    return;
+  }
+  const file = source as File;
+  let start = 0;
+  let carry = '';
+  let first = true;
+  while (start < file.size) {
+    const end = Math.min(start + CHUNK_SIZE, file.size);
+    let txt = carry + (await file.slice(start, end).text()).replace(/^\uFEFF/, '');
+    start = end;
+    if (start < file.size) {
+      const cut = lastCompleteLine(txt);
+      if (cut < 0) continue;
+      carry = txt.slice(cut);
+      txt = txt.slice(0, cut);
+    } else {
+      carry = '';
+    }
+    await cb(txt, first);
+    first = false;
+  }
+}
+
+const somaResumo = (a: any, b: any): any => {
+  if (!a) return b ?? undefined;
+  const out: any = { ...a };
+  for (const k of Object.keys(b || {})) {
+    const vb = (b as any)[k];
+    if (typeof vb === 'number') out[k] = (typeof out[k] === 'number' ? out[k] : 0) + vb;
+    else if (Array.isArray(vb)) out[k] = [...(Array.isArray(out[k]) ? out[k] : []), ...vb];
+    else if (vb) out[k] = vb;
+  }
+  return out;
+};
+
+export interface UnicoResult {
+  type: BackupFileType;
+  label: string;
+  resumo?: unknown;
+  motivo?: string;
+}
+
+/** Produtos/clientes em blocos: importa lote a lote, sem carregar o arquivo inteiro. */
+async function importarCsvChunked(
+  source: File | string,
+  entidade: 'produtos' | 'clientes',
+  storeId: string,
+  plataforma: 'bling' | 'tiny' | 'generica',
+  onProgress: (done: number, total: number) => void,
+): Promise<any> {
+  let res: any = null;
+  let mapa: any = null;
+  let done = 0;
+  await porBlocos(source, async (txt, first) => {
+    const parsed = parseCsv(txt);
+    if (first) {
+      const det = detectarMapeamento(parsed.colunas, entidade);
+      if (entidade === 'produtos' && (!det.mapa.sku || !det.mapa.name)) throw new Error('CSV de produtos sem Código/Descrição reconhecíveis.');
+      if (entidade === 'clientes' && !det.mapa.name) throw new Error('CSV de clientes sem coluna de Nome reconhecível.');
+      mapa = det.mapa;
+    }
+    if (parsed.linhas.length > 0 && mapa) {
+      const r = entidade === 'produtos'
+        ? await importarProdutos(storeId, parsed.linhas, mapa, plataforma, () => {})
+        : await importarClientes(storeId, parsed.linhas, mapa, plataforma, () => {});
+      res = somaResumo(res, r);
+      done += parsed.linhas.length;
+      onProgress(done, done);
+    }
+  });
+  return res ?? undefined;
+}
+
+/** Importa UM card (um arquivo, ou o split do contatos.csv em cache). */
+export async function importarArquivoUnico(
+  storeId: string,
+  file: File | null,
+  nomeCard: string,
+  plataforma: 'bling' | 'tiny' | 'generica',
+  onProgress: (etapa: string, done: number, total: number) => void,
+): Promise<UnicoResult> {
+  if (nomeCard.includes('→ Clientes')) {
+    const csv = (window as any).__sll_clientes_csv as string | undefined;
+    if (!csv) return { type: 'clientes', label: 'Clientes', motivo: 'Cache vazio — reanalise os arquivos (escolha os CSVs de novo) antes de importar.' };
+    const res = await importarCsvChunked(csv, 'clientes', storeId, plataforma, (d, t) => onProgress('Clientes', d, t));
+    return { type: 'clientes', label: 'Clientes', resumo: res };
+  }
+  if (nomeCard.includes('→ Fornecedores')) {
+    const csv = (window as any).__sll_fornecedores_csv as string | undefined;
+    if (!csv) return { type: 'fornecedores', label: 'Fornecedores', motivo: 'Cache vazio — reanalise os arquivos antes de importar.' };
+    const r = await importFornecedores(storeId, readSupplierCsv(csv), (d, t) => onProgress('Fornecedores', d, t));
+    return { type: 'fornecedores', label: 'Fornecedores', resumo: r };
+  }
+  if (!file) return { type: 'desconhecido', label: nomeCard, motivo: 'Arquivo não encontrado na seleção.' };
+
+  if (file.name.toLowerCase().endsWith('.xml')) {
+    const linha = xmlParaLinhaNF(await file.text());
+    if (!linha) return { type: 'nfs', label: file.name, motivo: 'XML de NF-e ilegível (sem nNF).' };
+    const csv = 'numero,serie,situacao,data emissao,destinatario,cpf cnpj,email,valor total,chave de acesso,protocolo\n' + linha;
+    const r = await importNFs(storeId, plataforma, readNFsCsv(csv, plataforma), (d, t) => onProgress(file.name, d, t));
+    return { type: 'nfs', label: file.name, resumo: r };
+  }
+
+  const head = (await file.slice(0, 64 * 1024).text()).replace(/^\uFEFF/, '');
+  const type = detectType(file.name, head.split('\n')[0] || '');
+
+  if (type === 'produtos') {
+    const res = await importarCsvChunked(file, 'produtos', storeId, plataforma, (d, t) => onProgress('Produtos', d, t));
+    return { type, label: 'Produtos', resumo: res };
+  }
+  if (type === 'clientes' || type === 'contatos') {
+    const res = await importarCsvChunked(file, 'clientes', storeId, plataforma, (d, t) => onProgress('Clientes', d, t));
+    return { type: 'clientes', label: 'Clientes', resumo: res };
+  }
+  if (type === 'fornecedores') {
+    const text = (await file.text()).replace(/^\uFEFF/, '');
+    const r = await importFornecedores(storeId, readSupplierCsv(text), (d, t) => onProgress('Fornecedores', d, t));
+    return { type, label: 'Fornecedores', resumo: r };
+  }
+  if (type === 'saldos') {
+    const pares = await lerSaldosStream(file);
+    if (pares.length === 0) return { type, label: 'Saldos de Estoque', motivo: 'Nenhum saldo reconhecido.' };
+    const r = await importSaldos(storeId, pares, (d, t) => onProgress('Saldos de Estoque', d, t));
+    return { type, label: 'Saldos de Estoque', resumo: r };
+  }
+  if (type === 'pedidos') {
+    const text = (await file.text()).replace(/^\uFEFF/, '');
+    const groups = readPedidosCsv(text, plataforma);
+    const r = await importPedidos(storeId, plataforma, groups, (d, t) => onProgress('Pedidos', d, t));
+    return { type, label: 'Pedidos', resumo: r };
+  }
+  if (type === 'nfs') {
+    const text = (await file.text()).replace(/^\uFEFF/, '');
+    const r = await importNFs(storeId, plataforma, readNFsCsv(text, plataforma), (d, t) => onProgress('Notas Fiscais', d, t));
+    return { type, label: 'Notas Fiscais', resumo: r };
+  }
+  return { type, label: file.name, motivo: MOTIVO_FUTURO };
+}
+
+const ORDEM_IMPORT = ['fornecedores', 'produtos', 'saldos', 'clientes', 'pedidos', 'nfs'];
+export function ordenarParaImportacao(arquivos: DetectedFile[]): DetectedFile[] {
+  return [...arquivos].sort((a, b) => {
+    const ia = ORDEM_IMPORT.indexOf(a.type);
+    const ib = ORDEM_IMPORT.indexOf(b.type);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
 }
