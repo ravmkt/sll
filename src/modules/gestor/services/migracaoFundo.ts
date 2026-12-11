@@ -26,15 +26,26 @@ const notificar = () => {
 export const resumoTxt = (res: unknown): string => {
   if (!res || typeof res !== 'object') return 'Concluído.';
   const o = res as Record<string, unknown>;
-  const chaves = ['criados', 'inseridos', 'created', 'importados', 'updated', 'atualizados', 'notfound', 'errors'];
+  const rotulos: Record<string, string> = {
+    criados: 'criados', created: 'criados', inseridos: 'criados', importados: 'importados',
+    atualizados: 'atualizados', updated: 'atualizados', items_created: 'itens criados',
+    skipped: 'já existentes', notfound: 'SKUs fora do catálogo', errors: 'erros',
+  };
+  const ordem = ['criados', 'created', 'inseridos', 'importados', 'atualizados', 'updated', 'items_created', 'skipped', 'notfound', 'errors'];
   const parts: string[] = [];
-  for (const k of chaves) {
+  for (const k of ordem) {
     const v = o[k];
-    if (typeof v === 'number') parts.push(k + ': ' + v);
-    else if (Array.isArray(v) && v.length > 0) parts.push(k + ': ' + v.length);
+    if (typeof v === 'number' && v > 0) parts.push((rotulos[k] ?? k) + ': ' + v);
+    else if (Array.isArray(v) && v.length > 0) parts.push((rotulos[k] ?? k) + ': ' + v.length);
   }
-  const extras = Object.keys(o).filter((k) => !chaves.includes(k) && typeof o[k] === 'number');
+  const extras = Object.keys(o).filter((k) => !ordem.includes(k) && typeof o[k] === 'number' && (o[k] as number) > 0);
   for (const k of extras) parts.push(k + ': ' + String(o[k]));
+  const errArr = o.errors;
+  if (Array.isArray(errArr) && errArr.length > 0) {
+    const e0 = errArr[0] as unknown;
+    const msg = typeof e0 === 'string' ? e0 : e0 && typeof e0 === 'object' ? String((e0 as Record<string, unknown>).msg ?? (e0 as Record<string, unknown>).message ?? '') : String(e0);
+    if (msg) parts.push('1º erro: ' + msg.slice(0, 140));
+  }
   return parts.length > 0 ? parts.join(' · ') : 'Concluído.';
 };
 

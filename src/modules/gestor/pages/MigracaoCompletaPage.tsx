@@ -152,7 +152,12 @@ export default function MigracaoCompletaPage() {
                         )}
                       </div>
                     </div>
-                    {importavel && (
+                    {r !== undefined && r.ok && (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-3 py-1.5 text-xs font-semibold text-[color:var(--sll-b-brand)]">
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Importado
+                      </span>
+                    )}
+                    {importavel && r?.ok !== true && (
                       <button
                         onClick={() => onImportarCard(a)}
                         disabled={importando !== null}

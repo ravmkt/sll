@@ -563,6 +563,12 @@ async function importarCsvChunked(
       if (entidade === 'produtos' && (!det.mapa.sku || !det.mapa.name)) throw new Error('CSV de produtos sem Código/Descrição reconhecíveis.');
       if (entidade === 'clientes' && !det.mapa.name) throw new Error('CSV de clientes sem coluna de Nome reconhecível.');
       mapa = det.mapa;
+      if (entidade === 'produtos' && !linhasObj.some((o) => (o[mapa.sku] ?? '').trim() !== '' && (o[mapa.name] ?? '').trim() !== '')) {
+        throw new Error('Cabecalho reconhecido, mas as linhas vieram tortas. Delimitador: "' + delim + '". 1a linha: ' + (linhasBrutas[1] ?? '').slice(0, 160));
+      }
+      if (entidade === 'clientes' && !linhasObj.some((o) => (o[mapa.name] ?? '').trim() !== '')) {
+        throw new Error('Cabecalho de clientes reconhecido, mas as linhas vieram tortas. Delimitador: "' + delim + '". 1a linha: ' + (linhasBrutas[1] ?? '').slice(0, 160));
+      }
     }
     if (parsed.linhas.length > 0 && mapa) {
       const r = entidade === 'produtos'
