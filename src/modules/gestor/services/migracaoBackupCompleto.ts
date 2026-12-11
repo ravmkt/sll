@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase';
+import { readLancamentos, importLancamentos } from './migracaoFinanceiro';
+import type { LancResult } from './migracaoFinanceiro';
 import { parseCsv, detectarMapeamento, importarProdutos, importarClientes } from './migracaoImport';
 import type { ResumoImportacao } from './migracaoImport';
 import { importFornecedores, readSupplierCsv } from './migracaoFornecedores';
@@ -11,7 +13,7 @@ import type { NFImportResult } from './migracaoNFs';
 const sb: any = supabase;
 
 export type BackupFileType =
-  | 'produtos' | 'clientes' | 'fornecedores' | 'contatos' | 'pedidos' | 'nfs' | 'saldos' | 'desconhecido';
+  | 'produtos' | 'clientes' | 'fornecedores' | 'contatos' | 'pedidos' | 'nfs' | 'saldos' | 'fin_pagar' | 'fin_receber' | 'desconhecido';
 
 /** Metadados do arquivo — SEM conteudo na memoria. */
 export interface DetectedFile {
@@ -37,7 +39,9 @@ export function detectType(fileName: string, headerLine: string): BackupFileType
   }
   if (n.includes('saldos')) return 'saldos';
   if (n.endsWith('.xml') || n.includes('nfe')) return 'nfs';
-  if (n.includes('caixa') || n.includes('contas') || n.includes('guia') || n.includes('pedidos_compra')) return 'desconhecido';
+  if (n.includes('contas_pagar')) return 'fin_pagar';
+  if (n.includes('contas_receber')) return 'fin_receber';
+  if (n.includes('caixa') || n.includes('guia') || n.includes('pedidos_compra')) return 'desconhecido';
 
   const h = norm(headerLine);
   if (h.includes('chave de acesso') || h.includes('numero nota') || h.includes('serie')) return 'nfs';
@@ -340,6 +344,8 @@ export interface BackupFullResult {
   pedidos?: PedidoImportResult;
   nfs?: NFImportResult;
   saldos?: SaldoResult;
+  fin_pagar?: LancResult;
+  fin_receber?: LancResult;
   ignorados: { name: string; motivo: string }[];
   ordem: string[];
 }
@@ -369,6 +375,8 @@ export async function importarBackupCompleto(
     { type: 'clientes', label: 'Clientes' },
     { type: 'pedidos', label: 'Pedidos' },
     { type: 'nfs', label: 'Notas Fiscais' },
+    { type: 'fin_pagar', label: 'Contas a Pagar' },
+    { type: 'fin_receber', label: 'Contas a Receber' },
   ];
 
   for (const et of etapas) {
@@ -411,6 +419,13 @@ export async function importarBackupCompleto(
         res.pedidos = await importPedidos(storeId, plataforma, groups, (d, t) => onProgress(et.label, d, t));
       } else if (et.type === 'nfs') {
         res.nfs = await importNFs(storeId, plataforma, readNFsCsv(text, plataforma), (d, t) => onProgress(et.label, d, t));
+      } else if (et.type === 'fin_pagar' || et.type === 'fin_receber') {
+        const tipoFin = et.type === 'fin_pagar' ? 'pagar' : 'receber';
+        const lans = await readLancamentos(file, tipoFin);
+        if (lans.length > 0) {
+          const rFin = await importLancamentos(storeId, tipoFin, lans, (d, t) => onProgress(et.label, d, t));
+          if (et.type === 'fin_pagar') res.fin_pagar = rFin; else res.fin_receber = rFin;
+        }
       }
     }
 
@@ -604,6 +619,13 @@ export async function importarArquivoUnico(
     const text = (await file.text()).replace(/^\uFEFF/, '');
     const r = await importNFs(storeId, plataforma, readNFsCsv(text, plataforma), (d, t) => onProgress('Notas Fiscais', d, t));
     return { type, label: 'Notas Fiscais', resumo: r };
+  }
+  if (type === 'fin_pagar' || type === 'fin_receber') {
+    const tipoFin = type === 'fin_pagar' ? 'pagar' : 'receber';
+    const lans = await readLancamentos(file, tipoFin);
+    if (lans.length === 0) return { type, label: file.name, motivo: 'Nenhum lançamento reconhecido no CSV.' };
+    const rFin = await importLancamentos(storeId, tipoFin, lans, (d, t) => onProgress(file.name, d, t));
+    return { type, label: file.name, resumo: rFin };
   }
   return { type, label: file.name, motivo: MOTIVO_FUTURO };
 }
