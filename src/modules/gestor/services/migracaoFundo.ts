@@ -2,7 +2,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import { importarArquivoUnico, importarXMLsTodos } from './migracaoBackupCompleto';
 import type { DetectedFile } from './migracaoBackupCompleto';
 
-export interface CardResult { ok: boolean; msg: string; }
+export interface CardResult { ok: boolean; msg: string; novos?: number; }
 
 export interface EstadoFundo {
   fileList: File[];
@@ -136,7 +136,14 @@ export const migracaoFundo = {
             atualizarWidget(c.name, d, t);
           });
         }
-        cr = r.motivo ? { ok: false, msg: r.motivo } : { ok: true, msg: resumoTxt(r.resumo) };
+        const novosDe = (res: unknown): number => {
+          if (!res || typeof res !== 'object') return 0;
+          const o = res as Record<string, unknown>;
+          let n = 0;
+          for (const k of ['criados', 'created', 'inseridos', 'importados']) if (typeof o[k] === 'number') n += o[k] as number;
+          return n;
+        };
+        cr = r.motivo ? { ok: false, msg: r.motivo } : { ok: true, msg: resumoTxt(r.resumo), novos: novosDe(r.resumo) };
       } catch (e) {
         cr = { ok: false, msg: (e as Error).message || 'Erro na importação.' };
       }
