@@ -252,8 +252,8 @@ export async function detectarArquivos(
             colTipo = idxDe(header, ['tipo', 'tipo contato', 'tipo de contato']);
             iNome = idxDe(header, ['nome', 'nome fantasia']);
             iRazao = idxDe(header, ['razao social', 'nome legal']);
-            iDoc = idxDe(header, ['cpf cnpj', 'cnpj', 'cpf', 'documento']);
-            iIE = idxDe(header, ['inscricao estadual', 'ie']);
+            iDoc = idxDe(header, ['cnpj cpf', 'cpf cnpj', 'cnpj', 'cpf', 'documento']);
+            iIE = idxDe(header, ['ie rg', 'inscricao estadual', 'ie']);
             iContato = idxDe(header, ['contato', 'nome do contato']);
             iEmail = idxDe(header, ['email', 'e mail', 'e-mail']);
             iFone = idxDe(header, ['telefone', 'celular', 'fone']);
@@ -270,9 +270,10 @@ export async function detectarArquivos(
           const doc = g(fields, iDoc).replace(/\D/g, '');
           if (!nome && !doc) return;
           const t = norm(g(fields, colTipo));
-          const ehC = t.includes('client') || t.includes('ambos');
-          const ehF = t.includes('fornec') || t.includes('ambos');
-          if (!colTipo || colTipo < 0) {
+          let ehC = t.includes('client') || t.includes('ambos');
+          let ehF = t.includes('fornec') || t.includes('ambos');
+          if (!t) { if (doc.length === 14) ehF = true; else ehC = true; }
+          if (colTipo < 0) {
             if (doc.length === 14) rowsF.push([nome, g(fields, iRazao) || nome, doc, g(fields, iIE), g(fields, iContato), g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
             else rowsC.push([nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
             return;
