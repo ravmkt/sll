@@ -272,10 +272,9 @@ export async function detectarArquivos(
           const t = norm(g(fields, colTipo));
           let ehC = t.includes('client') || t.includes('ambos');
           let ehF = t.includes('fornec') || t.includes('ambos');
-          if (!t) { if (doc.length === 14) ehF = true; else ehC = true; }
+          if (!t) { ehC = true; }
           if (colTipo < 0) {
-            if (doc.length === 14) rowsF.push([nome, g(fields, iRazao) || nome, doc, g(fields, iIE), g(fields, iContato), g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
-            else rowsC.push([nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
+            rowsC.push([nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
             return;
           }
           if (ehC) rowsC.push([nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
