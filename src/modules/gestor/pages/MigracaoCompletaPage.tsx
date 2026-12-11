@@ -22,6 +22,7 @@ const iconeDe = (type: BackupFileType): ReactNode => {
 
 export default function MigracaoCompletaPage() {
   const { storeId } = useLoja();
+  const erp: 'bling' | 'tiny' | 'generica' = new URLSearchParams(window.location.search).get('erp') === 'tiny' ? 'tiny' : 'bling';
   const inputRef = useRef<HTMLInputElement>(null);
   const [ef, setEf] = useState<EstadoFundo>(migracaoFundo.getEstado());
   const [reading, setReading] = useState(false);
@@ -49,14 +50,14 @@ export default function MigracaoCompletaPage() {
 
   const onImportarCard = (card: DetectedFile) => {
     if (!storeId) { showError('Loja não selecionada.'); return; }
-    void migracaoFundo.importarCards(storeId, [card], 'bling');
+    void migracaoFundo.importarCards(storeId, [card], erp);
   };
 
   const onImportarTudo = () => {
     if (!storeId || !arquivos) return;
     const fila = ordenarParaImportacao(arquivos).filter((c) => c.type !== 'desconhecido' && c.rows > 0 && !resultados[c.name]?.ok);
     if (fila.length === 0) return;
-    void migracaoFundo.importarCards(storeId, fila, 'bling');
+    void migracaoFundo.importarCards(storeId, fila, erp);
   };
 
   const pronto = arquivos !== null && arquivos.length > 0;

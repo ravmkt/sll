@@ -229,7 +229,7 @@ export default function MigracaoPage() {
         </button>
         <button
           type="button"
-          onClick={() => { window.location.href = "/dashboard/modules/gestor/migracao-completo"; }}
+          onClick={() => { window.location.href = "/dashboard/modules/gestor/migracao-completo?erp=tiny"; }}
           className="group cursor-pointer overflow-hidden rounded-2xl border-2 border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-0)] p-4 text-left transition hover:shadow-md"
         >
           <img src="/assets/platforms/erp-tiny.png" alt="Tiny" className="mx-auto max-h-20 w-full object-contain" />

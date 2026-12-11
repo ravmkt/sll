@@ -29,7 +29,7 @@ const MOTIVO_FUTURO = 'Entidade ainda não suportada (fase futura).';
 export function detectType(fileName: string, headerLine: string): BackupFileType {
   const n = norm(fileName);
   if (n.includes('produto')) return 'produtos';
-  if (n.includes('pedidos_venda') || n.includes('pedidos de venda')) return 'pedidos';
+  if (n.includes('pedidos_venda') || n.includes('pedidos de venda') || n.includes('pedidos') || n.includes('pedido')) return 'pedidos';
   if (n.includes('contatos') || n.includes('clientes') || n.includes('fornecedores')) {
     if (n.includes('forneced')) return 'fornecedores';
     if (n.includes('client')) return 'clientes';
