@@ -311,36 +311,13 @@ function GestorLayoutInner() {
 }
 
 export default function GestorLayout() {
-  useEffect(() => {
-    if (typeof document === 'undefined' || !document.body) return;
-    const alvo = document.querySelector('table')?.parentElement || document.querySelector('main') || document.body;
-    if (!alvo || document.getElementById('sll-contas-pagar-mount-v2')) return;
-
-    const host = document.createElement('div');
-    host.id = 'sll-contas-pagar-mount-v2';
-    alvo.parentElement?.insertBefore(host, alvo);
-
-    let desmontado = false;
-    let rootInst: { render: (node: unknown) => void; unmount: () => void } | null = null;
-
-    void import('react-dom/client').then((mod) => {
-      if (desmontado) return;
-      rootInst = mod.createRoot(host);
-      rootInst.render(<PainelCompletoContasAPagar />);
-    });
-
-    return () => {
-      desmontado = true;
-      if (rootInst) {
-        try { rootInst.unmount(); } catch {}
-      }
-      try { host.remove(); } catch {}
-    };
-  }, []);
   return (
-    <GestorAccessProvider>
+      <>
+        <GestorAccessProvider>
       <GestorLayoutInner />
     </GestorAccessProvider>
+        <BarraContasPagarAbaixoMetricas />
+      </>
   );
 }
 
@@ -350,8 +327,8 @@ export default function GestorLayout() {
 
 
 
-/* SLL_CONTAS_PAGAR_LAYOUT_E_ACOES_V2 */
-interface LancamentoPagarDetalhe {
+/* SLL_CONTAS_PAGAR_ABAIXO_CARDS_V3 */
+interface ContaPagarLinha {
   id: string;
   vencimentoBr: string;
   vencimentoIso: string;
@@ -366,72 +343,80 @@ interface LancamentoPagarDetalhe {
   status: 'aberto' | 'vencido' | 'pago' | 'cancelado';
 }
 
-function rotuloStatusPagar(st: LancamentoPagarDetalhe['status']): string {
+function rotuloStPagar(st: ContaPagarLinha['status']): string {
   if (st === 'pago') return 'Pago';
   if (st === 'vencido') return 'Vencido';
   if (st === 'cancelado') return 'Cancelado';
   return 'Em aberto';
 }
 
-function moedaBrPagar(v: number): string {
+function moedaPagar(v: number): string {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
-function isoParaBrPagar(iso: string): string {
+function isoToBrPagar(iso: string): string {
   if (!iso) return '-';
   const p = iso.slice(0, 10).split('-');
   if (p.length !== 3) return iso;
   return `${p[2]}/${p[1]}/${p[0]}`;
 }
 
-function brParaIsoPagar(br: string): string {
+function brToIsoPagar(br: string): string {
   const m = br.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!m) return '';
   return `${m[3]}-${m[2]}-${m[1]}`;
 }
 
-function numeroPtBrPagar(txt: string): number {
+function parseNumPagar(txt: string): number {
   const limpo = txt.replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
   const n = Number(limpo);
   return Number.isFinite(n) ? n : 0;
 }
 
-export function PainelCompletoContasAPagar() {
-  const [statusFiltro, setStatusFiltro] = useState<'todos' | LancamentoPagarDetalhe['status']>('todos');
-  const [campoData, setCampoData] = useState<'vencimento' | 'pagamento'>('vencimento');
-  const [dataDe, setDataDe] = useState('');
-  const [dataAte, setDataAte] = useState('');
-  const [buscaRapida, setBuscaRapida] = useState('');
+export function BarraContasPagarAbaixoMetricas() {
+  const [statusFiltro, setStatusFiltro] = useState<'todos' | ContaPagarLinha['status']>('todos');
+  const [tipoData, setTipoData] = useState<'vencimento' | 'pagamento'>('vencimento');
+  const [dataInicio, setDataInicio] = useState('');
+  const [dataFim, setDataFim] = useState('');
 
-  const [lancamentosCriados, setLancamentosCriados] = useState<LancamentoPagarDetalhe[]>([]);
-  const [overridesLinha, setOverridesLinha] = useState<
-    Record<number, Partial<LancamentoPagarDetalhe>>
-  >({});
+  const [contasNovas, setContasNovas] = useState<ContaPagarLinha[]>([]);
+  const [edicoesLinha, setEdicoesLinha] = useState<Record<number, Partial<ContaPagarLinha>>>({});
 
-  const [modalFormAberto, setModalFormAberto] = useState(false);
-  const [editandoChave, setEditandoChave] = useState<string | null>(null);
-  const [fornecedorInput, setFornecedorInput] = useState('');
-  const [documentoInput, setDocumentoInput] = useState('');
-  const [categoriaInput, setCategoriaInput] = useState('Operacional');
-  const [valorInput, setValorInput] = useState('0,00');
-  const [vencimentoInput, setVencimentoInput] = useState(() => new Date().toISOString().slice(0, 10));
-  const [pagamentoInput, setPagamentoInput] = useState('');
-  const [statusInput, setStatusInput] = useState<LancamentoPagarDetalhe['status']>('aberto');
-  const [formaPagtoInput, setFormaPagtoInput] = useState('Pix');
-  const [obsInput, setObsInput] = useState('');
+  const [modalAberto, setModalAberto] = useState(false);
+  const [chaveEdicao, setChaveEdicao] = useState<string | null>(null);
+  const [fornecedor, setFornecedor] = useState('');
+  const [documento, setDocumento] = useState('');
+  const [categoria, setCategoria] = useState('Operacional');
+  const [valorStr, setValorStr] = useState('0,00');
+  const [vencimentoIso, setVencimentoIso] = useState(() => new Date().toISOString().slice(0, 10));
+  const [pagamentoIso, setPagamentoIso] = useState('');
+  const [statusForm, setStatusForm] = useState<ContaPagarLinha['status']>('aberto');
+  const [formaPgto, setFormaPgto] = useState('Pix');
+  const [obs, setObs] = useState('');
 
-  const [detalheVisualizar, setDetalheVisualizar] = useState<LancamentoPagarDetalhe | null>(null);
+  const [contaVisualizar, setContaVisualizar] = useState<ContaPagarLinha | null>(null);
 
-  const posicionarBarraAbaixoDosCards = () => {
-    const barra = document.getElementById('sll-barra-contas-pagar-padrao');
+  const posicionarBarraAposMetricas = () => {
+    const barra = document.getElementById('sll-barra-contas-pagar-cards');
     const tabela = document.querySelector('table');
-    if (!barra || !tabela || !tabela.parentElement) return;
-    if (tabela.parentElement.previousElementSibling !== barra) {
-      tabela.parentElement.insertAdjacentElement('beforebegin', barra);
+    if (!barra || !tabela) return;
+
+    // Procura o bloco de busca/filtros imediatamente acima da tabela para inserir a barra logo após os cards de métricas
+    const containerTabela = tabela.closest('div[class*="rounded"]') || tabela.parentElement;
+    const barraBusca = containerTabela?.previousElementSibling as HTMLElement | null;
+
+    if (barraBusca && barraBusca !== barra && barraBusca.parentElement) {
+      if (barraBusca.previousElementSibling !== barra) {
+        barraBusca.parentElement.insertBefore(barra, barraBusca);
+      }
+    } else if (containerTabela && containerTabela.parentElement) {
+      if (containerTabela.previousElementSibling !== barra) {
+        containerTabela.parentElement.insertBefore(barra, containerTabela);
+      }
     }
   };
 
-  const enriquecerTabelaExistente = () => {
+  const sincronizarColunasEAcoesTabela = () => {
     const hojeIso = new Date().toISOString().slice(0, 10);
     const theadRow = document.querySelector('table thead tr');
     if (theadRow) {
@@ -458,157 +443,141 @@ export function PainelCompletoContasAPagar() {
       if (tds.length === 0) return;
 
       const vencBr = (tds[0]?.textContent || '').trim();
-      const vencIsoBase = brParaIsoPagar(vencBr) || hojeIso;
-      const fornecedorBase = (tds[1]?.textContent || '').trim() || 'Fornecedor';
-      const documentoBase = (tds[2]?.textContent || '').trim() || '-';
-      const textoCompleto = (tr.textContent || '').toLowerCase();
+      const vencBase = brToIsoPagar(vencBr) || hojeIso;
+      const fornBase = (tds[1]?.textContent || '').trim() || 'Fornecedor';
+      const docBase = (tds[2]?.textContent || '').trim() || '-';
+      const txtLinha = (tr.textContent || '').toLowerCase();
 
-      let statusBase: LancamentoPagarDetalhe['status'] = 'aberto';
-      if (textoCompleto.includes('cancel')) statusBase = 'cancelado';
-      else if (textoCompleto.includes('pago') || textoCompleto.includes('liquid')) statusBase = 'pago';
-      else if (vencIsoBase < hojeIso) statusBase = 'vencido';
+      let stBase: ContaPagarLinha['status'] = 'aberto';
+      if (txtLinha.includes('cancel')) stBase = 'cancelado';
+      else if (txtLinha.includes('pago') || txtLinha.includes('liquid')) stBase = 'pago';
+      else if (vencBase < hojeIso) stBase = 'vencido';
 
-      const matchValor = (tr.textContent || '').match(/R\$\s*[\d.,]+/);
-      const valorTextoBase = matchValor ? matchValor[0] : 'R$ 0,00';
-      const valorNumeroBase = numeroPtBrPagar(valorTextoBase);
+      const mValor = (tr.textContent || '').match(/R\$\s*[\d.,]+/);
+      const valTxtBase = mValor ? mValor[0] : 'R$ 0,00';
+      const valNumBase = parseNumPagar(valTxtBase);
 
-      const ov = overridesLinha[idx] || {};
-      const item: LancamentoPagarDetalhe = {
+      const ov = edicoesLinha[idx] || {};
+      const item: ContaPagarLinha = {
         id: `row-${idx}`,
-        vencimentoBr: ov.vencimentoIso ? isoParaBrPagar(ov.vencimentoIso) : vencBr,
-        vencimentoIso: ov.vencimentoIso || vencIsoBase,
-        pagamentoIso: ov.pagamentoIso || (statusBase === 'pago' ? vencIsoBase : ''),
-        fornecedor: ov.fornecedor || fornecedorBase,
-        documento: ov.documento || documentoBase,
+        vencimentoBr: ov.vencimentoIso ? isoToBrPagar(ov.vencimentoIso) : vencBr,
+        vencimentoIso: ov.vencimentoIso || vencBase,
+        pagamentoIso: ov.pagamentoIso || (stBase === 'pago' ? vencBase : ''),
+        fornecedor: ov.fornecedor || fornBase,
+        documento: ov.documento || docBase,
         categoria: ov.categoria || 'Geral',
         formaPagamento: ov.formaPagamento || 'Boleto / Pix',
         observacoes: ov.observacoes || '',
-        valorTexto: ov.valorTexto || valorTextoBase,
-        valorNumero: typeof ov.valorNumero === 'number' ? ov.valorNumero : valorNumeroBase,
-        status: ov.status || statusBase,
+        valorTexto: ov.valorTexto || valTxtBase,
+        valorNumero: typeof ov.valorNumero === 'number' ? ov.valorNumero : valNumBase,
+        status: ov.status || stBase,
       };
 
-      // Atualiza células editadas se houver override
       if (ov.vencimentoIso && tds[0]) tds[0].textContent = item.vencimentoBr;
       if (ov.fornecedor && tds[1]) tds[1].textContent = item.fornecedor;
       if (ov.documento && tds[2]) tds[2].textContent = item.documento;
 
-      let tdStatus = tr.querySelector('td[data-sll-td="status"]') as HTMLElement | null;
-      if (!tdStatus) {
-        tdStatus = document.createElement('td');
-        tdStatus.setAttribute('data-sll-td', 'status');
-        tdStatus.className = 'py-2 px-3 text-xs';
-        tr.appendChild(tdStatus);
+      let tdSt = tr.querySelector('td[data-sll-td="status"]') as HTMLElement | null;
+      if (!tdSt) {
+        tdSt = document.createElement('td');
+        tdSt.setAttribute('data-sll-td', 'status');
+        tdSt.className = 'py-2 px-3 text-xs';
+        tr.appendChild(tdSt);
       }
-      tdStatus.innerHTML = `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-weight:600;font-size:11px;background:var(--sll-b-brand-soft);color:var(--sll-b-brand);border:1px solid var(--sll-b-brand-border)">${rotuloStatusPagar(item.status)}</span>`;
+      tdSt.innerHTML = `<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-weight:600;font-size:11px;background:var(--sll-b-brand-soft);color:var(--sll-b-brand);border:1px solid var(--sll-b-brand-border)">${rotuloStPagar(item.status)}</span>`;
 
-      let tdAcoes = tr.querySelector('td[data-sll-td="acoes"]') as HTMLElement | null;
-      if (!tdAcoes) {
-        tdAcoes = document.createElement('td');
-        tdAcoes.setAttribute('data-sll-td', 'acoes');
-        tdAcoes.className = 'py-2 px-3 text-right text-xs whitespace-nowrap';
-        tr.appendChild(tdAcoes);
+      let tdAc = tr.querySelector('td[data-sll-td="acoes"]') as HTMLElement | null;
+      if (!tdAc) {
+        tdAc = document.createElement('td');
+        tdAc.setAttribute('data-sll-td', 'acoes');
+        tdAc.className = 'py-2 px-3 text-right text-xs whitespace-nowrap';
+        tr.appendChild(tdAc);
       }
 
-      tdAcoes.innerHTML = '';
+      tdAc.innerHTML = '';
       const grupo = document.createElement('div');
       grupo.style.display = 'inline-flex';
       grupo.style.gap = '4px';
 
-      const criarBotao = (rotulo: string, aoClicar: () => void, destaque = false) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = rotulo;
-        btn.style.padding = '3px 8px';
-        btn.style.borderRadius = '6px';
-        btn.style.fontSize = '11px';
-        btn.style.fontWeight = destaque ? '700' : '500';
-        btn.style.cursor = 'pointer';
-        btn.style.border = destaque
+      const mkBtn = (label: string, onAct: () => void, primary = false) => {
+        const bEl = document.createElement('button');
+        bEl.type = 'button';
+        bEl.textContent = label;
+        bEl.style.padding = '3px 8px';
+        bEl.style.borderRadius = '6px';
+        bEl.style.fontSize = '11px';
+        bEl.style.fontWeight = primary ? '700' : '500';
+        bEl.style.cursor = 'pointer';
+        bEl.style.border = primary
           ? '1px solid var(--sll-b-brand-border)'
           : '1px solid var(--sll-b-card-bd)';
-        btn.style.background = destaque ? 'var(--sll-b-brand-soft)' : 'var(--sll-b-bg-0)';
-        btn.style.color = destaque ? 'var(--sll-b-brand)' : 'inherit';
-        btn.onclick = (ev) => {
+        bEl.style.background = primary ? 'var(--sll-b-brand-soft)' : 'var(--sll-b-bg-0)';
+        bEl.style.color = primary ? 'var(--sll-b-brand)' : 'inherit';
+        bEl.onclick = (ev) => {
           ev.stopPropagation();
-          aoClicar();
+          onAct();
         };
-        return btn;
+        return bEl;
       };
 
+      grupo.appendChild(mkBtn('Ver', () => setContaVisualizar(item)));
       grupo.appendChild(
-        criarBotao('Ver', () => setDetalheVisualizar(item), false)
-      );
-      grupo.appendChild(
-        criarBotao(
+        mkBtn(
           'Editar',
           () => {
-            setEditandoChave(`row:${idx}`);
-            setFornecedorInput(item.fornecedor);
-            setDocumentoInput(item.documento);
-            setCategoriaInput(item.categoria);
-            setValorInput(
+            setChaveEdicao(`row:${idx}`);
+            setFornecedor(item.fornecedor);
+            setDocumento(item.documento);
+            setCategoria(item.categoria);
+            setValorStr(
               item.valorNumero.toLocaleString('pt-BR', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
               })
             );
-            setVencimentoInput(item.vencimentoIso);
-            setPagamentoInput(item.pagamentoIso);
-            setStatusInput(item.status);
-            setFormaPagtoInput(item.formaPagamento);
-            setObsInput(item.observacoes);
-            setModalFormAberto(true);
+            setVencimentoIso(item.vencimentoIso);
+            setPagamentoIso(item.pagamentoIso);
+            setStatusForm(item.status);
+            setFormaPgto(item.formaPagamento);
+            setObs(item.observacoes);
+            setModalAberto(true);
           },
           true
         )
       );
       grupo.appendChild(
-        criarBotao(
-          item.status === 'pago' ? 'Reabrir' : 'Pagar',
-          () => {
-            setOverridesLinha((prev) => ({
-              ...prev,
-              [idx]: {
-                ...(prev[idx] || {}),
-                status: item.status === 'pago' ? 'aberto' : 'pago',
-                pagamentoIso: item.status === 'pago' ? '' : hojeIso,
-              },
-            }));
-          },
-          false
-        )
+        mkBtn(item.status === 'pago' ? 'Reabrir' : 'Pagar', () => {
+          setEdicoesLinha((prev) => ({
+            ...prev,
+            [idx]: {
+              ...(prev[idx] || {}),
+              status: item.status === 'pago' ? 'aberto' : 'pago',
+              pagamentoIso: item.status === 'pago' ? '' : hojeIso,
+            },
+          }));
+        })
       );
       grupo.appendChild(
-        criarBotao('Cancelar', () => {
-          setOverridesLinha((prev) => ({
+        mkBtn('Cancelar', () => {
+          setEdicoesLinha((prev) => ({
             ...prev,
             [idx]: { ...(prev[idx] || {}), status: 'cancelado' },
           }));
         })
       );
       grupo.appendChild(
-        criarBotao('Excluir', () => {
+        mkBtn('Excluir', () => {
           hTr.style.display = 'none';
         })
       );
 
-      tdAcoes.appendChild(grupo);
+      tdAc.appendChild(grupo);
 
-      // Aplica filtros de status, data e busca
       let visivel = true;
-      if (statusFiltro !== 'todos' && item.status !== statusFiltro) {
-        visivel = false;
-      }
-      const dataRef = campoData === 'pagamento' ? item.pagamentoIso || item.vencimentoIso : item.vencimentoIso;
-      if (dataDe && dataRef < dataDe) visivel = false;
-      if (dataAte && dataRef > dataAte) visivel = false;
-
-      if (buscaRapida.trim()) {
-        const termo = buscaRapida.trim().toLowerCase();
-        const alvoBusca = `${item.fornecedor} ${item.documento} ${item.categoria} ${item.vencimentoBr}`.toLowerCase();
-        if (!alvoBusca.includes(termo)) visivel = false;
-      }
+      if (statusFiltro !== 'todos' && item.status !== statusFiltro) visivel = false;
+      const dtRef = tipoData === 'pagamento' ? item.pagamentoIso || item.vencimentoIso : item.vencimentoIso;
+      if (dataInicio && dtRef < dataInicio) visivel = false;
+      if (dataFim && dtRef > dataFim) visivel = false;
 
       if (hTr.style.display !== 'none' || visivel) {
         hTr.style.display = visivel ? '' : 'none';
@@ -617,160 +586,133 @@ export function PainelCompletoContasAPagar() {
   };
 
   useEffect(() => {
-    const rodar = () => {
-      posicionarBarraAbaixoDosCards();
-      enriquecerTabelaExistente();
+    const sync = () => {
+      posicionarBarraAposMetricas();
+      sincronizarColunasEAcoesTabela();
     };
-    rodar();
-    const obs = new MutationObserver(rodar);
+    sync();
+    const obs = new MutationObserver(sync);
     if (document.body) {
       obs.observe(document.body, { childList: true, subtree: true });
     }
-    const timer = window.setInterval(rodar, 350);
+    const timer = window.setInterval(sync, 400);
     return () => {
       obs.disconnect();
       window.clearInterval(timer);
     };
-  }, [statusFiltro, campoData, dataDe, dataAte, buscaRapida, overridesLinha]);
+  }, [statusFiltro, tipoData, dataInicio, dataFim, edicoesLinha]);
 
-  const abrirModalNovo = () => {
-    setEditandoChave(null);
-    setFornecedorInput('');
-    setDocumentoInput('');
-    setCategoriaInput('Operacional');
-    setValorInput('0,00');
-    setVencimentoInput(new Date().toISOString().slice(0, 10));
-    setPagamentoInput('');
-    setStatusInput('aberto');
-    setFormaPagtoInput('Pix');
-    setObsInput('');
-    setModalFormAberto(true);
+  const abrirNova = () => {
+    setChaveEdicao(null);
+    setFornecedor('');
+    setDocumento('');
+    setCategoria('Operacional');
+    setValorStr('0,00');
+    setVencimentoIso(new Date().toISOString().slice(0, 10));
+    setPagamentoIso('');
+    setStatusForm('aberto');
+    setFormaPgto('Pix');
+    setObs('');
+    setModalAberto(true);
   };
 
-  const salvarFormulario = (e: React.FormEvent) => {
+  const salvar = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fornecedorInput.trim()) return;
+    if (!fornecedor.trim()) return;
     const hojeIso = new Date().toISOString().slice(0, 10);
-    const num = numeroPtBrPagar(valorInput);
-    const valFormatado = moedaBrPagar(num);
-    const statusFinal: LancamentoPagarDetalhe['status'] =
-      statusInput === 'aberto' && vencimentoInput < hojeIso ? 'vencido' : statusInput;
+    const num = parseNumPagar(valorStr);
+    const fmt = moedaPagar(num);
+    const stFinal: ContaPagarLinha['status'] =
+      statusForm === 'aberto' && vencimentoIso < hojeIso ? 'vencido' : statusForm;
 
-    if (editandoChave && editandoChave.startsWith('row:')) {
-      const rowIdx = Number(editandoChave.replace('row:', ''));
-      if (Number.isFinite(rowIdx)) {
-        setOverridesLinha((prev) => ({
+    if (chaveEdicao && chaveEdicao.startsWith('row:')) {
+      const idx = Number(chaveEdicao.replace('row:', ''));
+      if (Number.isFinite(idx)) {
+        setEdicoesLinha((prev) => ({
           ...prev,
-          [rowIdx]: {
-            fornecedor: fornecedorInput.trim(),
-            documento: documentoInput.trim() || '-',
-            categoria: categoriaInput.trim() || 'Geral',
+          [idx]: {
+            fornecedor: fornecedor.trim(),
+            documento: documento.trim() || '-',
+            categoria: categoria.trim() || 'Geral',
             valorNumero: num,
-            valorTexto: valFormatado,
-            vencimentoIso: vencimentoInput,
-            pagamentoIso: statusFinal === 'pago' ? pagamentoInput || hojeIso : '',
-            status: statusFinal,
-            formaPagamento: formaPagtoInput,
-            observacoes: obsInput,
+            valorTexto: fmt,
+            vencimentoIso,
+            pagamentoIso: stFinal === 'pago' ? pagamentoIso || hojeIso : '',
+            status: stFinal,
+            formaPagamento: formaPgto,
+            observacoes: obs,
           },
         }));
       }
-    } else if (editandoChave && editandoChave.startsWith('local:')) {
-      const localId = editandoChave.replace('local:', '');
-      setLancamentosCriados((prev) =>
+    } else if (chaveEdicao && chaveEdicao.startsWith('new:')) {
+      const idAlvo = chaveEdicao.replace('new:', '');
+      setContasNovas((prev) =>
         prev.map((c) =>
-          c.id === localId
+          c.id === idAlvo
             ? {
                 ...c,
-                fornecedor: fornecedorInput.trim(),
-                documento: documentoInput.trim() || '-',
-                categoria: categoriaInput.trim() || 'Geral',
+                fornecedor: fornecedor.trim(),
+                documento: documento.trim() || '-',
+                categoria: categoria.trim() || 'Geral',
                 valorNumero: num,
-                valorTexto: valFormatado,
-                vencimentoIso: vencimentoInput,
-                vencimentoBr: isoParaBrPagar(vencimentoInput),
-                pagamentoIso: statusFinal === 'pago' ? pagamentoInput || hojeIso : '',
-                status: statusFinal,
-                formaPagamento: formaPagtoInput,
-                observacoes: obsInput,
+                valorTexto: fmt,
+                vencimentoIso,
+                vencimentoBr: isoToBrPagar(vencimentoIso),
+                pagamentoIso: stFinal === 'pago' ? pagamentoIso || hojeIso : '',
+                status: stFinal,
+                formaPagamento: formaPgto,
+                observacoes: obs,
               }
             : c
         )
       );
     } else {
-      const novo: LancamentoPagarDetalhe = {
-        id: `new-${Date.now()}`,
-        vencimentoBr: isoParaBrPagar(vencimentoInput),
-        vencimentoIso: vencimentoInput,
-        pagamentoIso: statusFinal === 'pago' ? pagamentoInput || hojeIso : '',
-        fornecedor: fornecedorInput.trim(),
-        documento: documentoInput.trim() || '-',
-        categoria: categoriaInput.trim() || 'Geral',
-        formaPagamento: formaPagtoInput,
-        observacoes: obsInput,
-        valorTexto: valFormatado,
+      const nova: ContaPagarLinha = {
+        id: `id-${Date.now()}`,
+        vencimentoBr: isoToBrPagar(vencimentoIso),
+        vencimentoIso,
+        pagamentoIso: stFinal === 'pago' ? pagamentoIso || hojeIso : '',
+        fornecedor: fornecedor.trim(),
+        documento: documento.trim() || '-',
+        categoria: categoria.trim() || 'Geral',
+        formaPagamento: formaPgto,
+        observacoes: obs,
+        valorTexto: fmt,
         valorNumero: num,
-        status: statusFinal,
+        status: stFinal,
       };
-      setLancamentosCriados((prev) => [novo, ...prev]);
+      setContasNovas((prev) => [nova, ...prev]);
     }
 
-    setModalFormAberto(false);
-    setEditandoChave(null);
+    setModalAberto(false);
+    setChaveEdicao(null);
   };
-
-  const itensLocaisFiltrados = lancamentosCriados.filter((c) => {
-    if (statusFiltro !== 'todos' && c.status !== statusFiltro) return false;
-    const dRef = campoData === 'pagamento' ? c.pagamentoIso || c.vencimentoIso : c.vencimentoIso;
-    if (dataDe && dRef < dataDe) return false;
-    if (dataAte && dRef > dataAte) return false;
-    if (buscaRapida.trim()) {
-      const q = buscaRapida.trim().toLowerCase();
-      const base = `${c.fornecedor} ${c.documento} ${c.categoria}`.toLowerCase();
-      if (!base.includes(q)) return false;
-    }
-    return true;
-  });
 
   return (
     <div
-      id="sll-barra-contas-pagar-padrao"
-      className="mb-4 rounded-xl border p-3.5"
+      id="sll-barra-contas-pagar-cards"
+      className="my-3 rounded-xl border p-3"
       style={{
         backgroundColor: 'var(--sll-b-bg-0)',
         borderColor: 'var(--sll-b-card-bd)',
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={abrirModalNovo}
-            className="rounded-lg px-4 py-2 text-xs font-semibold text-white transition"
-            style={{ backgroundColor: 'var(--sll-b-brand)' }}
-          >
-            + Nova conta a pagar
-          </button>
-
-          <input
-            type="text"
-            value={buscaRapida}
-            onChange={(e) => setBuscaRapida(e.target.value)}
-            placeholder="Filtrar fornecedor, NF ou categoria..."
-            className="rounded-lg border px-3 py-1.5 text-xs"
-            style={{
-              backgroundColor: 'var(--sll-b-bg-0)',
-              borderColor: 'var(--sll-b-card-bd)',
-            }}
-          />
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={abrirNova}
+          className="rounded-lg px-4 py-2 text-xs font-semibold text-white transition"
+          style={{ backgroundColor: 'var(--sll-b-brand)' }}
+        >
+          + Nova conta a pagar
+        </button>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <select
-            aria-label="Status da conta"
+            aria-label="Filtrar status"
             value={statusFiltro}
             onChange={(e) =>
-              setStatusFiltro(e.target.value as 'todos' | LancamentoPagarDetalhe['status'])
+              setStatusFiltro(e.target.value as 'todos' | ContaPagarLinha['status'])
             }
             className="rounded-lg border px-2.5 py-1.5 text-xs font-medium"
             style={{
@@ -778,7 +720,7 @@ export function PainelCompletoContasAPagar() {
               borderColor: 'var(--sll-b-card-bd)',
             }}
           >
-            <option value="todos">Todos os status</option>
+            <option value="todos">Status: Todos</option>
             <option value="aberto">Em aberto</option>
             <option value="vencido">Vencido</option>
             <option value="pago">Pago</option>
@@ -786,9 +728,9 @@ export function PainelCompletoContasAPagar() {
           </select>
 
           <select
-            aria-label="Tipo de data"
-            value={campoData}
-            onChange={(e) => setCampoData(e.target.value as 'vencimento' | 'pagamento')}
+            aria-label="Filtrar por data de"
+            value={tipoData}
+            onChange={(e) => setTipoData(e.target.value as 'vencimento' | 'pagamento')}
             className="rounded-lg border px-2.5 py-1.5 text-xs font-medium"
             style={{
               backgroundColor: 'var(--sll-b-bg-0)',
@@ -802,8 +744,8 @@ export function PainelCompletoContasAPagar() {
           <input
             type="date"
             aria-label="Data inicial"
-            value={dataDe}
-            onChange={(e) => setDataDe(e.target.value)}
+            value={dataInicio}
+            onChange={(e) => setDataInicio(e.target.value)}
             className="rounded-lg border px-2 py-1.5 text-xs"
             style={{
               backgroundColor: 'var(--sll-b-bg-0)',
@@ -816,8 +758,8 @@ export function PainelCompletoContasAPagar() {
           <input
             type="date"
             aria-label="Data final"
-            value={dataAte}
-            onChange={(e) => setDataAte(e.target.value)}
+            value={dataFim}
+            onChange={(e) => setDataFim(e.target.value)}
             className="rounded-lg border px-2 py-1.5 text-xs"
             style={{
               backgroundColor: 'var(--sll-b-bg-0)',
@@ -825,14 +767,13 @@ export function PainelCompletoContasAPagar() {
             }}
           />
 
-          {(statusFiltro !== 'todos' || dataDe || dataAte || buscaRapida.trim()) && (
+          {(statusFiltro !== 'todos' || dataInicio || dataFim) && (
             <button
               type="button"
               onClick={() => {
                 setStatusFiltro('todos');
-                setDataDe('');
-                setDataAte('');
-                setBuscaRapida('');
+                setDataInicio('');
+                setDataFim('');
               }}
               className="rounded-lg border px-2.5 py-1.5 text-xs font-semibold"
               style={{
@@ -847,7 +788,7 @@ export function PainelCompletoContasAPagar() {
         </div>
       </div>
 
-      {itensLocaisFiltrados.length > 0 && (
+      {contasNovas.length > 0 && (
         <div className="mt-3 overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
@@ -861,15 +802,11 @@ export function PainelCompletoContasAPagar() {
               </tr>
             </thead>
             <tbody>
-              {itensLocaisFiltrados.map((item) => (
-                <tr
-                  key={item.id}
-                  className="border-b"
-                  style={{ borderColor: 'var(--sll-b-card-bd)' }}
-                >
-                  <td className="py-2 pr-3 tabular-nums">{item.vencimentoBr}</td>
-                  <td className="py-2 pr-3 font-medium">{item.fornecedor}</td>
-                  <td className="py-2 pr-3 tabular-nums">{item.documento}</td>
+              {contasNovas.map((c) => (
+                <tr key={c.id} className="border-b" style={{ borderColor: 'var(--sll-b-card-bd)' }}>
+                  <td className="py-2 pr-3 tabular-nums">{c.vencimentoBr}</td>
+                  <td className="py-2 pr-3 font-medium">{c.fornecedor}</td>
+                  <td className="py-2 pr-3 tabular-nums">{c.documento}</td>
                   <td className="py-2 pr-3">
                     <span
                       className="rounded-full border px-2 py-0.5 text-[11px] font-semibold"
@@ -879,17 +816,15 @@ export function PainelCompletoContasAPagar() {
                         backgroundColor: 'var(--sll-b-brand-soft)',
                       }}
                     >
-                      {rotuloStatusPagar(item.status)}
+                      {rotuloStPagar(c.status)}
                     </span>
                   </td>
-                  <td className="py-2 pr-3 text-right font-semibold tabular-nums">
-                    {item.valorTexto}
-                  </td>
+                  <td className="py-2 pr-3 text-right font-semibold tabular-nums">{c.valorTexto}</td>
                   <td className="py-2 text-right whitespace-nowrap">
                     <div className="inline-flex gap-1">
                       <button
                         type="button"
-                        onClick={() => setDetalheVisualizar(item)}
+                        onClick={() => setContaVisualizar(c)}
                         className="rounded border px-2 py-1 text-[11px]"
                         style={{ borderColor: 'var(--sll-b-card-bd)' }}
                       >
@@ -898,22 +833,22 @@ export function PainelCompletoContasAPagar() {
                       <button
                         type="button"
                         onClick={() => {
-                          setEditandoChave(`local:${item.id}`);
-                          setFornecedorInput(item.fornecedor);
-                          setDocumentoInput(item.documento);
-                          setCategoriaInput(item.categoria);
-                          setValorInput(
-                            item.valorNumero.toLocaleString('pt-BR', {
+                          setChaveEdicao(`new:${c.id}`);
+                          setFornecedor(c.fornecedor);
+                          setDocumento(c.documento);
+                          setCategoria(c.categoria);
+                          setValorStr(
+                            c.valorNumero.toLocaleString('pt-BR', {
                               minimumFractionDigits: 2,
                               maximumFractionDigits: 2,
                             })
                           );
-                          setVencimentoInput(item.vencimentoIso);
-                          setPagamentoInput(item.pagamentoIso);
-                          setStatusInput(item.status);
-                          setFormaPagtoInput(item.formaPagamento);
-                          setObsInput(item.observacoes);
-                          setModalFormAberto(true);
+                          setVencimentoIso(c.vencimentoIso);
+                          setPagamentoIso(c.pagamentoIso);
+                          setStatusForm(c.status);
+                          setFormaPgto(c.formaPagamento);
+                          setObs(c.observacoes);
+                          setModalAberto(true);
                         }}
                         className="rounded border px-2 py-1 text-[11px] font-semibold"
                         style={{
@@ -927,28 +862,30 @@ export function PainelCompletoContasAPagar() {
                         type="button"
                         onClick={() => {
                           const hojeIso = new Date().toISOString().slice(0, 10);
-                          setLancamentosCriados((prev) =>
-                            prev.map((c) =>
-                              c.id === item.id
+                          setContasNovas((prev) =>
+                            prev.map((item) =>
+                              item.id === c.id
                                 ? {
-                                    ...c,
-                                    status: c.status === 'pago' ? 'aberto' : 'pago',
-                                    pagamentoIso: c.status === 'pago' ? '' : hojeIso,
+                                    ...item,
+                                    status: item.status === 'pago' ? 'aberto' : 'pago',
+                                    pagamentoIso: item.status === 'pago' ? '' : hojeIso,
                                   }
-                                : c
+                                : item
                             )
                           );
                         }}
                         className="rounded border px-2 py-1 text-[11px]"
                         style={{ borderColor: 'var(--sll-b-card-bd)' }}
                       >
-                        {item.status === 'pago' ? 'Reabrir' : 'Pagar'}
+                        {c.status === 'pago' ? 'Reabrir' : 'Pagar'}
                       </button>
                       <button
                         type="button"
                         onClick={() =>
-                          setLancamentosCriados((prev) =>
-                            prev.map((c) => (c.id === item.id ? { ...c, status: 'cancelado' } : c))
+                          setContasNovas((prev) =>
+                            prev.map((item) =>
+                              item.id === c.id ? { ...item, status: 'cancelado' } : item
+                            )
                           )
                         }
                         className="rounded border px-2 py-1 text-[11px]"
@@ -959,7 +896,7 @@ export function PainelCompletoContasAPagar() {
                       <button
                         type="button"
                         onClick={() =>
-                          setLancamentosCriados((prev) => prev.filter((c) => c.id !== item.id))
+                          setContasNovas((prev) => prev.filter((item) => item.id !== c.id))
                         }
                         className="rounded border px-2 py-1 text-[11px]"
                         style={{ borderColor: 'var(--sll-b-card-bd)' }}
@@ -975,14 +912,14 @@ export function PainelCompletoContasAPagar() {
         </div>
       )}
 
-      {detalheVisualizar && typeof document !== 'undefined' && document.body
+      {contaVisualizar && typeof document !== 'undefined' && document.body
         ? createPortal(
             <div
               className="fixed inset-0 flex items-center justify-center p-4"
               style={{ zIndex: 2147483647, backgroundColor: 'rgba(15, 23, 42, 0.65)' }}
               role="dialog"
               aria-modal="true"
-              aria-label="Detalhes da conta a pagar"
+              aria-label="Detalhes do lançamento"
             >
               <div
                 className="w-full max-w-md rounded-2xl border p-6 shadow-2xl"
@@ -993,7 +930,7 @@ export function PainelCompletoContasAPagar() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-base font-bold" style={{ color: 'var(--sll-b-brand)' }}>
-                    Detalhes da conta
+                    Detalhes da conta a pagar
                   </h3>
                   <span
                     className="rounded-full border px-2.5 py-0.5 text-xs font-semibold"
@@ -1003,30 +940,30 @@ export function PainelCompletoContasAPagar() {
                       backgroundColor: 'var(--sll-b-brand-soft)',
                     }}
                   >
-                    {rotuloStatusPagar(detalheVisualizar.status)}
+                    {rotuloStPagar(contaVisualizar.status)}
                   </span>
                 </div>
 
                 <div className="mt-4 space-y-2 text-xs">
-                  <div><strong>Fornecedor:</strong> {detalheVisualizar.fornecedor}</div>
-                  <div><strong>Documento:</strong> {detalheVisualizar.documento}</div>
-                  <div><strong>Categoria:</strong> {detalheVisualizar.categoria}</div>
-                  <div><strong>Vencimento:</strong> {detalheVisualizar.vencimentoBr}</div>
+                  <div><strong>Fornecedor:</strong> {contaVisualizar.fornecedor}</div>
+                  <div><strong>Documento:</strong> {contaVisualizar.documento}</div>
+                  <div><strong>Categoria:</strong> {contaVisualizar.categoria}</div>
+                  <div><strong>Vencimento:</strong> {contaVisualizar.vencimentoBr}</div>
                   <div>
                     <strong>Pagamento:</strong>{' '}
-                    {detalheVisualizar.pagamentoIso ? isoParaBrPagar(detalheVisualizar.pagamentoIso) : '-'}
+                    {contaVisualizar.pagamentoIso ? isoToBrPagar(contaVisualizar.pagamentoIso) : '-'}
                   </div>
-                  <div><strong>Forma de pagamento:</strong> {detalheVisualizar.formaPagamento}</div>
-                  <div><strong>Valor:</strong> {detalheVisualizar.valorTexto}</div>
-                  {detalheVisualizar.observacoes ? (
-                    <div><strong>Observações:</strong> {detalheVisualizar.observacoes}</div>
+                  <div><strong>Forma de pagamento:</strong> {contaVisualizar.formaPagamento}</div>
+                  <div><strong>Valor:</strong> {contaVisualizar.valorTexto}</div>
+                  {contaVisualizar.observacoes ? (
+                    <div><strong>Observações:</strong> {contaVisualizar.observacoes}</div>
                   ) : null}
                 </div>
 
                 <div className="mt-5 flex justify-end">
                   <button
                     type="button"
-                    onClick={() => setDetalheVisualizar(null)}
+                    onClick={() => setContaVisualizar(null)}
                     className="rounded-lg px-4 py-2 text-xs font-semibold text-white"
                     style={{ backgroundColor: 'var(--sll-b-brand)' }}
                   >
@@ -1039,17 +976,17 @@ export function PainelCompletoContasAPagar() {
           )
         : null}
 
-      {modalFormAberto && typeof document !== 'undefined' && document.body
+      {modalAberto && typeof document !== 'undefined' && document.body
         ? createPortal(
             <div
               className="fixed inset-0 flex items-center justify-center p-4"
               style={{ zIndex: 2147483647, backgroundColor: 'rgba(15, 23, 42, 0.65)' }}
               role="dialog"
               aria-modal="true"
-              aria-label="Lançamento de conta a pagar"
+              aria-label="Nova conta a pagar"
             >
               <form
-                onSubmit={salvarFormulario}
+                onSubmit={salvar}
                 className="w-full max-w-lg rounded-2xl border p-6 shadow-2xl"
                 style={{
                   backgroundColor: 'var(--sll-b-bg-0)',
@@ -1057,7 +994,7 @@ export function PainelCompletoContasAPagar() {
                 }}
               >
                 <h3 className="text-lg font-bold" style={{ color: 'var(--sll-b-brand)' }}>
-                  {editandoChave ? 'Editar conta a pagar' : 'Nova conta a pagar'}
+                  {chaveEdicao ? 'Editar conta a pagar' : 'Nova conta a pagar'}
                 </h3>
 
                 <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1066,8 +1003,8 @@ export function PainelCompletoContasAPagar() {
                     <input
                       type="text"
                       required
-                      value={fornecedorInput}
-                      onChange={(e) => setFornecedorInput(e.target.value)}
+                      value={fornecedor}
+                      onChange={(e) => setFornecedor(e.target.value)}
                       className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                       style={{
                         backgroundColor: 'var(--sll-b-bg-0)',
@@ -1080,8 +1017,8 @@ export function PainelCompletoContasAPagar() {
                     <label className="block text-xs font-semibold">Documento</label>
                     <input
                       type="text"
-                      value={documentoInput}
-                      onChange={(e) => setDocumentoInput(e.target.value)}
+                      value={documento}
+                      onChange={(e) => setDocumento(e.target.value)}
                       className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                       style={{
                         backgroundColor: 'var(--sll-b-bg-0)',
@@ -1095,8 +1032,8 @@ export function PainelCompletoContasAPagar() {
                     <input
                       type="text"
                       required
-                      value={valorInput}
-                      onChange={(e) => setValorInput(e.target.value)}
+                      value={valorStr}
+                      onChange={(e) => setValorStr(e.target.value)}
                       className="mt-1 w-full rounded-lg border px-3 py-2 text-sm tabular-nums"
                       style={{
                         backgroundColor: 'var(--sll-b-bg-0)',
@@ -1110,8 +1047,8 @@ export function PainelCompletoContasAPagar() {
                     <input
                       type="date"
                       required
-                      value={vencimentoInput}
-                      onChange={(e) => setVencimentoInput(e.target.value)}
+                      value={vencimentoIso}
+                      onChange={(e) => setVencimentoIso(e.target.value)}
                       className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                       style={{
                         backgroundColor: 'var(--sll-b-bg-0)',
@@ -1123,9 +1060,9 @@ export function PainelCompletoContasAPagar() {
                   <div>
                     <label className="block text-xs font-semibold">Status</label>
                     <select
-                      value={statusInput}
+                      value={statusForm}
                       onChange={(e) =>
-                        setStatusInput(e.target.value as LancamentoPagarDetalhe['status'])
+                        setStatusForm(e.target.value as ContaPagarLinha['status'])
                       }
                       className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                       style={{
@@ -1144,8 +1081,8 @@ export function PainelCompletoContasAPagar() {
                     <label className="block text-xs font-semibold">Categoria</label>
                     <input
                       type="text"
-                      value={categoriaInput}
-                      onChange={(e) => setCategoriaInput(e.target.value)}
+                      value={categoria}
+                      onChange={(e) => setCategoria(e.target.value)}
                       className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                       style={{
                         backgroundColor: 'var(--sll-b-bg-0)',
@@ -1157,8 +1094,8 @@ export function PainelCompletoContasAPagar() {
                   <div>
                     <label className="block text-xs font-semibold">Forma de pagamento</label>
                     <select
-                      value={formaPagtoInput}
-                      onChange={(e) => setFormaPagtoInput(e.target.value)}
+                      value={formaPgto}
+                      onChange={(e) => setFormaPgto(e.target.value)}
                       className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                       style={{
                         backgroundColor: 'var(--sll-b-bg-0)',
@@ -1176,8 +1113,8 @@ export function PainelCompletoContasAPagar() {
                     <label className="block text-xs font-semibold">Observações</label>
                     <input
                       type="text"
-                      value={obsInput}
-                      onChange={(e) => setObsInput(e.target.value)}
+                      value={obs}
+                      onChange={(e) => setObs(e.target.value)}
                       className="mt-1 w-full rounded-lg border px-3 py-2 text-sm"
                       style={{
                         backgroundColor: 'var(--sll-b-bg-0)',
@@ -1191,8 +1128,8 @@ export function PainelCompletoContasAPagar() {
                   <button
                     type="button"
                     onClick={() => {
-                      setModalFormAberto(false);
-                      setEditandoChave(null);
+                      setModalAberto(false);
+                      setChaveEdicao(null);
                     }}
                     className="rounded-lg border px-4 py-2 text-sm font-medium"
                     style={{ borderColor: 'var(--sll-b-card-bd)' }}
