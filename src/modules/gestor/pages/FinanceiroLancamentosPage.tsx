@@ -24,7 +24,9 @@ import { showError, showSuccess } from '@/utils/toast';
 
 const sb: any = supabase;
 
-const CATEGORIAS_PADRAO = [
+
+/* SLL_CATEGORIAS_SEPARADAS_PAGAR_RECEBER_V6 */
+const CATEGORIAS_PADRAO_PAGAR = [
   'Operacional',
   'Fornecedores',
   'Impostos / Tributos',
@@ -33,6 +35,22 @@ const CATEGORIAS_PADRAO = [
   'Pessoal / Folha',
   'Sistemas / Ferramentas',
 ];
+
+const CATEGORIAS_PADRAO_RECEBER = [
+  'Vendas de produtos',
+  'Serviços / Consultoria',
+  'Assinaturas / Recorrência',
+  'Comissões / Parcerias',
+  'Reembolsos / Estornos',
+  'Outros recebimentos',
+];
+
+const categoriasPadraoPorTipo = (t: 'pagar' | 'receber'): string[] =>
+  t === 'pagar' ? CATEGORIAS_PADRAO_PAGAR : CATEGORIAS_PADRAO_RECEBER;
+/* SLL_CATEGORIAS_SEPARADAS_PAGAR_RECEBER_V6 */
+
+
+  t === 'pagar' ? CATEGORIAS_PADRAO_PAGAR : CATEGORIAS_PADRAO_RECEBER;
 
 const brl = (n: number | null | undefined) =>
   (n == null || !Number.isFinite(Number(n))
@@ -175,7 +193,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [categorias, setCategorias] = useState<string[]>(CATEGORIAS_PADRAO);
+  const [categorias, setCategorias] = useState<string[]>(() => categoriasPadraoPorTipo(tipo));
   const [modalCategoriaOpen, setModalCategoriaOpen] = useState(false);
 /* SLL_CATEGORIAS_INLINE_CONFIRM_MODAL_V3 */
   const normalizarCat = (nome: string) =>
@@ -211,6 +229,27 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const labelNovaConta = isPagar ? '{labelNovaConta}' : 'Nova conta a receber';
   const labelContexto = isPagar ? 'contas a pagar' : 'contas a receber';
   const titulo = isPagar ? 'Contas a Pagar' : 'Contas a Receber';
+
+  useEffect(() => {
+    const baseCats = categoriasPadraoPorTipo(tipo);
+    if (!storeId) {
+      setCategorias(baseCats);
+      return;
+    }
+    try {
+      const salvo = localStorage.getItem(`sll_fin_cats_${storeId}_${tipo}`);
+      if (salvo) {
+        const parsed = JSON.parse(salvo);
+        if (Array.isArray(parsed)) {
+          setCategorias(Array.from(new Set([...baseCats, ...parsed.map(String)])));
+          return;
+        }
+      }
+    } catch {
+      // ignora erro de storage
+    }
+    setCategorias(baseCats);
+  }, [storeId, tipo]);
   const subtitulo =
     tipo === 'pagar'
       ? 'Lançamentos a pagar importados do Bling e cadastrados manualmente.'
@@ -223,7 +262,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       if (salvo) {
         const parsed = JSON.parse(salvo);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setCategorias(Array.from(new Set([...CATEGORIAS_PADRAO, ...parsed.map(String)])));
+          setCategorias(Array.from(new Set([...categoriasPadraoPorTipo(tipo), ...parsed.map(String)])));
         }
       }
     } catch {
