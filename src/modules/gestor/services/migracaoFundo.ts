@@ -82,7 +82,7 @@ const garantirWidget = () => {
 const atualizarWidget = (etapa: string, done: number, total: number) => {
   if (!widget || !widgetTxt || !widgetBar) return;
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  widgetTxt.textContent = 'Importando em segundo plano: ' + etapa + ' (' + done + '/' + total + ') - ' + pct + '%';
+  widgetTxt.textContent = 'Importando em segundo plano: ' + etapa + ' - ' + pct + '%';
   widgetBar.style.width = pct + '%';
 };
 
@@ -90,6 +90,26 @@ const esconderWidget = () => {
   window.setTimeout(() => { if (widget) widget.style.display = 'none'; }, 8000);
 };
 
+let analiseEl: HTMLDivElement | null = null;
+let analiseTxt: HTMLParagraphElement | null = null;
+const garantirAnalise = () => {
+  if (analiseEl) { analiseEl.style.display = 'flex'; return; }
+  analiseEl = document.createElement('div');
+  analiseEl.style.cssText = 'position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.5)';
+  const card = document.createElement('div');
+  card.style.cssText = 'background:#fff;border-radius:16px;padding:28px;max-width:380px;width:calc(100% - 32px);text-align:center;box-shadow:0 12px 32px rgba(0,0,0,0.25)';
+  const sp = document.createElement('div');
+  sp.style.cssText = 'width:36px;height:36px;margin:0 auto;border:3px solid var(--sll-b-brand-soft);border-top-color:var(--sll-b-brand);border-radius:50%;animation:gmig-spin 1s linear infinite';
+  analiseTxt = document.createElement('p');
+  analiseTxt.style.cssText = 'margin:14px 0 4px;font-weight:600;color:#1e293b';
+  analiseTxt.textContent = 'Analisando arquivos...';
+  const sub = document.createElement('p');
+  sub.style.cssText = 'margin:0;font-size:13px;color:#64748b';
+  sub.textContent = 'Aguarde: o arquivo está sendo carregado e analisado. Arquivos grandes podem levar alguns minutos. Não feche esta página.';
+  card.appendChild(sp); card.appendChild(analiseTxt); card.appendChild(sub);
+  analiseEl.appendChild(card);
+  document.body.appendChild(analiseEl);
+};
 const arquivoDe = (card: DetectedFile): File | null => {
   const base = card.name.split(' → ')[0];
   return estado.fileList.find((f) => f.name === card.name) ?? estado.fileList.find((f) => f.name === base) ?? null;
@@ -101,6 +121,7 @@ const resumoCurto = (res: unknown, totalNoArquivo: number): string => {
   const novos = num('criados') + num('created') + num('inseridos') + num('importados');
   const existentes = num('skipped') + num('atualizados') + num('updated');
   const naoImportados = Math.max(0, totalNoArquivo - novos - existentes);
+  if (Array.isArray(o.erros) && o.erros.length > 0) console.info('[migracao] falhas internas (diagnostico):', (o.erros as unknown[]).slice(0, 3));
   return 'No arquivo: ' + totalNoArquivo.toLocaleString('pt-BR') + ' · Importados: ' + novos.toLocaleString('pt-BR') + ' · Já existiam: ' + existentes.toLocaleString('pt-BR') + ' · Não importados: ' + naoImportados.toLocaleString('pt-BR');
 };
 export const migracaoFundo = {
@@ -112,7 +133,13 @@ export const migracaoFundo = {
     l(migracaoFundo.getEstado());
     return () => { listeners.delete(l); };
   },
-  definirArquivos(files: File[], det: DetectedFile[]) {
+  analisando(done: number, total: number) {
+    garantirAnalise();
+    if (analiseTxt) analiseTxt.textContent = 'Analisando arquivos (' + done + '/' + total + ')...';
+  },
+  fecharAnalise() {
+    if (analiseEl) analiseEl.style.display = 'none';
+  },  definirArquivos(files: File[], det: DetectedFile[]) {
     estado.fileList = files;
     estado.arquivos = det;
     estado.resultados = {};
@@ -134,15 +161,17 @@ export const migracaoFundo = {
         if (c.name.indexOf('XMLs de NF-e') === 0) {
           const xmls = estado.fileList.filter((f) => f.name.toLowerCase().endsWith('.xml'));
           r = await importarXMLsTodos(storeId, xmls, plataforma, (d, t) => {
-            estado.progresso = { etapa: c.name, done: d, total: t };
+            const tot = c.rows > 0 ? c.rows : t;
+            estado.progresso = { etapa: c.name, done: d, total: tot };
             notificar();
-            atualizarWidget(c.name, d, t);
+            atualizarWidget(c.name, d, tot);
           });
         } else {
           r = await importarArquivoUnico(storeId, arquivoDe(c), c.name, plataforma, (_etapa, d, t) => {
-            estado.progresso = { etapa: c.name, done: d, total: t };
+            const tot = c.rows > 0 ? c.rows : t;
+            estado.progresso = { etapa: c.name, done: d, total: tot };
             notificar();
-            atualizarWidget(c.name, d, t);
+            atualizarWidget(c.name, d, tot);
           });
         }
         const novosDe = (res: unknown): number => {
