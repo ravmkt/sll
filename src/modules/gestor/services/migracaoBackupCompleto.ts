@@ -543,6 +543,8 @@ async function importarCsvChunked(
   let colunasChunk: string[] = [];
   let lidasTot = 0;
   let validasTot = 0;
+  const vistosGlobal = new Set<string>();
+  let dupGlobal = 0;
   await porBlocos(source, async (txt, first) => {
     // Converte o bloco para {colunas, linhas} respeitando o delimitador
     // real do arquivo (Bling exporta com ";").
@@ -558,6 +560,21 @@ async function importarCsvChunked(
       const o: Record<string, string> = {};
       for (let c = 0; c < colunasChunk.length; c++) o[colunasChunk[c]] = f[c] ?? '';
       linhasObj.push(o);
+    }
+    // Dedupe GLOBAL por SKU (mantem a 1a ocorrencia): o CSV do Bling
+    // repete produtos, e o upsert nao pode afetar a mesma linha 2x.
+    if (mapa && mapa.sku) {
+      const antes = linhasObj.length;
+      const unicos = linhasObj.filter((o) => {
+        const k = String(o[mapa.sku] ?? '').trim();
+        if (!k) return true;
+        if (vistosGlobal.has(k)) return false;
+        vistosGlobal.add(k);
+        return true;
+      });
+      dupGlobal += antes - unicos.length;
+      linhasObj.length = 0;
+      for (const u of unicos) linhasObj.push(u);
     }
     const parsed = { colunas: colunasChunk, linhas: linhasObj };
     if (first) {
@@ -598,7 +615,7 @@ async function importarCsvChunked(
   if (lidasTot > 0 && validasTot === 0) {
     throw new Error('Linhas lidas: ' + lidasTot + ', mas NENHUMA com colunas validas preenchidas. Delimitador/cabecalho nao casam com o conteudo das linhas.');
   }
-  return { linhasLidas: lidasTot, linhasValidas: validasTot, ...(res ?? {}) };
+  return { linhasLidas: lidasTot, linhasValidas: validasTot, duplicadosNoArquivo: dupGlobal, ...(res ?? {}) };
 }
 
 /** Importa UM card (um arquivo, ou o split do contatos.csv em cache). */

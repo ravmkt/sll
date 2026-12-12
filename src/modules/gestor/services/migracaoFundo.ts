@@ -29,9 +29,9 @@ export const resumoTxt = (res: unknown): string => {
   const rotulos: Record<string, string> = {
     criados: 'criados', created: 'criados', inseridos: 'criados', importados: 'importados',
     atualizados: 'atualizados', updated: 'atualizados', items_created: 'itens criados',
-    skipped: 'já existentes', notfound: 'SKUs fora do catálogo', errors: 'erros', linhasLidas: 'linhas lidas', linhasValidas: 'linhas válidas',
+    skipped: 'já existentes', notfound: 'SKUs fora do catálogo', errors: 'erros', linhasLidas: 'linhas lidas', linhasValidas: 'linhas válidas', duplicadosNoArquivo: 'duplicados no arquivo',
   };
-  const ordem = ['linhasLidas', 'linhasValidas', 'criados', 'created', 'inseridos', 'importados', 'atualizados', 'updated', 'items_created', 'skipped', 'notfound', 'errors'];
+  const ordem = ['linhasLidas', 'linhasValidas', 'duplicadosNoArquivo', 'criados', 'created', 'inseridos', 'importados', 'atualizados', 'updated', 'items_created', 'skipped', 'notfound', 'errors'];
   const parts: string[] = [];
   for (const k of ordem) {
     const v = o[k];
