@@ -46,11 +46,9 @@ const CATEGORIAS_PADRAO_RECEBER = [
 ];
 
 const categoriasPadraoPorTipo = (t: 'pagar' | 'receber'): string[] =>
-  t === 'pagar' ? CATEGORIAS_PADRAO_PAGAR : CATEGORIAS_PADRAO_RECEBER;
+  (t === 'pagar' ? CATEGORIAS_PADRAO_PAGAR : CATEGORIAS_PADRAO_RECEBER);
+
 /* SLL_CATEGORIAS_SEPARADAS_PAGAR_RECEBER_V6 */
-
-
-  t === 'pagar' ? CATEGORIAS_PADRAO_PAGAR : CATEGORIAS_PADRAO_RECEBER;
 
 const brl = (n: number | null | undefined) =>
   (n == null || !Number.isFinite(Number(n))
