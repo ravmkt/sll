@@ -160,10 +160,11 @@ const statusBadgeStyle = (chave: StatusChave) => {
       borderColor: 'rgba(100, 116, 139, 0.35)',
     };
   }
+/* SLL_CATEGORIAS_LISTA_EDIT_DEL_EM_ABERTO_AMARELO_V2 */
   return {
-    backgroundColor: 'var(--sll-b-brand-soft)',
-    color: 'var(--sll-b-brand)',
-    borderColor: 'var(--sll-b-brand-border)',
+    backgroundColor: 'rgba(245, 158, 11, 0.16)',
+    color: '#b45309',
+    borderColor: 'rgba(245, 158, 11, 0.45)',
   };
 };
 
@@ -1023,77 +1024,132 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         )}
       </SllModal>
 
-      {/* Modal Nova Categoria */}
+            {/* Modal Nova Categoria */}
       <SllModal
         open={modalCategoriaOpen}
-        onOpenChange={(open) => setModalCategoriaOpen(open)}
-        title="Nova categoria de conta a pagar"
-        size="sm"
+        onOpenChange={(open) => {
+          setModalCategoriaOpen(open);
+          if (!open) {
+            setNovaCategoriaNome('');
+          }
+        }}
+        title="Categorias de contas a pagar"
+        size="md"
         footer={
-          <>
-            <button type="button" onClick={() => setModalCategoriaOpen(false)} className={sllBtnGhost}>
-              Cancelar
-            </button>
-            <button type="submit" form="sll-form-nova-categoria" className={sllBtnPrimary}>
-              Criar categoria
-            </button>
-          </>
+          <button type="button" onClick={() => setModalCategoriaOpen(false)} className={sllBtnGhost}>
+            Fechar
+          </button>
         }
       >
-        <form id="sll-form-nova-categoria" onSubmit={criarCategoria} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-xs font-semibold">Nome da nova categoria *</label>
-            <input
-              type="text"
-              required
-              value={novaCategoriaNome}
-              onChange={(e) => setNovaCategoriaNome(e.target.value)}
-              placeholder="Ex.: Embalagens, Energia, Contador..."
-              className={sllFieldCls}
-            />
-          </div>
+        <div className="space-y-4">
+          <form onSubmit={criarCategoria} className="flex items-end gap-2">
+            <div className="flex-1">
+              <label className="mb-1 block text-xs font-semibold">Nova categoria</label>
+              <input
+                type="text"
+                required
+                value={novaCategoriaNome}
+                onChange={(e) => setNovaCategoriaNome(e.target.value)}
+                placeholder="Ex.: Embalagens, Energia, Contador..."
+                className={sllFieldCls}
+              />
+            </div>
+            <button type="submit" className={sllBtnPrimary}>
+              Adicionar
+            </button>
+          </form>
 
           <div>
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold text-[color:var(--sll-text-muted)]">
-                Categorias já existentes ({categorias.length})
-              </span>
-              <span className="text-[11px] opacity-70">Clique para selecionar</span>
+            <div className="mb-2 text-xs font-semibold text-[color:var(--sll-text-muted)]">
+              Categorias cadastradas (ordem alfabética)
             </div>
             <div
-              className="max-h-44 overflow-y-auto rounded-xl border p-2.5 flex flex-wrap gap-1.5"
+              className="max-h-60 overflow-y-auto rounded-xl border divide-y"
               style={{
                 borderColor: 'var(--sll-b-card-bd)',
                 backgroundColor: 'var(--sll-b-bg-0)',
               }}
             >
-              {categorias.map((cat) => {
-                const selecionada = form.categoria === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      setForm((prev) => ({ ...prev, categoria: cat }));
-                      setModalCategoriaOpen(false);
-                    }}
-                    className="cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition"
-                    style={{
-                      backgroundColor: selecionada ? 'var(--sll-b-brand)' : 'var(--sll-b-brand-soft)',
-                      color: selecionada ? '#ffffff' : 'var(--sll-b-brand)',
-                      borderColor: 'var(--sll-b-brand-border)',
-                    }}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
+              {[...categorias]
+                .sort((a, bCat) => a.localeCompare(bCat, 'pt-BR', { sensitivity: 'base' }))
+                .map((cat) => {
+                  const qtdVinculadas = lans.filter(
+                    (l) => (l.categoria || '').trim().toLowerCase() === cat.trim().toLowerCase()
+                  ).length;
+
+                  return (
+                    <div
+                      key={cat}
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
+                      style={{ borderColor: 'var(--sll-b-card-bd)' }}
+                    >
+                      <div className="min-w-0">
+                        <span className="font-medium break-words">{cat}</span>
+                        {qtdVinculadas > 0 && (
+                          <span className="ml-2 text-xs text-[color:var(--sll-text-muted)]">
+                            ({qtdVinculadas} conta{qtdVinculadas > 1 ? 's' : ''})
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="inline-flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const novoNome = window.prompt(`Editar categoria "${cat}":`, cat);
+                            if (!novoNome) return;
+                            const limpa = novoNome.trim();
+                            if (!limpa || limpa === cat) return;
+                            const atualizada = Array.from(
+                              new Set(categorias.map((x) => (x === cat ? limpa : x)))
+                            );
+                            salvarCategoriasStorage(atualizada);
+                            setLans((prev) =>
+                              prev.map((l) =>
+                                (l.categoria || '').trim().toLowerCase() === cat.trim().toLowerCase()
+                                  ? { ...l, categoria: limpa }
+                                  : l
+                              )
+                            );
+                            if (form.categoria === cat) {
+                              setForm((prev) => ({ ...prev, categoria: limpa }));
+                            }
+                            showSuccess('Categoria atualizada.');
+                          }}
+                          className="rounded-lg border border-[color:var(--sll-b-card-bd)] px-2.5 py-1 text-xs font-medium hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
+                        >
+                          Editar
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (qtdVinculadas > 0) {
+                              const ok = window.confirm(
+                                `A categoria "${cat}" já está vinculada a ${qtdVinculadas} conta(s). Deseja realmente excluir esta categoria?`
+                              );
+                              if (!ok) return;
+                            }
+                            const restantes = categorias.filter((x) => x !== cat);
+                            salvarCategoriasStorage(restantes);
+                            if (form.categoria === cat) {
+                              setForm((prev) => ({ ...prev, categoria: restantes[0] || '' }));
+                            }
+                            showSuccess('Categoria excluída.');
+                          }}
+                          className="rounded-lg border border-[color:var(--sll-b-card-bd)] px-2.5 py-1 text-xs font-medium hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
+                        >
+                          Excluir
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
             </div>
           </div>
-        </form>
+        </div>
       </SllModal>
-
-      {/* Modal Visualizar Detalhes */}
+{/* Modal Visualizar Detalhes */}
       <SllModal
         open={!!detalhe}
         onOpenChange={(open) => {
