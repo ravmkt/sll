@@ -204,7 +204,12 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const [alterarStatusItem, setAlterarStatusItem] = useState<Lan | null>(null);
   const [novoStatusEscolha, setNovoStatusEscolha] = useState<string>('pago');
 
-  const titulo = tipo === 'pagar' ? 'Contas a Pagar' : 'Contas a Receber';
+/* SLL_FINANCEIRO_DINAMICO_PAGAR_RECEBER_V4 */
+  const isPagar = tipo === 'pagar';
+  const labelPessoa = isPagar ? 'Fornecedor' : 'Cliente';
+  const labelNovaConta = isPagar ? 'Nova conta a pagar' : 'Nova conta a receber';
+  const labelContexto = isPagar ? 'contas a pagar' : 'contas a receber';
+  const titulo = isPagar ? 'Contas a Pagar' : 'Contas a Receber';
   const subtitulo =
     tipo === 'pagar'
       ? 'Lançamentos a pagar importados do Bling e cadastrados manualmente.'
@@ -696,7 +701,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
           <SllSearch
             value={busca}
             onChange={setBusca}
-            placeholder="Fornecedor, documento ou categoria..."
+            placeholder={`${labelPessoa}, documento ou categoria...`}
           />
         </SllField>
 
@@ -905,7 +910,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       >
         <form id="sll-form-lancamento-pagar" onSubmit={salvarLancamento} className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-semibold">Fornecedor *</label>
+            <label className="mb-1 block text-xs font-semibold">{labelPessoa} *</label>
             <input
               type="text"
               required
@@ -1065,7 +1070,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         {alterarStatusItem && (
           <form id="sll-form-alterar-status" onSubmit={confirmarAlteracaoStatus} className="space-y-3">
             <p className="text-xs text-[color:var(--sll-text-muted)]">
-              Fornecedor: <strong>{alterarStatusItem.pessoa_nome || '-'}</strong> · Valor:{' '}
+              {labelPessoa}: <strong>{alterarStatusItem.pessoa_nome || '-'}</strong> · Valor:{' '}
               <strong>{brl(alterarStatusItem.valor_documento)}</strong>
             </p>
             <div>
@@ -1096,7 +1101,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             setCatEditandoTexto('');
           }
         }}
-        title="Categorias de contas a pagar"
+        title={`Categorias de ${labelContexto}`}
         size="md"
         footer={
           <button type="button" onClick={() => setModalCategoriaOpen(false)} className={sllBtnGhost}>
@@ -1229,7 +1234,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         itemLabel={catExcluirAlvo?.nome || ''}
         description={
           catExcluirAlvo && catExcluirAlvo.vinculadas > 0
-            ? `A categoria "${catExcluirAlvo.nome}" já está vinculada a ${catExcluirAlvo.vinculadas} conta(s) a pagar. Deseja realmente excluir esta categoria?`
+            ? `A categoria "${catExcluirAlvo.nome}" já está vinculada a ${catExcluirAlvo.vinculadas} conta(s). Deseja realmente excluir esta categoria?`
             : undefined
         }
         confirmText="Excluir"
