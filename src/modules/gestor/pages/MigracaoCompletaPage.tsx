@@ -326,3 +326,75 @@ export function ModalConclusaoMigracaoCentralizado(props: {
     </div>
   );
 }
+
+/* SLL_PARTE1_MODAL_CARREGANDO_ARQUIVO_V1 */
+export interface EstadoLeituraArquivoBling {
+  aberto: boolean;
+  nomeArquivo: string;
+  progressoPct?: number;
+}
+
+export function ModalCarregandoArquivoBling(props: EstadoLeituraArquivoBling) {
+  if (!props.aberto) return null;
+
+  const temPct =
+    typeof props.progressoPct === 'number' && !Number.isNaN(props.progressoPct);
+  const pctClamp = temPct
+    ? Math.min(100, Math.max(0, Math.round(props.progressoPct as number)))
+    : null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Carregando arquivo"
+    >
+      <div
+        className="w-full max-w-md rounded-xl border p-6 shadow-2xl"
+        style={{
+          backgroundColor: 'var(--sll-b-bg-0)',
+          borderColor: 'var(--sll-b-brand-border)',
+        }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h3
+            className="text-base font-bold"
+            style={{ color: 'var(--sll-b-brand)' }}
+          >
+            Aguarde, carregando arquivo...
+          </h3>
+          <span
+            className="rounded-md border px-2.5 py-0.5 text-sm font-bold tabular-nums"
+            style={{
+              color: 'var(--sll-b-brand)',
+              borderColor: 'var(--sll-b-brand-border)',
+              backgroundColor: 'var(--sll-b-brand-soft)',
+            }}
+          >
+            {pctClamp !== null ? `${pctClamp}%` : 'Carregando...'}
+          </span>
+        </div>
+
+        <p className="mt-2 break-all text-xs opacity-80">
+          {props.nomeArquivo || 'Lendo arquivo selecionado no computador'}
+        </p>
+
+        <div
+          className="mt-4 h-2.5 w-full overflow-hidden rounded-full"
+          style={{ backgroundColor: 'var(--sll-b-brand-soft)' }}
+        >
+          <div
+            className="h-full w-2/5 animate-pulse rounded-full"
+            style={{ backgroundColor: 'var(--sll-b-brand)' }}
+          />
+        </div>
+
+        <p className="mt-3 text-xs opacity-75">
+          Não feche esta janela enquanto o arquivo está sendo lido.
+        </p>
+      </div>
+    </div>
+  );
+}
