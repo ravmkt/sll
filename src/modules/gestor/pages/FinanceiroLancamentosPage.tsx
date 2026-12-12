@@ -117,13 +117,15 @@ const formVazio = (catPadrao = 'Operacional'): FormState => ({
   anexo: null,
 });
 
+/* SLL_FIX_EM_ABERTO_E_LISTA_CATEGORIAS_V1 */
 const resolverStatusChave = (
   st: string | null | undefined,
   vencIso: string | null | undefined
 ): StatusChave => {
-  const s = (st || '').toLowerCase();
+  const s = (st || '').toLowerCase().trim();
   if (s === 'pago' || s === 'liquidado') return 'pago';
   if (s === 'cancelada' || s === 'cancelado') return 'cancelado';
+  if (s === 'pendente' || s === 'aberto' || s === 'em aberto') return 'aberto';
   if (s === 'atrasada' || s === 'vencido') return 'vencido';
   if (vencIso && vencIso.slice(0, 10) < hojeIso()) return 'vencido';
   return 'aberto';
@@ -1038,9 +1040,9 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
           </>
         }
       >
-        <form id="sll-form-nova-categoria" onSubmit={criarCategoria} className="space-y-3">
+        <form id="sll-form-nova-categoria" onSubmit={criarCategoria} className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-semibold">Nome da categoria *</label>
+            <label className="mb-1 block text-xs font-semibold">Nome da nova categoria *</label>
             <input
               type="text"
               required
@@ -1049,6 +1051,44 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               placeholder="Ex.: Embalagens, Energia, Contador..."
               className={sllFieldCls}
             />
+          </div>
+
+          <div>
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold text-[color:var(--sll-text-muted)]">
+                Categorias já existentes ({categorias.length})
+              </span>
+              <span className="text-[11px] opacity-70">Clique para selecionar</span>
+            </div>
+            <div
+              className="max-h-44 overflow-y-auto rounded-xl border p-2.5 flex flex-wrap gap-1.5"
+              style={{
+                borderColor: 'var(--sll-b-card-bd)',
+                backgroundColor: 'var(--sll-b-bg-0)',
+              }}
+            >
+              {categorias.map((cat) => {
+                const selecionada = form.categoria === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setForm((prev) => ({ ...prev, categoria: cat }));
+                      setModalCategoriaOpen(false);
+                    }}
+                    className="cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition"
+                    style={{
+                      backgroundColor: selecionada ? 'var(--sll-b-brand)' : 'var(--sll-b-brand-soft)',
+                      color: selecionada ? '#ffffff' : 'var(--sll-b-brand)',
+                      borderColor: 'var(--sll-b-brand-border)',
+                    }}
+                  >
+                    {cat}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </form>
       </SllModal>
