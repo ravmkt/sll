@@ -183,3 +183,146 @@ export default function MigracaoCompletaPage() {
     </div>
   );
 }
+/* SLL_MIGRACAO_UX_MODAIS_V1 */
+export function ModalLeituraArquivoBling(props: {
+  aberto: boolean;
+  nomeArquivo: string;
+  progressoPct?: number;
+}) {
+  if (!props.aberto) return null;
+  const pctTexto =
+    typeof props.progressoPct === 'number' && !Number.isNaN(props.progressoPct)
+      ? `${Math.min(100, Math.max(0, Math.round(props.progressoPct)))}%`
+      : 'Lendo arquivo...';
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(15, 23, 42, 0.55)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Carregando arquivo do Bling"
+    >
+      <div
+        className="w-full max-w-md rounded-xl border p-6 shadow-xl"
+        style={{
+          backgroundColor: 'var(--sll-b-bg-0)',
+          borderColor: 'var(--sll-b-card-bd)',
+        }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h3
+            className="text-base font-semibold"
+            style={{ color: 'var(--sll-b-brand)' }}
+          >
+            Aguarde, carregando arquivo...
+          </h3>
+          <span
+            className="text-sm font-bold tabular-nums"
+            style={{ color: 'var(--sll-b-brand)' }}
+          >
+            {pctTexto}
+          </span>
+        </div>
+        <p className="mt-2 text-xs opacity-80 break-all">
+          {props.nomeArquivo || 'Arquivo selecionado'}
+        </p>
+        <div
+          className="mt-4 h-2 w-full overflow-hidden rounded-full"
+          style={{ backgroundColor: 'var(--sll-b-brand-soft)' }}
+        >
+          <div
+            className="h-full w-1/3 animate-pulse rounded-full"
+            style={{ backgroundColor: 'var(--sll-b-brand)' }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function IndicadorPorcentagemSemBarra(props: {
+  porcentagem: number;
+  rotulo?: string;
+}) {
+  const pct = Math.min(100, Math.max(0, Math.round(props.porcentagem)));
+  return (
+    <div className="inline-flex items-center gap-2 text-xs font-semibold tabular-nums">
+      {props.rotulo ? <span className="opacity-80">{props.rotulo}</span> : null}
+      <span
+        className="rounded-md border px-2 py-0.5"
+        style={{
+          color: 'var(--sll-b-brand)',
+          borderColor: 'var(--sll-b-brand-border)',
+          backgroundColor: 'var(--sll-b-brand-soft)',
+        }}
+      >
+        {pct}%
+      </span>
+    </div>
+  );
+}
+
+export function ModalConclusaoMigracaoCentralizado(props: {
+  aberto: boolean;
+  titulo: string;
+  resumo: string;
+  sucesso: boolean;
+  onFechar: () => void;
+}) {
+  if (!props.aberto) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ backgroundColor: 'rgba(15, 23, 42, 0.6)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Resultado da importação"
+    >
+      <div
+        className="w-full max-w-lg rounded-xl border p-6 shadow-2xl"
+        style={{
+          backgroundColor: 'var(--sll-b-bg-0)',
+          borderColor: 'var(--sll-b-brand-border)',
+        }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h3
+            className="text-lg font-bold"
+            style={{ color: 'var(--sll-b-brand)' }}
+          >
+            {props.titulo}
+          </h3>
+          <span
+            className="rounded-full px-2.5 py-0.5 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--sll-b-brand-soft)',
+              color: 'var(--sll-b-brand)',
+            }}
+          >
+            {props.sucesso ? 'Concluído' : 'Atenção'}
+          </span>
+        </div>
+        <div
+          className="mt-4 max-h-64 overflow-y-auto whitespace-pre-line rounded-lg border p-3.5 text-sm"
+          style={{
+            borderColor: 'var(--sll-b-card-bd)',
+            backgroundColor: 'var(--sll-b-brand-soft)',
+          }}
+        >
+          {props.resumo}
+        </div>
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            onClick={props.onFechar}
+            className="rounded-lg px-4 py-2 text-sm font-semibold text-white transition"
+            style={{ backgroundColor: 'var(--sll-b-brand)' }}
+          >
+            Fechar aviso
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

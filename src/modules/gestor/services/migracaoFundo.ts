@@ -196,3 +196,38 @@ export const migracaoFundo = {
     esconderWidget();
   },
 };
+/* SLL_MODAL_CONCLUSAO_SEM_BARRA_AZUL_V1 */
+export interface ConclusaoMigracaoModal {
+  id: string;
+  titulo: string;
+  resumo: string;
+  concluidoEm: string;
+  sucesso: boolean;
+}
+
+let conclusaoPendente: ConclusaoMigracaoModal | null = null;
+const ouvintesConclusao = new Set<(item: ConclusaoMigracaoModal | null) => void>();
+
+export function obterConclusaoMigracaoPendente(): ConclusaoMigracaoModal | null {
+  return conclusaoPendente;
+}
+
+export function inscreverConclusaoMigracao(
+  listener: (item: ConclusaoMigracaoModal | null) => void
+): () => void {
+  ouvintesConclusao.add(listener);
+  listener(conclusaoPendente);
+  return () => {
+    ouvintesConclusao.delete(listener);
+  };
+}
+
+export function publicarConclusaoMigracao(item: ConclusaoMigracaoModal): void {
+  conclusaoPendente = item;
+  ouvintesConclusao.forEach((fn) => fn(conclusaoPendente));
+}
+
+export function fecharConclusaoMigracao(): void {
+  conclusaoPendente = null;
+  ouvintesConclusao.forEach((fn) => fn(null));
+}
