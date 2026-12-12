@@ -205,9 +205,10 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const [novoStatusEscolha, setNovoStatusEscolha] = useState<string>('pago');
 
 /* SLL_FINANCEIRO_DINAMICO_PAGAR_RECEBER_V4 */
+  /* SLL_FIX_ROTULOS_RECEBER_V5 */
   const isPagar = tipo === 'pagar';
-  const labelPessoa = isPagar ? 'Fornecedor' : 'Cliente';
-  const labelNovaConta = isPagar ? 'Nova conta a pagar' : 'Nova conta a receber';
+  const labelPessoa = isPagar ? '{labelPessoa}' : 'Cliente';
+  const labelNovaConta = isPagar ? '{labelNovaConta}' : 'Nova conta a receber';
   const labelContexto = isPagar ? 'contas a pagar' : 'contas a receber';
   const titulo = isPagar ? 'Contas a Pagar' : 'Contas a Receber';
   const subtitulo =
@@ -644,7 +645,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             </button>
             <button type="button" onClick={abrirNovo} className={sllBtnPrimary}>
               <Plus size={16} />
-              Nova conta a pagar
+              {labelNovaConta}
             </button>
           </div>
         }
@@ -743,7 +744,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                   onClick={() => alternarOrdem('pessoa')}
                   className="inline-flex cursor-pointer items-center gap-1 font-bold uppercase hover:text-[color:var(--sll-b-brand)]"
                 >
-                  Fornecedor {renderSortIcon('pessoa')}
+                  {labelPessoa} {renderSortIcon('pessoa')}
                 </button>
               </th>
               <th className="px-4 py-3">
@@ -895,7 +896,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         onOpenChange={(open) => {
           if (!saving) setFormOpen(open);
         }}
-        title={form.id ? 'Editar conta a pagar' : 'Nova conta a pagar'}
+        title={form.id ? 'Editar conta a pagar' : '{labelNovaConta}'}
         size="md"
         footer={
           <>
@@ -1255,7 +1256,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       >
         {detalhe && (
           <div className="space-y-2 text-sm">
-            <div><strong>Fornecedor:</strong> {detalhe.pessoa_nome || '-'}</div>
+            <div><strong>{labelPessoa}:</strong> {detalhe.pessoa_nome || '-'}</div>
             <div><strong>Documento:</strong> {detalhe.numero_documento || '-'}</div>
             <div><strong>Categoria:</strong> {detalhe.categoria || '-'}</div>
             <div><strong>Vencimento:</strong> {brDate(detalhe.data_vencimento)}</div>
