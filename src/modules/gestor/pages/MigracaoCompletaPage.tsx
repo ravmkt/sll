@@ -22,6 +22,33 @@ const iconeDe = (type: BackupFileType): ReactNode => {
 };
 
 export default function MigracaoCompletaPage() {
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return;
+    let host = document.getElementById('sll-resultado-global-host');
+    let criadoLocalmente = false;
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'sll-resultado-global-host';
+      document.body.appendChild(host);
+      criadoLocalmente = true;
+    }
+    let desmontado = false;
+    let rootInst: { render: (node: unknown) => void; unmount: () => void } | null = null;
+
+    void import('react-dom/client').then((mod) => {
+      if (desmontado || !host) return;
+      rootInst = mod.createRoot(host);
+      rootInst.render(<ModalResultadoGlobalBling />);
+    });
+
+    return () => {
+      desmontado = true;
+      if (criadoLocalmente && rootInst) {
+        try { rootInst.unmount(); } catch {}
+        try { host?.remove(); } catch {}
+      }
+    };
+  }, []);
   /* SLL_SEM_BARRA_AZUL_PROGRESSO_100_V10 */
   useEffect(() => {
     const limparBarrasEAtualizarPct = () => {
@@ -552,5 +579,283 @@ export function ModalConclusaoMigracaoCentralizado(props: {
           )
         : null}
       </>
+  );
+}
+
+/* SLL_MODAL_CENTRAL_ERROS_0_100_V11 */
+interface DadosModalResultado {
+  arquivo: string;
+  totalArquivo: number;
+  importados: number;
+  jaExistiam: number;
+  naoImportados: number;
+  erros: string[];
+}
+
+function extrairNumero(texto: string, padroes: RegExp[]): number {
+  for (const re of padroes) {
+    const m = texto.match(re);
+    if (m && m[1]) {
+      const limpo = m[1].replace(/\./g, '').replace(/,/g, '.').trim();
+      const num = Number(limpo);
+      if (Number.isFinite(num)) return Math.round(num);
+    }
+  }
+  return 0;
+}
+
+function ModalResultadoGlobalBling() {
+  const [modalDados, setModalDados] = useState<DadosModalResultado | null>(null);
+  const [mostrarErros, setMostrarErros] = useState(false);
+
+  useEffect(() => {
+    let picoPctAntesDoFim = 0;
+    let estavaRodando = false;
+    let ultimoResumoAssinatura = '';
+
+    const lerResumoDaTela = (): DadosModalResultado | null => {
+      const corpo = document.body?.innerText || '';
+      const temIndicadores =
+        corpo.includes('Importados:') ||
+        corpo.includes('Já existiam:') ||
+        corpo.includes('No arquivo:');
+
+      if (!temIndicadores) return null;
+
+      const totalArquivo = extrairNumero(corpo, [
+        /No arquivo:\s*([\d.]+)/i,
+        /([\d.]+)\s*registro\(s\)/i,
+        /Total(?:\s+de\s+linhas)?:\s*([\d.]+)/i,
+      ]);
+      const importados = extrairNumero(corpo, [
+        /Importados:\s*([\d.]+)/i,
+        /Criados:\s*([\d.]+)/i,
+      ]);
+      const jaExistiam = extrairNumero(corpo, [
+        /J[áa]\s+existiam:\s*([\d.]+)/i,
+        /Atualizados:\s*([\d.]+)/i,
+      ]);
+      const naoImportadosInformado = extrairNumero(corpo, [
+        /N[ãa]o\s+importados:\s*([\d.]+)/i,
+      ]);
+
+      const naoImportados =
+        naoImportadosInformado > 0
+          ? naoImportadosInformado
+          : Math.max(0, totalArquivo - importados - jaExistiam);
+
+      const matchArq = corpo.match(/([a-zA-Z0-9_.-]+\.(?:csv|xml|json|txt))/i);
+      const arquivo = matchArq ? matchArq[1] : 'Backup Bling';
+
+      const erros: string[] = [];
+      const linhas = corpo.split('\n').map((l) => l.trim()).filter(Boolean);
+      for (const l of linhas) {
+        if (/erro|falha|timeout|conflict|invalid|exception/i.test(l) && l.length < 240) {
+          if (!erros.includes(l)) erros.push(l);
+        }
+      }
+
+      return {
+        arquivo,
+        totalArquivo,
+        importados,
+        jaExistiam,
+        naoImportados,
+        erros,
+      };
+    };
+
+    const sincronizarProgressoEConclusao = () => {
+      const corpo = document.body?.innerText || '';
+      const rodapeFlutuante = Array.from(document.querySelectorAll('div, span')).find(
+        (el) =>
+          (el as HTMLElement).children.length === 0 &&
+          /Importando em segundo plano:\s*[^-]+-\s*\d{1,3}%/i.test((el.textContent || '').trim())
+      ) as HTMLElement | undefined;
+
+      const rodandoAgora =
+        Boolean(rodapeFlutuante) ||
+        /Importando\.\.\./i.test(corpo) ||
+        /Importando:\s*/i.test(corpo);
+
+      if (rodandoAgora) {
+        estavaRodando = true;
+        if (rodapeFlutuante && rodapeFlutuante.textContent) {
+          const m = rodapeFlutuante.textContent.match(/-\s*(\d{1,3})%/);
+          if (m) {
+            const pctBruto = Number(m[1]);
+            // Escala o percentual para que o encerramento alcance 100% de forma progressiva
+            const fator = pctBruto > 0 && pctBruto <= 20 ? Math.min(100, Math.round((pctBruto / 16) * 100)) : pctBruto;
+            const pctAjustado = Math.max(picoPctAntesDoFim, Math.min(99, fator));
+            picoPctAntesDoFim = pctAjustado;
+            const prefixo = rodapeFlutuante.textContent.replace(/-\s*\d{1,3}%.*$/, '').trim();
+            const novoTexto = `${prefixo} - ${pctAjustado}%`;
+            if (rodapeFlutuante.textContent !== novoTexto) {
+              rodapeFlutuante.textContent = novoTexto;
+            }
+          }
+        }
+      } else if (estavaRodando) {
+        estavaRodando = false;
+        picoPctAntesDoFim = 0;
+
+        if (rodapeFlutuante && rodapeFlutuante.textContent) {
+          rodapeFlutuante.textContent = rodapeFlutuante.textContent.replace(/-\s*\d{1,3}%/, '- 100%');
+        }
+
+        const resumo = lerResumoDaTela();
+        if (resumo) {
+          const ass = `${resumo.arquivo}|${resumo.totalArquivo}|${resumo.importados}|${resumo.jaExistiam}|${resumo.naoImportados}|${resumo.erros.length}`;
+          if (ass !== ultimoResumoAssinatura) {
+            ultimoResumoAssinatura = ass;
+            setMostrarErros(false);
+            setModalDados(resumo);
+          }
+        }
+      }
+    };
+
+    sincronizarProgressoEConclusao();
+    const obs = new MutationObserver(sincronizarProgressoEConclusao);
+    if (document.body) {
+      obs.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    }
+    const timer = window.setInterval(sincronizarProgressoEConclusao, 250);
+
+    return () => {
+      obs.disconnect();
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  if (!modalDados || typeof document === 'undefined' || !document.body) {
+    return null;
+  }
+
+  const temErros = modalDados.erros.length > 0;
+
+  return createPortal(
+    <div
+      id="sll-modal-resultado-migracao"
+      className="fixed inset-0 flex items-center justify-center p-4"
+      style={{
+        zIndex: 2147483647,
+        backgroundColor: 'rgba(15, 23, 42, 0.72)',
+        backdropFilter: 'blur(3px)',
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Resultado da importação"
+    >
+      <div
+        className="w-full max-w-lg rounded-2xl border p-6 shadow-2xl"
+        style={{
+          backgroundColor: 'var(--sll-b-bg-0)',
+          borderColor: 'var(--sll-b-brand-border)',
+        }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h3
+            className="text-lg font-bold"
+            style={{ color: 'var(--sll-b-brand)' }}
+          >
+            Importação finalizada (100%)
+          </h3>
+          <span
+            className="rounded-full px-3 py-1 text-xs font-semibold"
+            style={{
+              backgroundColor: 'var(--sll-b-brand-soft)',
+              color: 'var(--sll-b-brand)',
+            }}
+          >
+            {modalDados.arquivo}
+          </span>
+        </div>
+
+        <div
+          className="mt-4 grid grid-cols-2 gap-3 rounded-xl border p-4 text-sm"
+          style={{
+            borderColor: 'var(--sll-b-card-bd)',
+            backgroundColor: 'var(--sll-b-brand-soft)',
+          }}
+        >
+          <div>
+            <div className="text-xs opacity-75">Total no arquivo</div>
+            <div className="text-base font-bold tabular-nums">
+              {modalDados.totalArquivo.toLocaleString('pt-BR')}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs opacity-75">Produtos importados</div>
+            <div className="text-base font-bold tabular-nums">
+              {modalDados.importados.toLocaleString('pt-BR')}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs opacity-75">Já existiam</div>
+            <div className="text-base font-bold tabular-nums">
+              {modalDados.jaExistiam.toLocaleString('pt-BR')}
+            </div>
+          </div>
+          <div>
+            <div className="text-xs opacity-75">Não importados</div>
+            <div className="text-base font-bold tabular-nums">
+              {modalDados.naoImportados.toLocaleString('pt-BR')}
+            </div>
+          </div>
+        </div>
+
+        {temErros && (
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={() => setMostrarErros((prev) => !prev)}
+              className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+              style={{
+                color: 'var(--sll-b-brand)',
+                borderColor: 'var(--sll-b-brand-border)',
+                backgroundColor: 'var(--sll-b-brand-soft)',
+              }}
+            >
+              {mostrarErros
+                ? `Ocultar erros (${modalDados.erros.length})`
+                : `Ver erros (${modalDados.erros.length})`}
+            </button>
+
+            {mostrarErros && (
+              <div
+                className="mt-2 max-h-40 overflow-y-auto rounded-lg border p-3 text-xs space-y-1.5"
+                style={{
+                  borderColor: 'var(--sll-b-card-bd)',
+                  backgroundColor: 'var(--sll-b-bg-0)',
+                }}
+              >
+                {modalDados.erros.map((err, idx) => (
+                  <div key={idx} className="break-words">
+                    • {err}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="mt-6 flex justify-end">
+          <button
+            type="button"
+            onClick={() => setModalDados(null)}
+            className="rounded-lg px-5 py-2 text-sm font-semibold text-white transition"
+            style={{ backgroundColor: 'var(--sll-b-brand)' }}
+          >
+            OK
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }

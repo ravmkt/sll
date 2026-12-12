@@ -244,3 +244,62 @@ export function normalizarProgressoImportacao(
   const pct = Math.round((Math.max(0, atual) / total) * 100);
   return Math.min(99, Math.max(0, pct));
 }
+/* SLL_MODAL_GLOBAL_CONCLUSAO_0_100_V11 */
+export interface ResumoConclusaoMigracao {
+  id: string;
+  arquivo: string;
+  totalArquivo: number;
+  importados: number;
+  jaExistiam: number;
+  naoImportados: number;
+  erros: string[];
+  concluidoEm: string;
+}
+
+let sllResumoModalAtual: ResumoConclusaoMigracao | null = null;
+const sllOuvintesResumo = new Set<(resumo: ResumoConclusaoMigracao | null) => void>();
+
+export function obterResumoConclusaoMigracao(): ResumoConclusaoMigracao | null {
+  return sllResumoModalAtual;
+}
+
+export function inscreverResumoConclusaoMigracao(
+  cb: (resumo: ResumoConclusaoMigracao | null) => void
+): () => void {
+  sllOuvintesResumo.add(cb);
+  cb(sllResumoModalAtual);
+  return () => {
+    sllOuvintesResumo.delete(cb);
+  };
+}
+
+export function abrirResumoConclusaoMigracao(
+  dados: Omit<ResumoConclusaoMigracao, 'id' | 'concluidoEm'>
+): void {
+  const totalArquivo = Math.max(0, Number(dados.totalArquivo || 0));
+  const importados = Math.max(0, Number(dados.importados || 0));
+  const jaExistiam = Math.max(0, Number(dados.jaExistiam || 0));
+  const calculadoNaoImp = Math.max(0, totalArquivo - importados - jaExistiam);
+  const naoImportados =
+    typeof dados.naoImportados === 'number' && !Number.isNaN(dados.naoImportados)
+      ? Math.max(0, Number(dados.naoImportados))
+      : calculadoNaoImp;
+
+  sllResumoModalAtual = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    arquivo: dados.arquivo || 'Importação do Bling',
+    totalArquivo,
+    importados,
+    jaExistiam,
+    naoImportados,
+    erros: Array.isArray(dados.erros) ? dados.erros.filter(Boolean) : [],
+    concluidoEm: new Date().toLocaleTimeString('pt-BR'),
+  };
+
+  sllOuvintesResumo.forEach((fn) => fn(sllResumoModalAtual));
+}
+
+export function fecharResumoConclusaoMigracao(): void {
+  sllResumoModalAtual = null;
+  sllOuvintesResumo.forEach((fn) => fn(null));
+}
