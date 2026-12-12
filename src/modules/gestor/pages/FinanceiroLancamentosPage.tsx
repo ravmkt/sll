@@ -19,6 +19,7 @@ import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll
 import { SllPeriodFilter, PERIOD_ALL, periodRange } from '@/components/sll/SllPeriodFilter';
 import type { PeriodValue } from '@/components/sll/SllPeriodFilter';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { ConfirmDangerModal } from '@/components/common/AppModal';
 import { showError, showSuccess } from '@/utils/toast';
 
 const sb: any = supabase;
@@ -176,7 +177,18 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
 
   const [categorias, setCategorias] = useState<string[]>(CATEGORIAS_PADRAO);
   const [modalCategoriaOpen, setModalCategoriaOpen] = useState(false);
+/* SLL_CATEGORIAS_INLINE_CONFIRM_MODAL_V3 */
+  const normalizarCat = (nome: string) =>
+    nome
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim()
+      .toLowerCase();
+
   const [novaCategoriaNome, setNovaCategoriaNome] = useState('');
+  const [catEditandoOriginal, setCatEditandoOriginal] = useState<string | null>(null);
+  const [catEditandoTexto, setCatEditandoTexto] = useState('');
+  const [catExcluirAlvo, setCatExcluirAlvo] = useState<{ nome: string; vinculadas: number } | null>(null);
 
   const [busca, setBusca] = useState('');
   const [periodo, setPeriodo] = useState<PeriodValue>(PERIOD_ALL);
@@ -539,18 +551,67 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       showError((err as Error).message || 'Não foi possível excluir o lançamento.');
     }
   };
-
   const criarCategoria = (e: React.FormEvent) => {
     e.preventDefault();
-    const limpa = novaCategoriaNome.trim();
+    const limpa = novaCategoriaNome.trim().replace(/\s+/g, ' ');
     if (!limpa) return;
-    if (!categorias.includes(limpa)) {
-      salvarCategoriasStorage([...categorias, limpa]);
+
+    const chaveNova = normalizarCat(limpa);
+    const jaExiste = categorias.some((c) => normalizarCat(c) === chaveNova);
+    if (jaExiste) {
+      showError('Já existe uma categoria com esse nome (considerando acentos e maiúsculas/minúsculas).');
+      return;
     }
+
+    salvarCategoriasStorage([...categorias, limpa]);
     setForm((prev) => ({ ...prev, categoria: limpa }));
     setNovaCategoriaNome('');
-    setModalCategoriaOpen(false);
     showSuccess(`Categoria "${limpa}" criada.`);
+  };
+
+  const salvarEdicaoInline = (catOriginal: string) => {
+    const limpa = catEditandoTexto.trim().replace(/\s+/g, ' ');
+    if (!limpa) {
+      setCatEditandoOriginal(null);
+      return;
+    }
+
+    const chaveEditada = normalizarCat(limpa);
+    const colideComOutra = categorias.some(
+      (c) => c !== catOriginal && normalizarCat(c) === chaveEditada
+    );
+    if (colideComOutra) {
+      showError('Já existe outra categoria com esse nome.');
+      return;
+    }
+
+    const atualizada = categorias.map((x) => (x === catOriginal ? limpa : x));
+    salvarCategoriasStorage(atualizada);
+    setLans((prev) =>
+      prev.map((l) =>
+        normalizarCat(l.categoria || '') === normalizarCat(catOriginal)
+          ? { ...l, categoria: limpa }
+          : l
+      )
+    );
+    if (form.categoria === catOriginal) {
+      setForm((prev) => ({ ...prev, categoria: limpa }));
+    }
+    setCatEditandoOriginal(null);
+    setCatEditandoTexto('');
+    showSuccess('Categoria atualizada.');
+  };
+
+  const confirmarExclusaoCategoria = () => {
+    if (!catExcluirAlvo) return;
+    const alvoNome = catExcluirAlvo.nome;
+    const restantes = categorias.filter((x) => x !== alvoNome);
+    salvarCategoriasStorage(restantes);
+    if (form.categoria === alvoNome) {
+      setForm((prev) => ({ ...prev, categoria: restantes[0] || '' }));
+    }
+    setCatExcluirAlvo(null);
+    showSuccess('Categoria excluída.');
   };
 
   const renderSortIcon = (col: SortCol) => {
@@ -1024,13 +1085,15 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         )}
       </SllModal>
 
-            {/* Modal Nova Categoria */}
+                  {/* Modal Nova Categoria */}
       <SllModal
         open={modalCategoriaOpen}
         onOpenChange={(open) => {
           setModalCategoriaOpen(open);
           if (!open) {
             setNovaCategoriaNome('');
+            setCatEditandoOriginal(null);
+            setCatEditandoTexto('');
           }
         }}
         title="Categorias de contas a pagar"
@@ -1064,7 +1127,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               Categorias cadastradas (ordem alfabética)
             </div>
             <div
-              className="max-h-60 overflow-y-auto rounded-xl border divide-y"
+              className="max-h-64 overflow-y-auto rounded-xl border divide-y"
               style={{
                 borderColor: 'var(--sll-b-card-bd)',
                 backgroundColor: 'var(--sll-b-bg-0)',
@@ -1074,8 +1137,9 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                 .sort((a, bCat) => a.localeCompare(bCat, 'pt-BR', { sensitivity: 'base' }))
                 .map((cat) => {
                   const qtdVinculadas = lans.filter(
-                    (l) => (l.categoria || '').trim().toLowerCase() === cat.trim().toLowerCase()
+                    (l) => normalizarCat(l.categoria || '') === normalizarCat(cat)
                   ).length;
+                  const estaEditando = catEditandoOriginal === cat;
 
                   return (
                     <div
@@ -1083,65 +1147,72 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                       className="flex items-center justify-between gap-2 px-3 py-2 text-sm"
                       style={{ borderColor: 'var(--sll-b-card-bd)' }}
                     >
-                      <div className="min-w-0">
-                        <span className="font-medium break-words">{cat}</span>
-                        {qtdVinculadas > 0 && (
-                          <span className="ml-2 text-xs text-[color:var(--sll-text-muted)]">
-                            ({qtdVinculadas} conta{qtdVinculadas > 1 ? 's' : ''})
-                          </span>
-                        )}
-                      </div>
+                      {estaEditando ? (
+                        <div className="flex flex-1 items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={catEditandoTexto}
+                            onChange={(e) => setCatEditandoTexto(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                salvarEdicaoInline(cat);
+                              } else if (e.key === 'Escape') {
+                                setCatEditandoOriginal(null);
+                              }
+                            }}
+                            autoFocus
+                            className={sllFieldCls + ' !h-8 text-xs'}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => salvarEdicaoInline(cat)}
+                            className="cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold text-white"
+                            style={{ backgroundColor: 'var(--sll-b-brand)' }}
+                          >
+                            Salvar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCatEditandoOriginal(null)}
+                            className="cursor-pointer rounded-lg border border-[color:var(--sll-b-card-bd)] px-2 py-1 text-xs"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="min-w-0">
+                            <span className="font-medium break-words">{cat}</span>
+                            {qtdVinculadas > 0 && (
+                              <span className="ml-2 text-xs text-[color:var(--sll-text-muted)]">
+                                ({qtdVinculadas} conta{qtdVinculadas > 1 ? 's' : ''} vinculada{qtdVinculadas > 1 ? 's' : ''})
+                              </span>
+                            )}
+                          </div>
 
-                      <div className="inline-flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const novoNome = window.prompt(`Editar categoria "${cat}":`, cat);
-                            if (!novoNome) return;
-                            const limpa = novoNome.trim();
-                            if (!limpa || limpa === cat) return;
-                            const atualizada = Array.from(
-                              new Set(categorias.map((x) => (x === cat ? limpa : x)))
-                            );
-                            salvarCategoriasStorage(atualizada);
-                            setLans((prev) =>
-                              prev.map((l) =>
-                                (l.categoria || '').trim().toLowerCase() === cat.trim().toLowerCase()
-                                  ? { ...l, categoria: limpa }
-                                  : l
-                              )
-                            );
-                            if (form.categoria === cat) {
-                              setForm((prev) => ({ ...prev, categoria: limpa }));
-                            }
-                            showSuccess('Categoria atualizada.');
-                          }}
-                          className="rounded-lg border border-[color:var(--sll-b-card-bd)] px-2.5 py-1 text-xs font-medium hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
-                        >
-                          Editar
-                        </button>
+                          <div className="inline-flex shrink-0 items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCatEditandoOriginal(cat);
+                                setCatEditandoTexto(cat);
+                              }}
+                              className="cursor-pointer rounded-lg border border-[color:var(--sll-b-card-bd)] px-2.5 py-1 text-xs font-medium hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
+                            >
+                              Editar
+                            </button>
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (qtdVinculadas > 0) {
-                              const ok = window.confirm(
-                                `A categoria "${cat}" já está vinculada a ${qtdVinculadas} conta(s). Deseja realmente excluir esta categoria?`
-                              );
-                              if (!ok) return;
-                            }
-                            const restantes = categorias.filter((x) => x !== cat);
-                            salvarCategoriasStorage(restantes);
-                            if (form.categoria === cat) {
-                              setForm((prev) => ({ ...prev, categoria: restantes[0] || '' }));
-                            }
-                            showSuccess('Categoria excluída.');
-                          }}
-                          className="rounded-lg border border-[color:var(--sll-b-card-bd)] px-2.5 py-1 text-xs font-medium hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
-                        >
-                          Excluir
-                        </button>
-                      </div>
+                            <button
+                              type="button"
+                              onClick={() => setCatExcluirAlvo({ nome: cat, vinculadas: qtdVinculadas })}
+                              className="cursor-pointer rounded-lg border border-[color:var(--sll-b-card-bd)] px-2.5 py-1 text-xs font-medium hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
+                            >
+                              Excluir
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   );
                 })}
@@ -1149,6 +1220,20 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
           </div>
         </div>
       </SllModal>
+
+      <ConfirmDangerModal
+        open={!!catExcluirAlvo}
+        onClose={() => setCatExcluirAlvo(null)}
+        onConfirm={confirmarExclusaoCategoria}
+        title="EXCLUIR CATEGORIA"
+        itemLabel={catExcluirAlvo?.nome || ''}
+        description={
+          catExcluirAlvo && catExcluirAlvo.vinculadas > 0
+            ? `A categoria "${catExcluirAlvo.nome}" já está vinculada a ${catExcluirAlvo.vinculadas} conta(s) a pagar. Deseja realmente excluir esta categoria?`
+            : undefined
+        }
+        confirmText="Excluir"
+      />
 {/* Modal Visualizar Detalhes */}
       <SllModal
         open={!!detalhe}
