@@ -569,9 +569,12 @@ async function importarCsvChunked(
       const unicos = linhasObj.filter((o) => {
         const k = String(o[mapa.sku] ?? '').trim();
         if (!k) { semSku++; return false; }
-        if (vistosGlobal.has(k)) return false;
-        vistosGlobal.add(k);
+        // Normalizacao igual ao collation do Postgres (case/acento-insensitive):
+        const kN = k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (vistosGlobal.has(kN)) { dupGlobal++; return false; }
+        vistosGlobal.add(kN);
         return true;
+
       });
       dupGlobal += antes - unicos.length;
       linhasObj.length = 0;
