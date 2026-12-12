@@ -1,3 +1,4 @@
+import React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Boxes, CheckCircle2, FileUp, Loader2, Package, Play, Receipt, ShoppingCart, Users, XCircle } from 'lucide-react';
@@ -21,6 +22,35 @@ const iconeDe = (type: BackupFileType): ReactNode => {
 };
 
 export default function MigracaoCompletaPage() {
+  /* SLL_MODAL_ANALISANDO_ARQUIVOS_VISIVEL_V2 */
+  const [modalAnaliseAtivo, setModalAnaliseAtivo] = React.useState(false);
+  const [textoAnaliseModal, setTextoAnaliseModal] = React.useState('Analisando arquivos...');
+
+  React.useEffect(() => {
+    const checarAnalise = () => {
+      const raiz = document.body;
+      if (!raiz) return;
+      const texto = raiz.innerText || '';
+      const idx = texto.indexOf('Analisando arquivos');
+      if (idx !== -1) {
+        const trecho = texto.slice(idx, idx + 80).split('\n')[0].trim();
+        setTextoAnaliseModal(trecho || 'Analisando arquivos...');
+        setModalAnaliseAtivo(true);
+      } else {
+        setModalAnaliseAtivo(false);
+      }
+    };
+
+    checarAnalise();
+    const obs = new MutationObserver(checarAnalise);
+    obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const timer = window.setInterval(checarAnalise, 250);
+
+    return () => {
+      obs.disconnect();
+      window.clearInterval(timer);
+    };
+  }, []);
   const { storeId } = useLoja();
   const inputRef = useRef<HTMLInputElement>(null);
   const [ef, setEf] = useState<EstadoFundo>(migracaoFundo.getEstado());
@@ -396,5 +426,56 @@ export function ModalCarregandoArquivoBling(props: EstadoLeituraArquivoBling) {
         </p>
       </div>
     </div>
+      {modalAnaliseAtivo && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(2px)' }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Carregando arquivo"
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border p-6 shadow-2xl"
+            style={{
+              backgroundColor: 'var(--sll-b-bg-0)',
+              borderColor: 'var(--sll-b-brand-border)',
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className="h-6 w-6 shrink-0 animate-spin rounded-full border-2 border-t-transparent"
+                style={{
+                  borderColor: 'var(--sll-b-brand)',
+                  borderTopColor: 'transparent',
+                }}
+              />
+              <h3
+                className="text-base font-bold"
+                style={{ color: 'var(--sll-b-brand)' }}
+              >
+                Carregando arquivo do Bling
+              </h3>
+            </div>
+
+            <p className="mt-3 text-sm font-medium tabular-nums">
+              {textoAnaliseModal}
+            </p>
+
+            <div
+              className="mt-4 h-2.5 w-full overflow-hidden rounded-full"
+              style={{ backgroundColor: 'var(--sll-b-brand-soft)' }}
+            >
+              <div
+                className="h-full w-1/2 animate-pulse rounded-full"
+                style={{ backgroundColor: 'var(--sll-b-brand)' }}
+              />
+            </div>
+
+            <p className="mt-3 text-xs opacity-75">
+              Aguarde enquanto o sistema lê e prepara o arquivo...
+            </p>
+          </div>
+        </div>
+      )}
   );
 }
