@@ -258,6 +258,8 @@ export function ModalCarregandoArquivoBling(props: EstadoLeituraArquivoBling) {
 
 
 /* SLL_MODAL_PORTAL_BODY_V4 */
+}
+
 export function PortalModalAnalisandoArquivos() {
   const [ativo, setAtivo] = React.useState(false);
   const [detalhe, setDetalhe] = React.useState('Analisando arquivos...');
@@ -354,3 +356,5 @@ export function PortalModalAnalisandoArquivos() {
     document.body
   );
 }
+
+/* SLL_FIX_CHAVE_FUNCAO_V5 */
