@@ -726,3 +726,24 @@ export async function importarXMLsTodos(
   const r = await importNFs(storeId, plataforma, readNFsCsv(csv, plataforma), onProgress);
   return { resumo: r };
 }
+
+/* SLL_ABORTAR_FALHA_LOTE_V1 */
+function validarResumoLoteProdutos(resumo: {
+  lidas?: number;
+  validas?: number;
+  criados?: number;
+  atualizados?: number;
+  erros?: string[];
+  naoImportados?: number;
+}): void {
+  const erros = Array.isArray(resumo.erros) ? resumo.erros : [];
+  if (erros.length > 0) {
+    throw new Error(`Falha no lote de produtos (` + erros.length + ` erro(s)): ` + erros.slice(0, 3).join(' | '));
+  }
+  const validas = Number(resumo.validas ?? 0);
+  const criados = Number(resumo.criados ?? 0);
+  const atualizados = Number(resumo.atualizados ?? 0);
+  if (validas > 0 && criados + atualizados === 0) {
+    throw new Error(`Resultado suspeito na importação de produtos: ` + JSON.stringify(resumo));
+  }
+}

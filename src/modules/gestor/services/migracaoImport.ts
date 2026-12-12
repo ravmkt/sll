@@ -1,5 +1,17 @@
 import { supabase } from '@/lib/supabase';
 
+/* SLL_CHAVE_SKU_NORMALIZADA_V1 */
+export function normalizarChaveSku(valor: unknown): string {
+  return String(valor ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+export const LOTE_PRODUTOS_SEGURO = 500;
+
 export type PlataformaMigracao = 'bling' | 'tiny' | 'generica';
 export type TipoMigracao = 'produtos' | 'clientes';
 
