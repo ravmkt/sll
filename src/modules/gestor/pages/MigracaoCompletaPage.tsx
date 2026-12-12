@@ -22,32 +22,67 @@ const iconeDe = (type: BackupFileType): ReactNode => {
 };
 
 export default function MigracaoCompletaPage() {
-  /* SLL_MODAL_ANALISANDO_LIMPO_V7 */
-  const [sllModalAnaliseAberto, setSllModalAnaliseAberto] = useState(false);
-  const [sllModalAnaliseTexto, setSllModalAnaliseTexto] = useState('Analisando arquivos...');
+  /* SLL_POPUP_ARQUIVO_IMEDIATO_V8 */
+  const [sllPopupArquivoAberto, setSllPopupArquivoAberto] = useState(false);
+  const [sllPopupArquivoNome, setSllPopupArquivoNome] = useState('Carregando arquivo...');
 
   useEffect(() => {
-    const checar = () => {
-      const txt = document.body?.innerText || '';
-      const idx = txt.indexOf('Analisando arquivos');
-      if (idx !== -1) {
-        const linha = txt.slice(idx, idx + 90).split('\n')[0].trim();
-        setSllModalAnaliseTexto(linha || 'Analisando arquivos...');
-        setSllModalAnaliseAberto(true);
-      } else {
-        setSllModalAnaliseAberto(false);
+    let timerFechar: number | null = null;
+
+    const agendarFechamento = () => {
+      if (timerFechar !== null) {
+        window.clearTimeout(timerFechar);
+      }
+      const checarFim = () => {
+        const txt = document.body?.innerText || '';
+        const aindaAnalisando = txt.includes('Analisando arquivos');
+        if (!aindaAnalisando) {
+          setSllPopupArquivoAberto(false);
+          timerFechar = null;
+        } else {
+          timerFechar = window.setTimeout(checarFim, 200);
+        }
+      };
+      timerFechar = window.setTimeout(checarFim, 350);
+    };
+
+    const onChangeCaptura = (ev: Event) => {
+      const target = ev.target as HTMLInputElement | null;
+      if (target && target.type === 'file' && target.files && target.files.length > 0) {
+        const nomes = Array.from(target.files).map((f) => f.name);
+        const rotulo =
+          nomes.length === 1
+            ? `Carregando arquivo: ${nomes[0]}...`
+            : `Carregando ${nomes.length} arquivos (${nomes[0]})...`;
+        setSllPopupArquivoNome(rotulo);
+        setSllPopupArquivoAberto(true);
+        agendarFechamento();
       }
     };
 
-    checar();
-    const obs = new MutationObserver(checar);
-    if (document.body) {
-      obs.observe(document.body, { childList: true, subtree: true, characterData: true });
-    }
-    const timer = window.setInterval(checar, 150);
+    const onDropCaptura = (ev: DragEvent) => {
+      const files = ev.dataTransfer?.files;
+      if (files && files.length > 0) {
+        const nomes = Array.from(files).map((f) => f.name);
+        const rotulo =
+          nomes.length === 1
+            ? `Carregando arquivo: ${nomes[0]}...`
+            : `Carregando ${nomes.length} arquivos (${nomes[0]})...`;
+        setSllPopupArquivoNome(rotulo);
+        setSllPopupArquivoAberto(true);
+        agendarFechamento();
+      }
+    };
+
+    document.addEventListener('change', onChangeCaptura, true);
+    document.addEventListener('drop', onDropCaptura, true);
+
     return () => {
-      obs.disconnect();
-      window.clearInterval(timer);
+      document.removeEventListener('change', onChangeCaptura, true);
+      document.removeEventListener('drop', onDropCaptura, true);
+      if (timerFechar !== null) {
+        window.clearTimeout(timerFechar);
+      }
     };
   }, []);
   const { storeId } = useLoja();
@@ -354,10 +389,10 @@ export function ModalConclusaoMigracaoCentralizado(props: {
         </div>
       </div>
     </div>
-      {sllModalAnaliseAberto && typeof document !== 'undefined' && document.body
+      {sllPopupArquivoAberto && typeof document !== 'undefined' && document.body
         ? createPortal(
             <div
-              id="sll-modal-analisando-bling"
+              id="sll-popup-carregando-arquivo"
               className="fixed inset-0 flex items-center justify-center p-4"
               style={{
                 zIndex: 2147483647,
@@ -366,7 +401,7 @@ export function ModalConclusaoMigracaoCentralizado(props: {
               }}
               role="dialog"
               aria-modal="true"
-              aria-label="Carregando arquivo do Bling"
+              aria-label="Arquivo sendo carregado"
             >
               <div
                 className="w-full max-w-md rounded-2xl border p-6 shadow-2xl"
@@ -387,12 +422,12 @@ export function ModalConclusaoMigracaoCentralizado(props: {
                     className="text-base font-bold"
                     style={{ color: 'var(--sll-b-brand)' }}
                   >
-                    Carregando arquivo do Bling
+                    Arquivo sendo carregado
                   </h3>
                 </div>
 
-                <p className="mt-3 text-sm font-semibold tabular-nums">
-                  {sllModalAnaliseTexto}
+                <p className="mt-3 break-all text-sm font-semibold">
+                  {sllPopupArquivoNome}
                 </p>
 
                 <div
@@ -406,7 +441,7 @@ export function ModalConclusaoMigracaoCentralizado(props: {
                 </div>
 
                 <p className="mt-3 text-xs opacity-75">
-                  Aguarde enquanto o arquivo está sendo carregado...
+                  Aguarde enquanto o sistema carrega o arquivo para análise...
                 </p>
               </div>
             </div>,
