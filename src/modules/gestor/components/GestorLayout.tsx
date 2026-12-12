@@ -316,8 +316,7 @@ export default function GestorLayout() {
         <GestorAccessProvider>
       <GestorLayoutInner />
     </GestorAccessProvider>
-        <BarraContasPagarAbaixoMetricas />
-      </>
+</>
   );
 }
 
