@@ -231,3 +231,16 @@ export function fecharConclusaoMigracao(): void {
   conclusaoPendente = null;
   ouvintesConclusao.forEach((fn) => fn(null));
 }
+/* SLL_PROGRESSO_0_A_100_SEM_BARRA_V10 */
+export function normalizarProgressoImportacao(
+  atual: number,
+  total: number,
+  concluido = false
+): number {
+  if (concluido) return 100;
+  if (!Number.isFinite(total) || total <= 0) {
+    return Math.min(99, Math.max(0, Math.round(atual)));
+  }
+  const pct = Math.round((Math.max(0, atual) / total) * 100);
+  return Math.min(99, Math.max(0, pct));
+}

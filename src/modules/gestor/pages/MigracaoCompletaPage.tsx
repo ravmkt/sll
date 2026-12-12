@@ -22,6 +22,69 @@ const iconeDe = (type: BackupFileType): ReactNode => {
 };
 
 export default function MigracaoCompletaPage() {
+  /* SLL_SEM_BARRA_AZUL_PROGRESSO_100_V10 */
+  useEffect(() => {
+    const limparBarrasEAtualizarPct = () => {
+      // Remove barras horizontais de progresso da importação mantendo texto e porcentagem
+      const candidatos = Array.from(document.querySelectorAll('div, span'));
+      for (const el of candidatos) {
+        const htmlEl = el as HTMLElement;
+        const estilo = htmlEl.getAttribute('style') || '';
+        const classe = htmlEl.className || '';
+        const altura = htmlEl.getBoundingClientRect().height;
+        const eBarraFina = altura > 0 && altura <= 14;
+        const temCorAzulOuBrand =
+          /background(?:-color)?\s*:/i.test(estilo) ||
+          /bg-(?:sky|blue|cyan|indigo)-/i.test(String(classe));
+
+        if (
+          eBarraFina &&
+          temCorAzulOuBrand &&
+          !htmlEl.closest('#sll-overlay-progresso-arquivos') &&
+          !htmlEl.closest('[role="dialog"]')
+        ) {
+          htmlEl.style.display = 'none';
+        }
+      }
+
+      // Garante que ao finalizar uma importação, o indicador exiba 100% quando concluído
+      const todosNos = Array.from(document.querySelectorAll('span, div, p'));
+      for (const no of todosNos) {
+        const h = no as HTMLElement;
+        if (h.children.length === 0 && h.textContent) {
+          const txt = h.textContent.trim();
+          const matchPct = txt.match(/^(.*?-\s*)(\d{1,3})%$/);
+          if (matchPct) {
+            const pctAtual = Number(matchPct[2]);
+            const paiTexto = (h.parentElement?.innerText || '').toLowerCase();
+            const finalizou =
+              paiTexto.includes('conclu') ||
+              paiTexto.includes('finaliz') ||
+              paiTexto.includes('importados:');
+            if (finalizou && pctAtual < 100) {
+              h.textContent = `${matchPct[1]}100%`;
+            }
+          }
+        }
+      }
+    };
+
+    limparBarrasEAtualizarPct();
+    const obs = new MutationObserver(limparBarrasEAtualizarPct);
+    if (document.body) {
+      obs.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+      });
+    }
+    const timer = window.setInterval(limparBarrasEAtualizarPct, 200);
+    return () => {
+      obs.disconnect();
+      window.clearInterval(timer);
+    };
+  }, []);
   /* SLL_BARRA_PROGRESSO_ARQUIVOS_V9 */
   const [sllCarregandoArquivos, setSllCarregandoArquivos] = useState(false);
   const [sllProgressoPct, setSllProgressoPct] = useState(0);
