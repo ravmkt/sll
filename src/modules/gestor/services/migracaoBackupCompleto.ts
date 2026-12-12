@@ -545,6 +545,7 @@ async function importarCsvChunked(
   let validasTot = 0;
   const vistosGlobal = new Set<string>();
   let dupGlobal = 0;
+  let semSku = 0;
   await porBlocos(source, async (txt, first) => {
     // Converte o bloco para {colunas, linhas} respeitando o delimitador
     // real do arquivo (Bling exporta com ";").
@@ -567,7 +568,7 @@ async function importarCsvChunked(
       const antes = linhasObj.length;
       const unicos = linhasObj.filter((o) => {
         const k = String(o[mapa.sku] ?? '').trim();
-        if (!k) return true;
+        if (!k) { semSku++; return false; }
         if (vistosGlobal.has(k)) return false;
         vistosGlobal.add(k);
         return true;
@@ -615,7 +616,7 @@ async function importarCsvChunked(
   if (lidasTot > 0 && validasTot === 0) {
     throw new Error('Linhas lidas: ' + lidasTot + ', mas NENHUMA com colunas validas preenchidas. Delimitador/cabecalho nao casam com o conteudo das linhas.');
   }
-  return { linhasLidas: lidasTot, linhasValidas: validasTot, duplicadosNoArquivo: dupGlobal, ...(res ?? {}) };
+  return { linhasLidas: lidasTot, linhasValidas: validasTot, duplicadosNoArquivo: dupGlobal, semLinhasSku: semSku, ...(res ?? {}) };
 }
 
 /** Importa UM card (um arquivo, ou o split do contatos.csv em cache). */
