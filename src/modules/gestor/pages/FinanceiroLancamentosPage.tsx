@@ -1,5 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, CheckCircle2, Eye, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Eye,
+  FileText,
+  FolderPlus,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
@@ -10,6 +22,16 @@ import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal'
 import { showError, showSuccess } from '@/utils/toast';
 
 const sb: any = supabase;
+
+const CATEGORIAS_PADRAO = [
+  'Operacional',
+  'Fornecedores',
+  'Impostos / Tributos',
+  'Logística / Frete',
+  'Marketing / Ads',
+  'Pessoal / Folha',
+  'Sistemas / Ferramentas',
+];
 
 const brl = (n: number | null | undefined) =>
   (n == null || !Number.isFinite(Number(n))
@@ -29,8 +51,23 @@ const parseMoneyBr = (raw: string): number => {
   return Number.isFinite(v) ? v : 0;
 };
 
+const hojeIso = () => new Date().toISOString().slice(0, 10);
+
+const addDiasIso = (baseIso: string, dias: number): string => {
+  const dt = new Date(baseIso + 'T12:00:00');
+  dt.setDate(dt.getDate() + dias);
+  return dt.toISOString().slice(0, 10);
+};
+
 type SortCol = 'vencimento' | 'pessoa' | 'documento' | 'categoria' | 'status' | 'valor';
 type SortDir = 'asc' | 'desc';
+type StatusChave = 'aberto' | 'vencido' | 'pago' | 'cancelado';
+
+interface AnexoMeta {
+  nome: string;
+  mime: string;
+  dataUrl: string;
+}
 
 interface Lan {
   id: string;
@@ -47,6 +84,7 @@ interface Lan {
   categoria: string | null;
   conta_financeira: string | null;
   historico: string | null;
+  anexo?: AnexoMeta | null;
 }
 
 interface FormState {
@@ -61,32 +99,70 @@ interface FormState {
   situacao: string;
   conta_financeira: string;
   historico: string;
+  anexo: AnexoMeta | null;
 }
 
-const hojeIso = () => new Date().toISOString().slice(0, 10);
-
-const formVazio = (): FormState => ({
+const formVazio = (catPadrao = 'Operacional'): FormState => ({
   id: null,
   pessoa_nome: '',
   pessoa_doc: '',
   numero_documento: '',
-  categoria: 'Operacional',
+  categoria: catPadrao,
   valor_documento: '0,00',
   data_vencimento: hojeIso(),
   data_liquidacao: '',
   situacao: 'pendente',
   conta_financeira: 'Pix',
   historico: '',
+  anexo: null,
 });
 
-const statusLabel = (st: string | null | undefined, vencIso: string | null | undefined): string => {
+const resolverStatusChave = (
+  st: string | null | undefined,
+  vencIso: string | null | undefined
+): StatusChave => {
   const s = (st || '').toLowerCase();
-  if (s === 'pago' || s === 'liquidado') return 'Pago';
-  if (s === 'cancelada' || s === 'cancelado') return 'Cancelado';
-  if (s === 'parcial') return 'Parcial';
-  if (s === 'atrasada' || s === 'vencido') return 'Vencido';
-  if (vencIso && vencIso.slice(0, 10) < hojeIso()) return 'Vencido';
+  if (s === 'pago' || s === 'liquidado') return 'pago';
+  if (s === 'cancelada' || s === 'cancelado') return 'cancelado';
+  if (s === 'atrasada' || s === 'vencido') return 'vencido';
+  if (vencIso && vencIso.slice(0, 10) < hojeIso()) return 'vencido';
+  return 'aberto';
+};
+
+const statusRotulo = (chave: StatusChave): string => {
+  if (chave === 'pago') return 'Pago';
+  if (chave === 'vencido') return 'Vencido';
+  if (chave === 'cancelado') return 'Cancelado';
   return 'Em aberto';
+};
+
+const statusBadgeStyle = (chave: StatusChave) => {
+  if (chave === 'pago') {
+    return {
+      backgroundColor: 'rgba(16, 185, 129, 0.14)',
+      color: '#047857',
+      borderColor: 'rgba(16, 185, 129, 0.4)',
+    };
+  }
+  if (chave === 'vencido') {
+    return {
+      backgroundColor: 'rgba(239, 68, 68, 0.14)',
+      color: '#b91c1c',
+      borderColor: 'rgba(239, 68, 68, 0.4)',
+    };
+  }
+  if (chave === 'cancelado') {
+    return {
+      backgroundColor: 'rgba(100, 116, 139, 0.14)',
+      color: '#475569',
+      borderColor: 'rgba(100, 116, 139, 0.35)',
+    };
+  }
+  return {
+    backgroundColor: 'var(--sll-b-brand-soft)',
+    color: 'var(--sll-b-brand)',
+    borderColor: 'var(--sll-b-brand-border)',
+  };
 };
 
 export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'receber' }) {
@@ -95,21 +171,54 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
+  const [categorias, setCategorias] = useState<string[]>(CATEGORIAS_PADRAO);
+  const [modalCategoriaOpen, setModalCategoriaOpen] = useState(false);
+  const [novaCategoriaNome, setNovaCategoriaNome] = useState('');
+
   const [busca, setBusca] = useState('');
   const [periodo, setPeriodo] = useState<PeriodValue>(PERIOD_ALL);
-  const [situacaoFiltro, setSituacaoFiltro] = useState('');
+  const [statusFiltro, setStatusFiltro] = useState<'' | StatusChave>('');
+  const [somenteProximos7Dias, setSomenteProximos7Dias] = useState(false);
+
   const [sortCol, setSortCol] = useState<SortCol>('vencimento');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
 
   const [formOpen, setFormOpen] = useState(false);
-  const [form, setForm] = useState<FormState>(formVazio);
+  const [form, setForm] = useState<FormState>(() => formVazio('Operacional'));
   const [detalhe, setDetalhe] = useState<Lan | null>(null);
+  const [alterarStatusItem, setAlterarStatusItem] = useState<Lan | null>(null);
+  const [novoStatusEscolha, setNovoStatusEscolha] = useState<string>('pago');
 
   const titulo = tipo === 'pagar' ? 'Contas a Pagar' : 'Contas a Receber';
   const subtitulo =
     tipo === 'pagar'
       ? 'Lançamentos a pagar importados do Bling e cadastrados manualmente.'
       : 'Lançamentos a receber importados do Bling e cadastrados manualmente.';
+
+  useEffect(() => {
+    if (!storeId) return;
+    try {
+      const salvo = localStorage.getItem(`sll_fin_cats_${storeId}_${tipo}`);
+      if (salvo) {
+        const parsed = JSON.parse(salvo);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setCategorias(Array.from(new Set([...CATEGORIAS_PADRAO, ...parsed.map(String)])));
+        }
+      }
+    } catch {
+      // ignora erro de storage
+    }
+  }, [storeId, tipo]);
+
+  const salvarCategoriasStorage = (lista: string[]) => {
+    setCategorias(lista);
+    if (!storeId) return;
+    try {
+      localStorage.setItem(`sll_fin_cats_${storeId}_${tipo}`, JSON.stringify(lista));
+    } catch {
+      // ignora erro de storage
+    }
+  };
 
   const carregar = useCallback(async () => {
     if (!storeId) {
@@ -131,7 +240,24 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         showError('Falha ao carregar lançamentos: ' + error.message);
         setLans([]);
       } else {
-        setLans((data || []) as Lan[]);
+        const listaBanco = (data || []) as Lan[];
+        setLans((prev) => {
+          const anexosMap = new Map<string, AnexoMeta | null>();
+          for (const item of prev) {
+            if (item.anexo) anexosMap.set(item.id, item.anexo);
+          }
+          return listaBanco.map((item) => ({
+            ...item,
+            anexo: item.anexo ?? anexosMap.get(item.id) ?? null,
+          }));
+        });
+
+        const catsBanco = listaBanco
+          .map((x) => (x.categoria || '').trim())
+          .filter(Boolean);
+        if (catsBanco.length > 0) {
+          setCategorias((prev) => Array.from(new Set([...prev, ...catsBanco])));
+        }
       }
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar lançamentos.');
@@ -145,6 +271,20 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     void carregar();
   }, [carregar]);
 
+  // Alerta de contas que vencem nos próximos 7 dias (hoje até +7 dias, não pagas e não canceladas)
+  const alerta7Dias = useMemo(() => {
+    const hoje = hojeIso();
+    const limite7d = addDiasIso(hoje, 7);
+    const itens = lans.filter((l) => {
+      const st = resolverStatusChave(l.situacao, l.data_vencimento);
+      if (st === 'pago' || st === 'cancelado') return false;
+      const venc = (l.data_vencimento || '').slice(0, 10);
+      return Boolean(venc) && venc >= hoje && venc <= limite7d;
+    });
+    const total = itens.reduce((acc, item) => acc + (Number(item.valor_documento) || 0), 0);
+    return { qtd: itens.length, total };
+  }, [lans]);
+
   const alternarOrdem = (col: SortCol) => {
     if (sortCol === col) {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -157,12 +297,20 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const filtradosEOrdenados = useMemo(() => {
     const range = periodRange(periodo);
     const q = busca.trim().toLowerCase();
+    const hoje = hojeIso();
+    const limite7d = addDiasIso(hoje, 7);
 
     const lista = lans.filter((l) => {
-      const rotuloSt = statusLabel(l.situacao, l.data_vencimento).toLowerCase();
-      if (situacaoFiltro) {
-        const alvo = situacaoFiltro.toLowerCase();
-        if (rotuloSt !== alvo && (l.situacao || '').toLowerCase() !== alvo) return false;
+      const chaveSt = resolverStatusChave(l.situacao, l.data_vencimento);
+
+      if (somenteProximos7Dias) {
+        if (chaveSt === 'pago' || chaveSt === 'cancelado') return false;
+        const venc = (l.data_vencimento || '').slice(0, 10);
+        if (!venc || venc < hoje || venc > limite7d) return false;
+      }
+
+      if (statusFiltro && chaveSt !== statusFiltro) {
+        return false;
       }
 
       if (range?.from || range?.to) {
@@ -177,7 +325,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
           (l.pessoa_nome || '').toLowerCase().includes(q) ||
           (l.numero_documento || '').toLowerCase().includes(q) ||
           (l.categoria || '').toLowerCase().includes(q) ||
-          (l.historico || '').toLowerCase().includes(q);
+          (l.historico || '').toLowerCase().includes(q) ||
+          (l.anexo?.nome || '').toLowerCase().includes(q);
         if (!match) return false;
       }
 
@@ -190,9 +339,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         return ((Number(a.valor_documento) || 0) - (Number(b.valor_documento) || 0)) * fator;
       }
       if (sortCol === 'vencimento') {
-        const da = a.data_vencimento || '';
-        const db = b.data_vencimento || '';
-        return da.localeCompare(db) * fator;
+        return (a.data_vencimento || '').localeCompare(b.data_vencimento || '') * fator;
       }
       if (sortCol === 'pessoa') {
         return (a.pessoa_nome || '').localeCompare(b.pessoa_nome || '', 'pt-BR') * fator;
@@ -204,13 +351,13 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         return (a.categoria || '').localeCompare(b.categoria || '', 'pt-BR') * fator;
       }
       return (
-        statusLabel(a.situacao, a.data_vencimento).localeCompare(
-          statusLabel(b.situacao, b.data_vencimento),
+        statusRotulo(resolverStatusChave(a.situacao, a.data_vencimento)).localeCompare(
+          statusRotulo(resolverStatusChave(b.situacao, b.data_vencimento)),
           'pt-BR'
         ) * fator
       );
     });
-  }, [lans, situacaoFiltro, periodo, busca, sortCol, sortDir]);
+  }, [lans, statusFiltro, somenteProximos7Dias, periodo, busca, sortCol, sortDir]);
 
   const totais = useMemo(() => {
     let aberto = 0;
@@ -220,8 +367,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     for (const item of filtradosEOrdenados) {
       const val = Number(item.valor_documento) || 0;
       soma += val;
-      const st = (item.situacao || '').toLowerCase();
-      if (st === 'pago' || st === 'cancelada' || st === 'cancelado' || st === 'liquidado') {
+      const chave = resolverStatusChave(item.situacao, item.data_vencimento);
+      if (chave === 'pago' || chave === 'cancelado') {
         liquidado += Number(item.valor_pago) || val;
       } else {
         aberto += val;
@@ -232,7 +379,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   }, [filtradosEOrdenados]);
 
   const abrirNovo = () => {
-    setForm(formVazio());
+    setForm(formVazio(categorias[0] || 'Operacional'));
     setFormOpen(true);
   };
 
@@ -242,7 +389,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       pessoa_nome: item.pessoa_nome || '',
       pessoa_doc: item.pessoa_doc || '',
       numero_documento: item.numero_documento || '',
-      categoria: item.categoria || 'Operacional',
+      categoria: item.categoria || categorias[0] || 'Operacional',
       valor_documento: (Number(item.valor_documento) || 0).toLocaleString('pt-BR', {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
@@ -252,8 +399,26 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       situacao: item.situacao || 'pendente',
       conta_financeira: item.conta_financeira || 'Pix',
       historico: item.historico || '',
+      anexo: item.anexo ?? null,
     });
     setFormOpen(true);
+  };
+
+  const handleSelecionarAnexo = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+      setForm((prev) => ({
+        ...prev,
+        anexo: {
+          nome: file.name,
+          mime: file.type || 'application/octet-stream',
+          dataUrl,
+        },
+      }));
+    };
+    reader.readAsDataURL(file);
   };
 
   const salvarLancamento = async (e: React.FormEvent) => {
@@ -270,13 +435,19 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     setSaving(true);
     const valorNum = parseMoneyBr(form.valor_documento);
     const isPago = form.situacao === 'pago';
+    const catLimpa = form.categoria.trim() || null;
+
+    if (catLimpa && !categorias.includes(catLimpa)) {
+      salvarCategoriasStorage([...categorias, catLimpa]);
+    }
+
     const payload: Record<string, any> = {
       store_id: storeId,
       tipo,
       pessoa_nome: form.pessoa_nome.trim(),
       pessoa_doc: form.pessoa_doc.trim() || null,
       numero_documento: form.numero_documento.trim() || null,
-      categoria: form.categoria.trim() || null,
+      categoria: catLimpa,
       valor_documento: valorNum,
       valor_pago: isPago ? valorNum : null,
       data_vencimento: form.data_vencimento || hojeIso(),
@@ -294,12 +465,23 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
           .eq('id', form.id)
           .eq('store_id', storeId);
         if (error) throw error;
+        const anexoSalvo = form.anexo;
+        setLans((prev) =>
+          prev.map((x) => (x.id === form.id ? { ...x, ...payload, anexo: anexoSalvo } : x))
+        );
         showSuccess('Lançamento atualizado.');
       } else {
         payload.external_id = `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         payload.data_emissao = hojeIso();
-        const { error } = await sb.from('gestor_fin_lancamentos').insert(payload);
+        const { data: inserido, error } = await sb
+          .from('gestor_fin_lancamentos')
+          .insert(payload)
+          .select('*')
+          .single();
         if (error) throw error;
+        if (inserido && form.anexo) {
+          setLans((prev) => [{ ...(inserido as Lan), anexo: form.anexo }, ...prev]);
+        }
         showSuccess('Nova conta lançada.');
       }
       setFormOpen(false);
@@ -311,25 +493,30 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     }
   };
 
-  const alterarSituacaoRapida = async (item: Lan, novaSit: string) => {
-    if (!storeId) return;
-    const isPago = novaSit === 'pago';
-    const val = Number(item.valor_documento) || 0;
+  const confirmarAlteracaoStatus = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!storeId || !alterarStatusItem) return;
+    setSaving(true);
+    const isPago = novoStatusEscolha === 'pago';
+    const val = Number(alterarStatusItem.valor_documento) || 0;
     try {
       const { error } = await sb
         .from('gestor_fin_lancamentos')
         .update({
-          situacao: novaSit,
+          situacao: novoStatusEscolha,
           valor_pago: isPago ? val : null,
           data_liquidacao: isPago ? hojeIso() : null,
         })
-        .eq('id', item.id)
+        .eq('id', alterarStatusItem.id)
         .eq('store_id', storeId);
       if (error) throw error;
-      showSuccess(isPago ? 'Lançamento marcado como pago.' : 'Situação atualizada.');
+      showSuccess('Status da conta alterado.');
+      setAlterarStatusItem(null);
       await carregar();
     } catch (err) {
-      showError((err as Error).message || 'Não foi possível atualizar a situação.');
+      showError((err as Error).message || 'Não foi possível alterar o status.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -350,6 +537,19 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     }
   };
 
+  const criarCategoria = (e: React.FormEvent) => {
+    e.preventDefault();
+    const limpa = novaCategoriaNome.trim();
+    if (!limpa) return;
+    if (!categorias.includes(limpa)) {
+      salvarCategoriasStorage([...categorias, limpa]);
+    }
+    setForm((prev) => ({ ...prev, categoria: limpa }));
+    setNovaCategoriaNome('');
+    setModalCategoriaOpen(false);
+    showSuccess(`Categoria "${limpa}" criada.`);
+  };
+
   const renderSortIcon = (col: SortCol) => {
     if (sortCol !== col) return <ArrowUpDown size={13} className="opacity-45" />;
     return sortDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />;
@@ -361,12 +561,55 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         title={titulo}
         subtitle={subtitulo}
         actions={
-          <button type="button" onClick={abrirNovo} className={sllBtnPrimary}>
-            <Plus size={16} />
-            Nova conta a pagar
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setNovaCategoriaNome('');
+                setModalCategoriaOpen(true);
+              }}
+              className={sllBtnGhost}
+            >
+              <FolderPlus size={15} />
+              Nova categoria
+            </button>
+            <button type="button" onClick={abrirNovo} className={sllBtnPrimary}>
+              <Plus size={16} />
+              Nova conta a pagar
+            </button>
+          </div>
         }
       />
+
+      {alerta7Dias.qtd > 0 && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm"
+          style={{
+            borderColor: 'rgba(245, 158, 11, 0.45)',
+            backgroundColor: 'rgba(245, 158, 11, 0.12)',
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <AlertTriangle size={20} className="shrink-0 text-amber-700 dark:text-amber-400" />
+            <div className="text-sm">
+              <strong className="font-bold text-amber-900 dark:text-amber-200">
+                Atenção: {alerta7Dias.qtd} conta(s) vencem nos próximos 7 dias
+              </strong>
+              <span className="ml-2 font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+                ({brl(alerta7Dias.total)})
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSomenteProximos7Dias((prev) => !prev)}
+            className={sllBtnGhost}
+          >
+            {somenteProximos7Dias ? 'Mostrar todas' : 'Filtrar próximos 7 dias'}
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
@@ -399,15 +642,15 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
 
         <SllField label="Status">
           <select
-            value={situacaoFiltro}
-            onChange={(e) => setSituacaoFiltro(e.target.value)}
+            value={statusFiltro}
+            onChange={(e) => setStatusFiltro(e.target.value as '' | StatusChave)}
             className={sllFieldCls}
           >
             <option value="">Todos os status</option>
-            <option value="Em aberto">Em aberto</option>
-            <option value="Vencido">Vencido</option>
-            <option value="Pago">Pago</option>
-            <option value="Cancelado">Cancelado</option>
+            <option value="aberto">Em aberto</option>
+            <option value="vencido">Vencido</option>
+            <option value="pago">Pago</option>
+            <option value="cancelado">Cancelado</option>
           </select>
         </SllField>
       </SllFilterBar>
@@ -488,8 +731,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               </tr>
             ) : (
               filtradosEOrdenados.map((item) => {
-                const stRotulo = statusLabel(item.situacao, item.data_vencimento);
-                const estaPago = stRotulo === 'Pago';
+                const chaveSt = resolverStatusChave(item.situacao, item.data_vencimento);
+                const rotuloSt = statusRotulo(chaveSt);
                 return (
                   <tr
                     key={item.id}
@@ -498,14 +741,25 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                     <td className="px-4 py-3 whitespace-nowrap tabular-nums">
                       {brDate(item.data_vencimento)}
                     </td>
-                    <td className="px-4 py-3 font-medium">{item.pessoa_nome || '-'}</td>
+                    <td className="px-4 py-3 font-medium">
+                      <div>{item.pessoa_nome || '-'}</div>
+                      {item.anexo?.nome && (
+                        <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[color:var(--sll-text-muted)]">
+                          <FileText size={11} />
+                          <span>{item.anexo.nome}</span>
+                        </div>
+                      )}
+                    </td>
                     <td className="px-4 py-3 whitespace-nowrap tabular-nums">
                       {item.numero_documento || '-'}
                     </td>
                     <td className="px-4 py-3">{item.categoria || '-'}</td>
                     <td className="px-4 py-3 whitespace-nowrap">
-                      <span className="inline-flex rounded-full border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-xs font-semibold text-[color:var(--sll-b-brand)]">
-                        {stRotulo}
+                      <span
+                        className="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                        style={statusBadgeStyle(chaveSt)}
+                      >
+                        {rotuloSt}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
@@ -531,19 +785,22 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                         </button>
                         <button
                           type="button"
-                          title={estaPago ? 'Marcar como pendente' : 'Marcar como pago'}
-                          onClick={() => void alterarSituacaoRapida(item, estaPago ? 'pendente' : 'pago')}
+                          title="Alterar status"
+                          onClick={() => {
+                            setAlterarStatusItem(item);
+                            setNovoStatusEscolha(
+                              chaveSt === 'pago'
+                                ? 'pendente'
+                                : chaveSt === 'vencido'
+                                  ? 'pago'
+                                  : chaveSt === 'cancelado'
+                                    ? 'pendente'
+                                    : 'pago'
+                            );
+                          }}
                           className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--sll-b-card-bd)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
                         >
-                          <CheckCircle2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          title="Cancelar conta"
-                          onClick={() => void alterarSituacaoRapida(item, 'cancelada')}
-                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--sll-b-card-bd)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
-                        >
-                          <XCircle size={14} />
+                          <RefreshCw size={14} />
                         </button>
                         <button
                           type="button"
@@ -563,6 +820,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         </table>
       </div>
 
+      {/* Modal Nova / Editar Conta a Pagar com Anexo de Documento */}
       <SllModal
         open={formOpen}
         onOpenChange={(open) => {
@@ -593,6 +851,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               className={sllFieldCls}
             />
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold">CPF / CNPJ</label>
             <input
@@ -602,6 +861,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               className={sllFieldCls}
             />
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold">Número do documento</label>
             <input
@@ -611,6 +871,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               className={sllFieldCls}
             />
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold">Valor (R$) *</label>
             <input
@@ -621,6 +882,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               className={sllFieldCls + ' tabular-nums'}
             />
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold">Vencimento *</label>
             <input
@@ -631,8 +893,9 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               className={sllFieldCls}
             />
           </div>
+
           <div>
-            <label className="mb-1 block text-xs font-semibold">Situação</label>
+            <label className="mb-1 block text-xs font-semibold">Status</label>
             <select
               value={form.situacao}
               onChange={(e) => setForm((f) => ({ ...f, situacao: e.target.value }))}
@@ -644,15 +907,34 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               <option value="cancelada">Cancelado</option>
             </select>
           </div>
+
           <div>
-            <label className="mb-1 block text-xs font-semibold">Categoria</label>
-            <input
-              type="text"
+            <div className="mb-1 flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold">Categoria</label>
+              <button
+                type="button"
+                onClick={() => {
+                  setNovaCategoriaNome('');
+                  setModalCategoriaOpen(true);
+                }}
+                className="cursor-pointer text-[11px] font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+              >
+                + Criar categoria
+              </button>
+            </div>
+            <select
               value={form.categoria}
               onChange={(e) => setForm((f) => ({ ...f, categoria: e.target.value }))}
               className={sllFieldCls}
-            />
+            >
+              {categorias.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
           </div>
+
           <div>
             <label className="mb-1 block text-xs font-semibold">Conta / Forma</label>
             <input
@@ -662,6 +944,29 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
               className={sllFieldCls}
             />
           </div>
+
+          <div className="sm:col-span-2">
+            <label className="mb-1 block text-xs font-semibold">Anexar documento (PDF, imagem, comprovante...)</label>
+            <input
+              type="file"
+              accept=".pdf,image/*,.doc,.docx,.xml"
+              onChange={(e) => handleSelecionarAnexo(e.target.files?.[0])}
+              className={sllFieldCls}
+            />
+            {form.anexo && (
+              <div className="mt-1.5 flex items-center justify-between rounded-lg border border-[color:var(--sll-b-card-bd)] px-3 py-1.5 text-xs">
+                <span className="truncate font-medium">{form.anexo.nome}</span>
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, anexo: null }))}
+                  className="ml-2 cursor-pointer text-xs font-semibold text-[color:var(--sll-b-brand)]"
+                >
+                  Remover
+                </button>
+              </div>
+            )}
+          </div>
+
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold">Histórico / Observações</label>
             <input
@@ -674,6 +979,81 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         </form>
       </SllModal>
 
+      {/* Modal Alterar Status */}
+      <SllModal
+        open={!!alterarStatusItem}
+        onOpenChange={(open) => {
+          if (!saving && !open) setAlterarStatusItem(null);
+        }}
+        title="Alterar status da conta"
+        size="sm"
+        footer={
+          <>
+            <button type="button" onClick={() => setAlterarStatusItem(null)} disabled={saving} className={sllBtnGhost}>
+              Cancelar
+            </button>
+            <button type="submit" form="sll-form-alterar-status" disabled={saving} className={sllBtnPrimary}>
+              {saving ? 'Salvando...' : 'Confirmar status'}
+            </button>
+          </>
+        }
+      >
+        {alterarStatusItem && (
+          <form id="sll-form-alterar-status" onSubmit={confirmarAlteracaoStatus} className="space-y-3">
+            <p className="text-xs text-[color:var(--sll-text-muted)]">
+              Fornecedor: <strong>{alterarStatusItem.pessoa_nome || '-'}</strong> · Valor:{' '}
+              <strong>{brl(alterarStatusItem.valor_documento)}</strong>
+            </p>
+            <div>
+              <label className="mb-1 block text-xs font-semibold">Novo status</label>
+              <select
+                value={novoStatusEscolha}
+                onChange={(e) => setNovoStatusEscolha(e.target.value)}
+                className={sllFieldCls}
+              >
+                <option value="pendente">Em aberto</option>
+                <option value="pago">Pago</option>
+                <option value="atrasada">Vencido</option>
+                <option value="cancelada">Cancelado</option>
+              </select>
+            </div>
+          </form>
+        )}
+      </SllModal>
+
+      {/* Modal Nova Categoria */}
+      <SllModal
+        open={modalCategoriaOpen}
+        onOpenChange={(open) => setModalCategoriaOpen(open)}
+        title="Nova categoria de conta a pagar"
+        size="sm"
+        footer={
+          <>
+            <button type="button" onClick={() => setModalCategoriaOpen(false)} className={sllBtnGhost}>
+              Cancelar
+            </button>
+            <button type="submit" form="sll-form-nova-categoria" className={sllBtnPrimary}>
+              Criar categoria
+            </button>
+          </>
+        }
+      >
+        <form id="sll-form-nova-categoria" onSubmit={criarCategoria} className="space-y-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold">Nome da categoria *</label>
+            <input
+              type="text"
+              required
+              value={novaCategoriaNome}
+              onChange={(e) => setNovaCategoriaNome(e.target.value)}
+              placeholder="Ex.: Embalagens, Energia, Contador..."
+              className={sllFieldCls}
+            />
+          </div>
+        </form>
+      </SllModal>
+
+      {/* Modal Visualizar Detalhes */}
       <SllModal
         open={!!detalhe}
         onOpenChange={(open) => {
@@ -694,9 +1074,33 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             <div><strong>Categoria:</strong> {detalhe.categoria || '-'}</div>
             <div><strong>Vencimento:</strong> {brDate(detalhe.data_vencimento)}</div>
             <div><strong>Liquidação:</strong> {brDate(detalhe.data_liquidacao)}</div>
-            <div><strong>Status:</strong> {statusLabel(detalhe.situacao, detalhe.data_vencimento)}</div>
+            <div className="flex items-center gap-2">
+              <strong>Status:</strong>
+              <span
+                className="inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                style={statusBadgeStyle(resolverStatusChave(detalhe.situacao, detalhe.data_vencimento))}
+              >
+                {statusRotulo(resolverStatusChave(detalhe.situacao, detalhe.data_vencimento))}
+              </span>
+            </div>
             <div><strong>Valor:</strong> {brl(detalhe.valor_documento)}</div>
             {detalhe.historico && <div><strong>Histórico:</strong> {detalhe.historico}</div>}
+            {detalhe.anexo && (
+              <div className="pt-1">
+                <strong>Documento anexado:</strong>{' '}
+                {detalhe.anexo.dataUrl ? (
+                  <a
+                    href={detalhe.anexo.dataUrl}
+                    download={detalhe.anexo.nome}
+                    className="font-semibold text-[color:var(--sll-b-brand)] underline"
+                  >
+                    {detalhe.anexo.nome}
+                  </a>
+                ) : (
+                  <span>{detalhe.anexo.nome}</span>
+                )}
+              </div>
+            )}
           </div>
         )}
       </SllModal>
