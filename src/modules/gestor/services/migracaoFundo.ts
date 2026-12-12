@@ -81,8 +81,9 @@ const garantirWidget = () => {
 
 const atualizarWidget = (etapa: string, done: number, total: number) => {
   if (!widget || !widgetTxt || !widgetBar) return;
-  widgetTxt.textContent = 'Importando em segundo plano: ' + etapa + ' (' + done + '/' + total + ')';
-  widgetBar.style.width = total > 0 ? Math.round((done / total) * 100) + '%' : '0%';
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  widgetTxt.textContent = 'Importando em segundo plano: ' + etapa + ' (' + done + '/' + total + ') - ' + pct + '%';
+  widgetBar.style.width = pct + '%';
 };
 
 const esconderWidget = () => {
@@ -94,6 +95,14 @@ const arquivoDe = (card: DetectedFile): File | null => {
   return estado.fileList.find((f) => f.name === card.name) ?? estado.fileList.find((f) => f.name === base) ?? null;
 };
 
+const resumoCurto = (res: unknown, totalNoArquivo: number): string => {
+  const o = (res && typeof res === 'object') ? res as Record<string, unknown> : {};
+  const num = (k: string) => (typeof o[k] === 'number' ? o[k] as number : 0);
+  const novos = num('criados') + num('created') + num('inseridos') + num('importados');
+  const existentes = num('skipped') + num('atualizados') + num('updated');
+  const naoImportados = Math.max(0, totalNoArquivo - novos - existentes);
+  return 'No arquivo: ' + totalNoArquivo.toLocaleString('pt-BR') + ' · Importados: ' + novos.toLocaleString('pt-BR') + ' · Já existiam: ' + existentes.toLocaleString('pt-BR') + ' · Não importados: ' + naoImportados.toLocaleString('pt-BR');
+};
 export const migracaoFundo = {
   getEstado(): EstadoFundo {
     return { fileList: estado.fileList, arquivos: estado.arquivos, resultados: { ...estado.resultados }, importando: estado.importando, progresso: estado.progresso, concluidoMsg: estado.concluidoMsg };
@@ -143,7 +152,7 @@ export const migracaoFundo = {
           for (const k of ['criados', 'created', 'inseridos', 'importados']) if (typeof o[k] === 'number') n += o[k] as number;
           return n;
         };
-        cr = r.motivo ? { ok: false, msg: r.motivo } : { ok: true, msg: resumoTxt(r.resumo), novos: novosDe(r.resumo) };
+        cr = r.motivo ? { ok: false, msg: r.motivo } : { ok: true, msg: resumoCurto(r.resumo, Math.max(c.rows, 1)), novos: novosDe(r.resumo), totalNoArquivo: c.rows };
       } catch (e) {
         cr = { ok: false, msg: (e as Error).message || 'Erro na importação.' };
       }
