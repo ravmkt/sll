@@ -22,67 +22,101 @@ const iconeDe = (type: BackupFileType): ReactNode => {
 };
 
 export default function MigracaoCompletaPage() {
-  /* SLL_POPUP_ARQUIVO_IMEDIATO_V8 */
-  const [sllPopupArquivoAberto, setSllPopupArquivoAberto] = useState(false);
-  const [sllPopupArquivoNome, setSllPopupArquivoNome] = useState('Carregando arquivo...');
+  /* SLL_BARRA_PROGRESSO_ARQUIVOS_V9 */
+  const [sllCarregandoArquivos, setSllCarregandoArquivos] = useState(false);
+  const [sllProgressoPct, setSllProgressoPct] = useState(0);
+  const [sllStatusArquivo, setSllStatusArquivo] = useState('Preparando leitura dos arquivos...');
 
   useEffect(() => {
-    let timerFechar: number | null = null;
+    let cancelado = false;
+    let ultimoAssinatura = '';
 
-    const agendarFechamento = () => {
-      if (timerFechar !== null) {
-        window.clearTimeout(timerFechar);
-      }
-      const checarFim = () => {
-        const txt = document.body?.innerText || '';
-        const aindaAnalisando = txt.includes('Analisando arquivos');
-        if (!aindaAnalisando) {
-          setSllPopupArquivoAberto(false);
-          timerFechar = null;
-        } else {
-          timerFechar = window.setTimeout(checarFim, 200);
+    const lerProgressoArquivos = async (arquivos: File[]) => {
+      if (cancelado || arquivos.length === 0) return;
+      const assinatura = arquivos.map((f) => `${f.name}:${f.size}:${f.lastModified}`).join('|');
+      if (assinatura === ultimoAssinatura && sllCarregandoArquivos) return;
+      ultimoAssinatura = assinatura;
+
+      const totalBytes = arquivos.reduce((acc, f) => acc + Math.max(1, f.size), 0);
+      let lidosBytes = 0;
+
+      setSllCarregandoArquivos(true);
+      setSllProgressoPct(1);
+      setSllStatusArquivo(
+        arquivos.length === 1
+          ? `Carregando arquivo: ${arquivos[0].name}...`
+          : `Carregando ${arquivos.length} arquivos...`
+      );
+
+      for (let i = 0; i < arquivos.length; i++) {
+        if (cancelado) return;
+        const arq = arquivos[i];
+        const passo = Math.max(262144, Math.floor(arq.size / 12));
+        for (let offset = 0; offset < arq.size; offset += passo) {
+          if (cancelado) return;
+          const fatia = arq.slice(offset, Math.min(arq.size, offset + passo));
+          await fatia.arrayBuffer();
+          lidosBytes += fatia.size;
+          const pct = Math.min(99, Math.max(1, Math.round((lidosBytes / totalBytes) * 100)));
+          setSllProgressoPct(pct);
+          setSllStatusArquivo(
+            `Carregando (${i + 1}/${arquivos.length}): ${arq.name} (${pct}%)`
+          );
+          await new Promise((r) => window.setTimeout(r, 0));
         }
-      };
-      timerFechar = window.setTimeout(checarFim, 350);
-    };
+      }
 
-    const onChangeCaptura = (ev: Event) => {
-      const target = ev.target as HTMLInputElement | null;
-      if (target && target.type === 'file' && target.files && target.files.length > 0) {
-        const nomes = Array.from(target.files).map((f) => f.name);
-        const rotulo =
-          nomes.length === 1
-            ? `Carregando arquivo: ${nomes[0]}...`
-            : `Carregando ${nomes.length} arquivos (${nomes[0]})...`;
-        setSllPopupArquivoNome(rotulo);
-        setSllPopupArquivoAberto(true);
-        agendarFechamento();
+      if (!cancelado) {
+        setSllProgressoPct(100);
+        setSllStatusArquivo('Arquivos carregados. Analisando conteúdo...');
+        window.setTimeout(() => {
+          if (!cancelado) {
+            setSllCarregandoArquivos(false);
+          }
+        }, 450);
       }
     };
 
-    const onDropCaptura = (ev: DragEvent) => {
+    const inspecionarInputs = () => {
+      if (cancelado) return;
+      const inputs = Array.from(document.querySelectorAll('input[type="file"]')) as HTMLInputElement[];
+      for (const inp of inputs) {
+        if (inp.files && inp.files.length > 0) {
+          void lerProgressoArquivos(Array.from(inp.files));
+          return;
+        }
+      }
+    };
+
+    const onChange = (ev: Event) => {
+      const el = ev.target as HTMLInputElement | null;
+      if (el && el.type === 'file' && el.files && el.files.length > 0) {
+        void lerProgressoArquivos(Array.from(el.files));
+      }
+    };
+
+    const onDrop = (ev: DragEvent) => {
       const files = ev.dataTransfer?.files;
       if (files && files.length > 0) {
-        const nomes = Array.from(files).map((f) => f.name);
-        const rotulo =
-          nomes.length === 1
-            ? `Carregando arquivo: ${nomes[0]}...`
-            : `Carregando ${nomes.length} arquivos (${nomes[0]})...`;
-        setSllPopupArquivoNome(rotulo);
-        setSllPopupArquivoAberto(true);
-        agendarFechamento();
+        void lerProgressoArquivos(Array.from(files));
       }
     };
 
-    document.addEventListener('change', onChangeCaptura, true);
-    document.addEventListener('drop', onDropCaptura, true);
+    const onFocusVolta = () => {
+      window.setTimeout(inspecionarInputs, 120);
+    };
+
+    document.addEventListener('change', onChange, true);
+    document.addEventListener('drop', onDrop, true);
+    window.addEventListener('focus', onFocusVolta);
+    const poll = window.setInterval(inspecionarInputs, 300);
 
     return () => {
-      document.removeEventListener('change', onChangeCaptura, true);
-      document.removeEventListener('drop', onDropCaptura, true);
-      if (timerFechar !== null) {
-        window.clearTimeout(timerFechar);
-      }
+      cancelado = true;
+      document.removeEventListener('change', onChange, true);
+      document.removeEventListener('drop', onDrop, true);
+      window.removeEventListener('focus', onFocusVolta);
+      window.clearInterval(poll);
     };
   }, []);
   const { storeId } = useLoja();
@@ -389,10 +423,10 @@ export function ModalConclusaoMigracaoCentralizado(props: {
         </div>
       </div>
     </div>
-      {sllPopupArquivoAberto && typeof document !== 'undefined' && document.body
+      {sllCarregandoArquivos && typeof document !== 'undefined' && document.body
         ? createPortal(
             <div
-              id="sll-popup-carregando-arquivo"
+              id="sll-overlay-progresso-arquivos"
               className="fixed inset-0 flex items-center justify-center p-4"
               style={{
                 zIndex: 2147483647,
@@ -401,7 +435,7 @@ export function ModalConclusaoMigracaoCentralizado(props: {
               }}
               role="dialog"
               aria-modal="true"
-              aria-label="Arquivo sendo carregado"
+              aria-label="Carregando arquivos"
             >
               <div
                 className="w-full max-w-md rounded-2xl border p-6 shadow-2xl"
@@ -410,38 +444,44 @@ export function ModalConclusaoMigracaoCentralizado(props: {
                   borderColor: 'var(--sll-b-brand-border)',
                 }}
               >
-                <div className="flex items-center gap-3">
-                  <div
-                    className="h-6 w-6 shrink-0 animate-spin rounded-full border-2 border-t-transparent"
-                    style={{
-                      borderColor: 'var(--sll-b-brand)',
-                      borderTopColor: 'transparent',
-                    }}
-                  />
+                <div className="flex items-center justify-between gap-3">
                   <h3
                     className="text-base font-bold"
                     style={{ color: 'var(--sll-b-brand)' }}
                   >
-                    Arquivo sendo carregado
+                    Carregando arquivos...
                   </h3>
+                  <span
+                    className="rounded-md border px-2.5 py-0.5 text-sm font-bold tabular-nums"
+                    style={{
+                      color: 'var(--sll-b-brand)',
+                      borderColor: 'var(--sll-b-brand-border)',
+                      backgroundColor: 'var(--sll-b-brand-soft)',
+                    }}
+                  >
+                    {sllProgressoPct}%
+                  </span>
                 </div>
 
-                <p className="mt-3 break-all text-sm font-semibold">
-                  {sllPopupArquivoNome}
+                <p className="mt-3 break-all text-sm font-medium tabular-nums">
+                  {sllStatusArquivo}
                 </p>
 
                 <div
-                  className="mt-4 h-2.5 w-full overflow-hidden rounded-full"
+                  className="mt-4 h-3 w-full overflow-hidden rounded-full"
                   style={{ backgroundColor: 'var(--sll-b-brand-soft)' }}
                 >
                   <div
-                    className="h-full w-1/2 animate-pulse rounded-full"
-                    style={{ backgroundColor: 'var(--sll-b-brand)' }}
+                    className="h-full rounded-full transition-all duration-150 animate-pulse"
+                    style={{
+                      width: `${sllProgressoPct}%`,
+                      backgroundColor: 'var(--sll-b-brand)',
+                    }}
                   />
                 </div>
 
                 <p className="mt-3 text-xs opacity-75">
-                  Aguarde enquanto o sistema carrega o arquivo para análise...
+                  Aguarde enquanto os arquivos selecionados são carregados.
                 </p>
               </div>
             </div>,
