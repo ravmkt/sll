@@ -258,7 +258,6 @@ export default function CaixaPage() {
     <div className="sll-page space-y-5">
       <SllPageHeader
         title="Controle de Caixa"
-        subtitle={`${storeName} · Atalhos: Alt+A abrir, Alt+S sangria, Alt+P suprimento, Alt+D despesa, Alt+F fechar, / buscar`}
       >
         <div className="flex flex-wrap items-center gap-2">
           <select
