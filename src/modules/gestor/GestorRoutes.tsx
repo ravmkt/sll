@@ -43,6 +43,7 @@ export default function GestorRoutes() {
             <Route path="clientes" element={<CustomersPage />} />
         <Route path="fornecedores" element={<SuppliersPage />} />
         <Route path="expedicao" element={<ExpedicaoPage />} />
+        <Route path="trocas-e-devolucoes" element={<LogisticaReversaPage />} />
         <Route path="logistica-reversa" element={<LogisticaReversaPage />} />
         <Route path="estoque" element={<Navigate to="/dashboard/modules/gestor/produtos?aba=estoque" replace />} />
         <Route path="estoque/historico" element={<GestorPage />} />

@@ -39,6 +39,7 @@ export default function PdvRoutes() {
         <Route path="caixa" element={<Need area="pedidos" action="editar"><CashPage /></Need>} />
         <Route path="pedidos" element={<Need area="pedidos" action="ver"><OrdersPage /></Need>} />
         <Route path="expedicao" element={<Need area="expedicao" action="ver"><ExpedicaoPage /></Need>} />
+        <Route path="trocas-e-devolucoes" element={<Need area="expedicao" action="ver"><LogisticaReversaPage /></Need>} />
         <Route path="logistica-reversa" element={<Need area="expedicao" action="ver"><LogisticaReversaPage /></Need>} />
         <Route path="clientes" element={<Need area="clientes" action="ver"><CustomersPage /></Need>} />
         <Route path="produtos" element={<Need area="produtos" action="ver"><ProductsPage /></Need>} />

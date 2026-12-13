@@ -45,7 +45,7 @@ const GROUPS: Group[] = [
     key: 'logistica', label: 'Logística', icon: Truck,
     items: [
           { label: 'Expedição', to: `${BASE}/expedicao` },
-          { label: 'Logística reversa', to: `${BASE}/logistica-reversa` },
+          { label: 'Trocas e devoluções', to: `${BASE}/trocas-e-devolucoes` },
         ],
   },
   {

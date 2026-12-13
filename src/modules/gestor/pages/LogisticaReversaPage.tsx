@@ -340,7 +340,7 @@ export default function LogisticaReversaPage() {
         })),
       });
 
-      showSuccess(`Logística reversa ${res.rma_code} criada com sucesso!`);
+      showSuccess(`Troca / devolução ${res.rma_code} registrada com sucesso!`);
       setCreateOpen(false);
       await reload();
     } catch (e) {
@@ -371,7 +371,7 @@ export default function LogisticaReversaPage() {
     setBusyAction(true);
     try {
       await advanceReverseLogistics(storeId, detail.id, nextStatus, newTrackingInput, noteInput);
-      showSuccess('Status da logística reversa atualizado.');
+      showSuccess('Status da troca / devolução atualizado.');
       setNoteInput('');
       await reload();
     } catch (e) {
@@ -389,7 +389,7 @@ export default function LogisticaReversaPage() {
       showSuccess(
         count > 0
           ? `Concluída! ${count} item(ns) retornaram automaticamente ao estoque.`
-          : 'Logística reversa conferida e concluída.'
+          : 'Troca / devolução conferida e concluída.'
       );
       setNoteInput('');
       await reload();
@@ -432,7 +432,7 @@ export default function LogisticaReversaPage() {
     return (
       <div className="mx-auto mt-16 max-w-md rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-8 text-center">
         <ShieldOff className="mx-auto mb-3 h-8 w-8 text-slate-400" />
-        <p className="font-semibold">Sem acesso à Logística Reversa</p>
+        <p className="font-semibold">Sem acesso a Trocas e Devoluções</p>
         <p className="mt-1 text-sm text-[color:var(--sll-muted)]">
           Solicite ao administrador da loja a permissão de Expedição / Logística em Configurações → Usuários.
         </p>
@@ -443,8 +443,8 @@ export default function LogisticaReversaPage() {
   return (
     <div className="sll-page space-y-5">
       <SllPageHeader
-        title="Logística Reversa"
-        subtitle="Gerencie trocas, devoluções, códigos de postagem reversa e retorno automático ao estoque."
+        title="Trocas e Devoluções"
+        subtitle="Registre trocas presenciais no balcão, devoluções de pedidos online, postagens reversas e retorno automático ao estoque."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <SllButton type="button" variant="secondary" onClick={() => void reload()}>
@@ -454,7 +454,7 @@ export default function LogisticaReversaPage() {
             {canEdit && (
               <SllButton type="button" onClick={() => void openCreateModal()}>
                 <Plus className="mr-1.5 h-4 w-4" />
-                Nova logística reversa
+                Nova troca / devolução
               </SllButton>
             )}
           </div>
@@ -533,9 +533,9 @@ export default function LogisticaReversaPage() {
         ) : rows.length === 0 ? (
           <div className="py-12 text-center">
             <ArrowLeftRight className="mx-auto mb-3 h-9 w-9 text-slate-400" />
-            <p className="font-bold text-[color:var(--sll-text)]">Nenhuma logística reversa encontrada</p>
+            <p className="font-bold text-[color:var(--sll-text)]">Nenhuma troca ou devolução encontrada</p>
             <p className="mx-auto mt-1 max-w-md text-xs text-[color:var(--sll-muted)]">
-              Clique em <strong>Nova logística reversa</strong> para gerar autorização de postagem reversa ou registrar uma troca presencial no balcão.
+              Clique em <strong>Nova troca / devolução</strong> para registrar uma troca no balcão ou gerar uma postagem reversa de pedido online.
             </p>
           </div>
         ) : (
@@ -641,7 +641,7 @@ export default function LogisticaReversaPage() {
       <SllModal
         open={createOpen}
         onOpenChange={(o) => { if (!o && !creating) setCreateOpen(false); }}
-        title={step === 1 ? 'Nova Logística Reversa — 1. Pedido e Produtos' : 'Nova Logística Reversa — 2. Postagem e Endereços'}
+        title={step === 1 ? 'Nova Troca / Devolução — 1. Pedido e Produtos' : 'Nova Troca / Devolução — 2. Modalidade e Endereços'}
         size="lg"
         footer={
           step === 1 ? (
@@ -661,7 +661,7 @@ export default function LogisticaReversaPage() {
               <button type="button" disabled={creating} onClick={() => setStep(1)} className={sllBtnGhost}>Voltar</button>
               <button type="button" disabled={creating} onClick={() => void handleConfirmCreate()} className={sllBtnPrimary}>
                 {creating && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
-                Gerar Logística Reversa
+                Confirmar Troca / Devolução
               </button>
             </>
           )
@@ -723,7 +723,7 @@ export default function LogisticaReversaPage() {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <SllField label="Motivo da logística reversa *">
+              <SllField label="Motivo da troca / devolução *">
                 <select
                   className={sllFieldCls}
                   value={reasonType}
@@ -1009,7 +1009,7 @@ export default function LogisticaReversaPage() {
                     onClick={() => void handleUpdateStage('cancelada')}
                     className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
                   >
-                    Cancelar reversão
+                    Cancelar solicitação
                   </button>
                 </div>
               </div>

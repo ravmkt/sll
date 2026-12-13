@@ -20,6 +20,7 @@ const SEGMENT_AREA: Record<string, string> = {
   propostas: 'pedidos',
   'notas-fiscais': 'notas_fiscais',
   expedicao: 'expedicao',
+  'trocas-e-devolucoes': 'expedicao',
   'logistica-reversa': 'expedicao',
   'contas-a-pagar': 'financeiro',
   'contas-a-receber': 'financeiro',
