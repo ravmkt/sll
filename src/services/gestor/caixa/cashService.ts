@@ -13,8 +13,7 @@ import type {
 
 export async function listCashRegisters(storeId: string): Promise<CashRegister[]> {
   const { data, error } = await supabase
-    .schema('erp')
-    .from('cash_registers')
+    .from('gestor_cash_registers')
     .select('*')
     .eq('store_id', storeId)
     .order('created_at', { ascending: true });
@@ -32,8 +31,7 @@ export async function createCashRegister(params: {
   safeCashLimitCents: number;
 }): Promise<CashRegister> {
   const { data, error } = await supabase
-    .schema('erp')
-    .from('cash_registers')
+    .from('gestor_cash_registers')
     .insert({
       store_id: params.storeId,
       name: params.name.trim(),
@@ -54,8 +52,7 @@ export async function createCashRegister(params: {
 
 export async function listExpenseCategories(storeId: string): Promise<CashExpenseCategory[]> {
   const { data, error } = await supabase
-    .schema('erp')
-    .from('cash_expense_categories')
+    .from('gestor_cash_expense_categories')
     .select('*')
     .eq('store_id', storeId)
     .eq('is_active', true)
@@ -72,8 +69,7 @@ export async function listCashSessions(params: {
   limit?: number;
 }): Promise<CashSession[]> {
   let query = supabase
-    .schema('erp')
-    .from('cash_sessions')
+    .from('gestor_cash_sessions')
     .select('*')
     .eq('store_id', params.storeId)
     .order('opened_at', { ascending: false })
@@ -93,8 +89,7 @@ export async function listCashSessions(params: {
 
 export async function getCashSessionSummary(sessionId: string): Promise<CashSessionSummary> {
   const { data, error } = await supabase
-    .schema('erp')
-    .rpc('cash_session_summary', { p_session_id: sessionId });
+    .rpc('gestor_cash_session_summary', { p_session_id: sessionId });
 
   if (error) throw new Error(error.message);
   return data as CashSessionSummary;
@@ -108,8 +103,7 @@ export async function openCashSessionRpc(params: {
   idempotencyKey: string;
 }): Promise<CashSession> {
   const { data, error } = await supabase
-    .schema('erp')
-    .rpc('open_cash_session', {
+    .rpc('gestor_open_cash_session', {
       p_store_id: params.storeId,
       p_register_id: params.registerId,
       p_opening_cents: params.openingCents,
@@ -136,8 +130,7 @@ export async function createCashMovementRpc(params: {
   receiptUrl?: string | null;
 }): Promise<CashMovement> {
   const { data, error } = await supabase
-    .schema('erp')
-    .rpc('create_cash_movement', {
+    .rpc('gestor_create_cash_movement', {
       p_store_id: params.storeId,
       p_session_id: params.sessionId,
       p_type: params.type,
@@ -164,8 +157,7 @@ export async function closeCashSessionRpc(params: {
   receiptUrl?: string | null;
 }): Promise<CashSession> {
   const { data, error } = await supabase
-    .schema('erp')
-    .rpc('close_cash_session', {
+    .rpc('gestor_close_cash_session', {
       p_store_id: params.storeId,
       p_session_id: params.sessionId,
       p_settlements: params.settlements,
@@ -183,8 +175,7 @@ export async function approveSessionDivergenceRpc(params: {
   notes?: string | null;
 }): Promise<CashSession> {
   const { data, error } = await supabase
-    .schema('erp')
-    .rpc('approve_cash_session_divergence', {
+    .rpc('gestor_approve_cash_session_divergence', {
       p_store_id: params.storeId,
       p_session_id: params.sessionId,
       p_notes: params.notes ?? null,
@@ -201,8 +192,7 @@ export async function reopenOrCancelSessionRpc(params: {
   reason: string;
 }): Promise<CashSession> {
   const { data, error } = await supabase
-    .schema('erp')
-    .rpc('reopen_or_cancel_cash_session', {
+    .rpc('gestor_reopen_or_cancel_cash_session', {
       p_store_id: params.storeId,
       p_session_id: params.sessionId,
       p_mode: params.mode,
@@ -256,8 +246,7 @@ export async function queryCashMovements(params: {
   const to = from + pageSize - 1;
 
   let query = supabase
-    .schema('erp')
-    .from('cash_movements')
+    .from('gestor_cash_movements')
     .select('*', { count: 'exact' })
     .eq('store_id', params.storeId);
 
@@ -313,8 +302,7 @@ export async function queryCashMovements(params: {
 
 export async function getSessionSettlements(sessionId: string): Promise<CashSettlement[]> {
   const { data, error } = await supabase
-    .schema('erp')
-    .from('cash_settlements')
+    .from('gestor_cash_settlements')
     .select('*')
     .eq('session_id', sessionId)
     .order('payment_method', { ascending: true });

@@ -96,8 +96,8 @@ export function useCashControl(params: {
         'postgres_changes',
         {
           event: 'INSERT',
-          schema: 'erp',
-          table: 'cash_movements',
+          schema: 'public',
+          table: 'gestor_cash_movements',
           filter: `session_id=eq.${activeSession.id}`,
         },
         () => {
