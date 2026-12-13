@@ -115,7 +115,7 @@ export interface OrderCandidate {
   customer_phone: string;
   shipping_address: ReverseAddress;
   items: Array<{
-    id: string;
+    id: string | null;
     product_id: string | null;
     variant_id: string | null;
     sku: string;
@@ -243,10 +243,10 @@ export async function searchOrdersForReverse(storeId: string, query: string): Pr
   const q = query.trim();
   let req = sb
     .from('orders')
-    .select('id,number,created_at,total,channel,customer_id,shipping_address')
+    .select('*')
     .eq('store_id', storeId)
     .order('created_at', { ascending: false })
-    .limit(25);
+    .limit(30);
 
   if (q) {
     req = req.or(`number.ilike.%${q}%,external_id.ilike.%${q}%`);
@@ -261,12 +261,9 @@ export async function searchOrdersForReverse(storeId: string, query: string): Pr
   const customerIds = Array.from(new Set(rows.map((o) => o.customer_id).filter(Boolean)));
 
   const [itemsRes, custRes] = await Promise.all([
-    sb
-      .from('order_items')
-      .select('id,order_id,product_id,variant_id,sku,name,qty,quantity,price,unit_price')
-      .in('order_id', orderIds),
+    sb.from('order_items').select('*').in('order_id', orderIds),
     customerIds.length > 0
-      ? sb.from('customers').select('id,name,document,email,phone').in('id', customerIds)
+      ? sb.from('customers').select('*').in('id', customerIds)
       : Promise.resolve({ data: [] }),
   ]);
 
@@ -276,13 +273,16 @@ export async function searchOrdersForReverse(storeId: string, query: string): Pr
   const itemsByOrder = new Map<string, OrderCandidate['items']>();
   for (const it of itemsRes.data || []) {
     const arr = itemsByOrder.get(it.order_id) || [];
+    const title = [it.name ?? it.title ?? it.product_name, it.variant_title ?? it.option_value]
+      .filter(Boolean)
+      .join(' - ');
     arr.push({
-      id: String(it.id),
+      id: it.id ? String(it.id) : null,
       product_id: it.product_id ?? null,
       variant_id: it.variant_id ?? null,
       sku: String(it.sku ?? ''),
-      name: String(it.name ?? 'Produto'),
-      qty: Number(it.qty ?? it.quantity ?? 1),
+      name: title || 'Produto',
+      qty: Math.max(1, Number(it.qty ?? it.quantity ?? 1)),
       unit_price: Number(it.unit_price ?? it.price ?? 0),
     });
     itemsByOrder.set(it.order_id, arr);
@@ -290,17 +290,32 @@ export async function searchOrdersForReverse(storeId: string, query: string): Pr
 
   return rows.map((o) => {
     const cust = o.customer_id ? custMap.get(o.customer_id) : null;
-    const addr = (o.shipping_address || {}) as any;
+    const addr = (o.shipping_address || cust?.address || {}) as any;
+
+    let orderItems = itemsByOrder.get(o.id) || [];
+    // Fallback se os itens vierem em JSON dentro de orders.items ou orders.line_items
+    if (orderItems.length === 0 && Array.isArray(o.items)) {
+      orderItems = o.items.map((it: any) => ({
+        id: it.id ? String(it.id) : null,
+        product_id: it.product_id ?? null,
+        variant_id: it.variant_id ?? null,
+        sku: String(it.sku ?? ''),
+        name: String(it.name ?? it.title ?? 'Produto'),
+        qty: Math.max(1, Number(it.qty ?? it.quantity ?? 1)),
+        unit_price: Number(it.unit_price ?? it.price ?? 0),
+      }));
+    }
+
     return {
       id: String(o.id),
-      number: String(o.number ?? String(o.id).slice(0, 8)),
+      number: String(o.number ?? o.external_id ?? String(o.id).slice(0, 8)),
       created_at: String(o.created_at),
       total: Number(o.total ?? 0),
       channel: String(o.channel ?? 'ecommerce'),
-      customer_name: String(cust?.name ?? addr?.name ?? addr?.recipient_name ?? 'Cliente'),
-      customer_document: String(cust?.document ?? addr?.document ?? addr?.cpf ?? ''),
+      customer_name: String(cust?.name ?? addr?.name ?? addr?.recipient_name ?? o.customer_name ?? 'Cliente'),
+      customer_document: String(cust?.document ?? cust?.cpf ?? addr?.document ?? addr?.cpf ?? ''),
       customer_email: String(cust?.email ?? addr?.email ?? ''),
-      customer_phone: String(cust?.phone ?? addr?.phone ?? ''),
+      customer_phone: String(cust?.phone ?? cust?.whatsapp ?? addr?.phone ?? ''),
       shipping_address: {
         zip: String(addr?.zip ?? addr?.cep ?? addr?.postal_code ?? ''),
         street: String(addr?.street ?? addr?.address ?? addr?.logradouro ?? ''),
@@ -310,7 +325,7 @@ export async function searchOrdersForReverse(storeId: string, query: string): Pr
         city: String(addr?.city ?? addr?.cidade ?? ''),
         state: String(addr?.state ?? addr?.uf ?? ''),
       },
-      items: itemsByOrder.get(o.id) || [],
+      items: orderItems,
     };
   });
 }

@@ -8,6 +8,7 @@ import {
   Clock,
   ExternalLink,
   Loader2,
+  MapPin,
   MessageCircle,
   PackageCheck,
   Plug,
@@ -178,7 +179,7 @@ export default function LogisticaReversaPage() {
   const [declaredValue, setDeclaredValue] = useState('0');
   const [ackReceipt, setAckReceipt] = useState(false);
 
-  // Coleta no Endereço (Motoboy / Empresa cadastrada ou entregador avulso)
+  // Coleta no Endereço
   const [pickupDate, setPickupDate] = useState(() => addDaysISO(1));
   const [pickupWindow, setPickupWindow] = useState('Comercial (08:00 às 18:00)');
   const [courierMode, setCourierMode] = useState<'supplier' | 'custom'>('supplier');
@@ -197,7 +198,8 @@ export default function LogisticaReversaPage() {
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [senderAddr, setSenderAddr] = useState<ReverseAddress>({});
-  const [recipientAddr, setRecipientAddr] = useState<ReverseAddress>({});
+  // Endereço da loja carregado automaticamente (oculto na UI, usado como destino padrão)
+  const [storeDefaultAddr, setStoreDefaultAddr] = useState<ReverseAddress>({});
 
   const [selectedItems, setSelectedItems] = useState<
     Array<{
@@ -214,7 +216,7 @@ export default function LogisticaReversaPage() {
   >([]);
   const [creating, setCreating] = useState(false);
 
-  // Modal de resultado imediato após gerar (com botões WhatsApp Cliente + WhatsApp Motoboy)
+  // Modal de resultado imediato após gerar
   const [createdBanner, setCreatedBanner] = useState<{
     rma_code: string;
     tracking_code: string;
@@ -311,7 +313,7 @@ export default function LogisticaReversaPage() {
       const defaultReceiver = receivers.find((r) => r.user_id === user?.id) ?? receivers[0];
       setReceivedByUserId(defaultReceiver?.user_id || '');
 
-      setRecipientAddr({
+      setStoreDefaultAddr({
         name: company.name || store?.name || 'Minha Loja',
         document: company.document || '',
         email: company.email || '',
@@ -351,7 +353,7 @@ export default function LogisticaReversaPage() {
     setCustomerDoc(ord.customer_document);
     setCustomerEmail(ord.customer_email);
     setCustomerPhone(ord.customer_phone);
-    setSenderAddr(ord.shipping_address);
+    setSenderAddr({ ...ord.shipping_address });
     setDeclaredValue(ord.total.toFixed(2).replace('.', ','));
     setSelectedItems(
       ord.items.map((it) => ({
@@ -374,11 +376,11 @@ export default function LogisticaReversaPage() {
   const handleConfirmCreate = async () => {
     if (!storeId) return;
     if (!selectedOrder && !customerName.trim()) {
-      showError('Selecione um pedido ou informe o nome do cliente.');
+      showError('Selecione um pedido para continuar.');
       return;
     }
-    if (selectedOrder && checkedItems.length === 0) {
-      showError('Marque pelo menos um item para devolução/troca.');
+    if (selectedItems.length > 0 && checkedItems.length === 0) {
+      showError('Selecione pelo menos um produto do pedido para troca/devolução.');
       return;
     }
 
@@ -419,7 +421,7 @@ export default function LogisticaReversaPage() {
             email: customerEmail,
             phone: customerPhone,
           },
-          recipient_address: recipientAddr,
+          recipient_address: storeDefaultAddr,
           items: checkedItems,
         });
         if (gen.generated && gen.tracking_code) {
@@ -470,8 +472,8 @@ export default function LogisticaReversaPage() {
         customer_document: customerDoc,
         customer_email: customerEmail,
         customer_phone: customerPhone,
-        sender_address: senderAddr,
-        recipient_address: recipientAddr,
+        sender_address: modality === 'balcao_pdv' ? {} : senderAddr,
+        recipient_address: storeDefaultAddr,
         items: checkedItems.map((i) => ({
           order_item_id: i.order_item_id,
           product_id: i.product_id,
@@ -552,7 +554,6 @@ export default function LogisticaReversaPage() {
     }
   };
 
-  // Mensagem formatada para o CLIENTE
   const buildClientMessage = (rec: ReverseLogisticsRecord) => {
     if (rec.modality === 'coleta') {
       const carrierInfo = rec.courier_name ? `Portador/Empresa: *${rec.courier_name}*\n` : '';
@@ -579,19 +580,19 @@ export default function LogisticaReversaPage() {
     );
   };
 
-  // Mensagem formatada para o MOTOBOY / EMPRESA DE COLETA
   const buildCourierMessage = (rec: ReverseLogisticsRecord) => {
     const itemsText =
       rec.items.length > 0
         ? rec.items.map((it) => `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''}`).join('\n')
         : `• ${rec.total_items} volume(s) do pedido #${rec.order_number}`;
+    const destAddr = formatAddrLine(rec.recipient_address) || formatAddrLine(storeDefaultAddr);
     return (
       `*SOLICITAÇÃO DE COLETA — ${rec.rma_code}* (Pedido #${rec.order_number})\n` +
       `Data: *${fmtDate(rec.pickup_date)}* · Turno: *${rec.pickup_window || 'Comercial'}*\n\n` +
       `*Retirar com:* ${rec.customer_name}${rec.customer_phone ? ` · Tel/WhatsApp: ${rec.customer_phone}` : ''}\n` +
       `*Endereço de coleta:* ${formatAddrLine(rec.sender_address) || 'Consultar cliente'}\n\n` +
       `*Itens a recolher:*\n${itemsText}\n\n` +
-      `*Entregar na loja:* ${rec.recipient_address?.name || store?.name || 'Loja'} — ${formatAddrLine(rec.recipient_address) || 'Endereço da loja'}`
+      `*Entregar na loja:* ${rec.recipient_address?.name || storeDefaultAddr?.name || store?.name || 'Loja'}${destAddr ? ` — ${destAddr}` : ''}`
     );
   };
 
@@ -856,7 +857,7 @@ export default function LogisticaReversaPage() {
               <button type="button" onClick={() => setCreateOpen(false)} className={sllBtnGhost}>Cancelar</button>
               <button
                 type="button"
-                disabled={!selectedOrder && !customerName.trim()}
+                disabled={!selectedOrder || (selectedItems.length > 0 && checkedItems.length === 0)}
                 onClick={() => setStep(2)}
                 className={sllBtnPrimary}
               >
@@ -956,11 +957,13 @@ export default function LogisticaReversaPage() {
               <div className="space-y-2 rounded-xl border border-[color:var(--sll-border)] p-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold text-[color:var(--sll-text)]">
-                    Produtos a serem devolvidos ({checkedItems.length} selecionado(s) · {brl(selectedTotalValue)})
+                    Produtos do pedido #{selectedOrder.number} — marque os itens que serão devolvidos ({checkedItems.length} selecionado(s) · {brl(selectedTotalValue)})
                   </span>
                 </div>
                 {selectedItems.length === 0 ? (
-                  <p className="text-xs text-[color:var(--sll-muted)]">Este pedido não possui itens detalhados em order_items.</p>
+                  <p className="text-xs text-[color:var(--sll-muted)]">
+                    Este pedido não possui itens detalhados em order_items. A solicitação será vinculada ao pedido inteiro ({brl(selectedOrder.total)}).
+                  </p>
                 ) : (
                   <div className="divide-y divide-[color:var(--sll-border)]">
                     {selectedItems.map((it, idx) => (
@@ -982,6 +985,7 @@ export default function LogisticaReversaPage() {
                           </div>
                         </label>
                         <div className="flex items-center gap-2">
+                          <span className="text-[11px] text-[color:var(--sll-muted)]">Qtd (máx. {it.maxQty}):</span>
                           <input
                             type="number"
                             min={1}
@@ -1020,168 +1024,268 @@ export default function LogisticaReversaPage() {
               </select>
             </SllField>
 
-            {/* 1) POSTAGEM REVERSA: puxa integração conectada e gera código automaticamente */}
+            {/* 1) POSTAGEM REVERSA: código automático via integração + remetente já preenchido do pedido */}
             {modality === 'correios_reverso' && (
-              <div className="space-y-3 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/30 p-3.5">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[color:var(--sll-text)]">
-                    <Plug className="h-3.5 w-3.5 text-[color:var(--sll-b-brand)]" />
-                    Integração logística: <strong>{integration.label}</strong>
-                  </span>
-                  <span className="text-[11px] text-[color:var(--sll-muted)]">
-                    Código gerado automaticamente ao confirmar
-                  </span>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <SllField label="Serviço de postagem">
-                    <select className={sllFieldCls} value={service} onChange={(e) => setService(e.target.value)}>
-                      <option value="PAC Reverso">PAC Reverso</option>
-                      <option value="SEDEX Reverso">SEDEX Reverso</option>
-                    </select>
-                  </SllField>
-
-                  <SllField label="Validade do código (dias)">
-                    <input
-                      type="number"
-                      min={1}
-                      max={60}
-                      className={sllFieldCls + ' font-mono'}
-                      value={validDays}
-                      onChange={(e) => setValidDays(Number(e.target.value) || 10)}
-                    />
-                  </SllField>
-
-                  <SllField label="Valor declarado (R$)">
-                    <input
-                      className={sllFieldCls + ' font-mono'}
-                      value={declaredValue}
-                      onChange={(e) => setDeclaredValue(e.target.value)}
-                    />
-                  </SllField>
-                </div>
-
-                <label className="flex cursor-pointer items-center gap-2 text-xs text-[color:var(--sll-text)]">
-                  <input
-                    type="checkbox"
-                    checked={ackReceipt}
-                    onChange={(e) => setAckReceipt(e.target.checked)}
-                    className="h-4 w-4 accent-[color:var(--sll-b-brand)]"
-                  />
-                  <span>Solicitar Aviso de Recebimento (AR)</span>
-                </label>
-              </div>
-            )}
-
-            {/* 2) COLETA NO ENDEREÇO: motoboy / empresa cadastrada em Fornecedores ou avulso + turnos (incluindo Noite) */}
-            {modality === 'coleta' && (
-              <div className="space-y-3 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)]/40 p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[color:var(--sll-text)]">
-                    <Bike className="h-4 w-4 text-[color:var(--sll-b-brand)]" />
-                    Coleta no endereço do cliente (sem PAC Reverso — você confirma o recebimento quando o portador voltar)
-                  </span>
-                  <Link
-                    to="/dashboard/modules/gestor/fornecedores"
-                    target="_blank"
-                    className="inline-flex items-center gap-1 font-semibold text-[color:var(--sll-b-brand)] hover:underline"
-                  >
-                    Cadastrar empresa de motoboy <ExternalLink className="h-3 w-3" />
-                  </Link>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <SllField label="Data prevista da coleta">
-                    <input
-                      type="date"
-                      className={sllFieldCls}
-                      value={pickupDate}
-                      onChange={(e) => setPickupDate(e.target.value)}
-                    />
-                  </SllField>
-
-                  <SllField label="Turno / Janela da coleta">
-                    <select className={sllFieldCls} value={pickupWindow} onChange={(e) => setPickupWindow(e.target.value)}>
-                      <option value="Manhã (08:00 às 12:00)">Manhã (08:00 às 12:00)</option>
-                      <option value="Tarde (13:00 às 18:00)">Tarde (13:00 às 18:00)</option>
-                      <option value="Noite (18:00 às 00:00)">Noite (18:00 às 00:00)</option>
-                      <option value="Comercial (08:00 às 18:00)">Comercial (08:00 às 18:00)</option>
-                    </select>
-                  </SllField>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setCourierMode('supplier')}
-                      className={cn(
-                        'cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                        courierMode === 'supplier'
-                          ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
-                          : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)]'
-                      )}
-                    >
-                      Empresa cadastrada (Fornecedores)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCourierMode('custom')}
-                      className={cn(
-                        'cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                        courierMode === 'custom'
-                          ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
-                          : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)]'
-                      )}
-                    >
-                      Informar entregador avulso
-                    </button>
+              <>
+                <div className="space-y-3 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/30 p-3.5">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[color:var(--sll-text)]">
+                      <Plug className="h-3.5 w-3.5 text-[color:var(--sll-b-brand)]" />
+                      Integração logística: <strong>{integration.label}</strong>
+                    </span>
+                    <span className="text-[11px] text-[color:var(--sll-muted)]">
+                      Código gerado automaticamente ao confirmar
+                    </span>
                   </div>
 
-                  {courierMode === 'supplier' ? (
-                    <SllField label="Empresa de motoboy / transportadora cadastrada">
-                      <select
-                        className={sllFieldCls}
-                        value={courierSupplierId}
-                        onChange={(e) => setCourierSupplierId(e.target.value)}
-                      >
-                        <option value="">
-                          {courierSuppliers.length === 0
-                            ? 'Nenhuma empresa cadastrada ainda (use "Informar entregador avulso" ou cadastre em Fornecedores)'
-                            : 'Selecione a empresa de motoboy...'}
-                        </option>
-                        {courierSuppliers.map((sup) => (
-                          <option key={sup.id} value={sup.id}>
-                            {sup.name} {sup.phone ? `— WhatsApp: ${sup.phone}` : ''}
-                          </option>
-                        ))}
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <SllField label="Serviço de postagem">
+                      <select className={sllFieldCls} value={service} onChange={(e) => setService(e.target.value)}>
+                        <option value="PAC Reverso">PAC Reverso</option>
+                        <option value="SEDEX Reverso">SEDEX Reverso</option>
                       </select>
                     </SllField>
-                  ) : (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <SllField label="Nome do motoboy / entregador">
-                        <input
-                          className={sllFieldCls}
-                          placeholder="Ex.: Carlos Motoboy"
-                          value={customCourierName}
-                          onChange={(e) => setCustomCourierName(e.target.value)}
-                        />
-                      </SllField>
-                      <SllField label="WhatsApp do motoboy (para enviar a coleta)">
-                        <input
-                          className={sllFieldCls}
-                          placeholder="Ex.: 45999999999"
-                          value={customCourierPhone}
-                          onChange={(e) => setCustomCourierPhone(e.target.value)}
-                        />
-                      </SllField>
-                    </div>
-                  )}
+
+                    <SllField label="Validade do código (dias)">
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        className={sllFieldCls + ' font-mono'}
+                        value={validDays}
+                        onChange={(e) => setValidDays(Number(e.target.value) || 10)}
+                      />
+                    </SllField>
+
+                    <SllField label="Valor declarado (R$)">
+                      <input
+                        className={sllFieldCls + ' font-mono'}
+                        value={declaredValue}
+                        onChange={(e) => setDeclaredValue(e.target.value)}
+                      />
+                    </SllField>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-[color:var(--sll-text)]">
+                    <input
+                      type="checkbox"
+                      checked={ackReceipt}
+                      onChange={(e) => setAckReceipt(e.target.checked)}
+                      className="h-4 w-4 accent-[color:var(--sll-b-brand)]"
+                    />
+                    <span>Solicitar Aviso de Recebimento (AR)</span>
+                  </label>
                 </div>
-              </div>
+
+                {/* Remetente (Cliente) já preenchido automaticamente do pedido */}
+                <div className="space-y-2 rounded-xl border border-[color:var(--sll-border)] p-3.5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[color:var(--sll-muted)]">
+                    Remetente (Cliente — preenchido do pedido #{selectedOrder?.number})
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <input className={sllFieldCls} placeholder="Nome do cliente *" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
+                    <input className={sllFieldCls} placeholder="CPF / CNPJ" value={customerDoc} onChange={(e) => setCustomerDoc(e.target.value)} />
+                    <input className={sllFieldCls} placeholder="WhatsApp" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-4">
+                    <input className={sllFieldCls} placeholder="CEP" value={senderAddr.zip || ''} onChange={(e) => setSenderAddr({ ...senderAddr, zip: e.target.value })} />
+                    <input className={sllFieldCls + ' sm:col-span-2'} placeholder="Rua / Logradouro" value={senderAddr.street || ''} onChange={(e) => setSenderAddr({ ...senderAddr, street: e.target.value })} />
+                    <input className={sllFieldCls} placeholder="Número" value={senderAddr.number || ''} onChange={(e) => setSenderAddr({ ...senderAddr, number: e.target.value })} />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <input className={sllFieldCls} placeholder="Bairro" value={senderAddr.district || ''} onChange={(e) => setSenderAddr({ ...senderAddr, district: e.target.value })} />
+                    <input className={sllFieldCls} placeholder="Cidade" value={senderAddr.city || ''} onChange={(e) => setSenderAddr({ ...senderAddr, city: e.target.value })} />
+                    <input className={sllFieldCls} placeholder="UF" value={senderAddr.state || ''} onChange={(e) => setSenderAddr({ ...senderAddr, state: e.target.value.toUpperCase() })} />
+                  </div>
+                </div>
+              </>
             )}
 
-            {/* 3) TROCA PRESENCIAL NO BALCÃO (PDV): quem trouxe, vendedor que recebeu e conferência OK */}
+            {/* 2) COLETA NO ENDEREÇO: motoboy + endereço de coleta pré-preenchido do pedido mas editável para coleta em outro local */}
+            {modality === 'coleta' && (
+              <>
+                <div className="space-y-3 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)]/40 p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[color:var(--sll-text)]">
+                      <Bike className="h-4 w-4 text-[color:var(--sll-b-brand)]" />
+                      Agendamento da Coleta (Motoboy / Retirada Própria)
+                    </span>
+                    <Link
+                      to="/dashboard/modules/gestor/fornecedores"
+                      target="_blank"
+                      className="inline-flex items-center gap-1 font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+                    >
+                      Cadastrar empresa de motoboy <ExternalLink className="h-3 w-3" />
+                    </Link>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <SllField label="Data prevista da coleta">
+                      <input
+                        type="date"
+                        className={sllFieldCls}
+                        value={pickupDate}
+                        onChange={(e) => setPickupDate(e.target.value)}
+                      />
+                    </SllField>
+
+                    <SllField label="Turno / Janela da coleta">
+                      <select className={sllFieldCls} value={pickupWindow} onChange={(e) => setPickupWindow(e.target.value)}>
+                        <option value="Manhã (08:00 às 12:00)">Manhã (08:00 às 12:00)</option>
+                        <option value="Tarde (13:00 às 18:00)">Tarde (13:00 às 18:00)</option>
+                        <option value="Noite (18:00 às 00:00)">Noite (18:00 às 00:00)</option>
+                        <option value="Comercial (08:00 às 18:00)">Comercial (08:00 às 18:00)</option>
+                      </select>
+                    </SllField>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCourierMode('supplier')}
+                        className={cn(
+                          'cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                          courierMode === 'supplier'
+                            ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+                            : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)]'
+                        )}
+                      >
+                        Empresa cadastrada (Fornecedores)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCourierMode('custom')}
+                        className={cn(
+                          'cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                          courierMode === 'custom'
+                            ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+                            : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)]'
+                        )}
+                      >
+                        Informar entregador avulso
+                      </button>
+                    </div>
+
+                    {courierMode === 'supplier' ? (
+                      <SllField label="Empresa de motoboy / transportadora cadastrada">
+                        <select
+                          className={sllFieldCls}
+                          value={courierSupplierId}
+                          onChange={(e) => setCourierSupplierId(e.target.value)}
+                        >
+                          <option value="">
+                            {courierSuppliers.length === 0
+                              ? 'Nenhuma empresa cadastrada ainda (use "Informar entregador avulso" ou cadastre em Fornecedores)'
+                              : 'Selecione a empresa de motoboy...'}
+                          </option>
+                          {courierSuppliers.map((sup) => (
+                            <option key={sup.id} value={sup.id}>
+                              {sup.name} {sup.phone ? `— WhatsApp: ${sup.phone}` : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </SllField>
+                    ) : (
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <SllField label="Nome do motoboy / entregador">
+                          <input
+                            className={sllFieldCls}
+                            placeholder="Ex.: Carlos Motoboy"
+                            value={customCourierName}
+                            onChange={(e) => setCustomCourierName(e.target.value)}
+                          />
+                        </SllField>
+                        <SllField label="WhatsApp do motoboy (para enviar a coleta)">
+                          <input
+                            className={sllFieldCls}
+                            placeholder="Ex.: 45999999999"
+                            value={customCourierPhone}
+                            onChange={(e) => setCustomCourierPhone(e.target.value)}
+                          />
+                        </SllField>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Endereço de coleta (puxado do pedido, editável caso o cliente peça outro local) */}
+                <div className="space-y-2 rounded-xl border border-[color:var(--sll-border)] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[color:var(--sll-muted)]">
+                      <MapPin className="h-3.5 w-3.5 text-[color:var(--sll-b-brand)]" />
+                      Endereço onde o motoboy vai coletar
+                    </p>
+                    <span className="text-[11px] text-[color:var(--sll-muted)]">
+                      Puxado do pedido #{selectedOrder?.number} · Edite se o cliente pedir coleta em outro endereço
+                    </span>
+                  </div>
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input
+                      className={sllFieldCls}
+                      placeholder="Nome de quem vai entregar ao motoboy *"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                    />
+                    <input
+                      className={sllFieldCls}
+                      placeholder="WhatsApp de contato no local"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                    />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-4">
+                    <input
+                      className={sllFieldCls}
+                      placeholder="CEP"
+                      value={senderAddr.zip || ''}
+                      onChange={(e) => setSenderAddr({ ...senderAddr, zip: e.target.value })}
+                    />
+                    <input
+                      className={sllFieldCls + ' sm:col-span-2'}
+                      placeholder="Rua / Logradouro"
+                      value={senderAddr.street || ''}
+                      onChange={(e) => setSenderAddr({ ...senderAddr, street: e.target.value })}
+                    />
+                    <input
+                      className={sllFieldCls}
+                      placeholder="Número"
+                      value={senderAddr.number || ''}
+                      onChange={(e) => setSenderAddr({ ...senderAddr, number: e.target.value })}
+                    />
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-4">
+                    <input
+                      className={sllFieldCls}
+                      placeholder="Complemento"
+                      value={senderAddr.complement || ''}
+                      onChange={(e) => setSenderAddr({ ...senderAddr, complement: e.target.value })}
+                    />
+                    <input
+                      className={sllFieldCls}
+                      placeholder="Bairro"
+                      value={senderAddr.district || ''}
+                      onChange={(e) => setSenderAddr({ ...senderAddr, district: e.target.value })}
+                    />
+                    <input
+                      className={sllFieldCls}
+                      placeholder="Cidade"
+                      value={senderAddr.city || ''}
+                      onChange={(e) => setSenderAddr({ ...senderAddr, city: e.target.value })}
+                    />
+                    <input
+                      className={sllFieldCls}
+                      placeholder="UF"
+                      value={senderAddr.state || ''}
+                      onChange={(e) => setSenderAddr({ ...senderAddr, state: e.target.value.toUpperCase() })}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* 3) TROCA PRESENCIAL NO BALCÃO (PDV): sem endereço de remetente ou destino */}
             {modality === 'balcao_pdv' && (
               <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
                 <div className="flex items-center gap-2 text-xs font-semibold text-emerald-900 dark:text-emerald-300">
@@ -1237,67 +1341,11 @@ export default function LogisticaReversaPage() {
                 </div>
               </div>
             )}
-
-            <div className="grid gap-3 rounded-xl border border-[color:var(--sll-border)] p-3 sm:grid-cols-2">
-              <div>
-                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[color:var(--sll-muted)]">
-                  Cliente ({modality === 'coleta' ? 'Local da coleta' : 'Remetente'})
-                </p>
-                <div className="space-y-2">
-                  <input className={sllFieldCls} placeholder="Nome do cliente *" value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input className={sllFieldCls} placeholder="CPF / CNPJ" value={customerDoc} onChange={(e) => setCustomerDoc(e.target.value)} />
-                    <input className={sllFieldCls} placeholder="WhatsApp" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} />
-                  </div>
-                  <input className={sllFieldCls} placeholder="E-mail" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} />
-                  <p className="text-[11px] text-[color:var(--sll-muted)]">
-                    {formatAddrLine(senderAddr) || 'Endereço do pedido original'}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[color:var(--sll-muted)]">
-                  Destino (Sua Loja)
-                </p>
-                <div className="space-y-2">
-                  <input
-                    className={sllFieldCls}
-                    placeholder="Razão Social / Loja"
-                    value={recipientAddr.name || ''}
-                    onChange={(e) => setRecipientAddr({ ...recipientAddr, name: e.target.value })}
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      className={sllFieldCls}
-                      placeholder="CEP"
-                      value={recipientAddr.zip || ''}
-                      onChange={(e) => setRecipientAddr({ ...recipientAddr, zip: e.target.value })}
-                    />
-                    <input
-                      className={sllFieldCls}
-                      placeholder="Cidade / UF"
-                      value={[recipientAddr.city, recipientAddr.state].filter(Boolean).join('/')}
-                      onChange={(e) => {
-                        const [c, u] = e.target.value.split('/');
-                        setRecipientAddr({ ...recipientAddr, city: c || '', state: u || '' });
-                      }}
-                    />
-                  </div>
-                  <input
-                    className={sllFieldCls}
-                    placeholder="Rua, número e bairro"
-                    value={[recipientAddr.street, recipientAddr.number, recipientAddr.district].filter(Boolean).join(', ')}
-                    onChange={(e) => setRecipientAddr({ ...recipientAddr, street: e.target.value })}
-                  />
-                </div>
-              </div>
-            </div>
           </div>
         )}
       </SllModal>
 
-      {/* ==================== MODAL DE CONFIRMAÇÃO IMEDIATA (WHATSAPP CLIENTE + WHATSAPP MOTOBOY) ==================== */}
+      {/* ==================== MODAL DE CONFIRMAÇÃO IMEDIATA ==================== */}
       {createdBanner && (
         <SllModal
           open
@@ -1396,6 +1444,11 @@ export default function LogisticaReversaPage() {
                 <p className="text-xs text-[color:var(--sll-muted)]">
                   {REASON_LABELS[detail.reason_type]} · {detail.carrier} ({detail.service})
                 </p>
+                {detail.modality === 'coleta' && formatAddrLine(detail.sender_address) && (
+                  <p className="mt-1 text-xs text-[color:var(--sll-muted)]">
+                    Local da coleta: <strong>{formatAddrLine(detail.sender_address)}</strong>
+                  </p>
+                )}
                 {detail.modality === 'balcao_pdv' && (
                   <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[color:var(--sll-text)]">
                     <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
