@@ -23,6 +23,7 @@ export interface PaymentSummaryRow {
   label: string;
   count: number;
   totalAmount: number;
+  pendingAmount: number;
 }
 
 export interface PdvDrawerSession {
@@ -83,6 +84,7 @@ const KNOWN_CHANNEL_LABELS: Record<string, { label: string; group: ChannelGroup 
   pdv: { label: 'PDV Balcão', group: 'pdv' },
   loja_fisica: { label: 'Loja Física (PDV)', group: 'pdv' },
   yampi: { label: 'E-commerce (Yampi)', group: 'ecommerce' },
+  bling: { label: 'ERP / E-commerce (Bling)', group: 'ecommerce' },
   ecommerce: { label: 'E-commerce', group: 'ecommerce' },
   loja_virtual: { label: 'Loja Virtual', group: 'ecommerce' },
   site: { label: 'Site Próprio', group: 'ecommerce' },
@@ -98,23 +100,13 @@ const KNOWN_CHANNEL_LABELS: Record<string, { label: string; group: ChannelGroup 
   whatsapp: { label: 'WhatsApp / Venda Direta', group: 'ecommerce' },
 };
 
-const PAYMENT_LABELS: Record<string, string> = {
-  dinheiro: 'Dinheiro',
-  cash: 'Dinheiro',
-  pix: 'PIX',
-  debito: 'Cartão de Débito',
-  debit: 'Cartão de Débito',
-  credito: 'Cartão de Crédito',
-  credit: 'Cartão de Crédito',
-  credito_parcelado: 'Crédito Parcelado',
-  boleto: 'Boleto',
-  vale: 'Vale / Voucher',
-  outro: 'Outros',
-};
-
-function classifyChannel(rawKey: string, registeredLabels: Map<string, string>): { label: string; group: ChannelGroup } {
-  const key = (rawKey || 'ecommerce').toLowerCase().trim();
-  const customLabel = registeredLabels.get(key) || registeredLabels.get(rawKey);
+function classifyChannel(
+  rawChannel: string,
+  sourceModule: string | null,
+  registeredLabels: Map<string, string>
+): { label: string; group: ChannelGroup } {
+  const key = (rawChannel || sourceModule || 'ecommerce').toLowerCase().trim();
+  const customLabel = registeredLabels.get(key) || registeredLabels.get(rawChannel);
   if (KNOWN_CHANNEL_LABELS[key]) {
     return {
       label: customLabel || KNOWN_CHANNEL_LABELS[key].label,
@@ -122,22 +114,26 @@ function classifyChannel(rawKey: string, registeredLabels: Map<string, string>):
     };
   }
   if (key.includes('pdv') || key.includes('fisic') || key.includes('loja_')) {
-    return { label: customLabel || rawKey || 'PDV', group: 'pdv' };
+    return { label: customLabel || rawChannel || 'PDV', group: 'pdv' };
   }
   if (key.includes('mercado') || key.includes('shopee') || key.includes('amazon') || key.includes('tiktok') || key.includes('magalu')) {
-    return { label: customLabel || rawKey || 'Marketplace', group: 'marketplace' };
+    return { label: customLabel || rawChannel || 'Marketplace', group: 'marketplace' };
   }
-  return { label: customLabel || rawKey || 'E-commerce', group: 'ecommerce' };
+  return { label: customLabel || rawChannel || 'E-commerce', group: 'ecommerce' };
 }
 
 function normalizePayment(raw: unknown): { key: string; label: string } {
-  const k = String(raw || 'outro').toLowerCase().trim();
-  if (k === 'cash' || k === 'dinheiro') return { key: 'dinheiro', label: 'Dinheiro' };
+  const text = String(raw ?? '').trim();
+  const k = text.toLowerCase();
+  if (!k || k === 'null') return { key: 'outro', label: 'Não informado' };
+  if (k === 'cash' || k.includes('dinheiro')) return { key: 'dinheiro', label: 'Dinheiro' };
   if (k.includes('pix')) return { key: 'pix', label: 'PIX' };
   if (k.includes('deb')) return { key: 'debito', label: 'Cartão de Débito' };
-  if (k.includes('cred') || k.includes('card') || k.includes('cartao')) return { key: 'credito', label: 'Cartão de Crédito' };
+  if (k.includes('cred') || k.includes('card') || k.includes('cart')) {
+    return { key: 'credito', label: text || 'Cartão de Crédito' };
+  }
   if (k.includes('bol')) return { key: 'boleto', label: 'Boleto' };
-  return { key: k || 'outro', label: PAYMENT_LABELS[k] || String(raw || 'Outros') };
+  return { key: k, label: text };
 }
 
 function resolvePeriodRange(period: string, startDate?: string, endDate?: string): { startIso: string; endIso?: string; label: string } {
@@ -154,10 +150,8 @@ function resolvePeriodRange(period: string, startDate?: string, endDate?: string
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
 
-  if (period === '7d') {
-    const d = new Date(startOfToday);
-    d.setDate(d.getDate() - 6);
-    return { startIso: d.toISOString(), label: 'Últimos 7 dias' };
+  if (period === 'hoje') {
+    return { startIso: startOfToday.toISOString(), label: 'Hoje' };
   }
   if (period === '30d') {
     const d = new Date(startOfToday);
@@ -168,35 +162,33 @@ function resolvePeriodRange(period: string, startDate?: string, endDate?: string
     const d = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
     return { startIso: d.toISOString(), label: 'Mês atual' };
   }
-  return { startIso: startOfToday.toISOString(), label: 'Hoje' };
+  const d = new Date(startOfToday);
+  d.setDate(d.getDate() - 6);
+  return { startIso: d.toISOString(), label: 'Últimos 7 dias' };
 }
 
 function isOrderPaid(row: any): boolean {
-  const candidates = [row.payment_status, row.financial_status, row.status]
+  if (row.paid_at) return true;
+  const candidates = [row.payment_status, row.status, row.external_status]
     .filter(Boolean)
     .map((v) => String(v).toLowerCase().trim());
 
   const paidTokens = [
     'paid', 'pago', 'approved', 'aprovado', 'authorized', 'autorizado',
     'completed', 'concluido', 'concluído', 'faturado', 'invoiced',
-    'delivered', 'entregue', 'shipped', 'enviado', 'ready_to_ship', 'separacao', 'separado',
+    'delivered', 'entregue', 'shipped', 'enviado',
   ];
   return candidates.some((st) => paidTokens.includes(st));
 }
 
 function isOrderCancelled(row: any): boolean {
-  const candidates = [row.payment_status, row.financial_status, row.status]
+  if (row.canceled_at) return true;
+  const candidates = [row.payment_status, row.status, row.external_status]
     .filter(Boolean)
     .map((v) => String(v).toLowerCase().trim());
 
   const cancelTokens = ['cancelled', 'canceled', 'cancelado', 'refunded', 'estornado', 'failed', 'voided'];
   return candidates.some((st) => cancelTokens.includes(st));
-}
-
-function extractOrderAmount(row: any): number {
-  if (typeof row.total_cents === 'number' && row.total_cents > 0) return row.total_cents / 100;
-  const val = Number(row.total_amount ?? row.total ?? row.grand_total ?? row.amount ?? 0);
-  return Number.isFinite(val) ? val : 0;
 }
 
 export async function loadOmnichannelCashSnapshot(params: {
@@ -212,7 +204,7 @@ export async function loadOmnichannelCashSnapshot(params: {
 
   let ordersQuery = sb
     .from('orders')
-    .select('*')
+    .select('id,store_id,number,channel,external_id,status,payment_status,payment_method,total,source_module,paid_at,canceled_at,created_at,cash_session_id')
     .eq('store_id', storeId)
     .gte('created_at', startIso)
     .order('created_at', { ascending: false })
@@ -227,7 +219,7 @@ export async function loadOmnichannelCashSnapshot(params: {
     ordersQuery,
     sb
       .from('gestor_cash_sessions')
-      .select('*')
+      .select('id,store_id,channel,status,opened_at,closed_at,opening_amount,expected_amount,counted_amount,difference,close_note')
       .eq('store_id', storeId)
       .order('opened_at', { ascending: false })
       .limit(50),
@@ -263,13 +255,14 @@ export async function loadOmnichannelCashSnapshot(params: {
   let totalPaid = 0;
   let totalPending = 0;
   let totalOrdersCount = 0;
+  let paidOrdersCount = 0;
 
   for (const row of ordersRes.data || []) {
     if (isOrderCancelled(row)) continue;
 
-    const rawChannel = String(row.channel ?? row.origin ?? row.source ?? row.platform ?? 'ecommerce');
-    const meta = classifyChannel(rawChannel, registeredLabels);
-    const pay = normalizePayment(row.payment_method ?? row.payment_type ?? row.gateway);
+    const rawChannel = String(row.channel || (row.cash_session_id ? 'pdv' : 'ecommerce'));
+    const meta = classifyChannel(rawChannel, row.source_module ? String(row.source_module) : null, registeredLabels);
+    const pay = normalizePayment(row.payment_method);
 
     if (channelFilter !== 'all' && channelFilter !== meta.group && channelFilter !== rawChannel) {
       continue;
@@ -278,12 +271,17 @@ export async function loadOmnichannelCashSnapshot(params: {
       continue;
     }
 
-    const amount = extractOrderAmount(row);
+    const amount = Number(row.total ?? 0);
+    const safeAmount = Number.isFinite(amount) ? amount : 0;
     const paid = isOrderPaid(row);
 
     totalOrdersCount += 1;
-    if (paid) totalPaid += amount;
-    else totalPending += amount;
+    if (paid) {
+      totalPaid += safeAmount;
+      paidOrdersCount += 1;
+    } else {
+      totalPending += safeAmount;
+    }
 
     const chKey = meta.label;
     const existingCh = channelMap.get(chKey) ?? {
@@ -301,41 +299,41 @@ export async function loadOmnichannelCashSnapshot(params: {
     };
 
     existingCh.ordersCount += 1;
-    existingCh.grossAmount += amount;
-    if (paid) existingCh.paidAmount += amount;
-    else existingCh.pendingAmount += amount;
+    existingCh.grossAmount += safeAmount;
+    if (paid) existingCh.paidAmount += safeAmount;
+    else existingCh.pendingAmount += safeAmount;
 
-    if (paid) {
-      if (pay.key === 'dinheiro') existingCh.cashAmount += amount;
-      else if (pay.key === 'pix') existingCh.pixAmount += amount;
-      else if (pay.key === 'debito' || pay.key === 'credito' || pay.key === 'credito_parcelado') existingCh.cardAmount += amount;
-      else existingCh.otherAmount += amount;
-    }
+    if (pay.key === 'dinheiro') existingCh.cashAmount += safeAmount;
+    else if (pay.key === 'pix') existingCh.pixAmount += safeAmount;
+    else if (pay.key === 'debito' || pay.key === 'credito') existingCh.cardAmount += safeAmount;
+    else existingCh.otherAmount += safeAmount;
 
     channelMap.set(chKey, existingCh);
 
-    const existingPay = paymentMap.get(pay.key) ?? {
+    const existingPay = paymentMap.get(pay.label) ?? {
       method: pay.key,
       label: pay.label,
       count: 0,
       totalAmount: 0,
+      pendingAmount: 0,
     };
     existingPay.count += 1;
-    if (paid) existingPay.totalAmount += amount;
-    paymentMap.set(pay.key, existingPay);
+    if (paid) existingPay.totalAmount += safeAmount;
+    else existingPay.pendingAmount += safeAmount;
+    paymentMap.set(pay.label, existingPay);
 
-    if (recentOrders.length < 150) {
+    if (recentOrders.length < 200) {
       recentOrders.push({
         id: String(row.id),
-        order_number: String(row.order_number ?? row.code ?? row.number ?? String(row.id).slice(0, 8)),
+        order_number: String(row.number ?? row.external_id ?? String(row.id).slice(0, 8)),
         channel: rawChannel,
         channelLabel: meta.label,
         group: meta.group,
         payment_method: pay.key,
         paymentLabel: pay.label,
-        status: paid ? 'Pago' : String(row.status ?? 'Aguardando pagamento'),
+        status: paid ? 'Pago' : 'Pendente',
         isPaid: paid,
-        total_amount: amount,
+        total_amount: safeAmount,
         created_at: String(row.created_at),
       });
     }
@@ -343,7 +341,7 @@ export async function loadOmnichannelCashSnapshot(params: {
 
   const sessionChannelMap = new Map<string, string>();
   const pdvSessions: PdvDrawerSession[] = rawSessions.map((s) => {
-    const chLabel = classifyChannel(String(s.channel ?? 'pdv'), registeredLabels).label;
+    const chLabel = classifyChannel(String(s.channel ?? 'pdv'), null, registeredLabels).label;
     sessionChannelMap.set(String(s.id), chLabel);
     return {
       id: String(s.id),
@@ -381,12 +379,12 @@ export async function loadOmnichannelCashSnapshot(params: {
     totalPaid,
     totalPending,
     totalOrdersCount,
-    averageTicket: totalOrdersCount > 0 ? totalPaid / totalOrdersCount : 0,
+    averageTicket: paidOrdersCount > 0 ? totalPaid / paidOrdersCount : 0,
     pdvCashInDrawers,
     openDrawersCount: openSessions.length,
     totalDrawerDifference,
-    byChannel: Array.from(channelMap.values()).sort((a, b) => b.paidAmount - a.paidAmount),
-    byPayment: Array.from(paymentMap.values()).sort((a, b) => b.totalAmount - a.totalAmount),
+    byChannel: Array.from(channelMap.values()).sort((a, b) => b.grossAmount - a.grossAmount),
+    byPayment: Array.from(paymentMap.values()).sort((a, b) => (b.totalAmount + b.pendingAmount) - (a.totalAmount + a.pendingAmount)),
     pdvSessions,
     pdvMovements,
     recentOrders,

@@ -84,7 +84,7 @@ export default function CaixaPage() {
 
   const storeId = ctxStoreId ?? store?.id ?? null;
   const activeTab = (searchParams.get('aba') as TabKey) || 'visao-geral';
-  const period = searchParams.get('periodo') || 'hoje';
+  const period = searchParams.get('periodo') || '7d';
   const startDate = searchParams.get('de') || todaySP();
   const endDate = searchParams.get('ate') || todaySP();
   const channelFilter = searchParams.get('canal') || 'all';
@@ -333,7 +333,7 @@ export default function CaixaPage() {
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">
-                Receita recebida ({snapshot?.periodLabel ?? 'Hoje'})
+                Receita recebida ({snapshot?.periodLabel ?? 'Últimos 7 dias'})
               </p>
               <p className="mt-2 text-2xl font-bold text-[color:var(--sll-b-brand)]">
                 {formatBRL(snapshot?.totalPaid ?? 0)}
@@ -476,7 +476,7 @@ export default function CaixaPage() {
 
             {!snapshot || snapshot.byPayment.length === 0 ? (
               <p className="py-6 text-sm text-[color:var(--sll-muted)]">
-                Nenhum pagamento confirmado neste período.
+                Nenhum pedido registrado neste período.
               </p>
             ) : (
               <div className="overflow-x-auto">
@@ -484,17 +484,21 @@ export default function CaixaPage() {
                   <thead>
                     <tr className="border-b border-[color:var(--sll-border)] text-xs text-[color:var(--sll-muted)]">
                       <th className="py-2 pr-3 font-medium">Forma</th>
-                      <th className="px-3 py-2 text-right font-medium">Transações</th>
-                      <th className="py-2 pl-3 text-right font-medium">Total recebido</th>
+                      <th className="px-2 py-2 text-right font-medium">Pedidos</th>
+                      <th className="px-2 py-2 text-right font-medium">Recebido</th>
+                      <th className="py-2 pl-2 text-right font-medium">Pendente</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[color:var(--sll-border)]">
                     {snapshot.byPayment.map((pm) => (
-                      <tr key={pm.method}>
+                      <tr key={pm.label}>
                         <td className="py-2.5 pr-3 font-medium text-[color:var(--sll-text)]">{pm.label}</td>
-                        <td className="px-3 py-2.5 text-right text-[color:var(--sll-muted)]">{pm.count}</td>
-                        <td className="py-2.5 pl-3 text-right font-semibold text-[color:var(--sll-text)]">
+                        <td className="px-2 py-2.5 text-right text-[color:var(--sll-muted)]">{pm.count}</td>
+                        <td className="px-2 py-2.5 text-right font-semibold text-emerald-600 dark:text-emerald-400">
                           {formatBRL(pm.totalAmount)}
+                        </td>
+                        <td className="py-2.5 pl-2 text-right text-[color:var(--sll-muted)]">
+                          {formatBRL(pm.pendingAmount)}
                         </td>
                       </tr>
                     ))}
@@ -523,7 +527,8 @@ export default function CaixaPage() {
                     <th className="px-2 py-2.5 text-right font-medium">PIX</th>
                     <th className="px-2 py-2.5 text-right font-medium">Cartões</th>
                     <th className="px-2 py-2.5 text-right font-medium">Outros</th>
-                    <th className="py-2.5 pl-2 text-right font-medium">Total Recebido</th>
+                    <th className="px-2 py-2.5 text-right font-medium">Recebido</th>
+                    <th className="py-2.5 pl-2 text-right font-medium">Pendente</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[color:var(--sll-border)]">
@@ -540,8 +545,11 @@ export default function CaixaPage() {
                       <td className="px-2 py-2.5 text-right">{formatBRL(row.pixAmount)}</td>
                       <td className="px-2 py-2.5 text-right">{formatBRL(row.cardAmount)}</td>
                       <td className="px-2 py-2.5 text-right">{formatBRL(row.otherAmount)}</td>
-                      <td className="py-2.5 pl-2 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                      <td className="px-2 py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
                         {formatBRL(row.paidAmount)}
+                      </td>
+                      <td className="py-2.5 pl-2 text-right text-[color:var(--sll-muted)]">
+                        {formatBRL(row.pendingAmount)}
                       </td>
                     </tr>
                   ))}
@@ -701,8 +709,18 @@ export default function CaixaPage() {
                           </div>
                         </td>
                         <td className="px-2 py-2.5 text-xs text-[color:var(--sll-muted)]">{o.paymentLabel}</td>
-                        <td className="px-2 py-2.5 text-xs">{o.status}</td>
-                        <td className="py-2.5 pl-2 text-right font-semibold text-emerald-600 dark:text-emerald-400">
+                        <td className="px-2 py-2.5 text-xs">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                              o.isPaid
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                            }`}
+                          >
+                            {o.status}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pl-2 text-right font-semibold text-[color:var(--sll-text)]">
                           {formatBRL(o.total_amount)}
                         </td>
                       </tr>
