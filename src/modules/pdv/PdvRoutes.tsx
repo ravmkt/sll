@@ -5,6 +5,7 @@ import { useGestorAccess } from '@/modules/gestor/hooks/useGestorAccess';
 import PdvPage from '@/modules/gestor/pages/PdvPage';
 import OrdersPage from '@/modules/gestor/pages/OrdersPage';
 import ExpedicaoPage from '@/modules/gestor/pages/ExpedicaoPage';
+import LogisticaReversaPage from '@/modules/gestor/pages/LogisticaReversaPage';
 import ProductsPage from '@/modules/gestor/pages/ProductsPage';
 import CustomersPage from '@/modules/gestor/pages/CustomersPage';
 import NotasFiscaisPage from '@/modules/gestor/pages/NotasFiscaisPage';
@@ -38,6 +39,7 @@ export default function PdvRoutes() {
         <Route path="caixa" element={<Need area="pedidos" action="editar"><CashPage /></Need>} />
         <Route path="pedidos" element={<Need area="pedidos" action="ver"><OrdersPage /></Need>} />
         <Route path="expedicao" element={<Need area="expedicao" action="ver"><ExpedicaoPage /></Need>} />
+        <Route path="logistica-reversa" element={<Need area="expedicao" action="ver"><LogisticaReversaPage /></Need>} />
         <Route path="clientes" element={<Need area="clientes" action="ver"><CustomersPage /></Need>} />
         <Route path="produtos" element={<Need area="produtos" action="ver"><ProductsPage /></Need>} />
         <Route path="notas-fiscais" element={<Need area="notas_fiscais" action="ver"><NotasFiscaisPage /></Need>} />

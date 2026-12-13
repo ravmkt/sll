@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import {
-  BarChart3, ClipboardList, Download, FileText, Loader2, LogOut, Package, Percent,
+  ArrowLeftRight, BarChart3, ClipboardList, Download, FileText, Loader2, LogOut, Package, Percent,
   RefreshCw, ShieldOff, ShoppingCart, Store, Truck, Users, Wallet, Wifi, WifiOff,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -27,6 +27,7 @@ const ITEMS: Item[] = [
   { to: `${PDV_BASE}/caixa`, label: 'Caixa', icon: Wallet, area: 'pedidos', act: 'editar' },
   { to: `${PDV_BASE}/pedidos`, label: 'Pedidos', icon: ClipboardList, area: 'pedidos', act: 'ver' },
   { to: `${PDV_BASE}/expedicao`, label: 'Expedição', icon: Truck, area: 'expedicao', act: 'ver' },
+  { to: `${PDV_BASE}/logistica-reversa`, label: 'Reversa', icon: ArrowLeftRight, area: 'expedicao', act: 'ver' },
   { to: `${PDV_BASE}/comissao`, label: 'Comissão', icon: Percent, area: 'pedidos', act: 'ver' },
   { to: `${PDV_BASE}/clientes`, label: 'Clientes', icon: Users, area: 'clientes', act: 'ver' },
   { to: `${PDV_BASE}/produtos`, label: 'Produtos', icon: Package, area: 'produtos', act: 'ver' },

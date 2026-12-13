@@ -12,6 +12,7 @@ import NotasFiscaisPage from './pages/NotasFiscaisPage';
 import ProposalsPage from './pages/ProposalsPage';
 import { secaoRoutes } from './pages/secaoRoutes';
 import ExpedicaoPage from './pages/ExpedicaoPage';
+import LogisticaReversaPage from './pages/LogisticaReversaPage';
 import TeamPage from './pages/TeamPage';
 import MeiosPagamentoRoute from './pages/MeiosPagamentoRoute';
 import RedirectKeepSearch from './components/RedirectKeepSearch';
@@ -42,6 +43,7 @@ export default function GestorRoutes() {
             <Route path="clientes" element={<CustomersPage />} />
         <Route path="fornecedores" element={<SuppliersPage />} />
         <Route path="expedicao" element={<ExpedicaoPage />} />
+        <Route path="logistica-reversa" element={<LogisticaReversaPage />} />
         <Route path="estoque" element={<Navigate to="/dashboard/modules/gestor/produtos?aba=estoque" replace />} />
         <Route path="estoque/historico" element={<GestorPage />} />
             <Route path="usuarios" element={<TeamPage />} />
