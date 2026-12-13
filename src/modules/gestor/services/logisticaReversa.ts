@@ -72,10 +72,14 @@ export interface ReverseLogisticsRecord {
   modality: ReverseModality;
   carrier: string;
   service: string;
+  integration_provider: string | null;
+  external_shipment_id: string | null;
   tracking_code: string | null;
   tracking_url: string | null;
   label_url: string | null;
   expires_at: string | null;
+  pickup_date: string | null;
+  pickup_window: string | null;
   declared_value: number;
   acknowledgment_receipt: boolean;
   status: ReverseStatus;
@@ -113,6 +117,55 @@ export interface OrderCandidate {
     qty: number;
     unit_price: number;
   }>;
+}
+
+export interface ActiveLogisticsIntegration {
+  connected: boolean;
+  provider: string;
+  label: string;
+}
+
+export async function getActiveLogisticsIntegration(storeId: string): Promise<ActiveLogisticsIntegration> {
+  const { data } = await sb
+    .from('melhorenvio_connections')
+    .select('status, env')
+    .eq('store_id', storeId)
+    .maybeSingle();
+
+  if (data && data.status === 'active') {
+    return {
+      connected: true,
+      provider: 'melhorenvio',
+      label: data.env === 'sandbox' ? 'Melhor Envio (Homologação)' : 'Melhor Envio (Correios / Transportadoras)',
+    };
+  }
+  return {
+    connected: false,
+    provider: 'manual',
+    label: 'Sem integração automática ativa (Conecte em Configurações → Logística)',
+  };
+}
+
+export async function generateReverseLabelViaIntegration(payload: Record<string, unknown>): Promise<{
+  generated: boolean;
+  provider: string;
+  external_shipment_id?: string;
+  tracking_code?: string;
+  label_url?: string | null;
+  warning?: string;
+}> {
+  const { data, error } = await sb.functions.invoke('gestor-reverse-generate', { body: payload });
+  if (error) {
+    return { generated: false, provider: 'error', warning: error.message };
+  }
+  return (data || { generated: false, provider: 'manual' }) as {
+    generated: boolean;
+    provider: string;
+    external_shipment_id?: string;
+    tracking_code?: string;
+    label_url?: string | null;
+    warning?: string;
+  };
 }
 
 export async function listReverseLogistics(params: {
