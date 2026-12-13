@@ -172,6 +172,8 @@ const trackingMessage = (r: Row): string => {
   return lines.join('\n');
 };
 
+const methodColors: Record<string, string> = {};
+
 export default function ExpedicaoPage() {
   const { can: allow } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
