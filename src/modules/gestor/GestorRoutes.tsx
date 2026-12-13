@@ -1,7 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import GestorLayout from './components/GestorLayout';
 import CaixaPage from '../../pages/gestor/caixa/CaixaPage';
-import CaixaPage from '../pages/gestor/caixa/CaixaPage';
 import GestorHomePage from './pages/GestorHomePage';
 import GestorPage from './pages/GestorPage';
 import ProductsPage from './pages/ProductsPage';
