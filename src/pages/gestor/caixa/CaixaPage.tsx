@@ -29,11 +29,11 @@ import {
 import { createCashRegister, queryCashMovements } from '../../../services/gestor/caixa/cashService';
 
 export default function CaixaPage() {
-  const { loja } = useLoja();
+  const { store, storeId: ctxStoreId, loading: lojaLoading } = useLoja();
   const access = useGestorAccess();
 
-  const storeId: string | null = loja?.id ?? null;
-  const storeName: string = loja?.nome ?? 'Loja';
+  const storeId: string | null = ctxStoreId ?? store?.id ?? null;
+  const storeName: string = store?.nome ?? store?.name ?? 'Loja';
 
   const canAction = useCallback(
     (action: CashActionPermission): boolean => {
@@ -200,6 +200,15 @@ export default function CaixaPage() {
             </div>
           </div>
         </SllCard>
+      </div>
+    );
+  }
+
+  if (lojaLoading && !storeId) {
+    return (
+      <div className="sll-page">
+        <SllPageHeader title="Controle de Caixa" subtitle="Carregando loja..." />
+        <div className="mt-4 h-32 animate-pulse rounded-xl bg-[color:var(--sll-surface-2)]" />
       </div>
     );
   }
