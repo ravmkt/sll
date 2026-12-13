@@ -98,9 +98,3 @@ SECOES['controle-de-caixa'] = {
   description: 'Entradas, saídas e saldo por conta (banco, gateway e caixa do PDV).',
   features: ['Fluxo de caixa previsto × realizado', 'Abertura e fechamento de caixa', 'Transferência entre contas', 'Conciliação manual'],
 };
-SECOES['contabilidade'] = {
-  title: 'Contabilidade',
-  icon: Wallet,
-  description: 'Espaço do contador, com acesso somente leitura.',
-  features: ['Convite e revogação de acesso', 'Relatórios de vendas, financeiro e DRE', 'Download em lote de XMLs', 'Log de acessos'],
-};

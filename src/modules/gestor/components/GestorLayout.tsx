@@ -55,7 +55,6 @@ const GROUPS: Group[] = [
       { label: 'Contas a receber', to: `${BASE}/contas-a-receber` },
       { label: 'Comissões', to: `${BASE}/comissoes` },
       { label: 'Controle de caixa', to: `${BASE}/controle-de-caixa` },
-      { label: 'Contabilidade', to: `${BASE}/contabilidade` },
     ],
   },
   { key: 'relatorios', label: 'Relatórios', icon: TrendingUp, to: `${BASE}/relatorios` },
