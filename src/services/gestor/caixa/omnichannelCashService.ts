@@ -1,0 +1,357 @@
+import { supabase } from '@/lib/supabase';
+
+const sb: any = supabase;
+
+export type ChannelGroup = 'pdv' | 'ecommerce' | 'marketplace';
+
+export interface ChannelSummaryRow {
+  channel: string;
+  label: string;
+  group: ChannelGroup;
+  ordersCount: number;
+  grossAmount: number;
+  paidAmount: number;
+  pendingAmount: number;
+  cashAmount: number;
+  pixAmount: number;
+  cardAmount: number;
+  otherAmount: number;
+}
+
+export interface PaymentSummaryRow {
+  method: string;
+  label: string;
+  count: number;
+  totalAmount: number;
+}
+
+export interface PdvDrawerSession {
+  id: string;
+  channel: string;
+  channelLabel: string;
+  status: 'open' | 'closed';
+  opened_at: string;
+  closed_at: string | null;
+  opening_amount: number;
+  expected_amount: number | null;
+  counted_amount: number | null;
+  difference: number | null;
+  close_note: string | null;
+}
+
+export interface PdvDrawerMovement {
+  id: string;
+  session_id: string;
+  channelLabel: string;
+  kind: 'sangria' | 'suprimento';
+  amount: number;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface UnifiedOrderEntry {
+  id: string;
+  order_number: string;
+  channel: string;
+  channelLabel: string;
+  group: ChannelGroup;
+  payment_method: string;
+  paymentLabel: string;
+  status: string;
+  total_amount: number;
+  created_at: string;
+}
+
+export interface OmnichannelCashSnapshot {
+  periodLabel: string;
+  totalPaid: number;
+  totalPending: number;
+  totalOrdersCount: number;
+  averageTicket: number;
+  pdvCashInDrawers: number;
+  openDrawersCount: number;
+  totalDrawerDifference: number;
+  byChannel: ChannelSummaryRow[];
+  byPayment: PaymentSummaryRow[];
+  pdvSessions: PdvDrawerSession[];
+  pdvMovements: PdvDrawerMovement[];
+  recentOrders: UnifiedOrderEntry[];
+}
+
+const KNOWN_CHANNEL_LABELS: Record<string, { label: string; group: ChannelGroup }> = {
+  pdv: { label: 'PDV Balcão', group: 'pdv' },
+  loja_fisica: { label: 'Loja Física (PDV)', group: 'pdv' },
+  yampi: { label: 'E-commerce (Yampi)', group: 'ecommerce' },
+  ecommerce: { label: 'E-commerce', group: 'ecommerce' },
+  loja_virtual: { label: 'Loja Virtual', group: 'ecommerce' },
+  site: { label: 'Site Próprio', group: 'ecommerce' },
+  mercado_livre: { label: 'Mercado Livre', group: 'marketplace' },
+  mercadolivre: { label: 'Mercado Livre', group: 'marketplace' },
+  shopee: { label: 'Shopee', group: 'marketplace' },
+  amazon: { label: 'Amazon', group: 'marketplace' },
+  tiktok: { label: 'TikTok Shop', group: 'marketplace' },
+  instagram: { label: 'Instagram Shopping', group: 'marketplace' },
+  whatsapp: { label: 'WhatsApp / Venda Direta', group: 'ecommerce' },
+};
+
+const PAYMENT_LABELS: Record<string, string> = {
+  dinheiro: 'Dinheiro',
+  cash: 'Dinheiro',
+  pix: 'PIX',
+  debito: 'Cartão de Débito',
+  debit: 'Cartão de Débito',
+  credito: 'Cartão de Crédito',
+  credit: 'Cartão de Crédito',
+  credito_parcelado: 'Crédito Parcelado',
+  boleto: 'Boleto',
+  vale: 'Vale / Voucher',
+  outro: 'Outros',
+};
+
+function classifyChannel(rawKey: string, registeredLabels: Map<string, string>): { label: string; group: ChannelGroup } {
+  const key = (rawKey || 'ecommerce').toLowerCase().trim();
+  const customLabel = registeredLabels.get(key) || registeredLabels.get(rawKey);
+  if (KNOWN_CHANNEL_LABELS[key]) {
+    return {
+      label: customLabel || KNOWN_CHANNEL_LABELS[key].label,
+      group: KNOWN_CHANNEL_LABELS[key].group,
+    };
+  }
+  if (key.includes('pdv') || key.includes('fisic') || key.includes('loja_')) {
+    return { label: customLabel || rawKey || 'PDV', group: 'pdv' };
+  }
+  if (key.includes('mercado') || key.includes('shopee') || key.includes('amazon') || key.includes('tiktok') || key.includes('magalu')) {
+    return { label: customLabel || rawKey || 'Marketplace', group: 'marketplace' };
+  }
+  return { label: customLabel || rawKey || 'E-commerce', group: 'ecommerce' };
+}
+
+function normalizePayment(raw: unknown): { key: string; label: string } {
+  const k = String(raw || 'outro').toLowerCase().trim();
+  if (k === 'cash' || k === 'dinheiro') return { key: 'dinheiro', label: 'Dinheiro' };
+  if (k.includes('pix')) return { key: 'pix', label: 'PIX' };
+  if (k.includes('deb')) return { key: 'debito', label: 'Cartão de Débito' };
+  if (k.includes('cred')) return { key: 'credito', label: 'Cartão de Crédito' };
+  if (k.includes('bol')) return { key: 'boleto', label: 'Boleto' };
+  return { key: k || 'outro', label: PAYMENT_LABELS[k] || String(raw || 'Outros') };
+}
+
+function resolvePeriodRange(period: string): { startIso: string; label: string } {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+
+  if (period === '7d') {
+    const d = new Date(startOfToday);
+    d.setDate(d.getDate() - 6);
+    return { startIso: d.toISOString(), label: 'Últimos 7 dias' };
+  }
+  if (period === '30d') {
+    const d = new Date(startOfToday);
+    d.setDate(d.getDate() - 29);
+    return { startIso: d.toISOString(), label: 'Últimos 30 dias' };
+  }
+  if (period === 'mes') {
+    const d = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
+    return { startIso: d.toISOString(), label: 'Mês atual' };
+  }
+  return { startIso: startOfToday.toISOString(), label: 'Hoje' };
+}
+
+function isOrderPaid(row: any): boolean {
+  const st = String(row.payment_status ?? row.status ?? '').toLowerCase();
+  return ['paid', 'pago', 'approved', 'aprovado', 'completed', 'concluido', 'faturado', 'delivered', 'entregue', 'shipped', 'enviado'].includes(st);
+}
+
+function isOrderCancelled(row: any): boolean {
+  const st = String(row.payment_status ?? row.status ?? '').toLowerCase();
+  return ['cancelled', 'canceled', 'cancelado', 'refunded', 'estornado', 'failed'].includes(st);
+}
+
+function extractOrderAmount(row: any): number {
+  if (typeof row.total_cents === 'number') return row.total_cents / 100;
+  const val = Number(row.total_amount ?? row.total ?? row.grand_total ?? 0);
+  return Number.isFinite(val) ? val : 0;
+}
+
+export async function loadOmnichannelCashSnapshot(params: {
+  storeId: string;
+  period: string;
+  channelFilter: string;
+  paymentFilter: string;
+}): Promise<OmnichannelCashSnapshot> {
+  const { storeId, period, channelFilter, paymentFilter } = params;
+  const { startIso, label: periodLabel } = resolvePeriodRange(period);
+
+  const [channelsRes, ordersRes, sessionsRes] = await Promise.all([
+    sb.from('gestor_channels').select('channel,label').eq('store_id', storeId),
+    sb
+      .from('orders')
+      .select('*')
+      .eq('store_id', storeId)
+      .gte('created_at', startIso)
+      .order('created_at', { ascending: false })
+      .limit(500),
+    sb
+      .from('gestor_cash_sessions')
+      .select('*')
+      .eq('store_id', storeId)
+      .order('opened_at', { ascending: false })
+      .limit(40),
+  ]);
+
+  if (ordersRes.error) throw new Error(ordersRes.error.message);
+
+  const registeredLabels = new Map<string, string>();
+  for (const ch of channelsRes.data || []) {
+    if (ch?.channel) registeredLabels.set(String(ch.channel), String(ch.label || ch.channel));
+  }
+
+  const rawSessions: any[] = sessionsRes.error ? [] : (sessionsRes.data || []);
+  const sessionIds = rawSessions.map((s) => s.id).filter(Boolean);
+
+  let rawMoves: any[] = [];
+  if (sessionIds.length > 0) {
+    const mvRes = await sb
+      .from('gestor_cash_movements')
+      .select('id,session_id,kind,amount,reason,created_at')
+      .in('session_id', sessionIds)
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (!mvRes.error && Array.isArray(mvRes.data)) {
+      rawMoves = mvRes.data;
+    }
+  }
+
+  const channelMap = new Map<string, ChannelSummaryRow>();
+  const paymentMap = new Map<string, PaymentSummaryRow>();
+  const recentOrders: UnifiedOrderEntry[] = [];
+
+  let totalPaid = 0;
+  let totalPending = 0;
+  let totalOrdersCount = 0;
+
+  for (const row of ordersRes.data || []) {
+    if (isOrderCancelled(row)) continue;
+
+    const rawChannel = String(row.channel ?? row.origin ?? row.source ?? 'ecommerce');
+    const meta = classifyChannel(rawChannel, registeredLabels);
+    const pay = normalizePayment(row.payment_method ?? row.payment_type);
+
+    if (channelFilter !== 'all' && channelFilter !== meta.group && channelFilter !== rawChannel) {
+      continue;
+    }
+    if (paymentFilter !== 'all' && paymentFilter !== pay.key) {
+      continue;
+    }
+
+    const amount = extractOrderAmount(row);
+    const paid = isOrderPaid(row);
+
+    totalOrdersCount += 1;
+    if (paid) totalPaid += amount;
+    else totalPending += amount;
+
+    const chKey = meta.label;
+    const existingCh = channelMap.get(chKey) ?? {
+      channel: rawChannel,
+      label: meta.label,
+      group: meta.group,
+      ordersCount: 0,
+      grossAmount: 0,
+      paidAmount: 0,
+      pendingAmount: 0,
+      cashAmount: 0,
+      pixAmount: 0,
+      cardAmount: 0,
+      otherAmount: 0,
+    };
+
+    existingCh.ordersCount += 1;
+    existingCh.grossAmount += amount;
+    if (paid) existingCh.paidAmount += amount;
+    else existingCh.pendingAmount += amount;
+
+    if (pay.key === 'dinheiro') existingCh.cashAmount += amount;
+    else if (pay.key === 'pix') existingCh.pixAmount += amount;
+    else if (pay.key === 'debito' || pay.key === 'credito' || pay.key === 'credito_parcelado') existingCh.cardAmount += amount;
+    else existingCh.otherAmount += amount;
+
+    channelMap.set(chKey, existingCh);
+
+    const existingPay = paymentMap.get(pay.key) ?? {
+      method: pay.key,
+      label: pay.label,
+      count: 0,
+      totalAmount: 0,
+    };
+    existingPay.count += 1;
+    if (paid) existingPay.totalAmount += amount;
+    paymentMap.set(pay.key, existingPay);
+
+    if (recentOrders.length < 100) {
+      recentOrders.push({
+        id: String(row.id),
+        order_number: String(row.order_number ?? row.code ?? String(row.id).slice(0, 8)),
+        channel: rawChannel,
+        channelLabel: meta.label,
+        group: meta.group,
+        payment_method: pay.key,
+        paymentLabel: pay.label,
+        status: paid ? 'Pago' : 'Aguardando pagamento',
+        total_amount: amount,
+        created_at: String(row.created_at),
+      });
+    }
+  }
+
+  const sessionChannelMap = new Map<string, string>();
+  const pdvSessions: PdvDrawerSession[] = rawSessions.map((s) => {
+    const chLabel = classifyChannel(String(s.channel ?? 'pdv'), registeredLabels).label;
+    sessionChannelMap.set(String(s.id), chLabel);
+    return {
+      id: String(s.id),
+      channel: String(s.channel ?? 'pdv'),
+      channelLabel: chLabel,
+      status: s.status === 'open' ? 'open' : 'closed',
+      opened_at: String(s.opened_at),
+      closed_at: s.closed_at ? String(s.closed_at) : null,
+      opening_amount: Number(s.opening_amount ?? 0),
+      expected_amount: s.expected_amount == null ? null : Number(s.expected_amount),
+      counted_amount: s.counted_amount == null ? null : Number(s.counted_amount),
+      difference: s.difference == null ? null : Number(s.difference),
+      close_note: s.close_note ? String(s.close_note) : null,
+    };
+  });
+
+  const pdvMovements: PdvDrawerMovement[] = rawMoves.map((m) => ({
+    id: String(m.id),
+    session_id: String(m.session_id),
+    channelLabel: sessionChannelMap.get(String(m.session_id)) ?? 'PDV',
+    kind: m.kind === 'sangria' ? 'sangria' : 'suprimento',
+    amount: Number(m.amount ?? 0),
+    reason: m.reason ? String(m.reason) : null,
+    created_at: String(m.created_at),
+  }));
+
+  const openSessions = pdvSessions.filter((s) => s.status === 'open');
+  const pdvCashInDrawers = openSessions.reduce((acc, s) => acc + (s.expected_amount ?? s.opening_amount), 0);
+  const totalDrawerDifference = pdvSessions
+    .filter((s) => s.status === 'closed' && s.difference !== null)
+    .reduce((acc, s) => acc + (s.difference ?? 0), 0);
+
+  return {
+    periodLabel,
+    totalPaid,
+    totalPending,
+    totalOrdersCount,
+    averageTicket: totalOrdersCount > 0 ? totalPaid / totalOrdersCount : 0,
+    pdvCashInDrawers,
+    openDrawersCount: openSessions.length,
+    totalDrawerDifference,
+    byChannel: Array.from(channelMap.values()).sort((a, b) => b.paidAmount - a.paidAmount),
+    byPayment: Array.from(paymentMap.values()).sort((a, b) => b.totalAmount - a.totalAmount),
+    pdvSessions,
+    pdvMovements,
+    recentOrders,
+  };
+}
