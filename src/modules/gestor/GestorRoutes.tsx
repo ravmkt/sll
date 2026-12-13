@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import GestorLayout from './components/GestorLayout';
+import CaixaPage from '../../pages/gestor/caixa/CaixaPage';
 import CaixaPage from '../pages/gestor/caixa/CaixaPage';
 import GestorHomePage from './pages/GestorHomePage';
 import GestorPage from './pages/GestorPage';
@@ -67,7 +68,9 @@ export default function GestorRoutes() {
         <Route path="migracao" element={<MigracaoPage />} />
         <Route path="migracao-completo" element={<MigracaoCompletaPage />} />
         <Route path="pdv" element={<PdvPage />} />
-        <Route path="controle-de-caixa" element={<CaixaPage />} />`r`n        <Route path="caixa" element={<CaixaPage />} />`r`n        `{secaoRoutes}
+        <Route path="controle-de-caixa" element={<CaixaPage />} />
+        <Route path="caixa" element={<CaixaPage />} />
+        `{secaoRoutes}
         <Route path="*" element={<Navigate to="/dashboard/modules/gestor" replace />} />
       </Route>
     </Routes>
