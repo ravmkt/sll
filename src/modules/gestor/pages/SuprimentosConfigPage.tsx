@@ -38,6 +38,8 @@ export default function SuprimentosConfigPage() {
 
   const [tab, setTab] = useState<TabKey>('insumos');
   const [loading, setLoading] = useState(true);
+  const [catalogLoaded, setCatalogLoaded] = useState(false);
+  const [loadingCatalog, setLoadingCatalog] = useState(false);
 
   const [supplies, setSupplies] = useState<SupplyItem[]>([]);
   const [registeredSuppliers, setRegisteredSuppliers] = useState<RegisteredSupplier[]>([]);
@@ -90,22 +92,19 @@ export default function SuprimentosConfigPage() {
   // Aba 4: Compras
   const [targetRestockMultiplier, setTargetRestockMultiplier] = useState('2');
 
-  const loadBase = useCallback(async () => {
-    if (!storeId) { setLoading(false); return; }
-    setLoading(true);
+  const loadCatalogAndRecipes = useCallback(async (force = false) => {
+    if (!storeId || (catalogLoaded && !force)) return;
+    setLoadingCatalog(true);
     try {
-      const [supList, regSups, prodList, recList, mtoMap] = await Promise.all([
-        listSupplies(storeId),
-        listRegisteredSuppliers(storeId).catch(() => [] as RegisteredSupplier[]),
+      const [prodList, recList, mtoMap] = await Promise.all([
         listGestorProducts(storeId),
         listAllRecipes(storeId),
         listMtoRules(storeId),
       ]);
-      setSupplies(supList);
-      setRegisteredSuppliers(regSups);
       setProducts(prodList);
       setRecipes(recList);
       setMtoRules(mtoMap);
+      setCatalogLoaded(true);
 
       setSelectedProductId((prev) => {
         if (prev && prodList.some((p) => p.id === prev)) return prev;
@@ -113,15 +112,39 @@ export default function SuprimentosConfigPage() {
         return (withRecipe || prodList[0])?.id || '';
       });
     } catch (e) {
-      showError((e as Error).message || 'Erro ao carregar suprimentos.');
+      showError((e as Error).message || 'Erro ao carregar receitas e produtos.');
     } finally {
+      setLoadingCatalog(false);
+    }
+  }, [storeId, catalogLoaded]);
+
+  const loadBase = useCallback(async () => {
+    if (!storeId) { setLoading(false); return; }
+    setLoading(true);
+    try {
+      const regSups = await listRegisteredSuppliers(storeId).catch(() => [] as RegisteredSupplier[]);
+      const supList = await listSupplies(storeId, regSups);
+      setRegisteredSuppliers(regSups);
+      setSupplies(supList);
+      setLoading(false);
+
+      // Carrega receitas e catálogo em segundo plano após liberar a tela de Insumos
+      void loadCatalogAndRecipes(true);
+    } catch (e) {
+      showError((e as Error).message || 'Erro ao carregar suprimentos.');
       setLoading(false);
     }
-  }, [storeId]);
+  }, [storeId, loadCatalogAndRecipes]);
 
   useEffect(() => {
     if (!lojaLoading) void loadBase();
   }, [lojaLoading, loadBase]);
+
+  useEffect(() => {
+    if ((tab === 'receitas' || tab === 'sob_demanda') && !catalogLoaded && !loadingCatalog) {
+      void loadCatalogAndRecipes();
+    }
+  }, [tab, catalogLoaded, loadingCatalog, loadCatalogAndRecipes]);
 
   useEffect(() => {
     if (!selectedProductId) { setVariants([]); return; }

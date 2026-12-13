@@ -146,11 +146,19 @@ export async function listRegisteredSuppliers(storeId: string): Promise<Register
     }));
 }
 
-export async function listSupplies(storeId: string): Promise<SupplyItem[]> {
+export async function listSupplies(storeId: string, preloadedSuppliers?: RegisteredSupplier[]): Promise<SupplyItem[]> {
   const [supRes, linkRes, regSupList] = await Promise.all([
-    sb.from('gestor_supplies').select('*').eq('store_id', storeId).eq('active', true).order('name'),
-    sb.from('gestor_supply_suppliers').select('*').eq('store_id', storeId),
-    listRegisteredSuppliers(storeId).catch(() => [] as RegisteredSupplier[]),
+    sb
+      .from('gestor_supplies')
+      .select('id,store_id,name,sku,category,unit,current_stock,min_stock,unit_cost,supplier_id,supplier_name,lead_time_days,notes,active,updated_at')
+      .eq('store_id', storeId)
+      .eq('active', true)
+      .order('name'),
+    sb
+      .from('gestor_supply_suppliers')
+      .select('id,supply_id,supplier_id,supplier_sku,unit_cost,lead_time_days,is_primary')
+      .eq('store_id', storeId),
+    preloadedSuppliers ? Promise.resolve(preloadedSuppliers) : listRegisteredSuppliers(storeId).catch(() => [] as RegisteredSupplier[]),
   ]);
   if (supRes.error) throw new Error(supRes.error.message);
 
@@ -278,7 +286,7 @@ export async function moveSupplyStock(
 // ---------- Fichas Técnicas (Receitas com Herança) ----------
 
 export async function listAllRecipes(storeId: string): Promise<RecipeItem[]> {
-  const { data, error } = await sb.from('gestor_product_recipes').select('*').eq('store_id', storeId);
+  const { data, error } = await sb.from('gestor_product_recipes').select('id,store_id,product_id,variant_id,supply_id,qty_required').eq('store_id', storeId);
   if (error) throw new Error(error.message);
   return ((data || []) as any[]).map((r) => ({
     ...r,
@@ -374,7 +382,7 @@ export async function removeRecipeItem(storeId: string, recipeId: string): Promi
 // ---------- Regras Sob Demanda (Make-to-Order) ----------
 
 export async function listMtoRules(storeId: string): Promise<Record<string, MtoProductRule>> {
-  const { data, error } = await sb.from('gestor_mto_products').select('*').eq('store_id', storeId);
+  const { data, error } = await sb.from('gestor_mto_products').select('store_id,product_id,enabled,auto_deduct_on_sale,safety_buffer_units').eq('store_id', storeId);
   if (error) throw new Error(error.message);
   const out: Record<string, MtoProductRule> = {};
   for (const r of (data || []) as any[]) {
