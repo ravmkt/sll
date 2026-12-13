@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowLeftRight,
   Bike,
   CheckCircle2,
   ClipboardCopy,
   Clock,
+  ExternalLink,
   Loader2,
   MessageCircle,
   PackageCheck,
@@ -16,8 +18,10 @@ import {
   ShieldOff,
   Store,
   Truck,
+  UserCheck,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllCard } from '@/components/sll/SllCard';
@@ -31,19 +35,23 @@ import {
   createReverseLogistics,
   generateReverseLabelViaIntegration,
   getActiveLogisticsIntegration,
+  listCourierSuppliers,
   listReverseLogistics,
+  listStoreReceivers,
   loadStoreCompanyAddress,
   receiveAndRestockReverse,
   searchOrdersForReverse,
 } from '../services/logisticaReversa';
 import type {
   ActiveLogisticsIntegration,
+  CourierSupplierOption,
   OrderCandidate,
   ReverseAddress,
   ReverseLogisticsRecord,
   ReverseModality,
   ReverseReasonType,
   ReverseStatus,
+  StoreMemberOption,
 } from '../services/logisticaReversa';
 
 const brl = (v: number) =>
@@ -94,7 +102,7 @@ const STATUS_META: Record<ReverseStatus, { label: string; badgeCls: string }> = 
     badgeCls: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
   },
   em_transito: {
-    label: 'Em trânsito',
+    label: 'Em trânsito / Coletando',
     badgeCls: 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]',
   },
   recebida: {
@@ -117,8 +125,23 @@ function addDaysISO(days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+function formatAddrLine(addr?: ReverseAddress): string {
+  if (!addr) return '';
+  return [
+    addr.street,
+    addr.number,
+    addr.complement,
+    addr.district,
+    addr.city && addr.state ? `${addr.city}/${addr.state}` : addr.city || addr.state,
+    addr.zip ? `CEP ${addr.zip}` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 export default function LogisticaReversaPage() {
   const { storeId, store, loading: lojaLoading } = useLoja();
+  const { user } = useAuth();
   const { can, isManager } = useGestorAccess();
 
   const canView = isManager || can('expedicao', 'ver') || can('expedicao', 'editar') || can('pedidos', 'ver');
@@ -144,6 +167,8 @@ export default function LogisticaReversaPage() {
     provider: 'manual',
     label: 'Verificando integração...',
   });
+  const [courierSuppliers, setCourierSuppliers] = useState<CourierSupplierOption[]>([]);
+  const [storeReceivers, setStoreReceivers] = useState<StoreMemberOption[]>([]);
 
   const [reasonType, setReasonType] = useState<ReverseReasonType>('troca');
   const [reasonNotes, setReasonNotes] = useState('');
@@ -153,10 +178,19 @@ export default function LogisticaReversaPage() {
   const [declaredValue, setDeclaredValue] = useState('0');
   const [ackReceipt, setAckReceipt] = useState(false);
 
-  // Campos exclusivos de Coleta no Endereço (Motoboy / Retirada própria)
+  // Coleta no Endereço (Motoboy / Empresa cadastrada ou entregador avulso)
   const [pickupDate, setPickupDate] = useState(() => addDaysISO(1));
   const [pickupWindow, setPickupWindow] = useState('Comercial (08:00 às 18:00)');
-  const [pickupDriver, setPickupDriver] = useState('Motoboy / Retirada Própria');
+  const [courierMode, setCourierMode] = useState<'supplier' | 'custom'>('supplier');
+  const [courierSupplierId, setCourierSupplierId] = useState('');
+  const [customCourierName, setCustomCourierName] = useState('');
+  const [customCourierPhone, setCustomCourierPhone] = useState('');
+
+  // Troca Presencial no Balcão (PDV)
+  const [returnedByName, setReturnedByName] = useState('');
+  const [receivedByUserId, setReceivedByUserId] = useState('');
+  const [balcaoInspectionOk, setBalcaoInspectionOk] = useState(true);
+  const [balcaoRestockNow, setBalcaoRestockNow] = useState(true);
 
   const [customerName, setCustomerName] = useState('');
   const [customerDoc, setCustomerDoc] = useState('');
@@ -180,7 +214,7 @@ export default function LogisticaReversaPage() {
   >([]);
   const [creating, setCreating] = useState(false);
 
-  // Modal de resultado imediato após gerar (mostra código automático gerado pela integração)
+  // Modal de resultado imediato após gerar (com botões WhatsApp Cliente + WhatsApp Motoboy)
   const [createdBanner, setCreatedBanner] = useState<{
     rma_code: string;
     tracking_code: string;
@@ -249,19 +283,34 @@ export default function LogisticaReversaPage() {
     setAckReceipt(false);
     setPickupDate(addDaysISO(1));
     setPickupWindow('Comercial (08:00 às 18:00)');
-    setPickupDriver('Motoboy / Retirada Própria');
+    setCourierSupplierId('');
+    setCustomCourierName('');
+    setCustomCourierPhone('');
+    setReturnedByName('');
+    setBalcaoInspectionOk(true);
+    setBalcaoRestockNow(true);
     setSelectedItems([]);
     setCreateOpen(true);
 
     setSearchingOrders(true);
     try {
-      const [orders, company, activeInt] = await Promise.all([
+      const [orders, company, activeInt, couriers, receivers] = await Promise.all([
         searchOrdersForReverse(storeId, ''),
         loadStoreCompanyAddress(storeId).catch(() => ({} as ReverseAddress)),
         getActiveLogisticsIntegration(storeId),
+        listCourierSuppliers(storeId),
+        listStoreReceivers(storeId),
       ]);
       setOrderCandidates(orders);
       setIntegration(activeInt);
+      setCourierSuppliers(couriers);
+      setStoreReceivers(receivers);
+      setCourierMode(couriers.length > 0 ? 'supplier' : 'custom');
+      if (couriers.length > 0) setCourierSupplierId(couriers[0].id);
+
+      const defaultReceiver = receivers.find((r) => r.user_id === user?.id) ?? receivers[0];
+      setReceivedByUserId(defaultReceiver?.user_id || '');
+
       setRecipientAddr({
         name: company.name || store?.name || 'Minha Loja',
         document: company.document || '',
@@ -298,6 +347,7 @@ export default function LogisticaReversaPage() {
   const pickOrder = (ord: OrderCandidate) => {
     setSelectedOrder(ord);
     setCustomerName(ord.customer_name);
+    setReturnedByName(ord.customer_name);
     setCustomerDoc(ord.customer_document);
     setCustomerEmail(ord.customer_email);
     setCustomerPhone(ord.customer_phone);
@@ -332,6 +382,22 @@ export default function LogisticaReversaPage() {
       return;
     }
 
+    const pickedSupplier = courierMode === 'supplier' ? courierSuppliers.find((s) => s.id === courierSupplierId) : undefined;
+    const resolvedCourierName =
+      modality === 'coleta'
+        ? pickedSupplier
+          ? pickedSupplier.name
+          : customCourierName.trim() || 'Motoboy / Entregador'
+        : null;
+    const resolvedCourierPhone =
+      modality === 'coleta'
+        ? pickedSupplier
+          ? pickedSupplier.phone
+          : customCourierPhone.trim()
+        : null;
+
+    const receiverObj = storeReceivers.find((r) => r.user_id === receivedByUserId);
+
     setCreating(true);
     try {
       const parsedDeclared = Number(declaredValue.replace(/./g, '').replace(',', '.')) || 0;
@@ -340,7 +406,6 @@ export default function LogisticaReversaPage() {
       let autoLabelUrl: string | null = null;
       let integrationWarning: string | undefined;
 
-      // Se for postagem reversa, gera o código automaticamente pela integração conectada
       if (modality === 'correios_reverso') {
         const gen = await generateReverseLabelViaIntegration({
           store_id: storeId,
@@ -376,7 +441,7 @@ export default function LogisticaReversaPage() {
           modality === 'balcao_pdv'
             ? 'Loja Física (PDV)'
             : modality === 'coleta'
-              ? pickupDriver
+              ? resolvedCourierName
               : 'Correios / Transportadora',
         service:
           modality === 'balcao_pdv'
@@ -391,6 +456,14 @@ export default function LogisticaReversaPage() {
         expires_at: modality === 'correios_reverso' ? addDaysISO(validDays) : null,
         pickup_date: modality === 'coleta' ? pickupDate : null,
         pickup_window: modality === 'coleta' ? pickupWindow : null,
+        courier_supplier_id: modality === 'coleta' && pickedSupplier ? pickedSupplier.id : null,
+        courier_name: resolvedCourierName,
+        courier_phone: resolvedCourierPhone,
+        returned_by_name: modality === 'balcao_pdv' ? (returnedByName.trim() || customerName.trim()) : null,
+        received_by_user_id: modality === 'balcao_pdv' ? (receiverObj?.user_id || null) : null,
+        received_by_name: modality === 'balcao_pdv' ? (receiverObj?.name || null) : null,
+        inspection_ok: modality === 'balcao_pdv' ? balcaoInspectionOk : null,
+        auto_restock_now: modality === 'balcao_pdv' ? balcaoRestockNow : false,
         declared_value: modality === 'correios_reverso' ? parsedDeclared : 0,
         acknowledgment_receipt: modality === 'correios_reverso' ? ackReceipt : false,
         customer_name: customerName,
@@ -407,6 +480,7 @@ export default function LogisticaReversaPage() {
           name: i.name,
           qty: i.qty,
           unit_price: i.unit_price,
+          condition: modality === 'balcao_pdv' && !balcaoInspectionOk ? 'defeito' : 'bom_estado',
         })),
       });
 
@@ -478,17 +552,20 @@ export default function LogisticaReversaPage() {
     }
   };
 
-  const buildCustomerInstructions = (rec: ReverseLogisticsRecord) => {
+  // Mensagem formatada para o CLIENTE
+  const buildClientMessage = (rec: ReverseLogisticsRecord) => {
     if (rec.modality === 'coleta') {
+      const carrierInfo = rec.courier_name ? `Portador/Empresa: *${rec.courier_name}*\n` : '';
       return (
-        `Olá, ${rec.customer_name}! Agendamos a retirada para ${REASON_LABELS[rec.reason_type].toLowerCase()} do pedido *#${rec.order_number}* (Protocolo *${rec.rma_code}*).\n` +
-        `Data prevista: *${fmtDate(rec.pickup_date)}* · Turno: *${rec.pickup_window || 'Comercial'}*.\n` +
-        `Por favor, deixe o produto embalado no endereço cadastrado.`
+        `Olá, ${rec.customer_name}! Agendamos a retirada referente à ${REASON_LABELS[rec.reason_type].toLowerCase()} do pedido *#${rec.order_number}* (Protocolo *${rec.rma_code}*).\n` +
+        `Data prevista: *${fmtDate(rec.pickup_date)}* · Turno: *${rec.pickup_window || 'Comercial'}*\n` +
+        carrierInfo +
+        `Por favor, deixe o produto embalado no endereço: ${formatAddrLine(rec.sender_address) || 'cadastrado no pedido'}.`
       );
     }
     if (rec.modality === 'balcao_pdv') {
       return (
-        `Olá, ${rec.customer_name}! Sua solicitação de ${REASON_LABELS[rec.reason_type].toLowerCase()} do pedido *#${rec.order_number}* foi registrada (Protocolo *${rec.rma_code}*).`
+        `Olá, ${rec.customer_name}! Sua ${REASON_LABELS[rec.reason_type].toLowerCase()} do pedido *#${rec.order_number}* foi registrada no balcão (Protocolo *${rec.rma_code}*).`
       );
     }
     const codeLine = rec.tracking_code
@@ -502,20 +579,36 @@ export default function LogisticaReversaPage() {
     );
   };
 
-  const copyInstructions = async (rec: ReverseLogisticsRecord) => {
+  // Mensagem formatada para o MOTOBOY / EMPRESA DE COLETA
+  const buildCourierMessage = (rec: ReverseLogisticsRecord) => {
+    const itemsText =
+      rec.items.length > 0
+        ? rec.items.map((it) => `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''}`).join('\n')
+        : `• ${rec.total_items} volume(s) do pedido #${rec.order_number}`;
+    return (
+      `*SOLICITAÇÃO DE COLETA — ${rec.rma_code}* (Pedido #${rec.order_number})\n` +
+      `Data: *${fmtDate(rec.pickup_date)}* · Turno: *${rec.pickup_window || 'Comercial'}*\n\n` +
+      `*Retirar com:* ${rec.customer_name}${rec.customer_phone ? ` · Tel/WhatsApp: ${rec.customer_phone}` : ''}\n` +
+      `*Endereço de coleta:* ${formatAddrLine(rec.sender_address) || 'Consultar cliente'}\n\n` +
+      `*Itens a recolher:*\n${itemsText}\n\n` +
+      `*Entregar na loja:* ${rec.recipient_address?.name || store?.name || 'Loja'} — ${formatAddrLine(rec.recipient_address) || 'Endereço da loja'}`
+    );
+  };
+
+  const openWhatsAppWith = (rawPhone: string | null | undefined, message: string) => {
+    const digits = (rawPhone || '').replace(/D/g, '');
+    const phone = digits.length >= 10 ? (digits.startsWith('55') ? digits : `55${digits}`) : '';
+    const text = encodeURIComponent(message);
+    window.open(phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const copyText = async (text: string, successMsg: string) => {
     try {
-      await navigator.clipboard.writeText(buildCustomerInstructions(rec));
-      showSuccess('Instruções copiadas para enviar ao cliente!');
+      await navigator.clipboard.writeText(text);
+      showSuccess(successMsg);
     } catch {
       showError('Não foi possível copiar.');
     }
-  };
-
-  const openWhatsApp = (rec: ReverseLogisticsRecord) => {
-    const digits = (rec.customer_phone || '').replace(/D/g, '');
-    const phone = digits.length >= 10 ? (digits.startsWith('55') ? digits : `55${digits}`) : '';
-    const text = encodeURIComponent(buildCustomerInstructions(rec));
-    window.open(phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
   };
 
   if (!canView && !lojaLoading) {
@@ -534,7 +627,7 @@ export default function LogisticaReversaPage() {
     <div className="sll-page space-y-5">
       <SllPageHeader
         title="Trocas e Devoluções"
-        subtitle="Registre trocas presenciais no balcão, coletas locais e postagens reversas de pedidos online com retorno automático ao estoque."
+        subtitle="Registre trocas presenciais no balcão, coletas locais por motoboy e postagens reversas de pedidos online com retorno automático ao estoque."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <SllButton type="button" variant="secondary" onClick={() => void reload()}>
@@ -556,7 +649,7 @@ export default function LogisticaReversaPage() {
         {[
           { key: 'all', label: 'Total no período', value: counts.all, icon: ArrowLeftRight },
           { key: 'aguardando_postagem', label: 'Aguardando postagem / coleta', value: counts.aguardando_postagem, icon: Clock },
-          { key: 'em_transito', label: 'Em trânsito', value: counts.em_transito, icon: Truck },
+          { key: 'em_transito', label: 'Em trânsito / Coletando', value: counts.em_transito, icon: Truck },
           { key: 'recebida', label: 'Recebidas (Conferir)', value: counts.recebida, icon: PackageCheck },
           { key: 'concluida', label: 'Concluídas', value: counts.concluida, icon: CheckCircle2 },
         ].map((k) => {
@@ -625,7 +718,7 @@ export default function LogisticaReversaPage() {
             <ArrowLeftRight className="mx-auto mb-3 h-9 w-9 text-slate-400" />
             <p className="font-bold text-[color:var(--sll-text)]">Nenhuma troca ou devolução encontrada</p>
             <p className="mx-auto mt-1 max-w-md text-xs text-[color:var(--sll-muted)]">
-              Clique em <strong>Nova troca / devolução</strong> para registrar uma troca no balcão, agendar coleta local ou gerar uma postagem reversa.
+              Clique em <strong>Nova troca / devolução</strong> para registrar uma troca no balcão, agendar coleta por motoboy ou gerar uma postagem reversa.
             </p>
           </div>
         ) : (
@@ -636,7 +729,7 @@ export default function LogisticaReversaPage() {
                   <th className="py-2.5 pr-3 font-medium">Protocolo / Pedido</th>
                   <th className="px-2 py-2.5 font-medium">Cliente</th>
                   <th className="px-2 py-2.5 font-medium">Motivo & Modalidade</th>
-                  <th className="px-2 py-2.5 font-medium">Postagem / Agendamento</th>
+                  <th className="px-2 py-2.5 font-medium">Postagem / Coleta / Balcão</th>
                   <th className="px-2 py-2.5 text-right font-medium">Itens / Valor</th>
                   <th className="px-2 py-2.5 font-medium">Situação</th>
                   <th className="py-2.5 pl-2 text-right font-medium">Ações</th>
@@ -667,15 +760,20 @@ export default function LogisticaReversaPage() {
                           {r.modality === 'balcao_pdv'
                             ? 'Troca Presencial no Balcão'
                             : r.modality === 'coleta'
-                              ? `Coleta local (${r.carrier})`
+                              ? `Coleta · ${r.courier_name || r.carrier}`
                               : `${r.carrier} · ${r.service}`}
                         </p>
                       </td>
                       <td className="px-2 py-3">
                         {r.modality === 'balcao_pdv' ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-[color:var(--sll-muted)]">
-                            <Store className="h-3.5 w-3.5" /> Presencial no balcão
-                          </span>
+                          <div className="text-xs">
+                            <p className="font-semibold text-[color:var(--sll-text)]">
+                              Devolvido por: {r.returned_by_name || r.customer_name}
+                            </p>
+                            {r.received_by_name && (
+                              <p className="text-[11px] text-[color:var(--sll-muted)]">Recebido por: {r.received_by_name}</p>
+                            )}
+                          </div>
                         ) : r.modality === 'coleta' ? (
                           <div className="text-xs">
                             <p className="font-semibold text-[color:var(--sll-text)]">
@@ -712,20 +810,22 @@ export default function LogisticaReversaPage() {
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            title="Copiar instruções"
-                            onClick={() => void copyInstructions(r)}
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-b-brand)]"
-                          >
-                            <ClipboardCopy className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            title="Enviar via WhatsApp"
-                            onClick={() => openWhatsApp(r)}
+                            title="WhatsApp do cliente"
+                            onClick={() => openWhatsAppWith(r.customer_phone, buildClientMessage(r))}
                             className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-500/10"
                           >
                             <MessageCircle className="h-4 w-4" />
                           </button>
+                          {r.modality === 'coleta' && (
+                            <button
+                              type="button"
+                              title="WhatsApp do motoboy / portador"
+                              onClick={() => openWhatsAppWith(r.courier_phone, buildCourierMessage(r))}
+                              className="rounded-lg p-1.5 text-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]"
+                            >
+                              <Bike className="h-4 w-4" />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openDetailModal(r)}
@@ -748,7 +848,7 @@ export default function LogisticaReversaPage() {
       <SllModal
         open={createOpen}
         onOpenChange={(o) => { if (!o && !creating) setCreateOpen(false); }}
-        title={step === 1 ? 'Nova Troca / Devolução — 1. Pedido e Produtos' : 'Nova Troca / Devolução — 2. Modalidade e Endereços'}
+        title={step === 1 ? 'Nova Troca / Devolução — 1. Pedido e Produtos' : 'Nova Troca / Devolução — 2. Modalidade e Conferência'}
         size="lg"
         footer={
           step === 1 ? (
@@ -973,15 +1073,24 @@ export default function LogisticaReversaPage() {
               </div>
             )}
 
-            {/* 2) COLETA NO ENDEREÇO: motoboy / retirada própria (sem PAC Reverso e sem código dos Correios) */}
+            {/* 2) COLETA NO ENDEREÇO: motoboy / empresa cadastrada em Fornecedores ou avulso + turnos (incluindo Noite) */}
             {modality === 'coleta' && (
               <div className="space-y-3 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)]/40 p-3.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[color:var(--sll-text)]">
-                  <Bike className="h-4 w-4 text-[color:var(--sll-b-brand)]" />
-                  <span>Retirada no endereço do cliente (motoboy ou equipe própria — sem postagem Correios)</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[color:var(--sll-text)]">
+                    <Bike className="h-4 w-4 text-[color:var(--sll-b-brand)]" />
+                    Coleta no endereço do cliente (sem PAC Reverso — você confirma o recebimento quando o portador voltar)
+                  </span>
+                  <Link
+                    to="/dashboard/modules/gestor/fornecedores"
+                    target="_blank"
+                    className="inline-flex items-center gap-1 font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+                  >
+                    Cadastrar empresa de motoboy <ExternalLink className="h-3 w-3" />
+                  </Link>
                 </div>
 
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid gap-3 sm:grid-cols-2">
                   <SllField label="Data prevista da coleta">
                     <input
                       type="date"
@@ -991,33 +1100,141 @@ export default function LogisticaReversaPage() {
                     />
                   </SllField>
 
-                  <SllField label="Turno / Janela">
+                  <SllField label="Turno / Janela da coleta">
                     <select className={sllFieldCls} value={pickupWindow} onChange={(e) => setPickupWindow(e.target.value)}>
                       <option value="Manhã (08:00 às 12:00)">Manhã (08:00 às 12:00)</option>
                       <option value="Tarde (13:00 às 18:00)">Tarde (13:00 às 18:00)</option>
+                      <option value="Noite (18:00 às 00:00)">Noite (18:00 às 00:00)</option>
                       <option value="Comercial (08:00 às 18:00)">Comercial (08:00 às 18:00)</option>
                     </select>
                   </SllField>
+                </div>
 
-                  <SllField label="Portador / Responsável">
-                    <input
-                      className={sllFieldCls}
-                      placeholder="Ex.: Motoboy da loja"
-                      value={pickupDriver}
-                      onChange={(e) => setPickupDriver(e.target.value)}
-                    />
-                  </SllField>
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCourierMode('supplier')}
+                      className={cn(
+                        'cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                        courierMode === 'supplier'
+                          ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+                          : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)]'
+                      )}
+                    >
+                      Empresa cadastrada (Fornecedores)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCourierMode('custom')}
+                      className={cn(
+                        'cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                        courierMode === 'custom'
+                          ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+                          : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)]'
+                      )}
+                    >
+                      Informar entregador avulso
+                    </button>
+                  </div>
+
+                  {courierMode === 'supplier' ? (
+                    <SllField label="Empresa de motoboy / transportadora cadastrada">
+                      <select
+                        className={sllFieldCls}
+                        value={courierSupplierId}
+                        onChange={(e) => setCourierSupplierId(e.target.value)}
+                      >
+                        <option value="">
+                          {courierSuppliers.length === 0
+                            ? 'Nenhuma empresa cadastrada ainda (use "Informar entregador avulso" ou cadastre em Fornecedores)'
+                            : 'Selecione a empresa de motoboy...'}
+                        </option>
+                        {courierSuppliers.map((sup) => (
+                          <option key={sup.id} value={sup.id}>
+                            {sup.name} {sup.phone ? `— WhatsApp: ${sup.phone}` : ''}
+                          </option>
+                        ))}
+                      </select>
+                    </SllField>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <SllField label="Nome do motoboy / entregador">
+                        <input
+                          className={sllFieldCls}
+                          placeholder="Ex.: Carlos Motoboy"
+                          value={customCourierName}
+                          onChange={(e) => setCustomCourierName(e.target.value)}
+                        />
+                      </SllField>
+                      <SllField label="WhatsApp do motoboy (para enviar a coleta)">
+                        <input
+                          className={sllFieldCls}
+                          placeholder="Ex.: 45999999999"
+                          value={customCourierPhone}
+                          onChange={(e) => setCustomCourierPhone(e.target.value)}
+                        />
+                      </SllField>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* 3) TROCA PRESENCIAL NO BALCÃO (PDV) */}
+            {/* 3) TROCA PRESENCIAL NO BALCÃO (PDV): quem trouxe, vendedor que recebeu e conferência OK */}
             {modality === 'balcao_pdv' && (
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300">
-                <Store className="h-4 w-4 shrink-0" />
-                <span>
-                  Devolução presencial no balcão da loja: não gera frete e já entra como <strong>Recebida</strong> para conferência e retorno ao estoque.
-                </span>
+              <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-900 dark:text-emerald-300">
+                  <Store className="h-4 w-4 shrink-0" />
+                  <span>Troca / Devolução Presencial no Balcão (PDV)</span>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <SllField label="Quem trouxe / devolveu no balcão *">
+                    <input
+                      className={sllFieldCls}
+                      placeholder="Nome de quem entregou na loja"
+                      value={returnedByName}
+                      onChange={(e) => setReturnedByName(e.target.value)}
+                    />
+                  </SllField>
+
+                  <SllField label="Vendedor / Atendente que recebeu *">
+                    <select
+                      className={sllFieldCls}
+                      value={receivedByUserId}
+                      onChange={(e) => setReceivedByUserId(e.target.value)}
+                    >
+                      {storeReceivers.map((m) => (
+                        <option key={m.user_id} value={m.user_id}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </SllField>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
+                  <label className="flex cursor-pointer items-center gap-2 font-semibold text-[color:var(--sll-text)]">
+                    <input
+                      type="checkbox"
+                      checked={balcaoInspectionOk}
+                      onChange={(e) => setBalcaoInspectionOk(e.target.checked)}
+                      className="h-4 w-4 accent-[color:var(--sll-b-brand)]"
+                    />
+                    <span>Mercadoria conferida e OK (sem avarias/defeitos)</span>
+                  </label>
+
+                  <label className="flex cursor-pointer items-center gap-2 font-semibold text-[color:var(--sll-text)]">
+                    <input
+                      type="checkbox"
+                      checked={balcaoRestockNow}
+                      onChange={(e) => setBalcaoRestockNow(e.target.checked)}
+                      className="h-4 w-4 accent-[color:var(--sll-b-brand)]"
+                    />
+                    <span>Concluir agora e voltar itens OK ao estoque</span>
+                  </label>
+                </div>
               </div>
             )}
 
@@ -1034,7 +1251,7 @@ export default function LogisticaReversaPage() {
                   </div>
                   <input className={sllFieldCls} placeholder="E-mail" value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} />
                   <p className="text-[11px] text-[color:var(--sll-muted)]">
-                    {[senderAddr.street, senderAddr.number, senderAddr.district, senderAddr.city && senderAddr.state ? `${senderAddr.city}/${senderAddr.state}` : '', senderAddr.zip].filter(Boolean).join(', ') || 'Endereço do pedido original'}
+                    {formatAddrLine(senderAddr) || 'Endereço do pedido original'}
                   </p>
                 </div>
               </div>
@@ -1080,7 +1297,7 @@ export default function LogisticaReversaPage() {
         )}
       </SllModal>
 
-      {/* ==================== MODAL DE CONFIRMAÇÃO IMEDIATA (CÓDIGO GERADO AUTOMATICAMENTE) ==================== */}
+      {/* ==================== MODAL DE CONFIRMAÇÃO IMEDIATA (WHATSAPP CLIENTE + WHATSAPP MOTOBOY) ==================== */}
       {createdBanner && (
         <SllModal
           open
@@ -1114,21 +1331,45 @@ export default function LogisticaReversaPage() {
             </div>
 
             {createdBanner.record && (
-              <div className="flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void copyInstructions(createdBanner.record!)}
-                  className={sllBtnGhost}
-                >
-                  <ClipboardCopy className="mr-1.5 h-4 w-4" /> Copiar instruções
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openWhatsApp(createdBanner.record!)}
-                  className={sllBtnPrimary}
-                >
-                  <MessageCircle className="mr-1.5 h-4 w-4" /> Enviar no WhatsApp
-                </button>
+              <div className="space-y-2">
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openWhatsAppWith(createdBanner.record!.customer_phone, buildClientMessage(createdBanner.record!))}
+                    className={sllBtnPrimary}
+                  >
+                    <MessageCircle className="mr-1.5 h-4 w-4" /> WhatsApp do Cliente
+                  </button>
+
+                  {createdBanner.record.modality === 'coleta' && (
+                    <button
+                      type="button"
+                      onClick={() => openWhatsAppWith(createdBanner.record!.courier_phone, buildCourierMessage(createdBanner.record!))}
+                      className={sllBtnPrimary}
+                    >
+                      <Bike className="mr-1.5 h-4 w-4" /> WhatsApp do Motoboy
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void copyText(buildClientMessage(createdBanner.record!), 'Mensagem para o cliente copiada!')}
+                    className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                  >
+                    <ClipboardCopy className="mr-1 h-3.5 w-3.5" /> Copiar texto cliente
+                  </button>
+                  {createdBanner.record.modality === 'coleta' && (
+                    <button
+                      type="button"
+                      onClick={() => void copyText(buildCourierMessage(createdBanner.record!), 'Dados da coleta para o motoboy copiados!')}
+                      className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                    >
+                      <ClipboardCopy className="mr-1 h-3.5 w-3.5" /> Copiar texto motoboy
+                    </button>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1155,14 +1396,31 @@ export default function LogisticaReversaPage() {
                 <p className="text-xs text-[color:var(--sll-muted)]">
                   {REASON_LABELS[detail.reason_type]} · {detail.carrier} ({detail.service})
                 </p>
+                {detail.modality === 'balcao_pdv' && (
+                  <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[color:var(--sll-text)]">
+                    <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                    Trouxe: <strong>{detail.returned_by_name || detail.customer_name}</strong> · Recebeu:{' '}
+                    <strong>{detail.received_by_name || 'Loja'}</strong>
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => void copyInstructions(detail)} className={sllBtnGhost + ' !py-1.5 !text-xs'}>
-                  <ClipboardCopy className="mr-1 h-3.5 w-3.5" /> Copiar instruções
+                <button
+                  type="button"
+                  onClick={() => openWhatsAppWith(detail.customer_phone, buildClientMessage(detail))}
+                  className={sllBtnPrimary + ' !py-1.5 !text-xs'}
+                >
+                  <MessageCircle className="mr-1 h-3.5 w-3.5" /> WhatsApp Cliente
                 </button>
-                <button type="button" onClick={() => openWhatsApp(detail)} className={sllBtnPrimary + ' !py-1.5 !text-xs'}>
-                  <MessageCircle className="mr-1 h-3.5 w-3.5" /> Enviar no WhatsApp
-                </button>
+                {detail.modality === 'coleta' && (
+                  <button
+                    type="button"
+                    onClick={() => openWhatsAppWith(detail.courier_phone, buildCourierMessage(detail))}
+                    className={sllBtnPrimary + ' !py-1.5 !text-xs'}
+                  >
+                    <Bike className="mr-1 h-3.5 w-3.5" /> WhatsApp Motoboy
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1204,7 +1462,7 @@ export default function LogisticaReversaPage() {
                     onClick={() => void handleUpdateStage('em_transito')}
                     className={sllBtnGhost + ' !py-1.5 !text-xs'}
                   >
-                    {detail.modality === 'coleta' ? 'Portador saiu para coleta' : 'Marcar Em trânsito'}
+                    {detail.modality === 'coleta' ? 'Motoboy saiu para coleta' : 'Marcar Em trânsito'}
                   </button>
                   <button
                     type="button"
@@ -1212,7 +1470,7 @@ export default function LogisticaReversaPage() {
                     onClick={() => void handleUpdateStage('recebida')}
                     className={sllBtnGhost + ' !py-1.5 !text-xs'}
                   >
-                    Marcar Recebida na loja
+                    {detail.modality === 'coleta' ? 'Coleta chegou na loja (Conferir)' : 'Marcar Recebida na loja'}
                   </button>
                   <button
                     type="button"
@@ -1229,11 +1487,11 @@ export default function LogisticaReversaPage() {
             <div className="space-y-2 rounded-xl border border-[color:var(--sll-border)] p-3.5">
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold uppercase tracking-wider text-[color:var(--sll-muted)]">
-                  Itens da Troca / Devolução & Retorno ao Estoque
+                  Conferência dos Itens (Tudo OK?) & Retorno ao Estoque
                 </p>
                 {detail.restocked_at && (
                   <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                    Processado em {fmtDt(detail.restocked_at)}
+                    Conferido em {fmtDt(detail.restocked_at)}
                   </span>
                 )}
               </div>
@@ -1260,14 +1518,14 @@ export default function LogisticaReversaPage() {
                             );
                           }}
                         >
-                          <option value="bom_estado">Bom estado (Volta ao estoque)</option>
+                          <option value="bom_estado">Entrega OK (Volta ao estoque)</option>
                           <option value="defeito">Com defeito (Não volta)</option>
                           <option value="avariado">Avariado (Não volta)</option>
                         </select>
                       </div>
                     ) : (
                       <span className="text-xs text-[color:var(--sll-muted)]">
-                        {it.condition === 'bom_estado' ? 'Bom estado (Estornado)' : it.condition}
+                        {it.condition === 'bom_estado' ? 'Entrega OK (Estornado)' : it.condition}
                       </span>
                     )}
                   </div>
@@ -1283,7 +1541,7 @@ export default function LogisticaReversaPage() {
                     className={sllBtnPrimary}
                   >
                     {busyAction ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <RotateCcw className="mr-1.5 h-4 w-4" />}
-                    Confirmar Recebimento & Retornar Itens ao Estoque
+                    Confirmar Recebimento & Retornar Itens OK ao Estoque
                   </button>
                 </div>
               )}

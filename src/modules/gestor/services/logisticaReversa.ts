@@ -20,7 +20,6 @@ export type ReverseReasonType =
 
 export type ReverseModality =
   | 'correios_reverso'
-  | 'transportadora'
   | 'balcao_pdv'
   | 'coleta';
 
@@ -80,6 +79,13 @@ export interface ReverseLogisticsRecord {
   expires_at: string | null;
   pickup_date: string | null;
   pickup_window: string | null;
+  courier_supplier_id: string | null;
+  courier_name: string | null;
+  courier_phone: string | null;
+  returned_by_name: string | null;
+  received_by_user_id: string | null;
+  received_by_name: string | null;
+  inspection_ok: boolean | null;
   declared_value: number;
   acknowledgment_receipt: boolean;
   status: ReverseStatus;
@@ -123,6 +129,52 @@ export interface ActiveLogisticsIntegration {
   connected: boolean;
   provider: string;
   label: string;
+}
+
+export interface CourierSupplierOption {
+  id: string;
+  name: string;
+  phone: string;
+  contact_name: string;
+}
+
+export interface StoreMemberOption {
+  user_id: string;
+  name: string;
+  role: string;
+}
+
+export async function listCourierSuppliers(storeId: string): Promise<CourierSupplierOption[]> {
+  const { data, error } = await sb.rpc('gestor_suppliers', { p_store: storeId });
+  if (error) return [];
+  return ((data || []) as any[])
+    .filter((s) => s.active !== false)
+    .map((s) => ({
+      id: String(s.id),
+      name: String(s.name),
+      phone: String(s.phone ?? ''),
+      contact_name: String(s.contact_name ?? ''),
+    }));
+}
+
+export async function listStoreReceivers(storeId: string): Promise<StoreMemberOption[]> {
+  const [membersRes, storeRes] = await Promise.all([
+    sb.from('store_members').select('user_id,display_name,email,role,active').eq('store_id', storeId).eq('active', true),
+    sb.from('stores').select('owner_user_id,name').eq('id', storeId).maybeSingle(),
+  ]);
+  const list: StoreMemberOption[] = ((membersRes.data || []) as any[]).map((m) => ({
+    user_id: String(m.user_id),
+    name: String(m.display_name || m.email || 'Colaborador'),
+    role: String(m.role || 'vendedor'),
+  }));
+  if (storeRes.data?.owner_user_id && !list.some((x) => x.user_id === storeRes.data.owner_user_id)) {
+    list.unshift({
+      user_id: String(storeRes.data.owner_user_id),
+      name: 'Proprietário / Administrador',
+      role: 'owner',
+    });
+  }
+  return list;
 }
 
 export async function getActiveLogisticsIntegration(storeId: string): Promise<ActiveLogisticsIntegration> {
