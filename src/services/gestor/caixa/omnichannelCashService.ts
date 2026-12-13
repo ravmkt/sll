@@ -58,6 +58,7 @@ export interface UnifiedOrderEntry {
   payment_method: string;
   paymentLabel: string;
   status: string;
+  isPaid: boolean;
   total_amount: number;
   created_at: string;
 }
@@ -85,11 +86,14 @@ const KNOWN_CHANNEL_LABELS: Record<string, { label: string; group: ChannelGroup 
   ecommerce: { label: 'E-commerce', group: 'ecommerce' },
   loja_virtual: { label: 'Loja Virtual', group: 'ecommerce' },
   site: { label: 'Site Próprio', group: 'ecommerce' },
+  web: { label: 'E-commerce', group: 'ecommerce' },
+  online: { label: 'E-commerce', group: 'ecommerce' },
   mercado_livre: { label: 'Mercado Livre', group: 'marketplace' },
   mercadolivre: { label: 'Mercado Livre', group: 'marketplace' },
   shopee: { label: 'Shopee', group: 'marketplace' },
   amazon: { label: 'Amazon', group: 'marketplace' },
   tiktok: { label: 'TikTok Shop', group: 'marketplace' },
+  tiktok_shop: { label: 'TikTok Shop', group: 'marketplace' },
   instagram: { label: 'Instagram Shopping', group: 'marketplace' },
   whatsapp: { label: 'WhatsApp / Venda Direta', group: 'ecommerce' },
 };
@@ -131,12 +135,22 @@ function normalizePayment(raw: unknown): { key: string; label: string } {
   if (k === 'cash' || k === 'dinheiro') return { key: 'dinheiro', label: 'Dinheiro' };
   if (k.includes('pix')) return { key: 'pix', label: 'PIX' };
   if (k.includes('deb')) return { key: 'debito', label: 'Cartão de Débito' };
-  if (k.includes('cred')) return { key: 'credito', label: 'Cartão de Crédito' };
+  if (k.includes('cred') || k.includes('card') || k.includes('cartao')) return { key: 'credito', label: 'Cartão de Crédito' };
   if (k.includes('bol')) return { key: 'boleto', label: 'Boleto' };
   return { key: k || 'outro', label: PAYMENT_LABELS[k] || String(raw || 'Outros') };
 }
 
-function resolvePeriodRange(period: string): { startIso: string; label: string } {
+function resolvePeriodRange(period: string, startDate?: string, endDate?: string): { startIso: string; endIso?: string; label: string } {
+  if (period === 'personalizado' && startDate) {
+    const start = new Date(`${startDate}T00:00:00-03:00`);
+    const end = endDate ? new Date(`${endDate}T23:59:59-03:00`) : new Date();
+    return {
+      startIso: Number.isNaN(start.getTime()) ? new Date(0).toISOString() : start.toISOString(),
+      endIso: Number.isNaN(end.getTime()) ? undefined : end.toISOString(),
+      label: `${startDate} até ${endDate || 'hoje'}`,
+    };
+  }
+
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
 
@@ -158,45 +172,65 @@ function resolvePeriodRange(period: string): { startIso: string; label: string }
 }
 
 function isOrderPaid(row: any): boolean {
-  const st = String(row.payment_status ?? row.status ?? '').toLowerCase();
-  return ['paid', 'pago', 'approved', 'aprovado', 'completed', 'concluido', 'faturado', 'delivered', 'entregue', 'shipped', 'enviado'].includes(st);
+  const candidates = [row.payment_status, row.financial_status, row.status]
+    .filter(Boolean)
+    .map((v) => String(v).toLowerCase().trim());
+
+  const paidTokens = [
+    'paid', 'pago', 'approved', 'aprovado', 'authorized', 'autorizado',
+    'completed', 'concluido', 'concluído', 'faturado', 'invoiced',
+    'delivered', 'entregue', 'shipped', 'enviado', 'ready_to_ship', 'separacao', 'separado',
+  ];
+  return candidates.some((st) => paidTokens.includes(st));
 }
 
 function isOrderCancelled(row: any): boolean {
-  const st = String(row.payment_status ?? row.status ?? '').toLowerCase();
-  return ['cancelled', 'canceled', 'cancelado', 'refunded', 'estornado', 'failed'].includes(st);
+  const candidates = [row.payment_status, row.financial_status, row.status]
+    .filter(Boolean)
+    .map((v) => String(v).toLowerCase().trim());
+
+  const cancelTokens = ['cancelled', 'canceled', 'cancelado', 'refunded', 'estornado', 'failed', 'voided'];
+  return candidates.some((st) => cancelTokens.includes(st));
 }
 
 function extractOrderAmount(row: any): number {
-  if (typeof row.total_cents === 'number') return row.total_cents / 100;
-  const val = Number(row.total_amount ?? row.total ?? row.grand_total ?? 0);
+  if (typeof row.total_cents === 'number' && row.total_cents > 0) return row.total_cents / 100;
+  const val = Number(row.total_amount ?? row.total ?? row.grand_total ?? row.amount ?? 0);
   return Number.isFinite(val) ? val : 0;
 }
 
 export async function loadOmnichannelCashSnapshot(params: {
   storeId: string;
   period: string;
+  startDate?: string;
+  endDate?: string;
   channelFilter: string;
   paymentFilter: string;
 }): Promise<OmnichannelCashSnapshot> {
-  const { storeId, period, channelFilter, paymentFilter } = params;
-  const { startIso, label: periodLabel } = resolvePeriodRange(period);
+  const { storeId, period, startDate, endDate, channelFilter, paymentFilter } = params;
+  const { startIso, endIso, label: periodLabel } = resolvePeriodRange(period, startDate, endDate);
+
+  let ordersQuery = sb
+    .from('orders')
+    .select('*')
+    .eq('store_id', storeId)
+    .gte('created_at', startIso)
+    .order('created_at', { ascending: false })
+    .limit(1000);
+
+  if (endIso) {
+    ordersQuery = ordersQuery.lte('created_at', endIso);
+  }
 
   const [channelsRes, ordersRes, sessionsRes] = await Promise.all([
     sb.from('gestor_channels').select('channel,label').eq('store_id', storeId),
-    sb
-      .from('orders')
-      .select('*')
-      .eq('store_id', storeId)
-      .gte('created_at', startIso)
-      .order('created_at', { ascending: false })
-      .limit(500),
+    ordersQuery,
     sb
       .from('gestor_cash_sessions')
       .select('*')
       .eq('store_id', storeId)
       .order('opened_at', { ascending: false })
-      .limit(40),
+      .limit(50),
   ]);
 
   if (ordersRes.error) throw new Error(ordersRes.error.message);
@@ -216,7 +250,7 @@ export async function loadOmnichannelCashSnapshot(params: {
       .select('id,session_id,kind,amount,reason,created_at')
       .in('session_id', sessionIds)
       .order('created_at', { ascending: false })
-      .limit(100);
+      .limit(150);
     if (!mvRes.error && Array.isArray(mvRes.data)) {
       rawMoves = mvRes.data;
     }
@@ -233,9 +267,9 @@ export async function loadOmnichannelCashSnapshot(params: {
   for (const row of ordersRes.data || []) {
     if (isOrderCancelled(row)) continue;
 
-    const rawChannel = String(row.channel ?? row.origin ?? row.source ?? 'ecommerce');
+    const rawChannel = String(row.channel ?? row.origin ?? row.source ?? row.platform ?? 'ecommerce');
     const meta = classifyChannel(rawChannel, registeredLabels);
-    const pay = normalizePayment(row.payment_method ?? row.payment_type);
+    const pay = normalizePayment(row.payment_method ?? row.payment_type ?? row.gateway);
 
     if (channelFilter !== 'all' && channelFilter !== meta.group && channelFilter !== rawChannel) {
       continue;
@@ -271,10 +305,12 @@ export async function loadOmnichannelCashSnapshot(params: {
     if (paid) existingCh.paidAmount += amount;
     else existingCh.pendingAmount += amount;
 
-    if (pay.key === 'dinheiro') existingCh.cashAmount += amount;
-    else if (pay.key === 'pix') existingCh.pixAmount += amount;
-    else if (pay.key === 'debito' || pay.key === 'credito' || pay.key === 'credito_parcelado') existingCh.cardAmount += amount;
-    else existingCh.otherAmount += amount;
+    if (paid) {
+      if (pay.key === 'dinheiro') existingCh.cashAmount += amount;
+      else if (pay.key === 'pix') existingCh.pixAmount += amount;
+      else if (pay.key === 'debito' || pay.key === 'credito' || pay.key === 'credito_parcelado') existingCh.cardAmount += amount;
+      else existingCh.otherAmount += amount;
+    }
 
     channelMap.set(chKey, existingCh);
 
@@ -288,16 +324,17 @@ export async function loadOmnichannelCashSnapshot(params: {
     if (paid) existingPay.totalAmount += amount;
     paymentMap.set(pay.key, existingPay);
 
-    if (recentOrders.length < 100) {
+    if (recentOrders.length < 150) {
       recentOrders.push({
         id: String(row.id),
-        order_number: String(row.order_number ?? row.code ?? String(row.id).slice(0, 8)),
+        order_number: String(row.order_number ?? row.code ?? row.number ?? String(row.id).slice(0, 8)),
         channel: rawChannel,
         channelLabel: meta.label,
         group: meta.group,
         payment_method: pay.key,
         paymentLabel: pay.label,
-        status: paid ? 'Pago' : 'Aguardando pagamento',
+        status: paid ? 'Pago' : String(row.status ?? 'Aguardando pagamento'),
+        isPaid: paid,
         total_amount: amount,
         created_at: String(row.created_at),
       });

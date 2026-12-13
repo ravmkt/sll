@@ -46,6 +46,15 @@ const formatDateTime = (iso: string | null) => {
   }).format(d);
 };
 
+function todaySP(): string {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
 function GroupBadge({ group }: { group: ChannelGroup }) {
   if (group === 'pdv') {
     return (
@@ -76,6 +85,8 @@ export default function CaixaPage() {
   const storeId = ctxStoreId ?? store?.id ?? null;
   const activeTab = (searchParams.get('aba') as TabKey) || 'visao-geral';
   const period = searchParams.get('periodo') || 'hoje';
+  const startDate = searchParams.get('de') || todaySP();
+  const endDate = searchParams.get('ate') || todaySP();
   const channelFilter = searchParams.get('canal') || 'all';
   const paymentFilter = searchParams.get('forma') || 'all';
 
@@ -97,6 +108,21 @@ export default function CaixaPage() {
     });
   };
 
+  const handlePeriodChange = (nextPeriod: string) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('periodo', nextPeriod);
+      if (nextPeriod === 'personalizado') {
+        if (!next.get('de')) next.set('de', todaySP());
+        if (!next.get('ate')) next.set('ate', todaySP());
+      } else {
+        next.delete('de');
+        next.delete('ate');
+      }
+      return next;
+    });
+  };
+
   const refresh = useCallback(async () => {
     if (!storeId) return;
     setLoading(true);
@@ -105,6 +131,8 @@ export default function CaixaPage() {
       const data = await loadOmnichannelCashSnapshot({
         storeId,
         period,
+        startDate: period === 'personalizado' ? startDate : undefined,
+        endDate: period === 'personalizado' ? endDate : undefined,
         channelFilter,
         paymentFilter,
       });
@@ -114,7 +142,7 @@ export default function CaixaPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId, period, channelFilter, paymentFilter]);
+  }, [storeId, period, startDate, endDate, channelFilter, paymentFilter]);
 
   useEffect(() => {
     void refresh();
@@ -185,14 +213,38 @@ export default function CaixaPage() {
           <select
             aria-label="Período"
             value={period}
-            onChange={(e) => updateParam('periodo', e.target.value)}
+            onChange={(e) => handlePeriodChange(e.target.value)}
             className="min-h-[42px] rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-3 text-sm text-[color:var(--sll-text)]"
           >
             <option value="hoje">Hoje</option>
             <option value="7d">Últimos 7 dias</option>
             <option value="30d">Últimos 30 dias</option>
             <option value="mes">Mês atual</option>
+            <option value="personalizado">Data específica...</option>
           </select>
+
+          {period === 'personalizado' && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <label className="inline-flex items-center gap-1 text-xs text-[color:var(--sll-muted)]">
+                De
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => updateParam('de', e.target.value)}
+                  className="min-h-[42px] rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-2.5 text-sm text-[color:var(--sll-text)]"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 text-xs text-[color:var(--sll-muted)]">
+                Até
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => updateParam('ate', e.target.value)}
+                  className="min-h-[42px] rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-2.5 text-sm text-[color:var(--sll-text)]"
+                />
+              </label>
+            </div>
+          )}
 
           <select
             aria-label="Canal de venda"
@@ -454,7 +506,7 @@ export default function CaixaPage() {
         </div>
       )}
 
-      {/* ABA 2: POR CANAL (PDV, E-COMMERCE E MARKETPLACES) */}
+      {/* ABA 2: POR CANAL */}
       {activeTab === 'canais' && (
         <SllCard>
           <h2 className="sll-section-title mb-3">Detalhamento financeiro por canal e meio de pagamento</h2>
@@ -500,7 +552,7 @@ export default function CaixaPage() {
         </SllCard>
       )}
 
-      {/* ABA 3: CAIXAS DOS PDVs (ABERTURAS E FECHAMENTOS FEITOS PELOS VENDEDORES) */}
+      {/* ABA 3: CAIXAS DOS PDVs */}
       {activeTab === 'caixas-pdv' && (
         <SllCard>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
