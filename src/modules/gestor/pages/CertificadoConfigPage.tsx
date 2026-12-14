@@ -518,7 +518,14 @@ export default function CertificadoConfigPage() {
 
           {/* Formulário de Upload / Instalação */}
           {updatingForm && (
-            <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (canEdit && !saving) void handleSaveCert();
+              }}
+              className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm"
+            >
+              <input type="text" name="username" autoComplete="username" value={certCnpj} readOnly className="hidden" aria-hidden="true" />
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-800 dark:text-white">
                   {cert ? 'Substituir certificado digital' : 'Instalar certificado digital'}
@@ -567,6 +574,7 @@ export default function CertificadoConfigPage() {
                     <div className="relative">
                       <input
                         type={showPwd ? 'text' : 'password'}
+                        autoComplete="new-password"
                         className={sllFieldCls + ' pr-10'}
                         placeholder="Digite a senha do arquivo .pfx"
                         value={password}
@@ -624,12 +632,12 @@ export default function CertificadoConfigPage() {
 
               {canEdit && (
                 <div className="flex justify-end gap-2 pt-1">
-                  <button type="button" disabled={saving} onClick={() => void handleSaveCert()} className={sllBtnPrimary}>
+                  <button type="submit" disabled={saving} className={sllBtnPrimary}>
                     {saving ? <Loader2 size={15} className="animate-spin" /> : <Lock size={15} />} Salvar certificado
                   </button>
                 </div>
               )}
-            </section>
+            </form>
           )}
 
           {/* Aviso de segurança */}
