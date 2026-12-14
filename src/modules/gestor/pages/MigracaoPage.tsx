@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, CheckCircle2, FileUp, Loader2, Package, Receipt, RefreshCcw,
-  ShoppingCart, Table2, Truck, Users } from 'lucide-react';
+  AlertTriangle, ArrowRight, CheckCircle2, FileUp, Loader2, Package, Receipt, RefreshCcw,
+  ShoppingCart, Table2, Truck, Users, X } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
-import { showError, showSuccess } from '@/utils/toast';
+import { showError } from '@/utils/toast';
 import {
   detectarMapeamento, importarClientes, importarProdutos, parseCsv,
 } from '../services/migracaoImport';
@@ -26,6 +26,14 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'pedidos', label: 'Pedidos' },
   { key: 'nfs', label: 'Notas Fiscais' },
 ];
+
+const TAB_LABEL_PLURAL: Record<Tab, string> = {
+  produtos: 'Produtos',
+  clientes: 'Clientes',
+  fornecedores: 'Fornecedores',
+  pedidos: 'Pedidos',
+  nfs: 'Notas Fiscais',
+};
 
 const TAB_ICON: Record<Tab, any> = {
   produtos: Package,
@@ -100,6 +108,7 @@ export default function MigracaoPage() {
   const [pedGroups, setPedGroups] = useState(null as ParsedPedidoGroup[] | null);
   const [nfRows, setNFRows] = useState(null as ParsedNF[] | null);
   const [importing, setImporting] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [resumo, setResumo] = useState(null as ResumoImportacao | null);
   const [resumoForn, setResumoForn] = useState(null as SupplierImportResult | null);
@@ -121,6 +130,7 @@ export default function MigracaoPage() {
     setResumoForn(null);
     setResumoPed(null);
     setResumoNF(null);
+    setModalOpen(false);
     setProgress({ done: 0, total: 0 });
   };
 
@@ -179,26 +189,42 @@ export default function MigracaoPage() {
 
   const handleImport = async () => {
     if (!storeId) return;
+    if (usaMapeamento) {
+      if (!mapa.sku && tipo === 'produtos') {
+        showError('Mapeie a coluna Código / SKU antes de importar.');
+        return;
+      }
+      if (!mapa.name) {
+        showError('Mapeie a coluna de Nome/Descrição antes de importar.');
+        return;
+      }
+    }
+
+    setResumo(null);
+    setResumoForn(null);
+    setResumoPed(null);
+    setResumoNF(null);
+    setProgress({ done: 0, total: totalRegistros });
     setImporting(true);
+    setModalOpen(true);
+
     try {
       if (tipo === 'fornecedores') {
         if (!fornRows?.length) throw new Error('Envie o arquivo de fornecedores primeiro.');
         const r = await importFornecedores(storeId, fornRows, (d, t) => setProgress({ done: d, total: t }));
+        setProgress({ done: r.created + r.skipped, total: Math.max(1, r.created + r.skipped) });
         setResumoForn(r);
-        showSuccess(`Fornecedores: ${r.created} importado(s), ${r.skipped} já existente(s).`);
       } else if (tipo === 'pedidos') {
         if (!pedGroups?.length) throw new Error('Envie o arquivo de pedidos primeiro.');
         const r = await importPedidos(storeId, plataforma, pedGroups, (d, t) => setProgress({ done: d, total: t }));
+        setProgress({ done: r.created + r.skipped, total: Math.max(1, r.created + r.skipped) });
         setResumoPed(r);
-        showSuccess(`Pedidos: ${r.created} importado(s), ${r.skipped} já existente(s).`);
       } else if (tipo === 'nfs') {
         if (!nfRows?.length) throw new Error('Envie o arquivo de notas fiscais primeiro.');
         const r = await importNFs(storeId, plataforma, nfRows, (d, t) => setProgress({ done: d, total: t }));
+        setProgress({ done: r.created + r.skipped, total: Math.max(1, r.created + r.skipped) });
         setResumoNF(r);
-        showSuccess(`Notas fiscais: ${r.created} importada(s), ${r.skipped} já existente(s).`);
       } else {
-        if (!mapa.sku && tipo === 'produtos') throw new Error('Mapeie a coluna Código / SKU antes de importar.');
-        if (!mapa.name) throw new Error('Mapeie a coluna de Nome/Descrição antes de importar.');
         const r =
           tipo === 'produtos'
             ? await importarProdutos(storeId, linhas, mapa, plataforma, (d, t) => setProgress({ done: d, total: t }), {
@@ -206,18 +232,55 @@ export default function MigracaoPage() {
                 incluirInativos,
               })
             : await importarClientes(storeId, linhas, mapa, plataforma, (d, t) => setProgress({ done: d, total: t }));
+        setProgress((prev) => ({ done: Math.max(1, prev.total), total: Math.max(1, prev.total) }));
         setResumo(r);
-        showSuccess(
-          `Concluído: ${r.criados} criado(s), ${r.atualizados} atualizado(s)${r.ignorados ? `, ${r.ignorados} ignorado(s)` : ''}.`,
-        );
       }
     } catch (e) {
+      setModalOpen(false);
       showError((e as Error).message || 'Erro na importação.');
     } finally {
       setImporting(false);
     }
   };
+
   const temResumo = Boolean(resumo || resumoForn || resumoPed || resumoNF);
+  const pct = progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
+
+  const modalStats = useMemo(() => {
+    if (resumo) {
+      return {
+        criados: resumo.criados,
+        atualizados: resumo.atualizados,
+        ignorados: resumo.ignorados,
+        erros: resumo.erros,
+      };
+    }
+    if (resumoForn) {
+      return {
+        criados: resumoForn.created,
+        atualizados: 0,
+        ignorados: resumoForn.skipped,
+        erros: resumoForn.errors.map((e) => `${e.ref}: ${e.msg}`),
+      };
+    }
+    if (resumoPed) {
+      return {
+        criados: resumoPed.created,
+        atualizados: 0,
+        ignorados: resumoPed.skipped,
+        erros: resumoPed.errors.map((e) => `${e.ref}: ${e.msg}`),
+      };
+    }
+    if (resumoNF) {
+      return {
+        criados: resumoNF.created,
+        atualizados: 0,
+        ignorados: resumoNF.skipped,
+        erros: resumoNF.errors.map((e) => `${e.ref}: ${e.msg}`),
+      };
+    }
+    return null;
+  }, [resumo, resumoForn, resumoPed, resumoNF]);
 
   return (
     <div className="space-y-5">
@@ -433,73 +496,6 @@ export default function MigracaoPage() {
         </section>
       )}
 
-      {/* Progresso / resultado */}
-      {(importing || temResumo) && (
-        <section className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
-          <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-800 dark:text-white">
-            <RefreshCcw
-              size={17}
-              className={importing ? 'animate-spin text-[color:var(--sll-b-brand)]' : 'text-[color:var(--sll-b-brand)]'}
-            />
-            {importing ? 'Importando...' : 'Importação concluída'}
-          </h2>
-
-          {progress.total > 0 && (
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-              <div
-                className="h-full rounded-full bg-[color:var(--sll-b-brand)] transition-all"
-                style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
-              />
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-2 text-xs font-bold">
-            {resumo && (
-              <>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
-                  <CheckCircle2 size={12} /> {resumo.criados} criado(s) · {resumo.atualizados} atualizado(s)
-                </span>
-                {resumo.ignorados > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {resumo.ignorados} ignorado(s)
-                  </span>
-                )}
-              </>
-            )}
-            {resumoForn && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
-                <CheckCircle2 size={12} /> {resumoForn.created} fornecedor(es) · {resumoForn.skipped} já existente(s)
-              </span>
-            )}
-            {resumoPed && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
-                <CheckCircle2 size={12} /> {resumoPed.created} pedido(s) · {resumoPed.items_created} item(ns) · {resumoPed.skipped} já existente(s)
-              </span>
-            )}
-            {resumoNF && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
-                <CheckCircle2 size={12} /> {resumoNF.created} nota(s) · {resumoNF.skipped} já existente(s)
-              </span>
-            )}
-          </div>
-
-          {temResumo && (
-            <div className="space-y-1">
-              {[
-                ...(resumo?.erros ?? []).map((e) => e),
-                ...(resumoForn?.errors ?? []).map((e) => `${e.ref}: ${e.msg}`),
-                ...(resumoPed?.errors ?? []).map((e) => `${e.ref}: ${e.msg}`),
-                ...(resumoNF?.errors ?? []).map((e) => `${e.ref}: ${e.msg}`),
-              ].map((msg, i) => (
-                <p key={i} className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-                  {msg}
-                </p>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-
       {/* Proximas fases */}
       <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
         <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-800 dark:text-white">
@@ -518,6 +514,134 @@ export default function MigracaoPage() {
           ))}
         </div>
       </section>
+
+      {/* MODAL CENTRALIZADO DE PROGRESSO E RESULTADO DA IMPORTAÇÃO */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                {importing ? (
+                  <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
+                ) : (
+                  <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+                )}
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  {importing
+                    ? `Importando ${TAB_LABEL_PLURAL[tipo]}...`
+                    : `Importação de ${TAB_LABEL_PLURAL[tipo]} Concluída`}
+                </h3>
+              </div>
+              {!importing && (
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  aria-label="Fechar"
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+                >
+                  <X size={18} />
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-5 p-6">
+              {/* Barra de progresso com porcentagem */}
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    {importing
+                      ? 'Processando lote de registros no catálogo...'
+                      : 'Processamento finalizado'}
+                  </span>
+                  <span className="text-2xl font-black tabular-nums text-[color:var(--sll-b-brand)]">
+                    {importing ? `${pct}%` : '100%'}
+                  </span>
+                </div>
+
+                <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-[color:var(--sll-b-brand)] transition-all duration-300"
+                    style={{ width: `${importing ? pct : 100}%` }}
+                  />
+                </div>
+
+                {importing && (
+                  <p className="text-right text-[11px] font-medium tabular-nums text-slate-400">
+                    {progress.done} de {progress.total} registro(s)
+                  </p>
+                )}
+              </div>
+
+              {/* Resumo detalhado ao finalizar */}
+              {!importing && temResumo && modalStats && (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 p-3.5 text-center dark:border-emerald-900/50 dark:bg-emerald-950/30">
+                      <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">
+                        {modalStats.criados}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                        Criados
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-sky-200/70 bg-sky-50/70 p-3.5 text-center dark:border-sky-900/50 dark:bg-sky-950/30">
+                      <p className="text-2xl font-black tabular-nums text-sky-600 dark:text-sky-400">
+                        {modalStats.atualizados}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                        Atualizados
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-center dark:border-slate-800 dark:bg-slate-800/50">
+                      <p className="text-2xl font-black tabular-nums text-slate-600 dark:text-slate-300">
+                        {modalStats.ignorados}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        Ignorados
+                      </p>
+                    </div>
+                  </div>
+
+                  {modalStats.erros.length > 0 && (
+                    <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50/80 p-3 dark:border-amber-900/50 dark:bg-amber-950/30">
+                      <p className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
+                        <AlertTriangle size={14} />
+                        Observações ({modalStats.erros.length})
+                      </p>
+                      {modalStats.erros.map((errItem, idx) => (
+                        <p key={idx} className="text-xs text-amber-700 dark:text-amber-200">
+                          {errItem}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
+                    {tipo === 'produtos' && (
+                      <button
+                        type="button"
+                        onClick={() => { window.location.href = '/dashboard/modules/gestor/produtos'; }}
+                        className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        Ver catálogo de produtos
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setModalOpen(false)}
+                      className="cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2 text-xs font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)]"
+                    >
+                      Concluir
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
