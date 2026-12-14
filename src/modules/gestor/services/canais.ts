@@ -13,12 +13,20 @@ export const CHANNEL_META: Record<ChannelKey, { label: string; color: string; le
   instagram: { label: 'Instagram', color: '#e1306c', letter: 'I' },
 };
 
+let channelsRpcUnavailable = false;
 const isKey = (k: unknown): k is ChannelKey => typeof k === 'string' && k in CHANNEL_META;
 
 /** Canais que o lojista configurou e deixou ativos em "Canais e depositos". */
 export async function listActiveChannels(storeId: string): Promise<ChannelKey[]> {
+  if (channelsRpcUnavailable) return [];
   const { data, error } = await sb.rpc('gestor_channels_list', { p_store: storeId });
-  if (error) throw error;
+  if (error) {
+    if (String(error.code || '') === 'PGRST202' || String(error.message || '').includes('404')) {
+      channelsRpcUnavailable = true;
+      return [];
+    }
+    throw error;
+  }
   const out: ChannelKey[] = [];
   for (const r of (data || []) as Record<string, unknown>[]) {
     const key = String(r.channel ?? r.key ?? '').replace('mercadolivre', 'mercado_livre');
@@ -62,3 +70,4 @@ export async function unlinkProducts(storeId: string, productIds: string[], chan
   if (error) throw error;
   return Number(data ?? 0);
 }
+
