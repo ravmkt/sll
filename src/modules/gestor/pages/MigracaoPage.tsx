@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight, CheckCircle2, FileUp, Loader2, Package, Receipt, RefreshCcw,
-  ShoppingCart, Table2, Truck, Users, Boxes } from 'lucide-react';
+  ShoppingCart, Table2, Truck, Users } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -12,7 +12,7 @@ import {
 import { importFornecedores, readSupplierCsv } from '../services/migracaoFornecedores';
 import { importPedidos, readPedidosCsv } from '../services/migracaoPedidos';
 import { importNFs, readNFsCsv } from '../services/migracaoNFs';
-import type { LinhaMigracao, PlataformaMigracao, ResumoImportacao } from '../services/migracaoImport';
+import type { LinhaMigracao, ModoConflitoSku, PlataformaMigracao, ResumoImportacao } from '../services/migracaoImport';
 import type { ParsedSupplier, SupplierImportResult } from '../services/migracaoFornecedores';
 import type { ParsedPedidoGroup, PedidoImportResult } from '../services/migracaoPedidos';
 import type { ParsedNF, NFImportResult } from '../services/migracaoNFs';
@@ -83,25 +83,28 @@ const PROXIMAS_FASES = [
   { titulo: 'Estoque Inicial', desc: 'Saldos por SKU derivados da importação de produtos.' },
   { titulo: 'Migração via API', desc: 'Importação direta pelas APIs oficiais do Bling/Tiny (sem CSV).' },
 ];
+
 export default function MigracaoPage() {
   const { storeId } = useLoja();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const fileRef = useRef(null as HTMLInputElement | null);
 
-  const [tipo, setTipo] = useState<Tab>('produtos');
+  const [tipo, setTipo] = useState('produtos' as Tab);
   const [fileName, setFileName] = useState('');
-  const [colunas, setColunas] = useState<string[]>([]);
-  const [linhas, setLinhas] = useState<LinhaMigracao[]>([]);
-  const [mapa, setMapa] = useState<Record<string, string | null>>({});
-  const [plataforma, setPlataforma] = useState<PlataformaMigracao>('generica');
-  const [fornRows, setFornRows] = useState<ParsedSupplier[] | null>(null);
-  const [pedGroups, setPedGroups] = useState<ParsedPedidoGroup[] | null>(null);
-  const [nfRows, setNFRows] = useState<ParsedNF[] | null>(null);
+  const [colunas, setColunas] = useState([] as string[]);
+  const [linhas, setLinhas] = useState([] as LinhaMigracao[]);
+  const [mapa, setMapa] = useState({} as Record<string, string | null>);
+  const [plataforma, setPlataforma] = useState('generica' as PlataformaMigracao);
+  const [modoConflito, setModoConflito] = useState('ignorar' as ModoConflitoSku);
+  const [incluirInativos, setIncluirInativos] = useState(false);
+  const [fornRows, setFornRows] = useState(null as ParsedSupplier[] | null);
+  const [pedGroups, setPedGroups] = useState(null as ParsedPedidoGroup[] | null);
+  const [nfRows, setNFRows] = useState(null as ParsedNF[] | null);
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [resumo, setResumo] = useState<ResumoImportacao | null>(null);
-  const [resumoForn, setResumoForn] = useState<SupplierImportResult | null>(null);
-  const [resumoPed, setResumoPed] = useState<PedidoImportResult | null>(null);
-  const [resumoNF, setResumoNF] = useState<NFImportResult | null>(null);
+  const [resumo, setResumo] = useState(null as ResumoImportacao | null);
+  const [resumoForn, setResumoForn] = useState(null as SupplierImportResult | null);
+  const [resumoPed, setResumoPed] = useState(null as PedidoImportResult | null);
+  const [resumoNF, setResumoNF] = useState(null as NFImportResult | null);
 
   const campos = tipo === 'produtos' ? CAMPOS_PRODUTOS : CAMPOS_CLIENTES;
   const usaMapeamento = tipo === 'produtos' || tipo === 'clientes';
@@ -131,7 +134,6 @@ export default function MigracaoPage() {
     if (!file) return;
     try {
       const text = await file.text();
-      setFileName(file.name);
       resetFlow();
       setFileName(file.name);
       if (tipo === 'fornecedores') {
@@ -197,10 +199,17 @@ export default function MigracaoPage() {
       } else {
         if (!mapa.sku && tipo === 'produtos') throw new Error('Mapeie a coluna Código / SKU antes de importar.');
         if (!mapa.name) throw new Error('Mapeie a coluna de Nome/Descrição antes de importar.');
-        const fn = tipo === 'produtos' ? importarProdutos : importarClientes;
-        const r = await fn(storeId, linhas, mapa, plataforma, (d, t) => setProgress({ done: d, total: t }));
+        const r =
+          tipo === 'produtos'
+            ? await importarProdutos(storeId, linhas, mapa, plataforma, (d, t) => setProgress({ done: d, total: t }), {
+                modoConflito,
+                incluirInativos,
+              })
+            : await importarClientes(storeId, linhas, mapa, plataforma, (d, t) => setProgress({ done: d, total: t }));
         setResumo(r);
-        showSuccess(`Importação concluída: ${r.atualizados} atualizado(s), ${r.criados} criado(s).`);
+        showSuccess(
+          `Concluído: ${r.criados} criado(s), ${r.atualizados} atualizado(s)${r.ignorados ? `, ${r.ignorados} ignorado(s)` : ''}.`,
+        );
       }
     } catch (e) {
       showError((e as Error).message || 'Erro na importação.');
@@ -309,6 +318,38 @@ export default function MigracaoPage() {
             </button>
           </div>
 
+          {tipo === 'produtos' && (
+            <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800/40">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Se o SKU já existir no catálogo:
+                </label>
+                <select
+                  className={`${sllFieldCls} mt-1.5`}
+                  value={modoConflito}
+                  onChange={(e) => setModoConflito(e.target.value as ModoConflitoSku)}
+                >
+                  <option value="ignorar">Ignorar (não importar nem alterar o existente)</option>
+                  <option value="atualizar">Atualizar dados do produto existente</option>
+                </select>
+              </div>
+              <div className="flex flex-col justify-center">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={incluirInativos}
+                    onChange={(e) => setIncluirInativos(e.target.checked)}
+                    className="h-4 w-4"
+                  />
+                  Importar também produtos inativos
+                </label>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Por padrão, traz somente produtos ativos. Itens marcados como Excluídos no Bling/Tiny são sempre ignorados.
+                </p>
+              </div>
+            </div>
+          )}
+
           {usaMapeamento && (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {campos.map((c) => (
@@ -414,9 +455,16 @@ export default function MigracaoPage() {
 
           <div className="flex flex-wrap gap-2 text-xs font-bold">
             {resumo && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
-                <CheckCircle2 size={12} /> {resumo.criados + resumo.atualizados} registro(s) importado(s)
-              </span>
+              <>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">
+                  <CheckCircle2 size={12} /> {resumo.criados} criado(s) · {resumo.atualizados} atualizado(s)
+                </span>
+                {resumo.ignorados > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    {resumo.ignorados} ignorado(s)
+                  </span>
+                )}
+              </>
             )}
             {resumoForn && (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-emerald-700">

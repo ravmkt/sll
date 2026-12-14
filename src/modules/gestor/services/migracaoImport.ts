@@ -42,7 +42,7 @@ const SINONIMOS: Record<TipoMigracao, Record<string, string[]>> = {
     ean: ['ean', 'gtin', 'gtin/ean', 'gtin / ean', 'ean/gtin', 'codigo_barras', 'codigo de barras', 'código de barras', 'barcode'],
     ncm: ['ncm', 'classificacao fiscal', 'classificação fiscal'],
     cest: ['cest'],
-    category: ['categoria', 'categoria do produto', 'categorias', 'grupo', 'departamento'],
+    category: ['categoria', 'categoria do produto', 'categorias', 'grupo'],
     weight_g: ['peso_liquido', 'peso_liq', 'peso liquido', 'peso líquido', 'peso liquido (kg)', 'peso líquido (kg)', 'peso bruto', 'peso bruto (kg)', 'peso_bruto', 'peso (kg)', 'peso', 'weight'],
     active: ['situacao', 'situação', 'status', 'ativo'],
   },
@@ -478,4 +478,5 @@ export async function importarClientes(
   }
   return resumo;
 }
+
 
