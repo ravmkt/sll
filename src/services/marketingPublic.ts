@@ -13,11 +13,12 @@ export interface ActiveItem {
   frequency: 'once' | 'session' | 'daily' | 'always';
   notice_style?: 'info' | 'warning' | 'urgent' | 'success' | null;
   banner_format?: 'horizontal' | 'vertical' | null;
+  banner_layout?: 'single' | 'carousel_3' | null;
   carousel_autoplay?: boolean;
   carousel_interval_sec?: number;
 }
 
-export async function fetchActive(storeId: string, location: 'home' | 'vidlytics' | 'live' | 'gestor') {
+export async function fetchActive(storeId: string, location: 'home' | 'vidlytics' | 'live' | 'gestor' | 'pdv') {
   const { data, error } = await supabase.rpc('marketing_active_for_me', { p_store_id: storeId, p_location: location });
   if (error) return [] as ActiveItem[];
   return (data || []) as ActiveItem[];

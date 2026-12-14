@@ -4,9 +4,10 @@ import { supabase } from '@/lib/supabase';
 export type MktKind = 'banner' | 'popup' | 'notice' | 'push';
 export type MktApp = 'hub' | 'vidlytics' | 'live';
 export type NoticeStyle = 'info' | 'warning' | 'urgent' | 'success';
-export type MktLocation = 'all' | 'home' | 'vidlytics' | 'live' | 'gestor';
+export type MktLocation = 'all' | 'home' | 'gestor' | 'vidlytics' | 'live' | 'pdv';
 export type MktAudience = 'all' | 'past_due' | 'trial' | 'store';
 export type MktFrequency = 'once' | 'session' | 'daily' | 'always';
+export type BannerLayout = 'single' | 'carousel_3';
 
 export interface MktSlide {
   image_url: string;
@@ -26,11 +27,14 @@ export interface MktDraft {
   cta_url: string;
   coupon_code: string;
   location: MktLocation;
+  target_locations?: string[];
+  excluded_locations?: string[];
   audience: MktAudience;
   store_id?: string | null;
   apps?: MktApp[];
   notice_style?: NoticeStyle;
   banner_format?: 'horizontal' | 'vertical' | null;
+  banner_layout?: BannerLayout;
   carousel_autoplay?: boolean;
   carousel_interval_sec?: number;
   frequency: MktFrequency;
@@ -50,13 +54,35 @@ export interface MktItem extends MktDraft {
 export interface MktCounts { impressions: number; clicks: number; closes: number }
 export type MktMetrics = Record<MktKind, MktCounts>;
 
+export const MODULE_LOCATIONS: { key: Exclude<MktLocation, 'all'>; label: string }[] = [
+  { key: 'home', label: 'Home do SLL' },
+  { key: 'gestor', label: 'Gestor' },
+  { key: 'vidlytics', label: 'Vidlytics' },
+  { key: 'live', label: 'Stream Sell' },
+  { key: 'pdv', label: 'App PDV' },
+];
+
 export const LOCATION_LABEL: Record<MktLocation, string> = {
-  all: 'Todos os locais (exceto Gestor)',
+  all: 'Todos os locais',
   home: 'Home do SLL',
+  gestor: 'Gestor',
   vidlytics: 'Vidlytics',
   live: 'Stream Sell',
-  gestor: 'Gestor (Visão Geral · Carrossel 3 colunas)',
+  pdv: 'App PDV',
 };
+
+export function formatLocationSummary(item: Pick<MktDraft, 'location' | 'target_locations' | 'excluded_locations'>): string {
+  const targets = item.target_locations ?? [];
+  const excluded = item.excluded_locations ?? [];
+  const base =
+    targets.length > 0
+      ? targets.map((k) => LOCATION_LABEL[k as MktLocation] || k).join(', ')
+      : LOCATION_LABEL[item.location] || 'Todos os locais';
+  if (excluded.length === 0) return base;
+  const excText = excluded.map((k) => LOCATION_LABEL[k as MktLocation] || k).join(', ');
+  return `${base} (exceto ${excText})`;
+}
+
 export const AUDIENCE_LABEL: Record<MktAudience, string> = {
   all: 'Todos os lojistas',
   past_due: 'Inadimplentes',
@@ -78,8 +104,9 @@ export const FREQUENCY_LABEL: Record<MktFrequency, string> = {
 
 export const emptyDraft = (kind: MktKind): MktDraft => ({
   kind, title: '', body: '', image_url: '', cta_label: '', cta_url: '', coupon_code: '',
-  location: 'all', audience: 'all', frequency: 'always', starts_at: null, ends_at: null, is_active: true,
-  banner_format: 'horizontal', carousel_autoplay: true, carousel_interval_sec: 5,
+  location: 'all', target_locations: [], excluded_locations: [],
+  audience: 'all', frequency: 'always', starts_at: null, ends_at: null, is_active: true,
+  banner_format: 'horizontal', banner_layout: 'single', carousel_autoplay: true, carousel_interval_sec: 5,
   apps: kind === 'push' ? ['hub', 'vidlytics', 'live'] : undefined,
 });
 
@@ -93,10 +120,15 @@ export async function saveItem(d: MktDraft) {
   const { id, ...rest } = d;
   const slides = (rest.slides ?? []).filter((s) => s.image_url);
   const hasSlides = d.kind === 'banner' && Array.isArray(d.slides);
+  const targets = rest.target_locations ?? [];
   const payload = {
     ...rest,
     slides,
     image_url: hasSlides ? (slides[0]?.image_url ?? '') : rest.image_url,
+    target_locations: targets,
+    excluded_locations: rest.excluded_locations ?? [],
+    location: targets.length === 1 ? (targets[0] as MktLocation) : 'all',
+    banner_layout: rest.banner_layout ?? 'single',
     carousel_autoplay: rest.carousel_autoplay ?? true,
     carousel_interval_sec: Number(rest.carousel_interval_sec || 5),
   };

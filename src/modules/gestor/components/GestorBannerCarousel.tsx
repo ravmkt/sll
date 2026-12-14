@@ -6,7 +6,7 @@ export default function GestorBannerCarousel({ storeId }: { storeId?: string | n
   const [items, setItems] = useState([] as ActiveItem[]);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [cols, setCols] = useState(3);
+  const [winCols, setWinCols] = useState(3);
   const counted = useRef(new Set() as Set<string>);
   const dragStartX = useRef(null as number | null);
   const dragged = useRef(false);
@@ -14,7 +14,7 @@ export default function GestorBannerCarousel({ storeId }: { storeId?: string | n
   useEffect(() => {
     const updateCols = () => {
       const w = window.innerWidth;
-      setCols(w >= 1024 ? 3 : w >= 640 ? 2 : 1);
+      setWinCols(w >= 1024 ? 3 : w >= 640 ? 2 : 1);
     };
     updateCols();
     window.addEventListener('resize', updateCols);
@@ -36,6 +36,8 @@ export default function GestorBannerCarousel({ storeId }: { storeId?: string | n
   }, [storeId]);
 
   const total = items.length;
+  const isSingle = items[0]?.banner_layout === 'single';
+  const cols = isSingle ? 1 : winCols;
   const maxIndex = Math.max(0, total - cols);
   const safeIndex = Math.min(index, maxIndex);
 
@@ -114,7 +116,7 @@ export default function GestorBannerCarousel({ storeId }: { storeId?: string | n
             <div
               key={`${it.id}-${it.slide ?? n}-${n}`}
               style={{ flex: `0 0 ${stepPct}%` }}
-              className="px-1.5 first:pl-0 last:pr-0"
+              className={cols === 1 ? 'w-full' : 'px-1.5 first:pl-0 last:pr-0'}
             >
               {it.image_url ? (
                 <button
@@ -130,7 +132,7 @@ export default function GestorBannerCarousel({ storeId }: { storeId?: string | n
                     src={it.image_url}
                     alt={it.title}
                     draggable={false}
-                    className="block h-36 w-full object-cover sm:h-40"
+                    className={cols === 1 ? 'block h-auto max-h-48 w-full object-cover' : 'block h-36 w-full object-cover sm:h-40'}
                   />
                 </button>
               ) : (

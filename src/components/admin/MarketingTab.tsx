@@ -12,8 +12,8 @@ import { LinkPicker, StorePicker } from '@/components/admin/MarketingPickers';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Megaphone, Plus, Trash2, Pencil, Pause, Play, Mail, MessageCircle, Tag, X, BarChart3, Image as ImageIcon, LayoutTemplate, Bell } from 'lucide-react';
 import {
-  AUDIENCE_LABEL, FREQUENCY_LABEL, LOCATION_LABEL, NOTICE_STYLE_LABEL, deleteItem, emptyDraft, getMetrics, listItems, saveItem,
-  type MktAudience, type NoticeStyle, type MktCounts, type MktSlide, type MktDraft, type MktFrequency, type MktItem, type MktKind, type MktLocation, type MktMetrics,
+  AUDIENCE_LABEL, FREQUENCY_LABEL, LOCATION_LABEL, MODULE_LOCATIONS, NOTICE_STYLE_LABEL, deleteItem, emptyDraft, formatLocationSummary, getMetrics, listItems, saveItem,
+  type BannerLayout, type MktAudience, type NoticeStyle, type MktCounts, type MktSlide, type MktDraft, type MktFrequency, type MktItem, type MktKind, type MktLocation, type MktMetrics,
 } from '@/services/admin/marketingAdmin';
 import { useConfirm } from '@/components/admin/ConfirmDialog';
 import {
@@ -246,10 +246,22 @@ const newDraft = (kind: MktKind): MktDraft => ({
 
 const editDraft = (i: MktItem): MktDraft => {
   const slides = i.slides ?? [];
+  const targets =
+    i.target_locations && i.target_locations.length > 0
+      ? i.target_locations
+      : i.location && i.location !== 'all'
+        ? [i.location]
+        : [];
+  const base = {
+    ...i,
+    target_locations: targets,
+    excluded_locations: i.excluded_locations ?? [],
+    banner_layout: i.banner_layout ?? 'single',
+  };
   if (i.kind === 'banner' && slides.length === 0 && i.image_url) {
-    return { ...i, slides: [{ image_url: i.image_url, starts_at: null, ends_at: null }] };
+    return { ...base, slides: [{ image_url: i.image_url, cta_url: '', starts_at: null, ends_at: null }] };
   }
-  return { ...i, slides };
+  return { ...base, slides };
 };
 
 function SlidesEditor({ slides, onChange, format }: { slides: MktSlide[]; onChange: (s: MktSlide[]) => void; format?: 'horizontal' | 'vertical' | null }) {
@@ -317,14 +329,45 @@ function ItemForm({ draft, onChange, onCancel, onSave, saving }: {
         <div className="md:col-span-2"><label className={labelCls}>Título (uso interno)</label>
           <input className={inputCls} value={draft.title} onChange={(e) => set('title', e.target.value)} /></div>
         {draft.kind === 'banner' ? (
-              <div className="md:col-span-2"><div className="mb-3"><label className={labelCls}>Formato do banner</label>
-                <select className={inputCls} value={draft.banner_format ?? 'horizontal'} onChange={(e) => onChange({ ...draft, banner_format: e.target.value as 'horizontal' | 'vertical', slides: [blankSlide()] })}>
-                  <option value="horizontal">Horizontal (1200 × 180 px)</option>
-                  <option value="vertical">Vertical lateral (600 × 1200 px)</option>
-                </select>
-                {draft.banner_format === 'vertical' && <p className="mt-1 text-[13px] text-slate-500">Aparece na lateral direita do Vidlytics e do Stream Sell, em telas a partir de 1440 px. Não aparece na Home.</p>}
+              <div className="md:col-span-2 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelCls}>Tipo de banner</label>
+                    <select
+                      className={inputCls}
+                      value={draft.banner_layout ?? 'single'}
+                      onChange={(e) => {
+                        const layout = e.target.value as BannerLayout;
+                        onChange({
+                          ...draft,
+                          banner_layout: layout,
+                          banner_format: layout === 'carousel_3' ? 'horizontal' : (draft.banner_format ?? 'horizontal'),
+                        });
+                      }}
+                    >
+                      <option value="single">Banner inteiro (largura total)</option>
+                      <option value="carousel_3">Carrossel 3 cards (colunas lado a lado)</option>
+                    </select>
+                  </div>
+                  {(draft.banner_layout ?? 'single') === 'single' && (
+                    <div>
+                      <label className={labelCls}>Orientação</label>
+                      <select
+                        className={inputCls}
+                        value={draft.banner_format ?? 'horizontal'}
+                        onChange={(e) => onChange({ ...draft, banner_format: e.target.value as 'horizontal' | 'vertical', slides: [blankSlide()] })}
+                      >
+                        <option value="horizontal">Horizontal (1200 × 180 px)</option>
+                        <option value="vertical">Vertical lateral (600 × 1200 px)</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+                {draft.banner_format === 'vertical' && (draft.banner_layout ?? 'single') === 'single' && (
+                  <p className="text-[13px] text-slate-500">Aparece na lateral direita do Vidlytics e do Stream Sell, em telas a partir de 1440 px.</p>
+                )}
+                <SlidesEditor key={(draft.id ?? 'novo') + ':' + (draft.banner_format ?? 'horizontal')} slides={draft.slides ?? []} format={draft.banner_format} onChange={(s) => set('slides', s)} />
               </div>
-              <SlidesEditor key={(draft.id ?? 'novo') + ':' + (draft.banner_format ?? 'horizontal')} slides={draft.slides ?? []} format={draft.banner_format} onChange={(s) => set('slides', s)} /></div>
             ) : (
               (draft.kind === 'notice' || draft.kind === 'push') ? (
                   <div className="md:col-span-2 grid gap-3 md:grid-cols-2">
@@ -362,10 +405,78 @@ function ItemForm({ draft, onChange, onCancel, onSave, saving }: {
             <p className="mt-1 text-[13px] text-slate-500">Cada app mostra apenas o push ativo mais recente destinado a ele.</p>
           </div>
         )}
-        <div className={draft.kind === 'push' ? 'hidden' : ''}><label className={labelCls}>Local de exibição</label>
-          <select className={inputCls} value={draft.location} onChange={(e) => set('location', e.target.value as MktLocation)}>
-            {Object.entries(LOCATION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select></div>
+        {draft.kind !== 'push' && (
+          <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+            <div>
+              <label className={labelCls}>Onde exibir</label>
+              <label className="mb-2 flex items-center gap-2 text-[14px] font-semibold text-amber-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={(draft.target_locations ?? []).length === 0}
+                  onChange={(e) => {
+                    if (e.target.checked) onChange({ ...draft, location: 'all', target_locations: [] });
+                    else onChange({ ...draft, location: 'gestor', target_locations: ['gestor'], excluded_locations: [] });
+                  }}
+                />
+                Todos os locais
+              </label>
+              <div className="flex flex-wrap gap-3">
+                {MODULE_LOCATIONS.map((m) => {
+                  const targets = draft.target_locations ?? [];
+                  const checked = targets.includes(m.key);
+                  return (
+                    <label key={m.key} className="flex items-center gap-1.5 text-[13px] text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) => {
+                          const next = e.target.checked ? [...targets, m.key] : targets.filter((x) => x !== m.key);
+                          onChange({
+                            ...draft,
+                            target_locations: next,
+                            location: next.length === 1 ? next[0] : 'all',
+                            excluded_locations: (draft.excluded_locations ?? []).filter((x) => !next.includes(x)),
+                          });
+                        }}
+                      />
+                      {m.label}
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[12px] text-slate-500">Deixe "Todos os locais" marcado ou selecione um ou mais módulos.</p>
+            </div>
+
+            <div>
+              <label className={labelCls}>Exceto em (opcional)</label>
+              <div className="flex flex-wrap gap-3 pt-1">
+                {MODULE_LOCATIONS.map((m) => {
+                  const targets = draft.target_locations ?? [];
+                  const excluded = draft.excluded_locations ?? [];
+                  const disabled = targets.length > 0 && !targets.includes(m.key);
+                  return (
+                    <label
+                      key={m.key}
+                      className={'flex items-center gap-1.5 text-[13px] cursor-pointer ' + (disabled ? 'opacity-35 pointer-events-none' : 'text-slate-300')}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={excluded.includes(m.key)}
+                        onChange={(e) => {
+                          const next = e.target.checked ? [...excluded, m.key] : excluded.filter((x) => x !== m.key);
+                          onChange({ ...draft, excluded_locations: next });
+                        }}
+                      />
+                      {m.label}
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-[12px] text-slate-500">Ex.: marque "Todos os locais" à esquerda e exclua "Home do SLL" aqui.</p>
+            </div>
+          </div>
+        )}
+
         {draft.kind === 'banner' && (
           <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3">
             <label className="flex items-center gap-2 text-[14px] text-slate-200 cursor-pointer">
@@ -495,7 +606,7 @@ function ItemsPanel({ kind }: { kind: MktKind }) {
                         </div>
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-300">{i.kind === 'push' ? (((i as any).apps || []).map((a: string) => APP_LABEL[a] || a).join(', ') || 'Todos') : LOCATION_LABEL[i.location]}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-300">{i.kind === 'push' ? (((i as any).apps || []).map((a: string) => APP_LABEL[a] || a).join(', ') || 'Todos') : formatLocationSummary(i)}</td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-slate-400">
                       {i.starts_at || i.ends_at ? fmtDate(i.starts_at) + ' → ' + (i.ends_at ? fmtDate(i.ends_at) : 'sem fim') : 'Sem prazo'}
                     </td>
@@ -843,3 +954,4 @@ export default function MarketingTab() {
     </PeriodContext.Provider>
   );
 }
+
