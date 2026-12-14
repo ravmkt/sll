@@ -29,3 +29,8 @@ diag-*.txt
 backup-*
 bkp-*
 /sql-*.sql
+
+# artefatos locais
+.diagnostics/
+check-pendentes.sql
+supabase-migrations-dump.txt

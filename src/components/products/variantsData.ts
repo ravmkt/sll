@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { fetchAllRowsParallel } from '@/lib/fetchAllRows';
 
 const sb: any = supabase;
 
@@ -15,25 +16,22 @@ export interface VariantRow {
 }
 
 export async function listVariantsByProduct(storeId: string) {
-  const map = new Map();
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb
+  const rows = await fetchAllRowsParallel<any>((from, to) =>
+    sb
       .from('product_variants')
       .select('id,product_id,sku,title,option_name,option_value,price,stock,position,image_url')
       .eq('store_id', storeId)
       .order('position', { ascending: true })
       .order('id', { ascending: true })
-      .range(from, from + 999);
-    if (error) throw new Error(error.message);
-    for (const v of (data ?? []) as any[]) {
-      const row: VariantRow = {
-        id: v.id, product_id: v.product_id, sku: v.sku, title: v.title,
-        option_name: v.option_name, option_value: v.option_value,
-        price: v.price != null ? Number(v.price) : null, stock: Number(v.stock || 0), image_url: v.image_url || null,
-      };
-      map.set(row.product_id, [...(map.get(row.product_id) ?? []), row]);
-    }
-    if (!data || data.length < 1000) break;
+      .range(from, to));
+  const map = new Map();
+  for (const v of rows) {
+    const row: VariantRow = {
+      id: v.id, product_id: v.product_id, sku: v.sku, title: v.title,
+      option_name: v.option_name, option_value: v.option_value,
+      price: v.price != null ? Number(v.price) : null, stock: Number(v.stock || 0), image_url: v.image_url || null,
+    };
+    map.set(row.product_id, [...(map.get(row.product_id) ?? []), row]);
   }
   return map;
 }
