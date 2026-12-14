@@ -33,18 +33,18 @@ export interface OpcoesImportacaoProdutos {
 
 const SINONIMOS: Record<TipoMigracao, Record<string, string[]>> = {
   produtos: {
-    sku: ['codigo', 'código', 'sku', 'codigo_produto', 'code', 'referencia'],
+    sku: ['codigo', 'código', 'sku', 'codigo_produto', 'codigo do produto', 'code', 'referencia', 'referência'],
     parent_sku: ['codigo pai', 'código pai', 'sku pai', 'sku_pai', 'codigo_pai', 'produto pai', 'produto_pai'],
-    name: ['descricao', 'nome', 'descrição', 'nome_produto', 'produto', 'title'],
-    price: ['preco', 'preço', 'preco_venda', 'price', 'valor'],
-    cost_price: ['preco_custo', 'preço de custo', 'custo', 'custo_medio'],
-    stock: ['estoque', 'estoque_atual', 'saldo', 'stock', 'estoque_atual_total'],
-    ean: ['ean', 'gtin', 'codigo_barras', 'barcode'],
-    ncm: ['ncm'],
+    name: ['descricao', 'nome', 'descrição', 'nome_produto', 'nome do produto', 'produto', 'title'],
+    price: ['preco', 'preço', 'preco_venda', 'preco de venda', 'preço de venda', 'price', 'valor'],
+    cost_price: ['preco_custo', 'preco de custo', 'preço de custo', 'valor de custo', 'custo', 'custo_medio', 'custo medio'],
+    stock: ['estoque', 'estoque_atual', 'estoque atual', 'saldo', 'stock', 'estoque_atual_total'],
+    ean: ['ean', 'gtin', 'gtin/ean', 'gtin / ean', 'ean/gtin', 'codigo_barras', 'codigo de barras', 'código de barras', 'barcode'],
+    ncm: ['ncm', 'classificacao fiscal', 'classificação fiscal'],
     cest: ['cest'],
-    category: ['categoria', 'grupo', 'tipo'],
-    weight_g: ['peso_liquido', 'peso_liq', 'peso liquido', 'peso_bruto', 'weight'],
-    active: ['situacao', 'status', 'ativo'],
+    category: ['categoria', 'categoria do produto', 'categorias', 'grupo', 'departamento'],
+    weight_g: ['peso_liquido', 'peso_liq', 'peso liquido', 'peso líquido', 'peso liquido (kg)', 'peso líquido (kg)', 'peso bruto', 'peso bruto (kg)', 'peso_bruto', 'peso (kg)', 'peso', 'weight'],
+    active: ['situacao', 'situação', 'status', 'ativo'],
   },
   clientes: {
     name: ['nome', 'nome_completo', 'razao_social', 'cliente'],
@@ -478,3 +478,4 @@ export async function importarClientes(
   }
   return resumo;
 }
+
