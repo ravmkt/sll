@@ -275,6 +275,9 @@ export default function GestorHomePage() {
 
   return (
     <div className="space-y-6 pb-12">
+      {/* 0. CARROSSEL DE BANNERS DO MASTER (TOPO ABSOLUTO ACIMA DE VISÃO GERAL) */}
+      <GestorBannerCarousel storeId={storeId} />
+
       {/* Cabeçalho com controle de privacidade e atualização */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <SllPageHeader
@@ -305,9 +308,6 @@ export default function GestorHomePage() {
           </button>
         </div>
       </div>
-
-      {/* 0. CARROSSEL DE BANNERS DO MASTER (3 COLUNAS NO TOPO) */}
-      <GestorBannerCarousel storeId={storeId} />
 
       {/* 1. CENTRAL DE ATALHOS RÁPIDOS (1 CLIQUE) */}
       <section className="space-y-2.5">
@@ -701,4 +701,5 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
