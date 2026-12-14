@@ -15,6 +15,10 @@ export async function listChannelLinks(storeId: string): Promise<ChannelLink[]> 
       .range(from, from + 999);
     if (error) {
       if (String(error.code || '') === 'PGRST202' || String(error.message || '').includes('404')) {
+      console.warn('[vinculos] gestor_product_channels_list indisponivel - vinculos produto/canal vazios.', {
+        code: (error as { code?: string }).code,
+        message: error.message,
+      });
         rpcUnavailable = true;
         return [];
       }
