@@ -13,8 +13,8 @@
  * deterministica (ORDER BY com desempate unico). Sem isso, duas paginas
  * paralelas podem devolver a mesma linha e outra ficar de fora.
  */
-export const PAGE_SIZE = 1000;
-const CONCURRENCY = 4;
+export const PAGE_SIZE = 10000;
+const CONCURRENCY = 1;
 
 export async function fetchAllRowsParallel<T>(
   build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>,

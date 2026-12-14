@@ -67,7 +67,7 @@ async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ da
 
 export const listProducts = (storeId: string) =>
   fetchAll<CatalogProduct>((a, b) =>
-    sb.from('products').select(COLS).eq('store_id', storeId).order('created_at', { ascending: false }).order('id').range(a, b));
+    sb.from('products').select(COLS).eq('store_id', storeId).order('created_at', { ascending: false }).range(a, b));
 
 export async function listLinkedProductIds(storeId: string): Promise<Set<string>> {
   const rows = await fetchAll<{ product_id: string | null }>((a, b) =>
