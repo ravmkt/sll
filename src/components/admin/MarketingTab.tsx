@@ -264,7 +264,7 @@ const editDraft = (i: MktItem): MktDraft => {
   return { ...base, slides };
 };
 
-function SlidesEditor({ slides, onChange, format }: { slides: MktSlide[]; onChange: (s: MktSlide[]) => void; format?: 'horizontal' | 'vertical' | null }) {
+function SlidesEditor({ slides, onChange, format }: { slides: MktSlide[]; onChange: (s: MktSlide[]) => void; format?: 'horizontal' | 'vertical' | 'card' | null }) {
   const [same, setSame] = useState(() => slides.every((s) => s.starts_at === slides[0]?.starts_at && s.ends_at === slides[0]?.ends_at));
 
   const setImage = (idx: number, url: string) => onChange(slides.map((s, n) => (n === idx ? { ...s, image_url: url } : s)));
@@ -341,7 +341,7 @@ function ItemForm({ draft, onChange, onCancel, onSave, saving }: {
                         onChange({
                           ...draft,
                           banner_layout: layout,
-                          banner_format: layout === 'carousel_3' ? 'horizontal' : (draft.banner_format ?? 'horizontal'),
+                          banner_format: layout === 'carousel_3' ? 'card' : 'horizontal',
                         });
                       }}
                     >
@@ -366,7 +366,7 @@ function ItemForm({ draft, onChange, onCancel, onSave, saving }: {
                 {draft.banner_format === 'vertical' && (draft.banner_layout ?? 'single') === 'single' && (
                   <p className="text-[13px] text-slate-500">Aparece na lateral direita do Vidlytics e do Stream Sell, em telas a partir de 1440 px.</p>
                 )}
-                <SlidesEditor key={(draft.id ?? 'novo') + ':' + (draft.banner_format ?? 'horizontal')} slides={draft.slides ?? []} format={draft.banner_format} onChange={(s) => set('slides', s)} />
+                <SlidesEditor key={(draft.id ?? 'novo') + ':' + (draft.banner_layout ?? 'single') + ':' + (draft.banner_format ?? 'horizontal')} slides={draft.slides ?? []} format={(draft.banner_layout ?? 'single') === 'carousel_3' ? 'card' : draft.banner_format} onChange={(s) => set('slides', s)} />
               </div>
             ) : (
               (draft.kind === 'notice' || draft.kind === 'push') ? (
@@ -954,4 +954,5 @@ export default function MarketingTab() {
     </PeriodContext.Provider>
   );
 }
+
 

@@ -20,8 +20,8 @@ function readSize(file: File): Promise<{ w: number; h: number }> {
   });
 }
 
-export default function ImageUpload({ kind, value, onChange, format }: { kind: 'banner' | 'popup'; value: string; onChange: (url: string) => void; format?: 'horizontal' | 'vertical' | null }) {
-  const spec = kind === 'banner' && format === 'vertical' ? { w: 600, h: 1200, label: 'Banner vertical' } : IMG_SPEC[kind];
+export default function ImageUpload({ kind, value, onChange, format }: { kind: 'banner' | 'popup'; value: string; onChange: (url: string) => void; format?: 'horizontal' | 'vertical' | 'card' | null }) {
+  const spec = kind === 'banner' && format === 'vertical' ? { w: 600, h: 1200, label: 'Banner vertical' } : kind === 'banner' && format === 'card' ? { w: 800, h: 400, label: 'Card do carrossel' } : IMG_SPEC[kind];
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
