@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
 
 const MANUAL_KEY = 'sll-pdv-manual-offline';
 export const NET_EVENT = 'sll-pdv-net-changed';
 
+const sbAny = supabase as any;
 const BASE: string =
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://flivmllysdhaydhogmhg.supabase.co';
-const ANON_KEY: string = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '';
+  sbAny?.supabaseUrl ||
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
+  'https://flivmllysdhaydhogmhg.supabase.co';
+
+const API_KEY: string =
+  sbAny?.supabaseKey ||
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
+  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ||
+  '';
 
 const PROBE_EVERY_MS = 20_000;
 const PROBE_TIMEOUT_MS = 3_000;
@@ -54,7 +63,7 @@ export function isNetworkFailure(e: unknown): boolean {
   return /failed to fetch|networkerror|network request failed|load failed|PDV_TIMEOUT|timeout|timed out|abort/i.test(msg);
 }
 
-/** Testa se o servidor responde. Qualquer resposta HTTP conta como "no ar". */
+/** Testa se o servidor responde sem gerar 401 no console. */
 export async function probeNow(): Promise<boolean> {
   if (!navigator.onLine) {
     if (!down) { down = true; emit(); }
@@ -63,7 +72,17 @@ export async function probeNow(): Promise<boolean> {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), PROBE_TIMEOUT_MS);
   try {
-    await fetch(`${BASE}/auth/v1/health`, { method: 'GET', mode: 'no-cors', cache: 'no-store', signal: ctl.signal });
+    const url = API_KEY ? `${BASE}/rest/v1/` : `${BASE}/auth/v1/health`;
+    const headers: Record<string, string> | undefined = API_KEY
+      ? { apikey: API_KEY, Authorization: `Bearer ${API_KEY}` }
+      : undefined;
+
+    await fetch(url, {
+      method: 'HEAD',
+      cache: 'no-store',
+      headers,
+      signal: ctl.signal,
+    });
     fails = 0;
     if (down) { down = false; emit(); }
     return true;
