@@ -46,19 +46,71 @@ type ViewMode = 'parents' | 'expanded';
 
 const VIEW_KEY = 'sll_products_view';
 
-const ORIGIN_META: Record<string, { label: string; icon?: string; short?: string; cls: string }> = {
-  bling: { label: 'Bling', icon: '/assets/platforms/erp-bling.png', short: 'B', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/50 dark:bg-emerald-950/30 dark:text-emerald-300' },
-  tiny: { label: 'Tiny', icon: '/assets/platforms/erp-tiny.png', short: 'T', cls: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/50 dark:bg-sky-950/30 dark:text-sky-300' },
-  yampi: { label: 'Yampi', icon: '/assets/platforms/fav-yampi.png', short: 'Y', cls: 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800/50 dark:bg-violet-950/30 dark:text-violet-300' },
-  nuvemshop: { label: 'Nuvemshop', icon: '/assets/platforms/fav-nuvemshop.png', cls: 'border-blue-200 bg-blue-50 text-blue-700' },
-  shopify: { label: 'Shopify', icon: '/assets/platforms/fav-shopify.png', cls: 'border-lime-200 bg-lime-50 text-lime-700' },
-  mercadolivre: { label: 'Mercado Livre', icon: '/assets/platforms/fav-mercadolivre.png', cls: 'border-amber-200 bg-amber-50 text-amber-700' },
-  shopee: { label: 'Shopee', icon: '/assets/platforms/fav-shopee.png', cls: 'border-orange-200 bg-orange-50 text-orange-700' },
-  tiktok: { label: 'TikTok Shop', icon: '/assets/platforms/fav-tiktok.png', cls: 'border-slate-300 bg-slate-100 text-slate-700' },
-  xml: { label: 'XML / Feed', cls: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300' },
-  planilha: { label: 'Planilha', cls: 'border-cyan-200 bg-cyan-50 text-cyan-700 dark:border-cyan-800/50 dark:bg-cyan-950/30 dark:text-cyan-300' },
-  migracao: { label: 'Migração', cls: 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/50 dark:bg-indigo-950/30 dark:text-indigo-300' },
-  manual: { label: 'Manual', cls: 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+function PlatformGlyph({ kind, size = 15 }: { kind: string; size?: number }) {
+  if (kind === 'bling') {
+    return (
+      <span
+        style={{ width: size, height: size }}
+        className="inline-flex shrink-0 items-center justify-center rounded-[4px] bg-[#00A868] text-white shadow-2xs"
+      >
+        <svg viewBox="0 0 16 16" width={size - 3} height={size - 3} fill="none">
+          <path
+            d="M4.5 2.5h4.1c1.7 0 2.9.9 2.9 2.3 0 1-.6 1.7-1.5 2 1.1.3 1.8 1.1 1.8 2.3 0 1.6-1.3 2.6-3.2 2.6H4.5V2.5Zm2.1 3.5h1.7c.7 0 1.1-.3 1.1-.9s-.4-.9-1.1-.9H6.6v1.8Zm0 3.9h1.9c.8 0 1.2-.4 1.2-1s-.4-1-1.2-1H6.6v2Z"
+            fill="currentColor"
+          />
+        </svg>
+      </span>
+    );
+  }
+  if (kind === 'tiny') {
+    return (
+      <span
+        style={{ width: size, height: size }}
+        className="inline-flex shrink-0 items-center justify-center rounded-[4px] bg-[#0066CC] text-white shadow-2xs"
+      >
+        <svg viewBox="0 0 16 16" width={size - 3} height={size - 3} fill="none">
+          <path d="M3.5 3.2h9v2.1H9.1v7.5H6.9V5.3H3.5V3.2Z" fill="currentColor" />
+        </svg>
+      </span>
+    );
+  }
+  const imgMap: Record<string, string> = {
+    yampi: '/assets/platforms/fav-yampi.png',
+    nuvemshop: '/assets/platforms/fav-nuvemshop.png',
+    shopify: '/assets/platforms/fav-shopify.png',
+    mercadolivre: '/assets/platforms/fav-mercadolivre.png',
+    shopee: '/assets/platforms/fav-shopee.png',
+    tiktok: '/assets/platforms/fav-tiktok.png',
+  };
+  if (imgMap[kind]) {
+    return (
+      <img
+        src={imgMap[kind]}
+        alt={kind}
+        style={{ width: size, height: size }}
+        className="shrink-0 rounded-[4px] object-cover"
+      />
+    );
+  }
+  if (kind === 'manual') {
+    return <Edit3 size={size - 2} className="shrink-0 text-slate-500 dark:text-slate-400" />;
+  }
+  return <Upload size={size - 2} className="shrink-0 text-slate-500 dark:text-slate-400" />;
+}
+
+const ORIGIN_META: Record<string, { label: string; cls: string }> = {
+  bling: { label: 'Bling', cls: 'border-emerald-200/90 bg-emerald-50/80 text-emerald-800 dark:border-emerald-800/50 dark:bg-emerald-950/30 dark:text-emerald-300' },
+  tiny: { label: 'Tiny', cls: 'border-sky-200/90 bg-sky-50/80 text-sky-800 dark:border-sky-800/50 dark:bg-sky-950/30 dark:text-sky-300' },
+  yampi: { label: 'Yampi', cls: 'border-violet-200/90 bg-violet-50/80 text-violet-800 dark:border-violet-800/50 dark:bg-violet-950/30 dark:text-violet-300' },
+  nuvemshop: { label: 'Nuvemshop', cls: 'border-blue-200/90 bg-blue-50/80 text-blue-800' },
+  shopify: { label: 'Shopify', cls: 'border-lime-200/90 bg-lime-50/80 text-lime-800' },
+  mercadolivre: { label: 'Mercado Livre', cls: 'border-amber-200/90 bg-amber-50/80 text-amber-800' },
+  shopee: { label: 'Shopee', cls: 'border-orange-200/90 bg-orange-50/80 text-orange-800' },
+  tiktok: { label: 'TikTok Shop', cls: 'border-slate-300 bg-slate-100 text-slate-800' },
+  xml: { label: 'XML / Feed', cls: 'border-amber-200/90 bg-amber-50/80 text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300' },
+  planilha: { label: 'Planilha', cls: 'border-cyan-200/90 bg-cyan-50/80 text-cyan-800 dark:border-cyan-800/50 dark:bg-cyan-950/30 dark:text-cyan-300' },
+  migracao: { label: 'Migração', cls: 'border-indigo-200/90 bg-indigo-50/80 text-indigo-800 dark:border-indigo-800/50 dark:bg-indigo-950/30 dark:text-indigo-300' },
+  manual: { label: 'Manual', cls: 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300' },
 };
 
 function normOriginKey(raw?: string | null): string {
@@ -100,32 +152,22 @@ function OriginBadge({ product }: { product: CatalogProduct }) {
     : `Origem: ${primary.label}`;
 
   return (
-    <div title={title} className="inline-flex items-center justify-center gap-1">
-      <span className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold', primary.cls)}>
-        {primary.icon ? (
-          <img src={primary.icon} alt={primary.label} className="h-3.5 w-3.5 rounded-xs object-contain" />
-        ) : (
-          <Upload size={11} className="shrink-0 opacity-75" />
-        )}
+    <div title={title} className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+      <span className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-semibold', primary.cls)}>
+        <PlatformGlyph kind={primaryKey} size={15} />
         <span>{primary.label}</span>
       </span>
       {secondary && (
         <span
           title={`Atualizado via ${secondary.label}`}
-          className={cn('inline-flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] font-bold', secondary.cls)}
+          className={cn('inline-flex h-6 w-6 items-center justify-center rounded-lg border', secondary.cls)}
         >
-          {secondary.icon ? (
-            <img src={secondary.icon} alt={secondary.label} className="h-3 w-3 rounded-xs object-contain" />
-          ) : (
-            <span>↻</span>
-          )}
-          <span>{secondary.short || secondary.label}</span>
+          <PlatformGlyph kind={updatedKey} size={14} />
         </span>
       )}
     </div>
   );
 }
-const brl = (n: number | null) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const selectCls = cn(inputCls, '!w-auto !py-2.5 cursor-pointer');
 
 const TONES = {
@@ -778,4 +820,5 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     </>
   );
 }
+
 
