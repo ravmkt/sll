@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { fetchAllRowsParallel } from '@/lib/fetchAllRows';
 import { brl } from './clientes';
 import { getPaper, type Paper } from '@/modules/pdv/offline/receiptConfig';
 
@@ -21,13 +22,10 @@ export const norm = (s: string | null | undefined) =>
 export type StockMap = Map<string, Record<string, number>>;
 
 export async function loadStockByWarehouse(storeId: string): Promise<StockMap> {
+  const rows = await fetchAllRowsParallel<any>((from, to) =>
+    sb.rpc('gestor_stock_overview', { p_store: storeId }).range(from, to));
   const out: StockMap = new Map();
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb.rpc('gestor_stock_overview', { p_store: storeId }).range(from, from + 999);
-    if (error) throw new Error(error.message);
-    for (const r of (data || []) as any[]) out.set(r.variant_id, (r.by_warehouse || {}) as Record<string, number>);
-    if (!data || data.length < 1000) break;
-  }
+  for (const r of rows) out.set(r.variant_id, (r.by_warehouse || {}) as Record<string, number>);
   return out;
 }
 

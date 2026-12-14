@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { fetchAllRowsParallel } from '@/lib/fetchAllRows';
 
 const sb: any = supabase;
 
@@ -61,19 +62,12 @@ export const parsePrice = (value: unknown): number => {
 };
 
 async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await build(from, from + 999);
-    if (error) throw error;
-    out.push(...(data || []));
-    if (!data || data.length < 1000) break;
-  }
-  return out;
+  return fetchAllRowsParallel<T>(build);
 }
 
 export const listProducts = (storeId: string) =>
   fetchAll<CatalogProduct>((a, b) =>
-    sb.from('products').select(COLS).eq('store_id', storeId).order('created_at', { ascending: false }).range(a, b));
+    sb.from('products').select(COLS).eq('store_id', storeId).order('created_at', { ascending: false }).order('id').range(a, b));
 
 export async function listLinkedProductIds(storeId: string): Promise<Set<string>> {
   const rows = await fetchAll<{ product_id: string | null }>((a, b) =>
