@@ -1,5 +1,5 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ElementType } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -116,6 +116,23 @@ function GestorLayoutInner() {
 
   const [open, setOpen] = useState<string | null>(activeKey);
   useEffect(() => { if (activeKey) setOpen(activeKey); }, [activeKey]);
+
+  const navRef = useRef<HTMLElement>(null);
+  const NAV_SCROLL_KEY = 'sll_gestor_sidebar_scroll';
+
+  useLayoutEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    try {
+      const saved = Number(sessionStorage.getItem(NAV_SCROLL_KEY) || '0');
+      if (saved > 0) {
+        el.scrollTop = saved;
+        requestAnimationFrame(() => {
+          if (navRef.current) navRef.current.scrollTop = saved;
+        });
+      }
+    } catch { /* ignora */ }
+  }, [pathname, open, isExpanded]);
 
   const rowBase = 'flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-sm transition-all duration-200';
   const rowOn = 'bg-[color:var(--sll-b-brand)] font-medium text-white shadow-md shadow-[color:color-mix(in_srgb,var(--sll-b-brand)_20%,transparent)]';
@@ -266,7 +283,13 @@ function GestorLayoutInner() {
             </button>
           </div>
 
-          <nav className="flex min-h-0 flex-col overflow-y-auto px-4 py-5 [&::-webkit-scrollbar]:hidden">
+          <nav
+            ref={navRef}
+            onScroll={(e) => {
+              try { sessionStorage.setItem(NAV_SCROLL_KEY, String(e.currentTarget.scrollTop)); } catch { /* ignora */ }
+            }}
+            className="flex min-h-0 flex-col overflow-y-auto px-4 py-5 [&::-webkit-scrollbar]:hidden"
+          >
             <div className="flex flex-col gap-1">{visibleGroups.map(renderGroup)}</div>
           </nav>
 
@@ -318,6 +341,7 @@ export default function GestorLayout() {
 </>
   );
 }
+
 
 
 
