@@ -1,4 +1,4 @@
-﻿-- Migration: Adiciona suporte a gamificação no módulo de Promoções
+-- Migration: Adiciona suporte a gamificação no módulo de Promoções
 ALTER TABLE public.promo_campaigns 
 ADD COLUMN IF NOT EXISTS campaign_type VARCHAR(50) DEFAULT 'standard' NOT NULL,
 ADD COLUMN IF NOT EXISTS gamification_config JSONB DEFAULT '{}'::jsonb;

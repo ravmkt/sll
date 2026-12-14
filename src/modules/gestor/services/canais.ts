@@ -23,6 +23,10 @@ export async function listActiveChannels(storeId: string): Promise<ChannelKey[]>
   if (error) {
     if (String(error.code || '') === 'PGRST202' || String(error.message || '').includes('404')) {
       channelsRpcUnavailable = true;
+      console.warn('[canais] gestor_channels_list indisponivel — lista vazia. Verifique migrations do schema erp.', {
+        code: (error as { code?: string }).code,
+        message: error.message,
+      });
       return [];
     }
     throw error;
@@ -43,7 +47,13 @@ export async function listProductChannels(storeId: string): Promise<Map<string, 
     const { data, error } = await sb
       .rpc('gestor_product_channels_list', { p_store: storeId })
       .range(from, from + 999);
-    if (error) throw error;
+    if (error) {
+      console.warn('[canais] gestor_product_channels_list falhou — vinculos produto/canal indisponiveis.', {
+        code: (error as { code?: string }).code,
+        message: error.message,
+      });
+      throw error;
+    }
     for (const r of (data || []) as { product_id: string; channel: string; status: LinkStatus }[]) {
       if (!isKey(r.channel)) continue;
       const list = map.get(r.product_id) ?? [];

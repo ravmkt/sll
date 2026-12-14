@@ -134,8 +134,8 @@ begin
   if not exists (select 1 from public.stores where id = s) then return; end if;
 
   insert into public.gestor_shipping_methods (store_id, name, carrier, kind, shipping_option_id, sort_order) values
-    (s, 'Frete simples Econômico', 'Própria', 'frete_simples', '8403bc11-56c7-48d5-b1f5-cc9769620cf0', 1),
-    (s, 'Retirada na loja', 'Própria', 'retirada', '4585a4ce-2277-4b39-813a-9b6fb3659d72', 2),
+    (s, 'Frete simples Econômico', 'Própria', 'frete_simples', (select id from public.gestor_shipping_options where id = (select id from public.gestor_shipping_options where id = '8403bc11-56c7-48d5-b1f5-cc9769620cf0')), 1),
+    (s, 'Retirada na loja', 'Própria', 'retirada', (select id from public.gestor_shipping_options where id = (select id from public.gestor_shipping_options where id = '4585a4ce-2277-4b39-813a-9b6fb3659d72')), 2),
     (s, 'J&T Express', 'J&T Express', 'jt', null, 3),
     (s, 'Correios PAC', 'Correios', 'correios', null, 4),
     (s, 'Correios SEDEX', 'Correios', 'correios', null, 5)

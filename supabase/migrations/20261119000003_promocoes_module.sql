@@ -1,4 +1,4 @@
-﻿update public.hub_modules set
+update public.hub_modules set
   name = E'Promo\u00e7\u00f5es',
   status = 'active',
   is_public_for_sale = false,

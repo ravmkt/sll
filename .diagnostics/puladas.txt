@@ -1,0 +1,3 @@
+20261203170000_order_statuses_por_categoria.sql
+20261204101000_channel_delete.sql
+20261220000001_gestor_clientes.sql
