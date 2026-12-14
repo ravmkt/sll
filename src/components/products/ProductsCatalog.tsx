@@ -85,44 +85,44 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const isGestor = mode === 'gestor';
   const { storeId, loading: lojaLoading } = useLoja();
 
-  const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [products, setProducts] = useState([] as CatalogProduct[]);
   const [totalFiltered, setTotalFiltered] = useState(0);
-  const [categories, setCategories] = useState<CatalogCategory[]>([]);
-  const [metrics, setMetrics] = useState<ProductMetrics>({ total: 0, active: 0, inactive: 0, linked: 0, nostock: 0 });
+  const [categories, setCategories] = useState([] as CatalogCategory[]);
+  const [metrics, setMetrics] = useState({ total: 0, active: 0, inactive: 0, linked: 0, nostock: 0 } as ProductMetrics);
   const [metricsLoading, setMetricsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [fCat, setFCat] = useState('all');
-  const [fStatus, setFStatus] = useState<'all' | 'active' | 'inactive'>('all');
+  const [fStatus, setFStatus] = useState('all' as 'all' | 'active' | 'inactive');
   const [fOrigin, setFOrigin] = useState('all');
-  const [fStock, setFStock] = useState<StockFilter>('all');
+  const [fStock, setFStock] = useState('all' as StockFilter);
   const [fLinked, setFLinked] = useState(false);
-  const [sortKey, setSortKey] = useState<SortKey | null>(null);
+  const [sortKey, setSortKey] = useState(null as SortKey | null);
   const [asc, setAsc] = useState(true);
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState(() => new Set() as Set<string>);
 
-  const [view, setView] = useState<ViewMode>(() => {
+  const [view, setView] = useState((() => {
     try { return localStorage.getItem(VIEW_KEY) === 'expanded' ? 'expanded' : 'parents'; } catch { return 'parents'; }
-  });
-  const [toggled, setToggled] = useState<Set<string>>(new Set());
+  }) as ViewMode);
+  const [toggled, setToggled] = useState(() => new Set() as Set<string>);
 
   const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<CatalogProduct | null>(null);
+  const [editing, setEditing] = useState(null as CatalogProduct | null);
   const [catsOpen, setCatsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [del, setDel] = useState<{ ids: string[]; label: string } | null>(null);
-  const [stock, setStock] = useState>(new Map());
-  const [variants, setVariants] = useState>(new Map());
-  const [stockProduct, setStockProduct] = useState<CatalogProduct | null>(null);
-  const [syncingId, setSyncingId] = useState<string | null>(null);
-  const [chLinks, setChLinks] = useState>(new Map());
-  const [activeCh, setActiveCh] = useState<ChannelKey[]>([]);
+  const [del, setDel] = useState(null as { ids: string[]; label: string } | null);
+  const [stock, setStock] = useState(() => new Map() as Map<string, number>);
+  const [variants, setVariants] = useState(() => new Map() as Map<string, VariantRow[]>);
+  const [stockProduct, setStockProduct] = useState(null as CatalogProduct | null);
+  const [syncingId, setSyncingId] = useState(null as string | null);
+  const [chLinks, setChLinks] = useState(() => new Map() as Map<string, { channel: ChannelKey; published: boolean }[]>);
+  const [activeCh, setActiveCh] = useState([] as ChannelKey[]);
   const [fChannel, setFChannel] = useState('all');
-  const [chProduct, setChProduct] = useState<CatalogProduct | null>(null);
+  const [chProduct, setChProduct] = useState(null as CatalogProduct | null);
   const [bulkChOpen, setBulkChOpen] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
   const reqSeq = useRef(0);
@@ -136,7 +136,6 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     setPage(1);
   }, [debouncedSearch, fCat, fStatus, fOrigin, fStock, fLinked, fChannel, pageSize]);
 
-  // 1. Metricas e metadados leves (1 RPC rapida + categorias + canais ativos)
   const loadMeta = useCallback(async () => {
     if (!storeId) {
       setMetricsLoading(false);
@@ -161,7 +160,6 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     if (!lojaLoading) void loadMeta();
   }, [lojaLoading, loadMeta, reloadTick]);
 
-  // 2. Pagina atual no banco (somente os 10/50/100 itens visiveis + variantes/estoque deles)
   const loadPage = useCallback(async () => {
     if (lojaLoading) return;
     if (!storeId) {
@@ -221,8 +219,8 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
 
       const pageIds = res.items.map((p) => p.id);
       const [st, vs] = await Promise.all([
-        listStockForProducts(storeId, pageIds).catch(() => new Map<string, number>()),
-        listVariantsForProducts(storeId, pageIds).catch(() => new Map<string, VariantRow[]>()),
+        listStockForProducts(storeId, pageIds).catch(() => new Map()),
+        listVariantsForProducts(storeId, pageIds).catch(() => new Map()),
       ]);
 
       if (seq !== reqSeq.current) return;
@@ -233,14 +231,14 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
         listChannelLinks(storeId)
           .then((lk2) => {
             if (seq !== reqSeq.current) return;
-            const m = new Map<string, { channel: ChannelKey; published: boolean }[]>();
+            const m = new Map();
             const idSet = new Set(pageIds);
             for (const l of lk2) {
               if (!idSet.has(l.product_id)) continue;
               const ch = normChannel(l.channel);
               if (!ch) continue;
               const arr = m.get(l.product_id) ?? [];
-              if (!arr.some((a) => a.channel === ch)) arr.push({ channel: ch, published: l.published });
+              if (!arr.some((a: any) => a.channel === ch)) arr.push({ channel: ch, published: l.published });
               m.set(l.product_id, arr);
             }
             setChLinks(m);
@@ -401,16 +399,24 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            <>{perms.create && (<button type="button" data-tour="prod-novo" onClick={() => { setEditing(null); setFormOpen(true); }} className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--sll-b-brand-hover)]">
-              <Plus size={16} /> Novo produto
-            </button>)}</>
-            <>{perms.edit && !isGestor && (<button type="button" data-tour="prod-categorias" onClick={() => setCatsOpen(true)} className={btnGhost}>
-              <Tag size={15} className="text-[color:var(--sll-b-brand)]" /> Categorias
-            </button>)}</>
-            <>{perms.importar && (<button type="button" data-tour="prod-importar" onClick={() => setImportOpen(true)} className={btnGhost}>
-              <Upload size={15} className="text-[color:var(--sll-b-brand)]" /> Importar produtos
-            </button>)}</>
-            <>{isGestor && perms.edit && storeId && (<YampiPullButton storeId={storeId} onDone={() => void reload()} className={btnGhost} />)}</>
+            {perms.create && (
+              <button type="button" data-tour="prod-novo" onClick={() => { setEditing(null); setFormOpen(true); }} className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--sll-b-brand-hover)]">
+                <Plus size={16} /> Novo produto
+              </button>
+            )}
+            {perms.edit && !isGestor && (
+              <button type="button" data-tour="prod-categorias" onClick={() => setCatsOpen(true)} className={btnGhost}>
+                <Tag size={15} className="text-[color:var(--sll-b-brand)]" /> Categorias
+              </button>
+            )}
+            {perms.importar && (
+              <button type="button" data-tour="prod-importar" onClick={() => setImportOpen(true)} className={btnGhost}>
+                <Upload size={15} className="text-[color:var(--sll-b-brand)]" /> Importar produtos
+              </button>
+            )}
+            {isGestor && perms.edit && storeId && (
+              <YampiPullButton storeId={storeId} onDone={() => void reload()} className={btnGhost} />
+            )}
           </div>
         </div>
 
@@ -468,10 +474,10 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               {selected.size > 0 && <span className="rounded-full bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] px-3 py-0.5 text-[color:var(--sll-b-brand)]">{selected.size} selecionados</span>}
             </div>
             <div className="flex items-center gap-3">
-              {selected.size > 0 && (
-                <>{perms.remove && (<button type="button" onClick={() => setDel({ ids: Array.from(selected), label: `${selected.size} ${selected.size === 1 ? 'produto' : 'produtos'}` })} className="inline-flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/20 cursor-pointer">
+              {selected.size > 0 && perms.remove && (
+                <button type="button" onClick={() => setDel({ ids: Array.from(selected), label: `${selected.size} ${selected.size === 1 ? 'produto' : 'produtos'}` })} className="inline-flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/20 cursor-pointer">
                   <Trash2 size={14} /> Excluir {selected.size}
-                </button>)}</>
+                </button>
               )}
               {perms.edit && (
                 <button
@@ -578,14 +584,20 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                           </td>
                           <td className="px-4 py-3 text-center">
                             <div className="flex items-center justify-center gap-1">
-                              {p.origin === 'yampi' && (
-                                <>{perms.edit && (<button type="button" onClick={() => syncOne(p)} disabled={syncingId === p.id} title="Sincronizar este produto" className="mr-1 cursor-pointer text-slate-400 hover:text-[color:var(--sll-b-brand)] disabled:opacity-50">
+                              {p.origin === 'yampi' && perms.edit && (
+                                <button type="button" onClick={() => syncOne(p)} disabled={syncingId === p.id} title="Sincronizar este produto" className="mr-1 cursor-pointer text-slate-400 hover:text-[color:var(--sll-b-brand)] disabled:opacity-50">
                                   {syncingId === p.id ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
-                                </button>)}</>
+                                </button>
                               )}
-                              <>{perms.edit && (<button type="button" title="Vincular a canais de venda" onClick={() => setChProduct(p)} className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800"><Globe size={15} /></button>)}</>
-                              <>{perms.edit && (<button type="button" title="Editar" onClick={() => openEdit(p)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800 cursor-pointer"><Edit3 size={15} /></button>)}</>
-                              <>{perms.remove && (<button type="button" title="Excluir" onClick={() => setDel({ ids: [p.id], label: `"${p.name}"` })} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/40 cursor-pointer"><Trash2 size={15} /></button>)}</>
+                              {perms.edit && (
+                                <button type="button" title="Vincular a canais de venda" onClick={() => setChProduct(p)} className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800"><Globe size={15} /></button>
+                              )}
+                              {perms.edit && (
+                                <button type="button" title="Editar" onClick={() => openEdit(p)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800 cursor-pointer"><Edit3 size={15} /></button>
+                              )}
+                              {perms.remove && (
+                                <button type="button" title="Excluir" onClick={() => setDel({ ids: [p.id], label: `"${p.name}"` })} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/40 cursor-pointer"><Trash2 size={15} /></button>
+                              )}
                             </div>
                           </td>
                         </tr>
