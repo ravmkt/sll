@@ -4,12 +4,13 @@ import { supabase } from '@/lib/supabase';
 export type MktKind = 'banner' | 'popup' | 'notice' | 'push';
 export type MktApp = 'hub' | 'vidlytics' | 'live';
 export type NoticeStyle = 'info' | 'warning' | 'urgent' | 'success';
-export type MktLocation = 'all' | 'home' | 'vidlytics' | 'live';
+export type MktLocation = 'all' | 'home' | 'vidlytics' | 'live' | 'gestor';
 export type MktAudience = 'all' | 'past_due' | 'trial' | 'store';
 export type MktFrequency = 'once' | 'session' | 'daily' | 'always';
 
 export interface MktSlide {
   image_url: string;
+  cta_url?: string | null;
   starts_at: string | null;
   ends_at: string | null;
 }
@@ -30,6 +31,8 @@ export interface MktDraft {
   apps?: MktApp[];
   notice_style?: NoticeStyle;
   banner_format?: 'horizontal' | 'vertical' | null;
+  carousel_autoplay?: boolean;
+  carousel_interval_sec?: number;
   frequency: MktFrequency;
   starts_at: string | null;
   ends_at: string | null;
@@ -48,10 +51,11 @@ export interface MktCounts { impressions: number; clicks: number; closes: number
 export type MktMetrics = Record<MktKind, MktCounts>;
 
 export const LOCATION_LABEL: Record<MktLocation, string> = {
-  all: 'Todos os locais',
+  all: 'Todos os locais (exceto Gestor)',
   home: 'Home do SLL',
   vidlytics: 'Vidlytics',
   live: 'Stream Sell',
+  gestor: 'Gestor (Visão Geral · Carrossel 3 colunas)',
 };
 export const AUDIENCE_LABEL: Record<MktAudience, string> = {
   all: 'Todos os lojistas',
@@ -75,26 +79,33 @@ export const FREQUENCY_LABEL: Record<MktFrequency, string> = {
 export const emptyDraft = (kind: MktKind): MktDraft => ({
   kind, title: '', body: '', image_url: '', cta_label: '', cta_url: '', coupon_code: '',
   location: 'all', audience: 'all', frequency: 'always', starts_at: null, ends_at: null, is_active: true,
-  banner_format: 'horizontal', apps: kind === 'push' ? ['hub', 'vidlytics', 'live'] : undefined,
+  banner_format: 'horizontal', carousel_autoplay: true, carousel_interval_sec: 5,
+  apps: kind === 'push' ? ['hub', 'vidlytics', 'live'] : undefined,
 });
 
-export async function listItems(kind?: MktKind): Promise<MktItem[]> {
+export async function listItems(kind?: MktKind) {
   const { data, error } = await supabase.rpc('admin_marketing_list', { p_kind: kind ?? null });
   if (error) throw error;
   return (data || []) as MktItem[];
 }
 
-export async function saveItem(d: MktDraft): Promise<string> {
+export async function saveItem(d: MktDraft) {
   const { id, ...rest } = d;
   const slides = (rest.slides ?? []).filter((s) => s.image_url);
   const hasSlides = d.kind === 'banner' && Array.isArray(d.slides);
-  const payload = { ...rest, slides, image_url: hasSlides ? (slides[0]?.image_url ?? '') : rest.image_url };
+  const payload = {
+    ...rest,
+    slides,
+    image_url: hasSlides ? (slides[0]?.image_url ?? '') : rest.image_url,
+    carousel_autoplay: rest.carousel_autoplay ?? true,
+    carousel_interval_sec: Number(rest.carousel_interval_sec || 5),
+  };
   const { data, error } = await supabase.rpc('admin_marketing_save', { p_id: id ?? null, p_data: payload });
   if (error) throw error;
   return data as string;
 }
 
-export async function deleteItem(id: string): Promise<void> {
+export async function deleteItem(id: string) {
   const { error } = await supabase.rpc('admin_marketing_delete', { p_id: id });
   if (error) throw error;
 }
@@ -104,7 +115,7 @@ const ymd = (d: Date) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-export async function getMetrics(arg: number | DateRange): Promise<MktMetrics> {
+export async function getMetrics(arg: number | DateRange) {
   const days = typeof arg === 'number' ? arg : 1;
   const end = new Date();
   const start = new Date();
@@ -113,11 +124,10 @@ export async function getMetrics(arg: number | DateRange): Promise<MktMetrics> {
   if (error) throw error;
   const zero = { impressions: 0, clicks: 0, closes: 0 };
   const raw = (data || {}) as Partial<MktMetrics>;
-  return { banner: { ...zero, ...raw.banner }, popup: { ...zero, ...raw.popup }, notice: { ...zero, ...raw.notice }, push: { ...zero, ...raw.push } };
+  return { banner: { ...zero, ...raw.banner }, popup: { ...zero, ...raw.popup }, notice: { ...zero, ...raw.notice }, push: { ...zero, ...raw.push } } as MktMetrics;
 }
 export const APP_LABEL: Record<MktApp, string> = {
   hub: 'SLL Hub',
   vidlytics: 'Vidlytics',
   live: 'Stream Sell',
 };
-

@@ -236,7 +236,7 @@ function DateTimeField({ label, value, onChange }: { label: string; value: strin
   );
 }
 
-const blankSlide = (): MktSlide => ({ image_url: '', starts_at: null, ends_at: null });
+const blankSlide = (): MktSlide => ({ image_url: '', cta_url: '', starts_at: null, ends_at: null });
 
 const newDraft = (kind: MktKind): MktDraft => ({
   ...emptyDraft(kind),
@@ -256,6 +256,7 @@ function SlidesEditor({ slides, onChange, format }: { slides: MktSlide[]; onChan
   const [same, setSame] = useState(() => slides.every((s) => s.starts_at === slides[0]?.starts_at && s.ends_at === slides[0]?.ends_at));
 
   const setImage = (idx: number, url: string) => onChange(slides.map((s, n) => (n === idx ? { ...s, image_url: url } : s)));
+  const setLink = (idx: number, url: string) => onChange(slides.map((s, n) => (n === idx ? { ...s, cta_url: url } : s)));
   const setDates = (idx: number, p: Partial<MktSlide>) => {
     if (same && slides.length > 1) setSame(false);
     onChange(slides.map((s, n) => (n === idx ? { ...s, ...p } : s)));
@@ -284,6 +285,10 @@ function SlidesEditor({ slides, onChange, format }: { slides: MktSlide[]; onChan
             )}
           </div>
           <ImageUpload kind="banner" format={format} value={s.image_url} onChange={(u) => setImage(idx, u)} />
+          <div>
+            <label className={labelCls}>Link específico desta imagem (opcional — se vazio, usa o link geral abaixo)</label>
+            <LinkPicker value={s.cta_url ?? ''} onChange={(u) => setLink(idx, u)} />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <DateTimeField label="Início da imagem" value={s.starts_at} onChange={(x) => setDates(idx, { starts_at: x })} />
             <DateTimeField label="Fim da imagem" value={s.ends_at} onChange={(x) => setDates(idx, { ends_at: x })} />
@@ -361,6 +366,29 @@ function ItemForm({ draft, onChange, onCancel, onSave, saving }: {
           <select className={inputCls} value={draft.location} onChange={(e) => set('location', e.target.value as MktLocation)}>
             {Object.entries(LOCATION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select></div>
+        {draft.kind === 'banner' && (
+          <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-slate-800 bg-slate-950/40 p-3">
+            <label className="flex items-center gap-2 text-[14px] text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={draft.carousel_autoplay ?? true}
+                onChange={(e) => set('carousel_autoplay', e.target.checked)}
+              />
+              Passar slides automaticamente (desmarque para só clicar/arrastar)
+            </label>
+            <div className={draft.carousel_autoplay === false ? 'opacity-40 pointer-events-none' : ''}>
+              <label className={labelCls}>Tempo por slide (segundos)</label>
+              <input
+                type="number"
+                min={2}
+                max={60}
+                className={inputCls}
+                value={draft.carousel_interval_sec ?? 5}
+                onChange={(e) => set('carousel_interval_sec', Math.max(2, Math.min(60, Number(e.target.value) || 5)))}
+              />
+            </div>
+          </div>
+        )}
         <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3"><div><label className={labelCls}>Público</label>
           <select className={inputCls} value={draft.audience} onChange={(e) => set('audience', e.target.value as MktAudience)}>
             {Object.entries(AUDIENCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

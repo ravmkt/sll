@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { showError } from '@/utils/toast';
 import { LowStockRow, listLowStock } from '../services/cadastros';
 import { useGestorAccess } from '../hooks/useGestorAccess';
+import GestorBannerCarousel from '../components/GestorBannerCarousel';
 
 const sb: any = supabase;
 const HIDE_VALUES_KEY = 'sll_gestor_hide_values';
@@ -305,6 +306,9 @@ export default function GestorHomePage() {
         </div>
       </div>
 
+      {/* 0. CARROSSEL DE BANNERS DO MASTER (3 COLUNAS NO TOPO) */}
+      <GestorBannerCarousel storeId={storeId} />
+
       {/* 1. CENTRAL DE ATALHOS RÁPIDOS (1 CLIQUE) */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
@@ -366,57 +370,6 @@ export default function GestorHomePage() {
           })}
         </div>
       </section>
-
-      {/* 2. VITRINE DE OPORTUNIDADES & CONVERSÃO SLL */}
-      {promoCards.length > 0 && (
-        <section className="grid gap-3 md:grid-cols-3">
-          {promoCards.map((p) => {
-            const Icon = p.icon;
-            return (
-              <div
-                key={p.id}
-                className={
-                  p.highlight
-                    ? 'relative flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-4 transition'
-                    : 'relative flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 transition'
-                }
-              >
-                <button
-                  type="button"
-                  onClick={() => dismissPromo(p.id)}
-                  title="Dispensar sugestão"
-                  className="absolute right-3 top-3 cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-black/5 hover:text-slate-600 dark:hover:bg-white/10"
-                >
-                  <X size={14} />
-                </button>
-
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[color:var(--sll-b-brand)] text-white">
-                      <Icon size={15} />
-                    </span>
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[color:var(--sll-b-brand)]">
-                      {p.tag}
-                    </span>
-                  </div>
-                  <h3 className="mt-2.5 text-sm font-bold text-slate-800 dark:text-white">{p.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{p.desc}</p>
-                </div>
-
-                <div className="mt-3 pt-1">
-                  <Link
-                    to={p.to}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-[color:var(--sll-b-brand)] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[color:var(--sll-b-brand-hover)]"
-                  >
-                    <span>{p.cta}</span>
-                    <ArrowRight size={13} />
-                  </Link>
-                </div>
-              </div>
-            );
-          })}
-        </section>
-      )}
 
       {/* 3. RESUMO OPERACIONAL DO DIA */}
       <section className="space-y-3">
@@ -748,3 +701,4 @@ export default function GestorHomePage() {
     </div>
   );
 }
+

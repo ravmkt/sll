@@ -13,19 +13,21 @@ export interface ActiveItem {
   frequency: 'once' | 'session' | 'daily' | 'always';
   notice_style?: 'info' | 'warning' | 'urgent' | 'success' | null;
   banner_format?: 'horizontal' | 'vertical' | null;
+  carousel_autoplay?: boolean;
+  carousel_interval_sec?: number;
 }
 
-export async function fetchActive(storeId: string, location: 'home' | 'vidlytics' | 'live'): Promise<ActiveItem[]> {
+export async function fetchActive(storeId: string, location: 'home' | 'vidlytics' | 'live' | 'gestor') {
   const { data, error } = await supabase.rpc('marketing_active_for_me', { p_store_id: storeId, p_location: location });
-  if (error) return [];
+  if (error) return [] as ActiveItem[];
   return (data || []) as ActiveItem[];
 }
 
-export async function track(itemId: string, storeId: string, type: 'impression' | 'click' | 'close'): Promise<void> {
+export async function track(itemId: string, storeId: string, type: 'impression' | 'click' | 'close') {
   await supabase.rpc('marketing_track', { p_item_id: itemId, p_store_id: storeId, p_type: type });
 }
 
-export async function fetchPush(storeId: string, app: 'hub' | 'vidlytics' | 'live'): Promise<ActiveItem | null> {
+export async function fetchPush(storeId: string, app: 'hub' | 'vidlytics' | 'live') {
   const { data, error } = await supabase.rpc('marketing_push_for_me', { p_store_id: storeId, p_app: app });
   if (error || !data) return null;
   const row = (Array.isArray(data) ? data[0] : data) as ActiveItem | undefined;
