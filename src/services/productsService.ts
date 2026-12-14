@@ -222,3 +222,130 @@ export function matchCategory(raw: string | null | undefined, map: Map<string, s
   if (!raw) return null;
   return map.get(normCat(raw)) ?? map.get(normCat(categoryLeaf(raw))) ?? null;
 }
+export interface ProductMetrics {
+  total: number;
+  active: number;
+  inactive: number;
+  linked: number;
+  nostock: number;
+}
+
+export interface ProductPageQuery {
+  page: number;
+  pageSize: number;
+  search?: string;
+  category?: string;
+  status?: 'all' | 'active' | 'inactive';
+  origin?: string;
+  onlyIds?: string[] | null;
+  sortKey?: 'name' | 'price' | 'category' | 'origin' | 'active' | 'stock' | null;
+  asc?: boolean;
+}
+
+export async function getProductsMetrics(storeId: string): Promise<ProductMetrics> {
+  const { data, error } = await sb.rpc('gestor_products_metrics', { p_store: storeId });
+  if (error) throw error;
+  const d = (data ?? {}) as Record<string, unknown>;
+  return {
+    total: Number(d.total ?? 0),
+    active: Number(d.active ?? 0),
+    inactive: Number(d.inactive ?? 0),
+    linked: Number(d.linked ?? 0),
+    nostock: Number(d.nostock ?? 0),
+  };
+}
+
+export async function listProductsPage(
+  storeId: string,
+  q: ProductPageQuery,
+): Promise<{ items: CatalogProduct[]; total: number }> {
+  if (q.onlyIds && q.onlyIds.length === 0) {
+    return { items: [], total: 0 };
+  }
+
+  let query = sb
+    .from('products')
+    .select(COLS, { count: 'exact' })
+    .eq('store_id', storeId);
+
+  const term = (q.search || '').trim();
+  if (term) {
+    const safe = term.replace(/[%_,]/g, ' ').trim();
+    if (safe) {
+      query = query.or(`name.ilike.%${safe}%,sku.ilike.%${safe}%`);
+    }
+  }
+
+  if (q.category && q.category !== 'all') {
+    query = query.eq('category', q.category);
+  }
+  if (q.status === 'active') {
+    query = query.eq('active', true);
+  } else if (q.status === 'inactive') {
+    query = query.eq('active', false);
+  }
+  if (q.origin && q.origin !== 'all') {
+    query = query.eq('origin', q.origin);
+  }
+  if (q.onlyIds && q.onlyIds.length > 0) {
+    query = query.in('id', q.onlyIds.slice(0, 500));
+  }
+
+  const sortCol =
+    q.sortKey === 'name' || q.sortKey === 'price' || q.sortKey === 'category' || q.sortKey === 'origin' || q.sortKey === 'active'
+      ? q.sortKey
+      : 'created_at';
+  const ascending = q.sortKey ? Boolean(q.asc) : false;
+
+  const from = Math.max(0, (q.page - 1) * q.pageSize);
+  const to = from + q.pageSize - 1;
+
+  const { data, error, count } = await query
+    .order(sortCol, { ascending })
+    .range(from, to);
+
+  if (error) throw error;
+  return { items: (data || []) as CatalogProduct[], total: Number(count ?? 0) };
+}
+
+export async function listStockFilterProductIds(
+  storeId: string,
+  mode: 'with' | 'without' | 'nocontrol',
+): Promise<string[]> {
+  if (mode === 'nocontrol') {
+    const { data: prods, error: e1 } = await sb
+      .from('products')
+      .select('id')
+      .eq('store_id', storeId)
+      .limit(2000);
+    if (e1) throw e1;
+    const { data: vars, error: e2 } = await sb
+      .from('product_variants')
+      .select('product_id')
+      .eq('store_id', storeId)
+      .limit(5000);
+    if (e2) throw e2;
+    const withVar = new Set((vars || []).map((v: any) => String(v.product_id)));
+    return (prods || []).map((p: any) => String(p.id)).filter((id: string) => !withVar.has(id));
+  }
+
+  const stockMap = new Map<string, number>();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb
+      .from('product_variants')
+      .select('product_id,stock')
+      .eq('store_id', storeId)
+      .range(from, from + 999);
+    if (error) throw error;
+    for (const r of data || []) {
+      const pid = String(r.product_id);
+      stockMap.set(pid, (stockMap.get(pid) || 0) + Number(r.stock || 0));
+    }
+    if (!data || data.length < 1000) break;
+  }
+  const out: string[] = [];
+  stockMap.forEach((qty, pid) => {
+    if (mode === 'with' ? qty > 0 : qty <= 0) out.push(pid);
+  });
+  return out;
+}

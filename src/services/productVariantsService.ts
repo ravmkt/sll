@@ -26,3 +26,18 @@ export async function listVariants(productId: string): Promise<Variant[]> {
   if (error) throw error;
   return (data || []) as Variant[];
 }
+export async function listStockForProducts(storeId: string, productIds: string[]): Promise> {
+  const map = new Map<string, number>();
+  if (!productIds.length) return map;
+  const { data, error } = await sb
+    .from('product_variants')
+    .select('product_id,stock')
+    .eq('store_id', storeId)
+    .in('product_id', productIds);
+  if (error) throw error;
+  for (const r of data || []) {
+    map.set(r.product_id, (map.get(r.product_id) || 0) + Number(r.stock || 0));
+  }
+  return map;
+}
+

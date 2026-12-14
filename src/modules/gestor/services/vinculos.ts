@@ -4,13 +4,22 @@ const sb: any = supabase;
 
 export interface ChannelLink { product_id: string; channel: string; published: boolean }
 
+let rpcUnavailable = false;
+
 export async function listChannelLinks(storeId: string): Promise<ChannelLink[]> {
+  if (rpcUnavailable) return [];
   const out: ChannelLink[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb
       .rpc('gestor_product_channels_list', { p_store: storeId })
       .range(from, from + 999);
-    if (error) throw new Error(error.message);
+    if (error) {
+      if (String(error.code || '') === 'PGRST202' || String(error.message || '').includes('404')) {
+        rpcUnavailable = true;
+        return [];
+      }
+      throw new Error(error.message);
+    }
     for (const r of (data || []) as { product_id: string; channel: string; status: string }[]) {
       out.push({ product_id: r.product_id, channel: r.channel, published: r.status === 'published' });
     }

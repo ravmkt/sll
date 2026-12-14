@@ -5,6 +5,7 @@ export const NET_EVENT = 'sll-pdv-net-changed';
 
 const BASE: string =
   (import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://flivmllysdhaydhogmhg.supabase.co';
+const ANON_KEY: string = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || '';
 
 const PROBE_EVERY_MS = 20_000;
 const PROBE_TIMEOUT_MS = 3_000;

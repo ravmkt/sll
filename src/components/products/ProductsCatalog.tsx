@@ -2,7 +2,7 @@ import YampiPullButton from '@/modules/gestor/components/YampiPullButton';
 import MissingMeasuresBar from '@/components/products/MissingMeasuresBar';
 import PageTour from '@/components/tour/PageTour';
 import { produtosTour } from '@/tours/produtosTour';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementType } from 'react';
 import {
   BadgeCheck, Ban, ChevronDown, ChevronRight, ChevronUp, Edit3, Link2, List, ListTree, Loader2,
@@ -15,11 +15,14 @@ import { showError, showSuccess } from '@/utils/toast';
 import {
   CatalogCategory,
   CatalogProduct,
+  ProductMetrics,
   deleteProducts,
+  getProductsMetrics,
   listCategories,
-  listProducts,
-  setProductActive,
   listLinkedProductIds,
+  listProductsPage,
+  listStockFilterProductIds,
+  setProductActive,
 } from '@/services/productsService';
 import ProductFormDialog from '@/shared/products/ProductFormDialog';
 import CategoriesModal from '@/components/products/CategoriesModal';
@@ -32,9 +35,9 @@ import type { ChannelKey } from '@/modules/gestor/services/canais';
 import ChannelFavicon, { normChannel } from '@/modules/gestor/components/ChannelFavicon';
 import ProductChannelsPanel from '@/modules/gestor/components/ProductChannelsPanel';
 import ChannelsBulkDialog from '@/modules/gestor/components/ChannelsBulkDialog';
-import { listStock } from '@/services/productVariantsService';
+import { listStockForProducts } from '@/services/productVariantsService';
 import { syncYampi } from '@/services/yampiSyncService';
-import { hasRealVariants, listVariantsByProduct, variantLabel } from '@/components/products/variantsData';
+import { hasRealVariants, listVariantsForProducts, variantLabel } from '@/components/products/variantsData';
 import type { VariantRow } from '@/components/products/variantsData';
 
 type SortKey = 'name' | 'price' | 'category' | 'origin' | 'active' | 'stock';
@@ -69,7 +72,7 @@ function MetricCard({ icon: Icon, label, value, tone, active, loading, onClick }
       <span className={cn('flex h-12 w-12 shrink-0 items-center justify-center rounded-xl', TONES[tone].box)}><Icon size={22} /></span>
       <span>
         <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{label}</span>
-        <span className="block text-2xl font-bold text-slate-800 dark:text-white">{loading ? '—' : value}</span>
+        <span className="block text-2xl font-bold text-slate-800 dark:text-white">{loading ? '—' : value.toLocaleString('pt-BR')}</span>
       </span>
     </button>
   );
@@ -81,13 +84,18 @@ const ALL_PERMS: CatalogPerms = { create: true, edit: true, remove: true, stock:
 export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { mode?: 'hub' | 'gestor'; perms?: CatalogPerms }) {
   const isGestor = mode === 'gestor';
   const { storeId, loading: lojaLoading } = useLoja();
+
   const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [totalFiltered, setTotalFiltered] = useState(0);
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
+  const [metrics, setMetrics] = useState<ProductMetrics>({ total: 0, active: 0, inactive: 0, linked: 0, nostock: 0 });
+  const [metricsLoading, setMetricsLoading] = useState(true);
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [fCat, setFCat] = useState('all');
-  const [fStatus, setFStatus] = useState('all');
+  const [fStatus, setFStatus] = useState<'all' | 'active' | 'inactive'>('all');
   const [fOrigin, setFOrigin] = useState('all');
   const [fStock, setFStock] = useState<StockFilter>('all');
   const [fLinked, setFLinked] = useState(false);
@@ -107,57 +115,162 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const [catsOpen, setCatsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [del, setDel] = useState<{ ids: string[]; label: string } | null>(null);
-  const [stock, setStock] = useState<Map<string, number>>(new Map());
-  const [variants, setVariants] = useState<Map<string, VariantRow[]>>(new Map());
-  const [linked, setLinked] = useState<Set<string>>(new Set());
+  const [stock, setStock] = useState>(new Map());
+  const [variants, setVariants] = useState>(new Map());
   const [stockProduct, setStockProduct] = useState<CatalogProduct | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
-  const [chLinks, setChLinks] = useState<Map<string, { channel: ChannelKey; published: boolean }[]>>(new Map());
+  const [chLinks, setChLinks] = useState>(new Map());
   const [activeCh, setActiveCh] = useState<ChannelKey[]>([]);
   const [fChannel, setFChannel] = useState('all');
   const [chProduct, setChProduct] = useState<CatalogProduct | null>(null);
   const [bulkChOpen, setBulkChOpen] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const reqSeq = useRef(0);
 
-  const reload = useCallback(async () => {
-    if (!storeId) { setLoading(false); return; }
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search), 300);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, fCat, fStatus, fOrigin, fStock, fLinked, fChannel, pageSize]);
+
+  // 1. Metricas e metadados leves (1 RPC rapida + categorias + canais ativos)
+  const loadMeta = useCallback(async () => {
+    if (!storeId) {
+      setMetricsLoading(false);
+      return;
+    }
+    setMetricsLoading(true);
     try {
-      const [p, c, st, lk, vs] = await Promise.all([
-        listProducts(storeId),
-        listCategories(storeId),
-        listStock(storeId).catch(() => new Map<string, number>()),
-        listLinkedProductIds(storeId).catch(() => new Set<string>()),
-        listVariantsByProduct(storeId).catch(() => new Map<string, VariantRow[]>()),
+      const [m, c, act] = await Promise.all([
+        getProductsMetrics(storeId).catch(() => ({ total: 0, active: 0, inactive: 0, linked: 0, nostock: 0 })),
+        listCategories(storeId).catch(() => [] as CatalogCategory[]),
+        listActiveChannels(storeId).catch(() => [] as ChannelKey[]),
       ]);
-      setProducts(p);
+      setMetrics(m);
       setCategories(c);
-      setStock(st);
-      setLinked(lk);
-      setVariants(vs);
-      try {
-        const [lk2, act] = await Promise.all([listChannelLinks(storeId), listActiveChannels(storeId)]);
-        const m = new Map<string, { channel: ChannelKey; published: boolean }[]>();
-        for (const l of lk2) {
-          const ch = normChannel(l.channel);
-          if (!ch) continue;
-          const arr = m.get(l.product_id) ?? [];
-          if (!arr.some((a) => a.channel === ch)) arr.push({ channel: ch, published: l.published });
-          m.set(l.product_id, arr);
-        }
-        setChLinks(m);
-        setActiveCh(act);
-      } catch (e) {
-        console.warn('[Produtos] canais indisponiveis', e);
-      }
-    } catch (e) {
-      console.error('Erro ao carregar produtos:', e);
-      showError('Erro ao carregar produtos.');
+      setActiveCh(act);
     } finally {
-      setLoading(false);
+      setMetricsLoading(false);
     }
   }, [storeId]);
 
-  useEffect(() => { if (!lojaLoading) reload(); }, [lojaLoading, reload]);
-  useEffect(() => { setPage(1); }, [search, fCat, fStatus, fOrigin, fStock, fLinked, fChannel, pageSize]);
+  useEffect(() => {
+    if (!lojaLoading) void loadMeta();
+  }, [lojaLoading, loadMeta, reloadTick]);
+
+  // 2. Pagina atual no banco (somente os 10/50/100 itens visiveis + variantes/estoque deles)
+  const loadPage = useCallback(async () => {
+    if (lojaLoading) return;
+    if (!storeId) {
+      setProducts([]);
+      setTotalFiltered(0);
+      setLoading(false);
+      return;
+    }
+
+    const seq = ++reqSeq.current;
+    setLoading(true);
+    try {
+      let onlyIds: string[] | null = null;
+
+      if (fLinked) {
+        const linkedSet = await listLinkedProductIds(storeId).catch(() => new Set<string>());
+        onlyIds = Array.from(linkedSet);
+      }
+
+      if (fStock !== 'all') {
+        const stockIds = await listStockFilterProductIds(storeId, fStock).catch(() => [] as string[]);
+        onlyIds = onlyIds ? onlyIds.filter((id) => stockIds.includes(id)) : stockIds;
+      }
+
+      let channelMap: Map<string, { channel: ChannelKey; published: boolean }[]> | null = null;
+      if (fChannel !== 'all') {
+        const lk2 = await listChannelLinks(storeId).catch(() => []);
+        channelMap = new Map();
+        for (const l of lk2) {
+          const ch = normChannel(l.channel);
+          if (!ch) continue;
+          const arr = channelMap.get(l.product_id) ?? [];
+          if (!arr.some((a) => a.channel === ch)) arr.push({ channel: ch, published: l.published });
+          channelMap.set(l.product_id, arr);
+        }
+        if (fChannel !== 'none') {
+          const chIds = Array.from(channelMap.entries())
+            .filter(([, arr]) => arr.some((x) => x.channel === fChannel))
+            .map(([pid]) => pid);
+          onlyIds = onlyIds ? onlyIds.filter((id) => chIds.includes(id)) : chIds;
+        }
+      }
+
+      const res = await listProductsPage(storeId, {
+        page,
+        pageSize,
+        search: debouncedSearch,
+        category: fCat,
+        status: fStatus,
+        origin: fOrigin,
+        onlyIds,
+        sortKey,
+        asc,
+      });
+
+      if (seq !== reqSeq.current) return;
+
+      const pageIds = res.items.map((p) => p.id);
+      const [st, vs] = await Promise.all([
+        listStockForProducts(storeId, pageIds).catch(() => new Map<string, number>()),
+        listVariantsForProducts(storeId, pageIds).catch(() => new Map<string, VariantRow[]>()),
+      ]);
+
+      if (seq !== reqSeq.current) return;
+
+      if (channelMap) {
+        setChLinks(channelMap);
+      } else if (pageIds.length > 0) {
+        listChannelLinks(storeId)
+          .then((lk2) => {
+            if (seq !== reqSeq.current) return;
+            const m = new Map<string, { channel: ChannelKey; published: boolean }[]>();
+            const idSet = new Set(pageIds);
+            for (const l of lk2) {
+              if (!idSet.has(l.product_id)) continue;
+              const ch = normChannel(l.channel);
+              if (!ch) continue;
+              const arr = m.get(l.product_id) ?? [];
+              if (!arr.some((a) => a.channel === ch)) arr.push({ channel: ch, published: l.published });
+              m.set(l.product_id, arr);
+            }
+            setChLinks(m);
+          })
+          .catch(() => {});
+      } else {
+        setChLinks(new Map());
+      }
+
+      setProducts(res.items);
+      setTotalFiltered(res.total);
+      setStock(st);
+      setVariants(vs);
+    } catch (e) {
+      if (seq === reqSeq.current) {
+        console.error('Erro ao carregar produtos:', e);
+        showError('Erro ao carregar produtos.');
+      }
+    } finally {
+      if (seq === reqSeq.current) setLoading(false);
+    }
+  }, [lojaLoading, storeId, page, pageSize, debouncedSearch, fCat, fStatus, fOrigin, fStock, fLinked, fChannel, sortKey, asc]);
+
+  useEffect(() => {
+    void loadPage();
+  }, [loadPage, reloadTick]);
+
+  const reload = useCallback(async () => {
+    setReloadTick((n) => n + 1);
+  }, []);
 
   const changeView = (v: ViewMode) => {
     setView(v);
@@ -168,17 +281,6 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const toggleRow = (id: string) =>
     setToggled((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
-  const metrics = useMemo(() => {
-    const active = products.filter((p) => !!p.active).length;
-    return {
-      total: products.length,
-      active,
-      inactive: products.length - active,
-      linked: products.filter((p) => linked.has(p.id)).length,
-      nostock: products.filter((p) => stock.has(p.id) && (stock.get(p.id) || 0) <= 0).length,
-    };
-  }, [products, linked, stock]);
-
   const isTotalOn = fStatus === 'all' && fStock === 'all' && !fLinked;
   const cardTotal = () => { setFStatus('all'); setFStock('all'); setFLinked(false); };
   const cardStatus = (s: 'active' | 'inactive') => { setFLinked(false); setFStock('all'); setFStatus(fStatus === s ? 'all' : s); };
@@ -186,51 +288,14 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const cardNoStock = () => { setFStatus('all'); setFLinked(false); setFStock(fStock === 'without' ? 'all' : 'without'); };
 
   const categoryNames = useMemo(
-    () => Array.from(new Set([...categories.map((c) => c.name), ...products.map((p) => p.category || '').filter(Boolean)])).sort((a, b) => a.localeCompare(b, 'pt-BR')),
-    [categories, products]
+    () => Array.from(new Set(categories.map((c) => c.name).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+    [categories]
   );
 
-  const sorted = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const stockOk = (p: CatalogProduct) => {
-      if (fStock === 'all') return true;
-      if (fStock === 'nocontrol') return !stock.has(p.id);
-      const s = stock.get(p.id);
-      if (s === undefined) return false;
-      return fStock === 'with' ? s > 0 : s <= 0;
-    };
-    const list = products.filter(
-      (p) =>
-        (!q || p.name.toLowerCase().includes(q) || (p.sku || '').toLowerCase().includes(q) ||
-          (variants.get(p.id) ?? []).some((v) => v.sku.toLowerCase().includes(q))) &&
-        (fCat === 'all' || p.category === fCat) &&
-        (fStatus === 'all' || (fStatus === 'active' ? !!p.active : !p.active)) &&
-        (fOrigin === 'all' || p.origin === fOrigin) &&
-        (!fLinked || linked.has(p.id)) &&
-            (fChannel === 'all' || (fChannel === 'none' ? !(chLinks.get(p.id)?.length) : !!chLinks.get(p.id)?.some((x) => x.channel === fChannel))) &&
-        stockOk(p)
-    );
-    if (!sortKey) return list;
-    const val = (p: CatalogProduct): string | number =>
-      sortKey === 'price'
-        ? Number(p.price || 0)
-        : sortKey === 'stock'
-          ? (stock.has(p.id) ? Number(stock.get(p.id)) : -1)
-          : sortKey === 'active'
-            ? (p.active ? 1 : 0)
-            : String(p[sortKey] || '');
-    return [...list].sort((a, b) => {
-      const x = val(a), y = val(b);
-      const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR');
-      return asc ? r : -r;
-    });
-  }, [products, variants, search, fCat, fStatus, fOrigin, fStock, fLinked, fChannel, chLinks, linked, stock, sortKey, asc]);
-
-  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
+  const pageItems = products;
+  const pages = Math.max(1, Math.ceil(totalFiltered / pageSize));
   const safePage = Math.min(page, pages);
-  const pageItems = sorted.slice((safePage - 1) * pageSize, safePage * pageSize);
   const allOnPage = pageItems.length > 0 && pageItems.every((p) => selected.has(p.id));
-  const allFiltered = sorted.length > 0 && sorted.every((p) => selected.has(p.id));
 
   const sortBy = (k: SortKey) => {
     if (sortKey === k) setAsc(!asc);
@@ -245,6 +310,11 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     if (!storeId) return;
     const next = !p.active;
     setProducts((prev) => prev.map((x) => (x.id === p.id ? { ...x, active: next } : x)));
+    setMetrics((m) => ({
+      ...m,
+      active: Math.max(0, m.active + (next ? 1 : -1)),
+      inactive: Math.max(0, m.inactive + (next ? -1 : 1)),
+    }));
     try {
       await setProductActive(storeId, p.id, next);
     } catch {
@@ -257,10 +327,9 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     if (!del || !storeId) return;
     try {
       await deleteProducts(storeId, del.ids);
-      const gone = new Set(del.ids);
-      setProducts((prev) => prev.filter((p) => !gone.has(p.id)));
       setSelected(new Set());
       showSuccess(del.ids.length === 1 ? 'Produto removido.' : `${del.ids.length} produtos removidos.`);
+      await reload();
     } catch (e) {
       console.error(e);
       showError('Erro ao remover produto(s).');
@@ -317,7 +386,8 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   );
 
   const btnGhost = 'inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1a1f2c] px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:border-[color:var(--sll-b-brand)] transition cursor-pointer';
-  const mLoading = loading || lojaLoading;
+  const mLoading = metricsLoading || lojaLoading;
+  const listLoading = loading || lojaLoading;
 
   return (
     <>
@@ -341,7 +411,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               <Upload size={15} className="text-[color:var(--sll-b-brand)]" /> Importar produtos
             </button>)}</>
             <>{isGestor && perms.edit && storeId && (<YampiPullButton storeId={storeId} onDone={() => void reload()} className={btnGhost} />)}</>
-            </div>
+          </div>
         </div>
 
         {perms.edit && storeId && <MissingMeasuresBar storeId={storeId} onSaved={() => void reload()} />}
@@ -371,17 +441,17 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                 <option value="without">Sem estoque</option>
                 <option value="nocontrol">Sem controle</option>
               </select>
-              <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={selectCls}>
+              <select value={fStatus} onChange={(e) => setFStatus(e.target.value as 'all' | 'active' | 'inactive')} className={selectCls}>
                 <option value="all">Todos status</option>
                 <option value="active">Ativos</option>
                 <option value="inactive">Desativados</option>
               </select>
               <select value={fChannel} onChange={(e) => setFChannel(e.target.value)} className={selectCls}>
-                    <option value="all">Todos canais</option>
-                    {activeCh.map((ch) => <option key={ch} value={ch}>{CHANNEL_META[ch].label}</option>)}
-                    <option value="none">Sem canal</option>
-                  </select>
-                  <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selectCls}>
+                <option value="all">Todos canais</option>
+                {activeCh.map((ch) => <option key={ch} value={ch}>{CHANNEL_META[ch].label}</option>)}
+                <option value="none">Sem canal</option>
+              </select>
+              <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selectCls}>
                 <option value="all">Todas origens</option>
                 <option value="manual">Manual</option>
                 <option value="xml">XML</option>
@@ -393,12 +463,9 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
 
           <div className="flex flex-col items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-[#111524] p-3 sm:flex-row">
             <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-500">
-              <span>{sorted.length} {sorted.length === 1 ? 'produto encontrado' : 'produtos encontrados'}</span>
+              <span>{totalFiltered.toLocaleString('pt-BR')} {totalFiltered === 1 ? 'produto encontrado' : 'produtos encontrados'}</span>
               {fLinked && <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-0.5 text-[color:var(--sll-b-brand)]">Vinculados a vídeo</span>}
               {selected.size > 0 && <span className="rounded-full bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] px-3 py-0.5 text-[color:var(--sll-b-brand)]">{selected.size} selecionados</span>}
-              {selected.size > 0 && !allFiltered && (
-                <button type="button" onClick={() => setSelected(new Set(sorted.map((p) => p.id)))} className="text-[color:var(--sll-b-brand)] underline cursor-pointer">Selecionar todos os {sorted.length}</button>
-              )}
             </div>
             <div className="flex items-center gap-3">
               {selected.size > 0 && (
@@ -407,19 +474,19 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                 </button>)}</>
               )}
               {perms.edit && (
-                        <button
-                          type="button"
-                          title="Marque os produtos na lista e vincule todos de uma vez"
-                          onClick={() => {
-                            if (selected.size === 0) { showError('Marque os produtos na lista (caixinha à esquerda) e clique de novo.'); return; }
-                            setBulkChOpen(true);
-                          }}
-                          className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[color:var(--sll-b-brand-hover)]"
-                        >
-                          <Globe size={14} /> Vincular a canais{selected.size > 0 ? ' (' + selected.size + ')' : ''}
-                        </button>
-                      )}
-                  <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                <button
+                  type="button"
+                  title="Marque os produtos na lista e vincule todos de uma vez"
+                  onClick={() => {
+                    if (selected.size === 0) { showError('Marque os produtos na lista (caixinha à esquerda) e clique de novo.'); return; }
+                    setBulkChOpen(true);
+                  }}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[color:var(--sll-b-brand-hover)]"
+                >
+                  <Globe size={14} /> Vincular a canais{selected.size > 0 ? ' (' + selected.size + ')' : ''}
+                </button>
+              )}
+              <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
                 {viewBtn('parents', List, 'Só produtos (variações recolhidas)')}
                 {viewBtn('expanded', ListTree, 'Produtos com variações expandidas')}
               </div>
@@ -434,7 +501,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
             </div>
           </div>
 
-          {mLoading ? (
+          {listLoading ? (
             <div className="flex justify-center py-16"><Loader2 className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
           ) : !storeId ? (
             <p className="py-12 text-center text-sm text-slate-500">Nenhuma loja vinculada à sua conta.</p>
@@ -446,10 +513,10 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                     <th className="w-12 px-4 py-3 text-center"><input type="checkbox" checked={allOnPage} onChange={togglePage} className="h-4 w-4 cursor-pointer" /></th>
                     <th className="w-20 px-4 py-3 text-center">Foto</th>
                     <Th k="name" label="Produto" cls="text-center" />
-                    <Th k="stock" label="Estoque" cls="text-center" />
+                    <th className="px-4 py-3 text-center">Estoque</th>
                     <Th k="price" label="Preço" cls="text-center" />
                     <Th k="category" label="Categoria" cls="text-center" />
-                        <th className="px-4 py-3 text-center">Canais</th>
+                    <th className="px-4 py-3 text-center">Canais</th>
                     <Th k="active" label="Status" cls="text-center" />
                     <th className="w-36 px-4 py-3 text-center">Ações</th>
                   </tr>
@@ -492,17 +559,17 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                               <span className="truncate">{p.category || 'Sem categoria'}</span>
                             </span>
                           </td>
-                              <td className="px-4 py-3 text-center">
-                                <button
-                                  type="button"
-                                  disabled={!perms.edit}
-                                  onClick={() => setChProduct(p)}
-                                  title="Escolher canais de venda"
-                                  className="mx-auto flex min-h-[28px] cursor-pointer flex-wrap items-center justify-center gap-1 rounded-lg px-1.5 py-1 hover:bg-slate-100 disabled:cursor-default dark:hover:bg-slate-800"
-                                >
-                                  {(chLinks.get(p.id) ?? []).map((x) => <ChannelFavicon key={x.channel} channel={x.channel} pending={!x.published} />)}
-                                  {!(chLinks.get(p.id)?.length) && <span className="text-xs text-slate-300">—</span>}
-                                </button>
+                          <td className="px-4 py-3 text-center">
+                            <button
+                              type="button"
+                              disabled={!perms.edit}
+                              onClick={() => setChProduct(p)}
+                              title="Escolher canais de venda"
+                              className="mx-auto flex min-h-[28px] cursor-pointer flex-wrap items-center justify-center gap-1 rounded-lg px-1.5 py-1 hover:bg-slate-100 disabled:cursor-default dark:hover:bg-slate-800"
+                            >
+                              {(chLinks.get(p.id) ?? []).map((x) => <ChannelFavicon key={x.channel} channel={x.channel} pending={!x.published} />)}
+                              {!(chLinks.get(p.id)?.length) && <span className="text-xs text-slate-300">—</span>}
+                            </button>
                           </td>
                           <td className="px-4 py-3 text-center">
                             <button type="button" onClick={() => toggleStatus(p)} disabled={!perms.edit} className={cn('h-7 w-[100px] rounded-lg border text-[10px] font-bold uppercase cursor-pointer transition', p.active ? 'border-[color:color-mix(in_srgb,var(--sll-b-brand)_30%,transparent)] bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] text-[color:var(--sll-b-brand)]' : 'border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-800/40 dark:bg-rose-950/30 dark:text-rose-400')}>
@@ -517,7 +584,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                                 </button>)}</>
                               )}
                               <>{perms.edit && (<button type="button" title="Vincular a canais de venda" onClick={() => setChProduct(p)} className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800"><Globe size={15} /></button>)}</>
-                                  <>{perms.edit && (<button type="button" title="Editar" onClick={() => openEdit(p)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800 cursor-pointer"><Edit3 size={15} /></button>)}</>
+                              <>{perms.edit && (<button type="button" title="Editar" onClick={() => openEdit(p)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800 cursor-pointer"><Edit3 size={15} /></button>)}</>
                               <>{perms.remove && (<button type="button" title="Excluir" onClick={() => setDel({ ids: [p.id], label: `"${p.name}"` })} className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/40 cursor-pointer"><Trash2 size={15} /></button>)}</>
                             </div>
                           </td>
@@ -553,7 +620,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                       <td colSpan={9} className="px-6 py-16 text-center">
                         <Package size={40} className="mx-auto mb-3 text-slate-300 dark:text-slate-600" />
                         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Nenhum produto encontrado</p>
-                        <p className="mt-1 text-xs text-slate-400">{products.length ? 'Tente ajustar os filtros.' : 'Clique em "Novo produto" ou "Importar produtos" para começar.'}</p>
+                        <p className="mt-1 text-xs text-slate-400">{metrics.total > 0 ? 'Tente ajustar os filtros.' : 'Clique em "Novo produto" ou "Importar produtos" para começar.'}</p>
                       </td>
                     </tr>
                   )}
@@ -564,7 +631,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
 
           {pages > 1 && (
             <div className="flex flex-col items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-800 pt-4 sm:flex-row">
-              <p className="text-xs text-slate-400">Página {safePage} de {pages}</p>
+              <p className="text-xs text-slate-400">Página {safePage} de {pages.toLocaleString('pt-BR')}</p>
               <div className="flex items-center gap-1.5">
                 <button type="button" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)} className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer">Anterior</button>
                 <button type="button" disabled={safePage >= pages} onClick={() => setPage(safePage + 1)} className="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-semibold disabled:opacity-40 cursor-pointer">Próximo</button>
@@ -584,16 +651,16 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
         <ImportModal storeId={storeId} onImported={reload} onClose={() => setImportOpen(false)} />
       )}
       {chProduct && storeId && (
-            <Modal title={`Canais: ${chProduct.name}`} onClose={() => setChProduct(null)}>
-              <div className="p-6">
-                <ProductChannelsPanel storeId={storeId} productId={chProduct.id} onChanged={() => void reload()} />
-              </div>
-            </Modal>
-          )}
-          {bulkChOpen && storeId && (
-            <ChannelsBulkDialog storeId={storeId} productIds={Array.from(selected)} onClose={() => setBulkChOpen(false)} onDone={() => void reload()} />
-          )}
-          <ConfirmDeleteDialog
+        <Modal title={`Canais: ${chProduct.name}`} onClose={() => setChProduct(null)}>
+          <div className="p-6">
+            <ProductChannelsPanel storeId={storeId} productId={chProduct.id} onChanged={() => void reload()} />
+          </div>
+        </Modal>
+      )}
+      {bulkChOpen && storeId && (
+        <ChannelsBulkDialog storeId={storeId} productIds={Array.from(selected)} onClose={() => setBulkChOpen(false)} onDone={() => void reload()} />
+      )}
+      <ConfirmDeleteDialog
         isOpen={!!del}
         title="Excluir produtos"
         message={del ? `Tem certeza que deseja excluir ${del.label}? Esta ação não pode ser desfeita.` : ''}
