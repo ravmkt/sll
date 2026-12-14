@@ -26,7 +26,7 @@ export async function listVariants(productId: string): Promise<Variant[]> {
   if (error) throw error;
   return (data || []) as Variant[];
 }
-export async function listStockForProducts(storeId: string, productIds: string[]): Promise> {
+export async function listStockForProducts(storeId: string, productIds: string[]) {
   const map = new Map<string, number>();
   if (!productIds.length) return map;
   const { data, error } = await sb
@@ -40,4 +40,5 @@ export async function listStockForProducts(storeId: string, productIds: string[]
   }
   return map;
 }
+
 

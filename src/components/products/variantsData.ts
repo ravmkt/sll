@@ -42,7 +42,7 @@ export const variantLabel = (v: VariantRow) => v.option_value || v.title || v.sk
 
 export const hasRealVariants = (vs: VariantRow[] | undefined) =>
   !!vs && (vs.length > 1 || (vs.length === 1 && !!(vs[0].option_value || vs[0].option_name)));
-export async function listVariantsForProducts(storeId: string, productIds: string[]): Promise> {
+export async function listVariantsForProducts(storeId: string, productIds: string[]) {
   const map = new Map<string, VariantRow[]>();
   if (!productIds.length) return map;
   const { data, error } = await sb
@@ -63,4 +63,5 @@ export async function listVariantsForProducts(storeId: string, productIds: strin
   }
   return map;
 }
+
 
