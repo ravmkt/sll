@@ -1,6 +1,5 @@
 import { supabase } from '@/lib/supabase';
 
-/* SLL_CHAVE_SKU_NORMALIZADA_V1 */
 export function normalizarChaveSku(valor: unknown): string {
   return String(valor ?? '')
     .normalize('NFD')
@@ -14,6 +13,7 @@ export const LOTE_PRODUTOS_SEGURO = 500;
 
 export type PlataformaMigracao = 'bling' | 'tiny' | 'generica';
 export type TipoMigracao = 'produtos' | 'clientes';
+export type ModoConflitoSku = 'ignorar' | 'atualizar';
 
 export interface LinhaMigracao {
   [coluna: string]: string;
@@ -22,12 +22,19 @@ export interface LinhaMigracao {
 export interface ResumoImportacao {
   criados: number;
   atualizados: number;
+  ignorados: number;
   erros: string[];
+}
+
+export interface OpcoesImportacaoProdutos {
+  modoConflito: ModoConflitoSku;
+  incluirInativos: boolean;
 }
 
 const SINONIMOS: Record<TipoMigracao, Record<string, string[]>> = {
   produtos: {
     sku: ['codigo', 'código', 'sku', 'codigo_produto', 'code', 'referencia'],
+    parent_sku: ['codigo pai', 'código pai', 'sku pai', 'sku_pai', 'codigo_pai', 'produto pai', 'produto_pai'],
     name: ['descricao', 'nome', 'descrição', 'nome_produto', 'produto', 'title'],
     price: ['preco', 'preço', 'preco_venda', 'price', 'valor'],
     cost_price: ['preco_custo', 'preço de custo', 'custo', 'custo_medio'],
@@ -53,7 +60,6 @@ const SINONIMOS: Record<TipoMigracao, Record<string, string[]>> = {
   },
 };
 
-/** Normaliza cabecalhos: minusculas, sem acento, sem espacos duplicados. */
 function norm(s: string): string {
   return s
     .trim()
@@ -63,7 +69,6 @@ function norm(s: string): string {
     .replace(/\s+/g, ' ');
 }
 
-/** Converte "1.234,56" ou "1234.56" para number. */
 export function toNumber(v: string | undefined): number | null {
   if (!v) return null;
   const clean = v.replace(/[^\d,.-]/g, '').trim();
@@ -73,14 +78,12 @@ export function toNumber(v: string | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Detecta separador ; ou , do cabecalho. */
 function detectDelimiter(headerLine: string): string {
   const semi = (headerLine.match(/;/g) || []).length;
   const comma = (headerLine.match(/,/g) || []).length;
   return semi >= comma ? ';' : ',';
 }
 
-/** Parser CSV com suporte a campos entre aspas e quebra de linha interna. */
 export function parseCsv(text: string): { colunas: string[]; linhas: LinhaMigracao[] } {
   const clean = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
   const firstLine = clean.split('\n')[0] || '';
@@ -120,7 +123,6 @@ export function parseCsv(text: string): { colunas: string[]; linhas: LinhaMigrac
   return { colunas, linhas };
 }
 
-/** Detecta a plataforma pelos cabecalhos e sugere o mapeamento de colunas. */
 export function detectarMapeamento(
   colunas: string[],
   tipo: TipoMigracao,
@@ -147,122 +149,284 @@ function chunk<T>(arr: T[], size: number): T[][] {
   return out;
 }
 
-/** Importa produtos + variantes a partir das linhas mapeadas. */
+type SkuExistenteInfo = { id: string; sku: string };
+
+async function carregarSkusExistentes(storeId: string) {
+  const map = new Map() as Map<string, SkuExistenteInfo>;
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase
+      .from('products')
+      .select('id, sku')
+      .eq('store_id', storeId)
+      .not('sku', 'is', null)
+      .range(from, from + 999);
+    if (error) throw new Error(`Erro ao consultar SKUs existentes: ${error.message}`);
+    for (const r of data || []) {
+      const k = normalizarChaveSku(r.sku);
+      if (k) map.set(k, { id: String(r.id), sku: String(r.sku) });
+    }
+    if (!data || data.length < 1000) break;
+  }
+  return map;
+}
+
+interface LinhaNormalizada {
+  sku: string;
+  skuKey: string;
+  parentSku: string;
+  parentSkuKey: string;
+  name: string;
+  price: number | null;
+  cost: number | null;
+  stock: number | null;
+  ean: string | null;
+  ncm: string | null;
+  cest: string | null;
+  category: string | null;
+  weight_g: number | null;
+  active: boolean;
+}
+
 export async function importarProdutos(
   storeId: string,
   linhas: LinhaMigracao[],
   mapa: Record<string, string | null>,
   plataforma: PlataformaMigracao,
   onProgress: (done: number, total: number) => void,
+  opcoes: OpcoesImportacaoProdutos = { modoConflito: 'ignorar', incluirInativos: false },
 ): Promise<ResumoImportacao> {
-  const resumo: ResumoImportacao = { criados: 0, atualizados: 0, erros: [] };
+  const resumo: ResumoImportacao = { criados: 0, atualizados: 0, ignorados: 0, erros: [] };
   const val = (l: LinhaMigracao, campo: string) => (mapa[campo] ? (l[mapa[campo]!] ?? '') : '');
 
-  const produtos: {
-    sku: string; name: string; price: number | null; cost: number | null;
-    stock: number | null; ean: string | null; ncm: string | null; cest: string | null;
-    category: string | null; weight_g: number | null; active: boolean;
-  }[] = [];
-  const vistos = new Set<string>();
+  const existentes = await carregarSkusExistentes(storeId);
+  const vistos = new Set() as Set<string>;
+  const todasValidas: LinhaNormalizada[] = [];
 
   for (const l of linhas) {
-    const sku = val(l, 'sku');
-    const name = val(l, 'name');
-    if (!sku || !name) continue;
-    if (vistos.has(sku)) continue;
-    vistos.add(sku);
+    const skuRaw = val(l, 'sku').trim();
+    const name = val(l, 'name').trim();
+    if (!skuRaw || !name) continue;
 
-    // Bling/Tiny exportam peso em KG (decimal); product_variants guarda gramas
-    const wKg = toNumber(val(l, 'weight_g'));
+    const skuKey = normalizarChaveSku(skuRaw);
+    if (!skuKey || vistos.has(skuKey)) continue;
+    vistos.add(skuKey);
+
     const activeRaw = norm(val(l, 'active'));
-    produtos.push({
-      sku,
+    if (['excluido', 'excluida', 'e', 'deletado', 'removed'].includes(activeRaw)) {
+      resumo.ignorados++;
+      continue;
+    }
+
+    const isActive = activeRaw ? !['inativo', 'inativa', 'i', 'desativado', 'n', '0', 'false'].includes(activeRaw) : true;
+    if (!isActive && !opcoes.incluirInativos) {
+      resumo.ignorados++;
+      continue;
+    }
+
+    const parentRaw = val(l, 'parent_sku').trim();
+    const parentKey = normalizarChaveSku(parentRaw);
+    const wKg = toNumber(val(l, 'weight_g'));
+
+    todasValidas.push({
+      sku: skuRaw,
+      skuKey,
+      parentSku: parentKey && parentKey !== skuKey ? parentRaw : '',
+      parentSkuKey: parentKey && parentKey !== skuKey ? parentKey : '',
       name,
       price: toNumber(val(l, 'price')),
       cost: toNumber(val(l, 'cost_price')),
       stock: toNumber(val(l, 'stock')),
-      ean: val(l, 'ean') || null,
-      ncm: val(l, 'ncm') || null,
-      cest: val(l, 'cest') || null,
-      category: val(l, 'category') || null,
+      ean: val(l, 'ean').trim() || null,
+      ncm: val(l, 'ncm').trim() || null,
+      cest: val(l, 'cest').trim() || null,
+      category: val(l, 'category').trim() || null,
       weight_g: wKg != null ? Math.round(wKg * 1000) : null,
-      active: activeRaw ? !['inativo', 'i', 'desativado', 'n'].includes(activeRaw) : true,
+      active: isActive,
     });
   }
-  if (produtos.length === 0) throw new Error('Nenhuma linha com Código e Descrição válidos foi encontrada no arquivo.');
+
+  const pais = todasValidas.filter((item) => !item.parentSkuKey);
+  const filhasPorPai = new Map() as Map<string, LinhaNormalizada[]>;
+  const filhasOrfas: LinhaNormalizada[] = [];
+
+  const skusPaisNoArquivo = new Set(pais.map((p) => p.skuKey));
+
+  for (const item of todasValidas) {
+    if (!item.parentSkuKey) continue;
+    if (skusPaisNoArquivo.has(item.parentSkuKey) || existentes.has(item.parentSkuKey)) {
+      const arr = filhasPorPai.get(item.parentSkuKey) ?? [];
+      arr.push(item);
+      filhasPorPai.set(item.parentSkuKey, arr);
+    } else {
+      filhasOrfas.push(item);
+    }
+  }
+
+  const listaProdutos = [...pais, ...filhasOrfas];
+  const paraProcessar = listaProdutos.filter((p) => {
+    const found = existentes.get(p.skuKey);
+    if (found && opcoes.modoConflito === 'ignorar') {
+      resumo.ignorados++;
+      return false;
+    }
+    return true;
+  });
+
+  if (paraProcessar.length === 0 && filhasPorPai.size === 0 && resumo.ignorados === 0) {
+    throw new Error('Nenhuma linha com Código e Descrição válidos foi encontrada no arquivo.');
+  }
+
+  const now = new Date().toISOString();
+  const idPorSkuPai = new Map() as Map<string, string>;
+  existentes.forEach((v, k) => idPorSkuPai.set(k, v.id));
 
   let done = 0;
-  for (const grupo of chunk(produtos, 400)) {
-    const { error } = await supabase
-      .from('products')
-      .upsert(
-        grupo.map((p) => ({
-          store_id: storeId,
-          sku: p.sku,
+  const totalWork = Math.max(1, paraProcessar.length);
+
+  for (const grupo of chunk(paraProcessar, 300)) {
+    const novos = grupo.filter((p) => !existentes.has(p.skuKey));
+    const atualizar = grupo.filter((p) => existentes.has(p.skuKey));
+
+    if (novos.length > 0) {
+      const { data: inserted, error } = await supabase
+        .from('products')
+        .insert(
+          novos.map((p) => {
+            const filhas = filhasPorPai.get(p.skuKey) ?? [];
+            const precosFilhas = filhas.map((f) => f.price ?? 0).filter((n) => n > 0);
+            const precoFinal = p.price && p.price > 0 ? p.price : (precosFilhas.length ? Math.min(...precosFilhas) : p.price);
+            return {
+              store_id: storeId,
+              sku: p.sku,
+              name: p.name,
+              price: precoFinal,
+              ean: p.ean,
+              category: p.category,
+              active: p.active,
+              is_active: p.active,
+              source_platform: plataforma === 'generica' ? 'migracao' : plataforma,
+              import_source: 'migracao-manual',
+              last_imported_at: now,
+            };
+          }),
+        )
+        .select('id, sku');
+
+      if (error) {
+        resumo.erros.push(`Novos produtos: ${error.message}`);
+      } else if (inserted) {
+        resumo.criados += inserted.length;
+        for (const r of inserted) {
+          idPorSkuPai.set(normalizarChaveSku(r.sku), String(r.id));
+        }
+
+        const variantesSimples = novos
+          .filter((p) => idPorSkuPai.has(p.skuKey) && !(filhasPorPai.get(p.skuKey)?.length))
+          .map((p) => ({
+            store_id: storeId,
+            product_id: idPorSkuPai.get(p.skuKey),
+            sku: p.sku,
+            title: p.name,
+            price: p.price,
+            cost_price: p.cost,
+            stock: p.stock,
+            ean: p.ean,
+            ncm: p.ncm,
+            cest: p.cest,
+            weight_g: p.weight_g,
+            min_stock: 0,
+          }));
+        if (variantesSimples.length > 0) {
+          const { error: vErr } = await supabase
+            .from('product_variants')
+            .upsert(variantesSimples, { onConflict: 'store_id,sku' });
+          if (vErr) resumo.erros.push(`Variantes (simples): ${vErr.message}`);
+        }
+      }
+    }
+
+    if (atualizar.length > 0) {
+      for (const p of atualizar) {
+        const existing = existentes.get(p.skuKey)!;
+        const patchProd: Record<string, any> = {
           name: p.name,
-          price: p.price,
-          ean: p.ean,
-          category: p.category,
           active: p.active,
           is_active: p.active,
-          source_platform: plataforma === 'generica' ? 'migracao' : plataforma,
-          import_source: 'migracao-manual',
-          last_imported_at: new Date().toISOString(),
-        })),
-        { onConflict: 'store_id,sku' },
-      );
-    if (error) {
-      resumo.erros.push(`Produtos: ${error.message}`);
-      done += grupo.length;
-      onProgress(done, produtos.length);
-      continue;
+          last_imported_at: now,
+          updated_at: now,
+        };
+        if (p.price !== null) patchProd.price = p.price;
+        if (p.ean !== null) patchProd.ean = p.ean;
+        if (p.category !== null) patchProd.category = p.category;
+
+        const { error: uErr } = await supabase
+          .from('products')
+          .update(patchProd)
+          .eq('id', existing.id)
+          .eq('store_id', storeId);
+
+        if (uErr) {
+          resumo.erros.push(`Atualizar SKU ${p.sku}: ${uErr.message}`);
+          continue;
+        }
+
+        if (!(filhasPorPai.get(p.skuKey)?.length)) {
+          const patchVar: Record<string, any> = { title: p.name, updated_at: now };
+          if (p.price !== null) patchVar.price = p.price;
+          if (p.cost !== null) patchVar.cost_price = p.cost;
+          if (p.stock !== null) patchVar.stock = p.stock;
+          if (p.ean !== null) patchVar.ean = p.ean;
+          if (p.ncm !== null) patchVar.ncm = p.ncm;
+          if (p.cest !== null) patchVar.cest = p.cest;
+          if (p.weight_g !== null) patchVar.weight_g = p.weight_g;
+
+          await supabase
+            .from('product_variants')
+            .update(patchVar)
+            .eq('store_id', storeId)
+            .eq('product_id', existing.id);
+        }
+
+        resumo.atualizados++;
+      }
     }
 
-    // Recupera ids para criar as variantes (1 variante por produto importado)
-    const skus = grupo.map((p) => p.sku);
-    const { data: criados, error: selErr } = await supabase
-      .from('products')
-      .select('id, sku')
-      .eq('store_id', storeId)
-      .in('sku', skus);
-    if (selErr || !criados) {
-      resumo.erros.push(`Produtos (relacao id): ${selErr?.message ?? 'vazio'}`);
-      done += grupo.length;
-      onProgress(done, produtos.length);
-      continue;
-    }
-    const idBySku = new Map(criados.map((r: any) => [r.sku, r.id]));
-
-    const variantes = grupo
-      .filter((p) => idBySku.has(p.sku))
-      .map((p) => ({
-        store_id: storeId,
-        product_id: idBySku.get(p.sku),
-        sku: p.sku,
-        title: p.name,
-        price: p.price,
-        cost_price: p.cost,
-        stock: p.stock,
-        ean: p.ean,
-        ncm: p.ncm,
-        cest: p.cest,
-        weight_g: p.weight_g,
-        min_stock: 0,
-      }));
-    if (variantes.length > 0) {
-      const { error: vErr } = await supabase
-        .from('product_variants')
-        .upsert(variantes, { onConflict: 'store_id,sku' });
-      if (vErr) resumo.erros.push(`Variantes: ${vErr.message}`);
-    }
-    resumo.atualizados += grupo.filter((p) => idBySku.has(p.sku)).length;
     done += grupo.length;
-    onProgress(done, produtos.length);
+    onProgress(done, totalWork);
   }
+
+  const todasVariantesFilhas: any[] = [];
+  filhasPorPai.forEach((filhas, parentKey) => {
+    const productId = idPorSkuPai.get(parentKey);
+    if (!productId) return;
+    for (const f of filhas) {
+      todasVariantesFilhas.push({
+        store_id: storeId,
+        product_id: productId,
+        sku: f.sku,
+        title: f.name,
+        price: f.price,
+        cost_price: f.cost,
+        stock: f.stock,
+        ean: f.ean,
+        ncm: f.ncm,
+        cest: f.cest,
+        weight_g: f.weight_g,
+        min_stock: 0,
+      });
+    }
+  });
+
+  for (const loteVar of chunk(todasVariantesFilhas, 400)) {
+    const { error: vfErr } = await supabase
+      .from('product_variants')
+      .upsert(loteVar, { onConflict: 'store_id,sku' });
+    if (vfErr) resumo.erros.push(`Variações agrupadas: ${vfErr.message}`);
+  }
+
   return resumo;
 }
 
-/** Importa clientes a partir das linhas mapeadas (upsert por CPF/CNPJ quando existir). */
 export async function importarClientes(
   storeId: string,
   linhas: LinhaMigracao[],
@@ -270,7 +434,7 @@ export async function importarClientes(
   plataforma: PlataformaMigracao,
   onProgress: (done: number, total: number) => void,
 ): Promise<ResumoImportacao> {
-  const resumo: ResumoImportacao = { criados: 0, atualizados: 0, erros: [] };
+  const resumo: ResumoImportacao = { criados: 0, atualizados: 0, ignorados: 0, erros: [] };
   const val = (l: LinhaMigracao, campo: string) => (mapa[campo] ? (l[mapa[campo]!] ?? '') : '');
 
   const clientes = linhas

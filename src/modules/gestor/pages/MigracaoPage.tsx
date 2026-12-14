@@ -45,6 +45,7 @@ const HELP_UPLOAD: Record<Tab, string> = {
 
 const CAMPOS_PRODUTOS: { key: string; label: string }[] = [
   { key: 'sku', label: 'Código / SKU *' },
+  { key: 'parent_sku', label: 'Código pai (variação)' },
   { key: 'name', label: 'Nome / Descrição *' },
   { key: 'price', label: 'Preço de venda' },
   { key: 'cost_price', label: 'Preço de custo' },
