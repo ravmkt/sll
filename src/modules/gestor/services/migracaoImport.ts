@@ -183,8 +183,32 @@ interface LinhaNormalizada {
   ncm: string | null;
   cest: string | null;
   category: string | null;
+  weight_kg: number | null;
   weight_g: number | null;
   active: boolean;
+}
+
+function limparGtin(raw: string): string | null {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits || /^0+$/.test(digits)) return null;
+  return digits;
+}
+
+function resolverDadosPai(p: LinhaNormalizada, filhas: LinhaNormalizada[]) {
+  const precosFilhas = filhas.map((f) => f.price ?? 0).filter((n) => n > 0);
+  const precoFinal = p.price && p.price > 0 ? p.price : (precosFilhas.length ? Math.min(...precosFilhas) : p.price);
+
+  const custosFilhas = filhas.map((f) => f.cost ?? 0).filter((n) => n > 0);
+  const custoFinal = p.cost && p.cost > 0 ? p.cost : (custosFilhas.length ? Math.min(...custosFilhas) : p.cost);
+
+  const eanFilha = filhas.find((f) => Boolean(f.ean))?.ean ?? null;
+  const eanFinal = p.ean || eanFilha;
+
+  const ncmFinal = p.ncm || filhas.find((f) => Boolean(f.ncm))?.ncm || null;
+  const cestFinal = p.cest || filhas.find((f) => Boolean(f.cest))?.cest || null;
+  const pesoKgFinal = p.weight_kg && p.weight_kg > 0 ? p.weight_kg : (filhas.find((f) => (f.weight_kg ?? 0) > 0)?.weight_kg ?? p.weight_kg);
+
+  return { precoFinal, custoFinal, eanFinal, ncmFinal, cestFinal, pesoKgFinal };
 }
 
 export async function importarProdutos(
@@ -236,11 +260,12 @@ export async function importarProdutos(
       price: toNumber(val(l, 'price')),
       cost: toNumber(val(l, 'cost_price')),
       stock: toNumber(val(l, 'stock')),
-      ean: val(l, 'ean').trim() || null,
+      ean: limparGtin(val(l, 'ean')),
       ncm: val(l, 'ncm').trim() || null,
       cest: val(l, 'cest').trim() || null,
       category: val(l, 'category').trim() || null,
-      weight_g: wKg != null ? Math.round(wKg * 1000) : null,
+      weight_kg: wKg != null && wKg > 0 ? wKg : null,
+      weight_g: wKg != null && wKg > 0 ? Math.round(wKg * 1000) : null,
       active: isActive,
     });
   }
@@ -293,14 +318,23 @@ export async function importarProdutos(
         .insert(
           novos.map((p) => {
             const filhas = filhasPorPai.get(p.skuKey) ?? [];
-            const precosFilhas = filhas.map((f) => f.price ?? 0).filter((n) => n > 0);
-            const precoFinal = p.price && p.price > 0 ? p.price : (precosFilhas.length ? Math.min(...precosFilhas) : p.price);
+            const { precoFinal, custoFinal, eanFinal, ncmFinal, cestFinal, pesoKgFinal } = resolverDadosPai(p, filhas);
+            const taxObj: Record<string, string> = {};
+            if (ncmFinal) taxObj.ncm = ncmFinal;
+            if (cestFinal) taxObj.cest = cestFinal;
+
             return {
               store_id: storeId,
               sku: p.sku,
               name: p.name,
+              format: filhas.length > 0 ? 'variation' : 'simple',
               price: precoFinal,
-              ean: p.ean,
+              cost_price: custoFinal,
+              ean: eanFinal,
+              gtin: eanFinal,
+              net_weight_kg: pesoKgFinal,
+              gross_weight_kg: pesoKgFinal,
+              tax: taxObj,
               category: p.category,
               active: p.active,
               is_active: p.active,
@@ -348,6 +382,9 @@ export async function importarProdutos(
     if (atualizar.length > 0) {
       for (const p of atualizar) {
         const existing = existentes.get(p.skuKey)!;
+        const filhas = filhasPorPai.get(p.skuKey) ?? [];
+        const { precoFinal, custoFinal, eanFinal, ncmFinal, cestFinal, pesoKgFinal } = resolverDadosPai(p, filhas);
+
         const patchProd: Record<string, any> = {
           name: p.name,
           active: p.active,
@@ -355,8 +392,23 @@ export async function importarProdutos(
           last_imported_at: now,
           updated_at: now,
         };
-        if (p.price !== null) patchProd.price = p.price;
-        if (p.ean !== null) patchProd.ean = p.ean;
+        if (filhas.length > 0) patchProd.format = 'variation';
+        if (precoFinal !== null && precoFinal > 0) patchProd.price = precoFinal;
+        if (custoFinal !== null && custoFinal > 0) patchProd.cost_price = custoFinal;
+        if (eanFinal) {
+          patchProd.ean = eanFinal;
+          patchProd.gtin = eanFinal;
+        }
+        if (pesoKgFinal !== null && pesoKgFinal > 0) {
+          patchProd.net_weight_kg = pesoKgFinal;
+          patchProd.gross_weight_kg = pesoKgFinal;
+        }
+        if (ncmFinal || cestFinal) {
+          const taxObj: Record<string, string> = {};
+          if (ncmFinal) taxObj.ncm = ncmFinal;
+          if (cestFinal) taxObj.cest = cestFinal;
+          patchProd.tax = taxObj;
+        }
         if (p.category !== null) patchProd.category = p.category;
 
         const { error: uErr } = await supabase
@@ -370,7 +422,7 @@ export async function importarProdutos(
           continue;
         }
 
-        if (!(filhasPorPai.get(p.skuKey)?.length)) {
+        if (filhas.length === 0) {
           const patchVar: Record<string, any> = { title: p.name, updated_at: now };
           if (p.price !== null) patchVar.price = p.price;
           if (p.cost !== null) patchVar.cost_price = p.cost;
@@ -478,5 +530,3 @@ export async function importarClientes(
   }
   return resumo;
 }
-
-
