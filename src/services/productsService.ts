@@ -14,6 +14,9 @@ export interface CatalogProduct {
   product_url: string | null;
   active: boolean | null;
   origin: string | null;
+  source_platform?: string | null;
+  import_source?: string | null;
+  extra_fields?: Record<string, any> | null;
   created_at: string | null;
 }
 
@@ -44,7 +47,7 @@ export interface ImportSummary {
   discarded: { name: string; sku: string; reason: string }[];
 }
 
-const COLS = 'id,store_id,name,price,sku,category,image_url,product_url,active,origin,created_at';
+const COLS = 'id,store_id,name,price,sku,category,image_url,product_url,active,origin,source_platform,import_source,extra_fields,created_at';
 const INVALID_SKU = ['-', '—', 'N/A', 'NA', 'NULL', 'UNDEFINED'];
 
 export const normalizeSku = (value: string): string => {
@@ -279,7 +282,13 @@ export async function listProductsPage(
     query = query.eq('active', false);
   }
   if (q.origin && q.origin !== 'all') {
-    query = query.eq('origin', q.origin);
+    if (q.origin === 'bling' || q.origin === 'tiny') {
+      query = query.eq('source_platform', q.origin);
+    } else if (q.origin === 'manual') {
+      query = query.or('origin.eq.manual,and(origin.is.null,source_platform.is.null)');
+    } else {
+      query = query.or(`origin.eq.${q.origin},source_platform.eq.${q.origin}`);
+    }
   }
   if (q.onlyIds && q.onlyIds.length > 0) {
     query = query.in('id', q.onlyIds.slice(0, 500));
@@ -343,3 +352,4 @@ export async function listStockFilterProductIds(
   });
   return out;
 }
+

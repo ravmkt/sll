@@ -45,6 +45,86 @@ type StockFilter = 'all' | 'with' | 'without' | 'nocontrol';
 type ViewMode = 'parents' | 'expanded';
 
 const VIEW_KEY = 'sll_products_view';
+
+const ORIGIN_META: Record<string, { label: string; icon?: string; short?: string; cls: string }> = {
+  bling: { label: 'Bling', icon: '/assets/platforms/erp-bling.png', short: 'B', cls: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/50 dark:bg-emerald-950/30 dark:text-emerald-300' },
+  tiny: { label: 'Tiny', icon: '/assets/platforms/erp-tiny.png', short: 'T', cls: 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800/50 dark:bg-sky-950/30 dark:text-sky-300' },
+  yampi: { label: 'Yampi', icon: '/assets/platforms/fav-yampi.png', short: 'Y', cls: 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800/50 dark:bg-violet-950/30 dark:text-violet-300' },
+  nuvemshop: { label: 'Nuvemshop', icon: '/assets/platforms/fav-nuvemshop.png', cls: 'border-blue-200 bg-blue-50 text-blue-700' },
+  shopify: { label: 'Shopify', icon: '/assets/platforms/fav-shopify.png', cls: 'border-lime-200 bg-lime-50 text-lime-700' },
+  mercadolivre: { label: 'Mercado Livre', icon: '/assets/platforms/fav-mercadolivre.png', cls: 'border-amber-200 bg-amber-50 text-amber-700' },
+  shopee: { label: 'Shopee', icon: '/assets/platforms/fav-shopee.png', cls: 'border-orange-200 bg-orange-50 text-orange-700' },
+  tiktok: { label: 'TikTok Shop', icon: '/assets/platforms/fav-tiktok.png', cls: 'border-slate-300 bg-slate-100 text-slate-700' },
+  xml: { label: 'XML / Feed', cls: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-300' },
+  planilha: { label: 'Planilha', cls: 'border-cyan-200 bg-cyan-50 text-cyan-700 dark:border-cyan-800/50 dark:bg-cyan-950/30 dark:text-cyan-300' },
+  migracao: { label: 'Migração', cls: 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-800/50 dark:bg-indigo-950/30 dark:text-indigo-300' },
+  manual: { label: 'Manual', cls: 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+};
+
+function normOriginKey(raw?: string | null): string {
+  const k = (raw || '').trim().toLowerCase();
+  if (!k) return '';
+  if (k.includes('yampi')) return 'yampi';
+  if (k.includes('bling')) return 'bling';
+  if (k.includes('tiny')) return 'tiny';
+  if (k.includes('nuvem')) return 'nuvemshop';
+  if (k.includes('shopify')) return 'shopify';
+  if (k.includes('mercado')) return 'mercadolivre';
+  if (k.includes('shopee')) return 'shopee';
+  if (k.includes('tiktok')) return 'tiktok';
+  if (k === 'xml') return 'xml';
+  if (k.includes('planilha') || k.includes('csv')) return 'planilha';
+  if (k.includes('migracao')) return 'migracao';
+  if (k.includes('manual')) return 'manual';
+  return k;
+}
+
+function OriginBadge({ product }: { product: CatalogProduct }) {
+  const primaryKey =
+    normOriginKey(product.source_platform) ||
+    normOriginKey(product.origin) ||
+    (product.import_source === 'migracao-manual' ? 'bling' : normOriginKey(product.import_source)) ||
+    'manual';
+
+  const updatedRaw = product.extra_fields && typeof product.extra_fields === 'object'
+    ? (product.extra_fields as Record<string, any>).last_updated_platform
+    : null;
+  const updatedKey = normOriginKey(updatedRaw);
+  const hasSecondary = Boolean(updatedKey && updatedKey !== primaryKey);
+
+  const primary = ORIGIN_META[primaryKey] ?? { label: primaryKey, cls: ORIGIN_META.manual.cls };
+  const secondary = hasSecondary ? (ORIGIN_META[updatedKey] ?? { label: updatedKey, cls: ORIGIN_META.manual.cls }) : null;
+
+  const title = secondary
+    ? `Criado via ${primary.label} · Atualizado via ${secondary.label}`
+    : `Origem: ${primary.label}`;
+
+  return (
+    <div title={title} className="inline-flex items-center justify-center gap-1">
+      <span className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-semibold', primary.cls)}>
+        {primary.icon ? (
+          <img src={primary.icon} alt={primary.label} className="h-3.5 w-3.5 rounded-xs object-contain" />
+        ) : (
+          <Upload size={11} className="shrink-0 opacity-75" />
+        )}
+        <span>{primary.label}</span>
+      </span>
+      {secondary && (
+        <span
+          title={`Atualizado via ${secondary.label}`}
+          className={cn('inline-flex items-center gap-1 rounded-lg border px-1.5 py-1 text-[10px] font-bold', secondary.cls)}
+        >
+          {secondary.icon ? (
+            <img src={secondary.icon} alt={secondary.label} className="h-3 w-3 rounded-xs object-contain" />
+          ) : (
+            <span>↻</span>
+          )}
+          <span>{secondary.short || secondary.label}</span>
+        </span>
+      )}
+    </div>
+  );
+}
 const brl = (n: number | null) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const selectCls = cn(inputCls, '!w-auto !py-2.5 cursor-pointer');
 
@@ -459,9 +539,11 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               </select>
               <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selectCls}>
                 <option value="all">Todas origens</option>
+                <option value="bling">Bling</option>
+                <option value="tiny">Tiny</option>
+                <option value="yampi">Yampi</option>
                 <option value="manual">Manual</option>
                 <option value="xml">XML</option>
-                <option value="yampi">Yampi</option>
                 <option value="planilha">Planilha</option>
               </select>
             </div>
@@ -522,6 +604,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                     <th className="px-4 py-3 text-center">Estoque</th>
                     <Th k="price" label="Preço" cls="text-center" />
                     <Th k="category" label="Categoria" cls="text-center" />
+                    <Th k="origin" label="Origem" cls="text-center" />
                     <th className="px-4 py-3 text-center">Canais</th>
                     <Th k="active" label="Status" cls="text-center" />
                     <th className="w-36 px-4 py-3 text-center">Ações</th>
@@ -564,6 +647,9 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                               <Tag size={11} className="shrink-0 text-[color:var(--sll-b-brand)]" />
                               <span className="truncate">{p.category || 'Sem categoria'}</span>
                             </span>
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <OriginBadge product={p} />
                           </td>
                           <td className="px-4 py-3 text-center">
                             <button
@@ -621,7 +707,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                             </td>
                             <td className="px-4 py-2 text-center">{stockBtn(p, v.stock)}</td>
                             <td className="px-4 py-2 text-center font-mono text-xs text-slate-600 dark:text-slate-300">{v.price != null ? brl(v.price) : '—'}</td>
-                            <td colSpan={4} />
+                            <td colSpan={5} />
                           </tr>
                         ))}
                       </Fragment>
@@ -629,7 +715,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                   })}
                   {pageItems.length === 0 && (
                     <tr>
-                      <td colSpan={9} className="px-6 py-16 text-center">
+                      <td colSpan={10} className="px-6 py-16 text-center">
                         <Package size={40} className="mx-auto mb-3 text-slate-300 dark:text-slate-600" />
                         <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Nenhum produto encontrado</p>
                         <p className="mt-1 text-xs text-slate-400">{metrics.total > 0 ? 'Tente ajustar os filtros.' : 'Clique em "Novo produto" ou "Importar produtos" para começar.'}</p>
@@ -692,3 +778,4 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     </>
   );
 }
+

@@ -149,21 +149,21 @@ function chunk<T>(arr: T[], size: number): T[][] {
   return out;
 }
 
-type SkuExistenteInfo = { id: string; sku: string };
+type SkuExistenteInfo = { id: string; sku: string; source_platform?: string | null; origin?: string | null; extra_fields?: Record<string, any> | null };
 
 async function carregarSkusExistentes(storeId: string) {
   const map = new Map() as Map<string, SkuExistenteInfo>;
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase
       .from('products')
-      .select('id, sku')
+      .select('id, sku, source_platform, origin, extra_fields')
       .eq('store_id', storeId)
       .not('sku', 'is', null)
       .range(from, from + 999);
     if (error) throw new Error(`Erro ao consultar SKUs existentes: ${error.message}`);
     for (const r of data || []) {
       const k = normalizarChaveSku(r.sku);
-      if (k) map.set(k, { id: String(r.id), sku: String(r.sku) });
+      if (k) map.set(k, { id: String(r.id), sku: String(r.sku), source_platform: r.source_platform ?? null, origin: r.origin ?? null, extra_fields: (r.extra_fields as Record<string, any> | null) ?? {} });
     }
     if (!data || data.length < 1000) break;
   }
@@ -344,7 +344,7 @@ export async function importarProdutos(
             };
           }),
         )
-        .select('id, sku');
+        .select('id, sku, source_platform, origin, extra_fields');
 
       if (error) {
         resumo.erros.push(`Novos produtos: ${error.message}`);
@@ -385,13 +385,25 @@ export async function importarProdutos(
         const filhas = filhasPorPai.get(p.skuKey) ?? [];
         const { precoFinal, custoFinal, eanFinal, ncmFinal, cestFinal, pesoKgFinal } = resolverDadosPai(p, filhas);
 
+        const platAtual = plataforma === 'generica' ? 'planilha' : plataforma;
+        const origBase = (existing.source_platform || existing.origin || '').toLowerCase();
+        const prevExtra = existing.extra_fields && typeof existing.extra_fields === 'object' ? existing.extra_fields : {};
         const patchProd: Record<string, any> = {
           name: p.name,
           active: p.active,
           is_active: p.active,
           last_imported_at: now,
           updated_at: now,
+          extra_fields: {
+            ...prevExtra,
+            last_updated_platform: platAtual,
+            last_updated_at: now,
+          },
         };
+        if (!origBase) {
+          patchProd.source_platform = platAtual;
+          patchProd.origin = platAtual;
+        }
         if (filhas.length > 0) patchProd.format = 'variation';
         if (precoFinal !== null && precoFinal > 0) patchProd.price = precoFinal;
         if (custoFinal !== null && custoFinal > 0) patchProd.cost_price = custoFinal;
@@ -530,3 +542,4 @@ export async function importarClientes(
   }
   return resumo;
 }
+
