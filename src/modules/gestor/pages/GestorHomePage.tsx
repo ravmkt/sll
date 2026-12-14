@@ -421,9 +421,9 @@ export default function GestorHomePage() {
           {/* Card Financeiro do dia */}
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Financeiro (venc. hoje)</span>
-              <Link to="/dashboard/modules/gestor/contas-a-receber" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
-                Abrir caixa
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Financeiro</span>
+              <Link to="/dashboard/modules/gestor/controle-de-caixa" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
+                Controle de caixa
               </Link>
             </div>
             <p className="mt-2 text-2xl font-extrabold text-emerald-600">
@@ -445,14 +445,6 @@ export default function GestorHomePage() {
                 <strong className="font-bold text-rose-600">
                   {loading ? '—' : money(overview.fin_today.payable)}
                 </strong>
-              </li>
-              <li className="pt-1">
-                <Link
-                  to="/dashboard/modules/gestor/controle-de-caixa"
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[color:var(--sll-b-brand)] hover:underline"
-                >
-                  Ir para Controle de Caixa <ArrowRight size={12} />
-                </Link>
               </li>
             </ul>
           </div>
@@ -701,5 +693,6 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
 
