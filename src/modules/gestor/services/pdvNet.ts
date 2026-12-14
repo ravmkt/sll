@@ -4,18 +4,6 @@ import { supabase } from '@/lib/supabase';
 const MANUAL_KEY = 'sll-pdv-manual-offline';
 export const NET_EVENT = 'sll-pdv-net-changed';
 
-const sbAny = supabase as any;
-const BASE: string =
-  sbAny?.supabaseUrl ||
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
-  'https://flivmllysdhaydhogmhg.supabase.co';
-
-const API_KEY: string =
-  sbAny?.supabaseKey ||
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
-  (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ||
-  '';
-
 const PROBE_EVERY_MS = 20_000;
 const PROBE_TIMEOUT_MS = 3_000;
 const FAILS_TO_DOWN = 2;
@@ -63,35 +51,26 @@ export function isNetworkFailure(e: unknown): boolean {
   return /failed to fetch|networkerror|network request failed|load failed|PDV_TIMEOUT|timeout|timed out|abort/i.test(msg);
 }
 
-/** Testa se o servidor responde sem gerar 401 no console. */
+/** Testa se o servidor responde via SDK autenticado (zero 401 no console). */
 export async function probeNow(): Promise<boolean> {
   if (!navigator.onLine) {
     if (!down) { down = true; emit(); }
     return false;
   }
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), PROBE_TIMEOUT_MS);
   try {
-    const url = API_KEY ? `${BASE}/rest/v1/` : `${BASE}/auth/v1/health`;
-    const headers: Record<string, string> | undefined = API_KEY
-      ? { apikey: API_KEY, Authorization: `Bearer ${API_KEY}` }
-      : undefined;
-
-    await fetch(url, {
-      method: 'HEAD',
-      cache: 'no-store',
-      headers,
-      signal: ctl.signal,
-    });
+    await withTimeout(supabase.auth.getUser(), PROBE_TIMEOUT_MS);
     fails = 0;
     if (down) { down = false; emit(); }
     return true;
-  } catch {
-    fails += 1;
-    if (fails >= FAILS_TO_DOWN && !down) { down = true; emit(); }
-    return !down;
-  } finally {
-    clearTimeout(t);
+  } catch (e) {
+    if (isNetworkFailure(e)) {
+      fails += 1;
+      if (fails >= FAILS_TO_DOWN && !down) { down = true; emit(); }
+      return !down;
+    }
+    fails = 0;
+    if (down) { down = false; emit(); }
+    return true;
   }
 }
 
