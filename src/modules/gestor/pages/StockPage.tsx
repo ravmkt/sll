@@ -127,7 +127,7 @@ export default function StockPage() {
   const refreshActive = useCallback(async () => {
     if (!storeId) return;
     try {
-      setActiveCh(await listActiveChannels(storeId));
+      const chs = await listActiveChannels(storeId); setActiveCh(Array.isArray(chs) ? chs : []);
     } catch (e) {
       console.warn('[Gestor] canais ativos indisponiveis', e);
     }
@@ -139,7 +139,7 @@ export default function StockPage() {
     if (!storeId) return;
     try {
       const m = new Map<string, Set<string>>();
-      for (const l of await listChannelLinks(storeId)) {
+      const rawLinks = await listChannelLinks(storeId); for (const l of (Array.isArray(rawLinks) ? rawLinks : [])) {
         const s = m.get(l.product_id) ?? new Set<string>();
         s.add(l.channel);
         m.set(l.product_id, s);
@@ -157,7 +157,7 @@ export default function StockPage() {
     try {
       const [a, w] = await Promise.all([loadAvailability(storeId), listWarehouses(storeId)]);
       setAvail(a);
-      setWhCount(w.filter((x) => x.active).length);
+      setWhCount(Array.isArray(w) ? w.filter((x) => x.active).length : 1);
     } catch (e) {
       console.warn('[Gestor] disponibilidade por canal indisponivel', e);
     }
@@ -173,7 +173,12 @@ export default function StockPage() {
   const reload = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
     try {
-      const [products, vmap] = await Promise.all([listProducts(storeId), listVariantsByProduct(storeId)]);
+      const [rawProducts, vmap] = await Promise.all([listProducts(storeId), listVariantsByProduct(storeId)]);
+      const products: CatalogProduct[] = Array.isArray(rawProducts)
+        ? rawProducts
+        : Array.isArray((rawProducts as any)?.items)
+          ? (rawProducts as any).items
+          : [];
       const list: Item[] = products
         .filter((p) => (vmap.get(p.id)?.length ?? 0) > 0)
         .map((p) => { const variants = vmap.get(p.id)!; return { product: p, variants, multi: hasRealVariants(variants) }; })
@@ -912,3 +917,4 @@ export default function StockPage() {
     </div>
   );
 }
+
