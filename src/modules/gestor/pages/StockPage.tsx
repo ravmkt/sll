@@ -1,7 +1,7 @@
 ﻿import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import {
-  ArrowDown, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Download, History, Loader2,
+  ArrowDown, ChevronDown, ChevronRight, Download, History, List, ListTree, Loader2,
   Package, RefreshCw, Save, Search, Settings2, Undo2, Upload, X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -36,6 +36,51 @@ const sb: any = supabase;
 type Item = { product: CatalogProduct; variants: VariantRow[]; multi: boolean };
 type Filter = 'all' | 'with' | 'without' | 'changed';
 type StatusFilter = 'all' | 'active' | 'inactive';
+type StockViewMode = 'parents' | 'expanded';
+
+const STOCK_VIEW_KEY = 'sll_stock_view';
+
+const ORIGIN_LABELS: Record<string, string> = {
+  bling: 'Bling',
+  tiny: 'Tiny',
+  yampi: 'Yampi',
+  nuvemshop: 'Nuvemshop',
+  shopify: 'Shopify',
+  mercadolivre: 'Mercado Livre',
+  shopee: 'Shopee',
+  tiktok: 'TikTok Shop',
+  xml: 'XML / Feed',
+  planilha: 'Planilha',
+  migracao: 'Migração',
+  manual: 'Manual',
+};
+
+function normOriginKey(raw?: string | null): string {
+  const k = (raw || '').trim().toLowerCase();
+  if (!k) return '';
+  if (k.includes('yampi')) return 'yampi';
+  if (k.includes('bling')) return 'bling';
+  if (k.includes('tiny')) return 'tiny';
+  if (k.includes('nuvem')) return 'nuvemshop';
+  if (k.includes('shopify')) return 'shopify';
+  if (k.includes('mercado')) return 'mercadolivre';
+  if (k.includes('shopee')) return 'shopee';
+  if (k.includes('tiktok')) return 'tiktok';
+  if (k === 'xml') return 'xml';
+  if (k.includes('planilha') || k.includes('csv')) return 'planilha';
+  if (k.includes('migracao')) return 'migracao';
+  if (k.includes('manual')) return 'manual';
+  return k;
+}
+
+function productOriginKey(p: CatalogProduct): string {
+  return (
+    normOriginKey(p.source_platform) ||
+    normOriginKey(p.origin) ||
+    (p.import_source === 'migracao-manual' ? 'bling' : normOriginKey(p.import_source)) ||
+    'manual'
+  );
+}
 type ImpStatus = 'change' | 'same' | 'notfound' | 'invalid' | 'dup';
 type ImpRow = { line: number; sku: string; label: string; current: number | null; next: number | null; variantId: string | null; status: ImpStatus };
 
@@ -100,6 +145,11 @@ export default function StockPage() {
   const [search, setSearch] = useState('');
   const [fCat, setFCat] = useState('all');
   const [fStatus, setFStatus] = useState<StatusFilter>('all');
+  const [fOrigin, setFOrigin] = useState('all');
+  const [view, setView] = useState<StockViewMode>(() => {
+    try { return localStorage.getItem(STOCK_VIEW_KEY) === 'expanded' ? 'expanded' : 'parents'; } catch { return 'parents'; }
+  });
+  const [toggled, setToggled] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>('all');
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
@@ -193,7 +243,7 @@ export default function StockPage() {
   }, [storeId]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
-  useEffect(() => { setPage(1); }, [search, fCat, fStatus, filter, chFilter, pageSize]);
+  useEffect(() => { setPage(1); }, [search, fCat, fStatus, filter, chFilter, fOrigin, pageSize]);
 
   const dirtyCount = Object.keys(edits).length;
   useEffect(() => {
@@ -232,6 +282,17 @@ export default function StockPage() {
     [items],
   );
 
+  const availableOrigins = useMemo(() => {
+    const keys = new Set<string>();
+    for (const it of items) {
+      const k = productOriginKey(it.product);
+      if (k) keys.add(k);
+    }
+    return Array.from(keys).sort((a, b) =>
+      (ORIGIN_LABELS[a] ?? a).localeCompare(ORIGIN_LABELS[b] ?? b, 'pt-BR'),
+    );
+  }, [items]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((it) => {
@@ -244,6 +305,7 @@ export default function StockPage() {
       if (fCat !== 'all' && (it.product.category || '') !== fCat) return false;
       if (fStatus === 'active' && !it.product.active) return false;
       if (fStatus === 'inactive' && it.product.active) return false;
+      if (fOrigin !== 'all' && productOriginKey(it.product) !== fOrigin) return false;
       if (chFilter === 'none') {
         if (activeCh.some((c) => hasCh(it.product.id, c))) return false;
       } else if (chFilter !== 'all' && !hasCh(it.product.id, chFilter)) return false;
@@ -252,7 +314,7 @@ export default function StockPage() {
       if (filter === 'changed') return it.variants.some((v) => edits[v.id] !== undefined);
       return true;
     });
-  }, [items, search, fCat, fStatus, filter, edits, chFilter, activeCh, links]);
+  }, [items, search, fCat, fStatus, fOrigin, filter, edits, chFilter, activeCh, links]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safePage = Math.min(page, pages);
@@ -458,10 +520,14 @@ export default function StockPage() {
     }
   };
 
-  const multiIds = useMemo(() => filtered.filter((i) => i.multi).map((i) => i.product.id), [filtered]);
-  const allExpanded = multiIds.length > 0 && multiIds.every((id) => open.has(id));
-  const toggleExpandAll = () => setOpen(allExpanded ? new Set() : new Set(multiIds));
-  const toggleOpen = (id: string) => setOpen((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const changeView = (v: StockViewMode) => {
+    setView(v);
+    setToggled(new Set());
+    try { localStorage.setItem(STOCK_VIEW_KEY, v); } catch { /* ignora */ }
+  };
+  const isRowOpen = (id: string) => (view === 'expanded') !== toggled.has(id);
+  const toggleOpen = (id: string) =>
+    setToggled((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const btn = 'inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-[#1a1f2c] dark:text-slate-200';
   const selCls = cn(inputCls, '!w-auto !py-2.5 cursor-pointer');
@@ -555,10 +621,18 @@ export default function StockPage() {
               {activeCh.map((c) => <option key={c} value={c}>{CHANNEL_META[c].label}</option>)}
               <option value="none">Sem canal</option>
             </select>
+            <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selCls}>
+              <option value="all">Todas origens</option>
+              {availableOrigins.map((origKey) => (
+                <option key={origKey} value={origKey}>
+                  {ORIGIN_LABELS[origKey] ?? origKey}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
-        {/* Linha 2: Sub-barra unificada de resultados, seleção em massa, Sincronizar estoque, Expandir/Recolher e Itens por página */}
+        {/* Linha 2: Sub-barra idêntica à aba Produtos */}
         <div className="flex flex-col items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 dark:bg-[#111524] sm:flex-row">
           <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-slate-500">
             <span>{filtered.length.toLocaleString('pt-BR')} {filtered.length === 1 ? 'produto encontrado' : 'produtos encontrados'}</span>
@@ -588,7 +662,7 @@ export default function StockPage() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-3">
             {allow('estoque', 'editar') && (
               <button
                 type="button"
@@ -600,22 +674,30 @@ export default function StockPage() {
               </button>
             )}
 
-            {multiIds.length > 0 && (
+            <div className="flex items-center gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
               <button
                 type="button"
-                onClick={toggleExpandAll}
-                title={allExpanded ? 'Recolher todas as variações' : 'Expandir todas as variações'}
+                title="Só produtos (variações recolhidas)"
+                onClick={() => changeView('parents')}
                 className={cn(
-                  'inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition',
-                  allExpanded
-                    ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-                    : 'border-slate-200 bg-white text-slate-600 hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-[#1a1f2c] dark:text-slate-200',
+                  'cursor-pointer rounded-lg p-1.5 transition',
+                  view === 'parents' ? 'bg-[color:var(--sll-b-brand)] text-white' : 'text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700',
                 )}
               >
-                {allExpanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
-                <span>{allExpanded ? 'Recolher tudo' : 'Expandir tudo'}</span>
+                <List size={16} />
               </button>
-            )}
+              <button
+                type="button"
+                title="Produtos com variações expandidas"
+                onClick={() => changeView('expanded')}
+                className={cn(
+                  'cursor-pointer rounded-lg p-1.5 transition',
+                  view === 'expanded' ? 'bg-[color:var(--sll-b-brand)] text-white' : 'text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700',
+                )}
+              >
+                <ListTree size={16} />
+              </button>
+            </div>
 
             <label className="flex items-center gap-2 text-xs text-slate-400">
               Itens por página
@@ -660,7 +742,7 @@ export default function StockPage() {
                 {pageItems.map((it) => {
                   const cur = it.variants.reduce((s, v) => s + v.stock, 0);
                   const total = it.variants.reduce((s, v) => s + numOf(v), 0);
-                  const isOpen = it.multi && open.has(it.product.id);
+                  const isOpen = it.multi && isRowOpen(it.product.id);
                   const single = it.multi ? null : it.variants[0];
                   const changed = it.variants.some(isDirty);
                   return (
@@ -917,6 +999,7 @@ export default function StockPage() {
     </div>
   );
 }
+
 
 
 
