@@ -4,7 +4,7 @@ import type { ElementType } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ChevronDown, ExternalLink, FolderOpen, LayoutDashboard, LogOut, PanelLeftClose,
-  PanelLeftOpen, Plug, Settings, ShoppingCart, TrendingUp, Truck, Wallet,
+  PanelLeftOpen, Settings, ShoppingCart, TrendingUp, Truck, Wallet,
 } from 'lucide-react';
 import { TopBar } from '@/components/layout/TopBar';
 import { AppFooter } from '@/components/layout/AppFooter';
@@ -63,7 +63,7 @@ const GROUPS: Group[] = [
       { label: 'Empresa', to: `${BASE}/empresa` },
       { label: 'Usuários', to: `${BASE}/usuarios` },
       { label: 'Canais', to: `${BASE}/canais` },
-      { label: 'Meios de pagamento', to: `${BASE}/meios-pagamento` },
+/meios-pagamento` },
       { label: 'PDV', to: `${BASE}/config-pdv` },
       { label: 'Status dos pedidos', to: `${BASE}/config-status` },
       { label: 'Notas fiscais', to: `${BASE}/config-notas-fiscais` },
@@ -76,10 +76,6 @@ const GROUPS: Group[] = [
 { label: 'Migração de dados', to: `${BASE}/migracao` },
     ],
   },
-  {
-    key: 'integracoes', label: 'Integrações', icon: Plug,
-    items: [
-      { label: 'Plataformas e canais', to: `${BASE}/integracoes` },
       { label: 'WhatsApp', to: `${BASE}/whatsapp` },
     ],
   },
@@ -340,6 +336,7 @@ export default function GestorLayout() {
 </>
   );
 }
+
 
 
 

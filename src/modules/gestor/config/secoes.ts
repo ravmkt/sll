@@ -46,19 +46,6 @@ export const SECOES: Record<string, Secao> = {
     description: 'Vendas, produtos e clientes cruzados por período e local.',
     features: ['Vendas por cidade e UF (ex.: Rio de Janeiro no mês passado)', 'Produtos mais vendidos', 'Clientes por valor e recorrência', 'Exportação em Excel'],
   },
-  integracoes: {
-    title: 'Integrações',
-    icon: Plug,
-    description: 'Conexões com plataformas, marketplaces e meios de pagamento.',
-    features: ['Yampi', 'Marketplaces', 'Gateways de pagamento', 'Status e último sincronismo'],
-  },
-  whatsapp: {
-    title: 'WhatsApp',
-    icon: MessageCircle,
-    description: 'Conexão com o WhatsApp para atendimento e mensagens ao cliente.',
-    features: ['Conexão com o provedor escolhido', 'Mensagens de pedido e rastreio', 'Respeita o consentimento do cliente (accepts_whatsapp)'],
-    note: 'Depende de escolher o provedor: API oficial da Meta, Z-API ou Evolution.',
-  },
   configuracoes: {
     title: 'Configurações',
     icon: Settings,
@@ -92,4 +79,5 @@ SECOES['controle-de-caixa'] = {
   description: 'Entradas, saídas e saldo por conta (banco, gateway e caixa do PDV).',
   features: ['Fluxo de caixa previsto × realizado', 'Abertura e fechamento de caixa', 'Transferência entre contas', 'Conciliação manual'],
 };
+
 

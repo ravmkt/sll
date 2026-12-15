@@ -18,6 +18,7 @@ import MeiosPagamentoRoute from './pages/MeiosPagamentoRoute';
 import RedirectKeepSearch from './components/RedirectKeepSearch';
 import PdvPage from './pages/PdvPage';
 import ChannelsConfigPage from './pages/ChannelsConfigPage';
+import IntegracoesPage from './pages/IntegracoesPage';
 import EmpresaPage from './pages/EmpresaPage';
 import PdvConfigPage from './pages/PdvConfigPage';
 import LogisticaConfigPage from './pages/LogisticaConfigPage';
@@ -56,6 +57,8 @@ export default function GestorRoutes() {
             <Route path="propostas" element={<ProposalsPage />} />
         <Route path="meios-pagamento" element={<MeiosPagamentoRoute />} />
 <Route path="config-financeiro" element={<RedirectKeepSearch to="/dashboard/modules/gestor/meios-pagamento" />} />
+        <Route path="integracoes" element={<IntegracoesPage />} />
+        <Route path="whatsapp" element={<Navigate to="/dashboard/modules/gestor/integracoes?categoria=whatsapp" replace />} />
         <Route path="canais" element={<ChannelsConfigPage />} />
         <Route path="empresa" element={<EmpresaPage />} />
         <Route path="config-pdv" element={<PdvConfigPage />} />
@@ -78,6 +81,7 @@ export default function GestorRoutes() {
     </Routes>
   );
 }
+
 
 
 
