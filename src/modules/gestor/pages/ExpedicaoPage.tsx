@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { KeyboardEvent } from 'react';
 import {
-  ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Factory, Layers, Mail, MessageCircle, Navigation,
-  PackageCheck, Printer, Send, StickyNote, Truck,
+  AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Factory, Layers, Mail, MessageCircle, Navigation,
+  PackageCheck, Printer, Send, StickyNote, Truck, X,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
@@ -177,7 +178,29 @@ const methodColors: Record<string, string> = {};
 export default function ExpedicaoPage() {
   const { can: allow } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
-  const [stage, setStage] = useState<Stage>('pending');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const alertaParam = searchParams.get('alerta');
+  const [stage, setStage] = useState<Stage>(() =>
+    alertaParam === 'atraso' ? 'shipped' : alertaParam === 'aguardando_envio' ? 'all' : 'pending'
+  );
+
+  useEffect(() => {
+    if (alertaParam === 'atraso') {
+      setStage('shipped');
+      setPage(0);
+    } else if (alertaParam === 'aguardando_envio') {
+      setStage('all');
+      setPage(0);
+    }
+  }, [alertaParam]);
+
+  const clearAlertFilter = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('alerta');
+    setSearchParams(next, { replace: true });
+    setStage('pending');
+    setPage(0);
+  };
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -228,10 +251,54 @@ export default function ExpedicaoPage() {
 
   const range = useMemo(() => periodRange(period), [period]);
 
-  const reload = useCallback(async (silent = false) => {
+    const reload = useCallback(async (silent = false) => {
     if (!storeId) { setLoading(false); return; }
     if (!silent) setLoading(true);
     try {
+      if (alertaParam === 'atraso') {
+        const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+        const [shippedRes, outRes, delayedIdsRes] = await Promise.all([
+          listExpedicao(storeId, 'shipped', query, 0, { from: range.from, to: range.to, carrier }),
+          listExpedicao(storeId, 'out_for_delivery', query, 0, { from: range.from, to: range.to, carrier }),
+          sb
+            .from('orders')
+            .select('id')
+            .eq('store_id', storeId)
+            .not('paid_at', 'is', null)
+            .is('canceled_at', null)
+            .in('fulfillment_status', ['shipped', 'out_for_delivery'])
+            .lt('updated_at', sevenDaysAgo),
+        ]);
+        const delayedIds = new Set(((delayedIdsRes.data ?? []) as { id: string }[]).map((x) => String(x.id)));
+        const merged = [...(shippedRes.rows as Row[]), ...(outRes.rows as Row[])].filter((x) =>
+          delayedIds.has(String(x.id))
+        );
+        const start = page * EXP_PAGE_SIZE;
+        setRows(merged.slice(start, start + EXP_PAGE_SIZE));
+        setTotal(merged.length);
+        setCounts(shippedRes.counts || {});
+        setCarrierList(shippedRes.carriers ?? []);
+        setSelected((prev) => (silent ? new Set([...prev].filter((id) => merged.some((x) => x.id === id))) : new Set()));
+        return;
+      }
+
+      if (alertaParam === 'aguardando_envio') {
+        const stagesToShip: Stage[] = ['pending', 'production', 'separating', 'ready'];
+        const results = await Promise.all(
+          stagesToShip.map((st) => listExpedicao(storeId, st, query, 0, { from: range.from, to: range.to, carrier }))
+        );
+        const merged = results.flatMap((res, idx) =>
+          (res.rows as Row[]).map((row) => ({ ...row, stage: row.stage ?? stagesToShip[idx] }))
+        );
+        const start = page * EXP_PAGE_SIZE;
+        setRows(merged.slice(start, start + EXP_PAGE_SIZE));
+        setTotal(merged.length);
+        setCounts(results[0]?.counts || {});
+        setCarrierList(results[0]?.carriers ?? []);
+        setSelected((prev) => (silent ? new Set([...prev].filter((id) => merged.some((x) => x.id === id))) : new Set()));
+        return;
+      }
+
       const r = await listExpedicao(storeId, stage, query, page, { from: range.from, to: range.to, carrier });
       const list = r.rows as Row[];
       setRows(list);
@@ -250,7 +317,7 @@ export default function ExpedicaoPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [storeId, stage, query, page, carrier, range.from, range.to]);
+  }, [storeId, stage, query, page, carrier, range.from, range.to, alertaParam]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
 
@@ -579,11 +646,44 @@ export default function ExpedicaoPage() {
         </button>
       </div>
 
+            {alertaParam && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-4 py-3 text-sm">
+          <div className="flex items-center gap-2.5 text-[color:var(--sll-text)]">
+            <AlertTriangle size={17} className="shrink-0 text-[color:var(--sll-b-brand)]" />
+            <span>
+              {alertaParam === 'atraso'
+                ? 'Filtro do alerta ativo: exibindo apenas entregas em trânsito há mais de 7 dias com possível atraso.'
+                : 'Filtro do alerta ativo: exibindo apenas pedidos pagos aguardando separação ou envio.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={clearAlertFilter}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[color:var(--sll-b-brand)] px-3 py-1.5 text-xs font-bold text-[color:var(--sll-on-primary)] transition hover:bg-[color:var(--sll-b-brand-hover)]"
+          >
+            <X size={14} /> Ver todos os pedidos
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2">
         {visibleStages.map((s) => {
-          const on = stage === s.key;
+          const on = !alertaParam && stage === s.key;
           return (
-            <button key={s.key} type="button" className={pillCls(on)} onClick={() => { setStage(s.key); setPage(0); }}>
+            <button
+              key={s.key}
+              type="button"
+              className={pillCls(on)}
+              onClick={() => {
+                if (alertaParam) {
+                  const next = new URLSearchParams(searchParams);
+                  next.delete('alerta');
+                  setSearchParams(next, { replace: true });
+                }
+                setStage(s.key);
+                setPage(0);
+              }}
+            >
               {s.label} <span className={countCls(on)}>{counts[s.key] ?? 0}</span>
             </button>
           );

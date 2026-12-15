@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle, AlertTriangle, ArrowUpRight, Bell, CheckCircle2, Clock, Eye, EyeOff,
@@ -260,11 +260,15 @@ export default function GestorHomePage() {
           .from('orders')
           .select('id', { count: 'exact', head: true })
           .eq('store_id', storeId)
+          .not('paid_at', 'is', null)
+          .is('canceled_at', null)
           .in('fulfillment_status', ['pending', 'production', 'separating', 'ready']),
         sb
           .from('orders')
           .select('id', { count: 'exact', head: true })
           .eq('store_id', storeId)
+          .not('paid_at', 'is', null)
+          .is('canceled_at', null)
           .in('fulfillment_status', ['shipped', 'out_for_delivery'])
           .lt('updated_at', sevenDaysAgo),
         sb
@@ -404,7 +408,7 @@ export default function GestorHomePage() {
         tone: 'danger',
         title: `${opAlerts.delayedShipmentsCount} entrega(s) com possível atraso`,
         detail: 'Pedidos em trânsito há mais de 7 dias sem baixa de entrega.',
-        to: '/dashboard/modules/gestor/expedicao',
+        to: '/dashboard/modules/gestor/expedicao?alerta=atraso',
         cta: 'Rastrear',
         icon: Clock,
       });
@@ -464,7 +468,7 @@ export default function GestorHomePage() {
         tone: 'info',
         title: `${opAlerts.toShipCount} pedido(s) aguardando envio`,
         detail: 'Fila de separação, embalagem e postagem na expedição.',
-        to: '/dashboard/modules/gestor/expedicao',
+        to: '/dashboard/modules/gestor/expedicao?alerta=aguardando_envio',
         cta: 'Expedir',
         icon: Truck,
       });
@@ -952,3 +956,6 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
+
+
