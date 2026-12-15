@@ -92,3 +92,4 @@ SECOES['controle-de-caixa'] = {
   description: 'Entradas, saídas e saldo por conta (banco, gateway e caixa do PDV).',
   features: ['Fluxo de caixa previsto × realizado', 'Abertura e fechamento de caixa', 'Transferência entre contas', 'Conciliação manual'],
 };
+

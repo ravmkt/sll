@@ -36,7 +36,6 @@ const GROUPS: Group[] = [
     items: [
       { label: 'Pedidos de vendas', to: `${BASE}/pedidos` },
           { label: 'PDV', to: `${BASE}/pdv`, href: '/dashboard/modules/pdv', newTab: true },
-      { label: 'Venda manual', to: `${BASE}/venda-manual` },
       { label: 'Notas Fiscais', to: `${BASE}/notas-fiscais` },
       { label: 'Propostas Comerciais', to: `${BASE}/propostas` },
     ],
