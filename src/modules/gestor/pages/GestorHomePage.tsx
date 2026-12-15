@@ -312,7 +312,7 @@ export default function GestorHomePage() {
       {/* 1. CENTRAL DE ATALHOS RÁPIDOS (1 CLIQUE) */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Acesso rápido</h2>
+          <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Acesso rápido</h2>
           <span className="text-[11px] text-slate-400">Operações mais usadas no dia a dia</span>
         </div>
 
@@ -345,7 +345,7 @@ export default function GestorHomePage() {
                   />
                 </div>
                 <div className="mt-3">
-                  <p className={act.primary ? 'text-sm font-bold text-white' : 'text-sm font-bold text-slate-800 dark:text-white'}>
+                  <p className={act.primary ? 'text-sm font-bold text-white' : 'text-sm font-black text-[color:var(--sll-text)]'}>
                     {act.label}
                   </p>
                   <p className={act.primary ? 'mt-0.5 text-[11px] text-white/85' : 'mt-0.5 text-[11px] text-slate-400'}>
@@ -374,7 +374,7 @@ export default function GestorHomePage() {
       {/* 3. RESUMO OPERACIONAL DO DIA */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-800 dark:text-white">Resumo diário</h2>
+          <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Resumo diário</h2>
           <span className="text-xs text-slate-400">Movimentação de hoje</span>
         </div>
 
@@ -382,12 +382,12 @@ export default function GestorHomePage() {
           {/* Card Pedidos de hoje */}
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Pedidos de venda</span>
+              <span className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Pedidos de venda</span>
               <Link to="/dashboard/modules/gestor/pedidos" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
                 Ver todos
               </Link>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-slate-800 dark:text-white">
+            <p className="mt-2 text-2xl font-black text-[color:var(--sll-text)]">
               {loading ? '—' : money(overview.orders_today.total_amount)}
             </p>
             <ul className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
@@ -421,12 +421,12 @@ export default function GestorHomePage() {
           {/* Card Financeiro do dia */}
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Financeiro</span>
+              <span className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Financeiro</span>
               <Link to="/dashboard/modules/gestor/controle-de-caixa" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
                 Controle de caixa
               </Link>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-emerald-600">
+            <p className="mt-2 text-2xl font-black text-[color:var(--sll-success)]">
               {loading ? '—' : money(overview.fin_today.receivable - overview.fin_today.payable)}
             </p>
             <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
@@ -452,12 +452,12 @@ export default function GestorHomePage() {
           {/* Card Notas Fiscais & Certificado */}
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Notas Fiscais</span>
+              <span className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Notas Fiscais</span>
               <Link to="/dashboard/modules/gestor/notas-fiscais" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
                 Gerenciar
               </Link>
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-slate-800 dark:text-white">
+            <p className="mt-2 text-2xl font-black text-[color:var(--sll-text)]">
               {loading ? '—' : `${overview.nf_today.issued_today} emitida(s) hoje`}
             </p>
             <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
@@ -494,7 +494,7 @@ export default function GestorHomePage() {
       {/* 4. GRÁFICOS DE DESEMPENHO E TOP 5 SKUS */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-slate-800 dark:text-white">Desempenho e produtos mais vendidos</h2>
+          <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Desempenho e produtos mais vendidos</h2>
           <div className="flex items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
             {PERIOD_OPTIONS.map((opt) => (
               <button
@@ -518,8 +518,8 @@ export default function GestorHomePage() {
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Valor faturado ({days}d)</p>
-                <p className="mt-1 text-2xl font-extrabold text-slate-800 dark:text-white">
+                <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Valor faturado ({days}d)</p>
+                <p className="mt-1 text-2xl font-black text-[color:var(--sll-text)]">
                   {loading ? '—' : money(overview.period_kpis.revenue)}
                 </p>
               </div>
@@ -560,8 +560,8 @@ export default function GestorHomePage() {
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Quantidade de pedidos ({days}d)</p>
-                <p className="mt-1 text-2xl font-extrabold text-slate-800 dark:text-white">
+                <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Quantidade de pedidos ({days}d)</p>
+                <p className="mt-1 text-2xl font-black text-[color:var(--sll-text)]">
                   {loading ? '—' : `${overview.period_kpis.orders_count.toLocaleString('pt-BR')} pedidos`}
                 </p>
               </div>
@@ -597,7 +597,7 @@ export default function GestorHomePage() {
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Top 5 SKUs mais vendidos</p>
+                <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Top 5 SKUs mais vendidos</p>
                 <p className="mt-0.5 text-xs text-slate-500">Ranking por quantidade vendida nos últimos {days} dias</p>
               </div>
               <Link to="/dashboard/modules/gestor/relatorios" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
@@ -641,7 +641,7 @@ export default function GestorHomePage() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4 text-amber-500" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Estoque crítico</h3>
+                    <h3 className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Estoque crítico</h3>
                     <Badge variant={lowStock.length ? 'destructive' : 'secondary'}>{lowStock.length}</Badge>
                   </div>
                   <Link to="/dashboard/modules/gestor/produtos?aba=estoque" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
@@ -693,6 +693,7 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
 
 
