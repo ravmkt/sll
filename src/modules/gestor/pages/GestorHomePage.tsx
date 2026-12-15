@@ -158,6 +158,14 @@ export default function GestorHomePage() {
         show: can('pedidos', 'criar') || can('pedidos', 'ver'),
       },
       {
+        key: 'pedidos',
+        label: 'Pedidos de Vendas',
+        desc: 'Gestão e acompanhamento',
+        to: '/dashboard/modules/gestor/pedidos',
+        icon: ShoppingCart,
+        show: can('pedidos', 'ver'),
+      },
+      {
         key: 'produtos',
         label: 'Produtos',
         desc: 'Catálogo e preços',
@@ -685,6 +693,7 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
 
 
