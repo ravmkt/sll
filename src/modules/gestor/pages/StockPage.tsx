@@ -115,7 +115,7 @@ export default function StockPage() {
   const [transferFor, setTransferFor] = useState<{ id: string; label: string; sku: string } | null>(null);
   const [avail, setAvail] = useState<Availability>(EMPTY_AVAIL);
   const [whCount, setWhCount] = useState(1);
-  const [links, setLinks] = useState>>(new Map());
+  const [links, setLinks] = useState<Map<string, Set<string>>>(new Map());
   const isLinked = (pid: string, ch: string) => links.get(pid)?.has(ch) ?? false;
   const hasCh = (pid: string, ch: string) => {
     const s = links.get(pid);
@@ -917,5 +917,6 @@ export default function StockPage() {
     </div>
   );
 }
+
 
 
