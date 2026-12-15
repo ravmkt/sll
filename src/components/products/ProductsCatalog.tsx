@@ -46,6 +46,9 @@ type ViewMode = 'parents' | 'expanded';
 
 const VIEW_KEY = 'sll_products_view';
 
+const brl = (v: number | string | null | undefined) =>
+  Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 function PlatformGlyph({ kind, size = 15 }: { kind: string; size?: number }) {
   if (kind === 'bling') {
     return (
@@ -820,5 +823,6 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     </>
   );
 }
+
 
 
