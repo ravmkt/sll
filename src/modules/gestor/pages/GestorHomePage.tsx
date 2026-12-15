@@ -72,6 +72,135 @@ const PERIOD_OPTIONS: { days: PeriodDays; label: string }[] = [
   { days: 365, label: '12M' },
 ];
 
+function TrendLineChart({
+  points,
+  gradId,
+  formatTooltip,
+}: {
+  points: { label: string; value: number }[];
+  gradId: string;
+  formatTooltip: (label: string, value: number) => string;
+}) {
+  const data = points.slice(-18);
+  const W = 520;
+  const H = 148;
+  const padL = 10;
+  const padR = 10;
+  const padT = 14;
+  const padB = 24;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const maxVal = Math.max(1, ...data.map((d) => Number(d.value || 0)));
+  const coords = data.map((d, idx) => {
+    const x = data.length === 1 ? padL + plotW / 2 : padL + (idx / (data.length - 1)) * plotW;
+    const ratio = Math.max(0, Number(d.value || 0)) / maxVal;
+    const y = padT + plotH - ratio * plotH;
+    return { x, y, label: d.label, value: Number(d.value || 0) };
+  });
+
+  const buildSmoothPath = (pts: { x: number; y: number }[]) => {
+    if (pts.length === 0) return '';
+    if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+    let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i];
+      const p1 = pts[i + 1];
+      const cx = ((p0.x + p1.x) / 2).toFixed(1);
+      d += ` C ${cx} ${p0.y.toFixed(1)}, ${cx} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+    }
+    return d;
+  };
+
+  const linePath = buildSmoothPath(coords);
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+  const baseLineY = padT + plotH;
+  const areaPath =
+    coords.length > 1
+      ? `${linePath} L ${last.x.toFixed(1)} ${baseLineY} L ${first.x.toFixed(1)} ${baseLineY} Z`
+      : '';
+
+  const stepLabel = data.length > 10 ? 2 : 1;
+
+  return (
+    <div className="mt-4 w-full">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-44 w-full overflow-visible" role="img">
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--sll-b-brand)" stopOpacity="0.26" />
+            <stop offset="100%" stopColor="var(--sll-b-brand)" stopOpacity="0.01" />
+          </linearGradient>
+        </defs>
+
+        {/* Linhas de grade horizontais */}
+        {[0, 0.5, 1].map((g) => {
+          const gy = padT + plotH * g;
+          return (
+            <line
+              key={g}
+              x1={padL}
+              x2={W - padR}
+              y1={gy}
+              y2={gy}
+              stroke="var(--sll-border)"
+              strokeDasharray={g === 1 ? undefined : '3 3'}
+              strokeWidth="1"
+            />
+          );
+        })}
+
+        {/* Área em degradê */}
+        {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
+
+        {/* Linha principal de evolução */}
+        {linePath && (
+          <path
+            d={linePath}
+            fill="none"
+            stroke="var(--sll-b-brand)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
+
+        {/* Pontos e rótulos do eixo X */}
+        {coords.map((pt, idx) => (
+          <g key={`${pt.label}-${idx}`} className="group">
+            <circle
+              cx={pt.x}
+              cy={pt.y}
+              r="3.5"
+              fill="var(--sll-surface)"
+              stroke="var(--sll-b-brand)"
+              strokeWidth="2.2"
+              className="transition-all"
+            >
+              <title>{formatTooltip(pt.label, pt.value)}</title>
+            </circle>
+            <circle cx={pt.x} cy={pt.y} r="10" fill="transparent">
+              <title>{formatTooltip(pt.label, pt.value)}</title>
+            </circle>
+            {(idx % stepLabel === 0 || idx === coords.length - 1) && (
+              <text
+                x={pt.x}
+                y={H - 4}
+                textAnchor="middle"
+                fill="var(--sll-text-muted)"
+                fontSize="10"
+                fontWeight="500"
+              >
+                {pt.label}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export default function GestorHomePage() {
   const { can } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
@@ -259,15 +388,6 @@ export default function GestorHomePage() {
 
     return items.filter((p) => !dismissedPromos.includes(p.id)).slice(0, 3);
   }, [overview.cert_status, can, dismissedPromos]);
-
-  const maxRevenue = useMemo(
-    () => Math.max(1, ...overview.series.map((s) => Number(s.revenue || 0))),
-    [overview.series],
-  );
-  const maxOrders = useMemo(
-    () => Math.max(1, ...overview.series.map((s) => Number(s.orders || 0))),
-    [overview.series],
-  );
   const maxSkuQty = useMemo(
     () => Math.max(1, ...overview.top_skus.map((s) => Number(s.qty || 0))),
     [overview.top_skus],
@@ -532,27 +652,15 @@ export default function GestorHomePage() {
             </div>
 
             {overview.series.length === 0 ? (
-              <div className="flex h-40 items-center justify-center text-xs text-slate-400">
+              <div className="flex h-44 items-center justify-center text-xs text-[color:var(--sll-text-muted)]">
                 Sem vendas registradas neste período.
               </div>
             ) : (
-              <div className="mt-4 flex h-40 items-end gap-1.5 pt-4">
-                {overview.series.slice(-18).map((pt) => {
-                  const pct = Math.max(8, Math.round((Number(pt.revenue || 0) / maxRevenue) * 100));
-                  return (
-                    <div key={pt.date} className="group flex flex-1 flex-col items-center gap-1.5">
-                      <div className="relative flex h-32 w-full items-end justify-center">
-                        <div
-                          style={{ height: `${pct}%` }}
-                          title={`${pt.date}: ${brl(pt.revenue)} (${pt.orders} pedidos)`}
-                          className="w-full max-w-[22px] rounded-t-md bg-[color:var(--sll-b-brand)] opacity-85 transition-all group-hover:opacity-100"
-                        />
-                      </div>
-                      <span className="text-[10px] text-slate-400">{pt.date}</span>
-                    </div>
-                  );
-                })}
-              </div>
+              <TrendLineChart
+                gradId="sll-grad-revenue"
+                points={overview.series.map((pt) => ({ label: pt.date, value: Number(pt.revenue || 0) }))}
+                formatTooltip={(label, val) => `${label}: ${hideValues ? 'R$ •••••' : brl(val)}`}
+              />
             )}
           </div>
 
@@ -569,27 +677,15 @@ export default function GestorHomePage() {
             </div>
 
             {overview.series.length === 0 ? (
-              <div className="flex h-40 items-center justify-center text-xs text-slate-400">
+              <div className="flex h-44 items-center justify-center text-xs text-[color:var(--sll-text-muted)]">
                 Sem pedidos registrados neste período.
               </div>
             ) : (
-              <div className="mt-4 flex h-40 items-end gap-1.5 pt-4">
-                {overview.series.slice(-18).map((pt) => {
-                  const pct = Math.max(8, Math.round((Number(pt.orders || 0) / maxOrders) * 100));
-                  return (
-                    <div key={pt.date} className="group flex flex-1 flex-col items-center gap-1.5">
-                      <div className="relative flex h-32 w-full items-end justify-center">
-                        <div
-                          style={{ height: `${pct}%` }}
-                          title={`${pt.date}: ${pt.orders} pedido(s)`}
-                          className="w-full max-w-[22px] rounded-t-md bg-[color:var(--sll-b-brand-soft)] border border-[color:var(--sll-b-brand-border)] transition-all group-hover:bg-[color:var(--sll-b-brand)]"
-                        />
-                      </div>
-                      <span className="text-[10px] text-slate-400">{pt.date}</span>
-                    </div>
-                  );
-                })}
-              </div>
+              <TrendLineChart
+                gradId="sll-grad-orders"
+                points={overview.series.map((pt) => ({ label: pt.date, value: Number(pt.orders || 0) }))}
+                formatTooltip={(label, val) => `${label}: ${val.toLocaleString('pt-BR')} pedido(s)`}
+              />
             )}
           </div>
 
@@ -693,6 +789,7 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
 
 
