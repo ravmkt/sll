@@ -1,4 +1,4 @@
-import YampiPullButton from '@/modules/gestor/components/YampiPullButton';
+﻿import YampiPullButton from '@/modules/gestor/components/YampiPullButton';
 import MissingMeasuresBar from '@/components/products/MissingMeasuresBar';
 import PageTour from '@/components/tour/PageTour';
 import { produtosTour } from '@/tours/produtosTour';
@@ -6,7 +6,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import type { ElementType } from 'react';
 import {
   BadgeCheck, Ban, ChevronDown, ChevronRight, ChevronUp, Edit3, Link2, List, ListTree, Loader2,
-  Globe, Package, PackageX, Plus, RefreshCw, Search, Tag, Trash2, Upload,
+  Globe, Package, PackageX, Plus, RefreshCw, Search, Tag, Trash2, Upload, X,
 } from 'lucide-react';
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
 import { useLoja } from '@/contexts/LojaContext';
@@ -222,6 +222,8 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const [fCat, setFCat] = useState('all');
   const [fStatus, setFStatus] = useState('all' as 'all' | 'active' | 'inactive');
   const [fOrigin, setFOrigin] = useState('all');
+  const [availableOrigins, setAvailableOrigins] = useState([] as string[]);
+  const [selectingAllGlobal, setSelectingAllGlobal] = useState(false);
   const [fStock, setFStock] = useState('all' as StockFilter);
   const [fLinked, setFLinked] = useState(false);
   const [sortKey, setSortKey] = useState(null as SortKey | null);
@@ -276,6 +278,34 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
       setMetrics(m);
       setCategories(c);
       setActiveCh(act);
+
+      try {
+        const foundOrigins = new Set<string>();
+        const { supabase } = await import('@/lib/supabase');
+        for (let from = 0; ; from += 1000) {
+          const { data: origRows } = await (supabase as any)
+            .from('products')
+            .select('source_platform, origin, import_source')
+            .eq('store_id', storeId)
+            .range(from, from + 999);
+          if (!origRows || origRows.length === 0) break;
+          for (const r of origRows) {
+            const k =
+              normOriginKey(r.source_platform) ||
+              normOriginKey(r.origin) ||
+              (r.import_source === 'migracao-manual' ? 'bling' : normOriginKey(r.import_source)) ||
+              'manual';
+            if (k) foundOrigins.add(k);
+          }
+          if (origRows.length < 1000) break;
+        }
+        const ordered = Array.from(foundOrigins).sort((a, b) =>
+          (ORIGIN_META[a]?.label ?? a).localeCompare(ORIGIN_META[b]?.label ?? b, 'pt-BR')
+        );
+        setAvailableOrigins(ordered);
+      } catch {
+        setAvailableOrigins([]);
+      }
     } finally {
       setMetricsLoading(false);
     }
@@ -429,6 +459,66 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const toggleOne = (id: string) =>
     setSelected((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
+  const clearSelection = () => setSelected(new Set());
+
+  const selectAllFiltered = async () => {
+    if (!storeId || selectingAllGlobal) return;
+    setSelectingAllGlobal(true);
+    try {
+      let onlyIds: string[] | null = null;
+      if (fLinked) {
+        const linkedSet = await listLinkedProductIds(storeId).catch(() => new Set<string>());
+        onlyIds = Array.from(linkedSet);
+      }
+      if (fStock !== 'all') {
+        const stockIds = await listStockFilterProductIds(storeId, fStock).catch(() => [] as string[]);
+        onlyIds = onlyIds ? onlyIds.filter((id) => stockIds.includes(id)) : stockIds;
+      }
+      if (fChannel !== 'all') {
+        const lk2 = await listChannelLinks(storeId).catch(() => []);
+        const channelMap = new Map<string, ChannelKey[]>();
+        for (const l of lk2) {
+          const ch = normChannel(l.channel);
+          if (!ch) continue;
+          const arr = channelMap.get(l.product_id) ?? [];
+          if (!arr.includes(ch)) arr.push(ch);
+          channelMap.set(l.product_id, arr);
+        }
+        if (fChannel !== 'none') {
+          const chIds = Array.from(channelMap.entries())
+            .filter(([, arr]) => arr.includes(fChannel as ChannelKey))
+            .map(([pid]) => pid);
+          onlyIds = onlyIds ? onlyIds.filter((id) => chIds.includes(id)) : chIds;
+        }
+      }
+
+      const allIds = new Set<string>();
+      const batchSize = 200;
+      const totalPages = Math.max(1, Math.ceil(totalFiltered / batchSize));
+      for (let p = 1; p <= totalPages; p++) {
+        const res = await listProductsPage(storeId, {
+          page: p,
+          pageSize: batchSize,
+          search: debouncedSearch,
+          category: fCat,
+          status: fStatus,
+          origin: fOrigin,
+          onlyIds,
+          sortKey,
+          asc,
+        });
+        for (const item of res.items) allIds.add(item.id);
+        if (res.items.length < batchSize) break;
+      }
+      setSelected(allIds);
+      showSuccess(`${allIds.size.toLocaleString('pt-BR')} produtos selecionados.`);
+    } catch {
+      showError('Não foi possível selecionar todos os produtos.');
+    } finally {
+      setSelectingAllGlobal(false);
+    }
+  };
+
   const toggleStatus = async (p: CatalogProduct) => {
     if (!storeId) return;
     const next = !p.active;
@@ -478,7 +568,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const openEdit = (p: CatalogProduct) => { if (!perms.edit) return; setEditing(p); setFormOpen(true); };
 
   const Th = ({ k, label, cls }: { k: SortKey; label: string; cls?: string }) => (
-    <th onClick={() => sortBy(k)} className={cn('cursor-pointer select-none px-4 py-3', cls)}>
+    <th onClick={() => sortBy(k)} className={cn('cursor-pointer select-none px-2.5 py-3', cls)}>
       <span className="inline-flex items-center gap-1">
         {label}
         {sortKey === k && (asc ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
@@ -575,7 +665,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               <select value={fStatus} onChange={(e) => setFStatus(e.target.value as 'all' | 'active' | 'inactive')} className={selectCls}>
                 <option value="all">Todos status</option>
                 <option value="active">Ativos</option>
-                <option value="inactive">Desativados</option>
+                <option value="inactive">Inativos</option>
               </select>
               <select value={fChannel} onChange={(e) => setFChannel(e.target.value)} className={selectCls}>
                 <option value="all">Todos canais</option>
@@ -584,21 +674,44 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               </select>
               <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selectCls}>
                 <option value="all">Todas origens</option>
-                <option value="bling">Bling</option>
-                <option value="tiny">Tiny</option>
-                <option value="yampi">Yampi</option>
-                <option value="manual">Manual</option>
-                <option value="xml">XML</option>
-                <option value="planilha">Planilha</option>
+                {availableOrigins.map((origKey) => (
+                  <option key={origKey} value={origKey}>
+                    {ORIGIN_META[origKey]?.label ?? origKey}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
 
           <div className="flex flex-col items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-[#111524] p-3 sm:flex-row">
-            <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-500">
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-slate-500">
               <span>{totalFiltered.toLocaleString('pt-BR')} {totalFiltered === 1 ? 'produto encontrado' : 'produtos encontrados'}</span>
               {fLinked && <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-0.5 text-[color:var(--sll-b-brand)]">Vinculados a vídeo</span>}
-              {selected.size > 0 && <span className="rounded-full bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] px-3 py-0.5 text-[color:var(--sll-b-brand)]">{selected.size} selecionados</span>}
+              {selected.size > 0 && (
+                <>
+                  <span className="rounded-full bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] px-3 py-0.5 text-[color:var(--sll-b-brand)]">
+                    {selected.size.toLocaleString('pt-BR')} {selected.size === 1 ? 'selecionado' : 'selecionados'}
+                  </span>
+                  {selected.size < totalFiltered && (
+                    <button
+                      type="button"
+                      disabled={selectingAllGlobal}
+                      onClick={() => void selectAllFiltered()}
+                      className="cursor-pointer rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-1 text-[11px] font-bold text-[color:var(--sll-b-brand)] transition hover:bg-[color:var(--sll-b-brand)] hover:text-white disabled:opacity-50"
+                    >
+                      {selectingAllGlobal ? 'Selecionando...' : `Selecionar todos os ${totalFiltered.toLocaleString('pt-BR')}`}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={clearSelection}
+                    title="Limpar todos os itens selecionados"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 transition hover:border-rose-300 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    <X size={12} /> Desmarcar
+                  </button>
+                </>
+              )}
             </div>
             <div className="flex items-center gap-3">
               {selected.size > 0 && perms.remove && (
@@ -640,19 +753,19 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
             <p className="py-12 text-center text-sm text-slate-500">Nenhuma loja vinculada à sua conta.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-left">
+              <table className="w-full text-left">
                 <thead>
                   <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    <th className="w-12 px-4 py-3 text-center"><input type="checkbox" checked={allOnPage} onChange={togglePage} className="h-4 w-4 cursor-pointer" /></th>
-                    <th className="w-20 px-4 py-3 text-center">Foto</th>
+                    <th className="w-12 px-2.5 py-3 text-center"><input type="checkbox" checked={allOnPage} onChange={togglePage} className="h-4 w-4 cursor-pointer" /></th>
+                    <th className="w-20 px-2.5 py-3 text-center">Foto</th>
                     <Th k="name" label="Produto" cls="text-center" />
-                    <th className="px-4 py-3 text-center">Estoque</th>
+                    <th className="px-2.5 py-3 text-center">Estoque</th>
                     <Th k="price" label="Preço" cls="text-center" />
                     <Th k="category" label="Categoria" cls="text-center" />
                     <Th k="origin" label="Origem" cls="text-center" />
-                    <th className="px-4 py-3 text-center">Canais</th>
+                    <th className="px-2.5 py-3 text-center">Canais</th>
                     <Th k="active" label="Status" cls="text-center" />
-                    <th className="w-36 px-4 py-3 text-center">Ações</th>
+                    <th className="whitespace-nowrap px-2.5 py-3 text-center">Ações</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -663,13 +776,13 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                     return (
                       <Fragment key={p.id}>
                         <tr className={cn('transition-colors', selected.has(p.id) ? 'bg-[color:color-mix(in_srgb,var(--sll-b-brand)_5%,transparent)]' : 'hover:bg-slate-50 dark:hover:bg-white/[0.02]')}>
-                          <td className="px-4 py-3 text-center"><input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleOne(p.id)} className="h-4 w-4 cursor-pointer" /></td>
-                          <td className="px-4 py-3">
+                          <td className="px-2.5 py-3 text-center"><input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleOne(p.id)} className="h-4 w-4 cursor-pointer" /></td>
+                          <td className="px-2.5 py-3">
                             <div role="button" tabIndex={0} title="Editar produto" onClick={() => openEdit(p)} className="mx-auto flex h-12 w-12 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-[#111524] hover:border-[color:var(--sll-b-brand)] transition">
                               {p.image_url ? <img src={p.image_url} alt={p.name} className="h-full w-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : <Package size={18} className="text-slate-400" />}
                             </div>
                           </td>
-                          <td className="sll-left px-4 py-3">
+                          <td className="sll-left px-2.5 py-3">
                             <div className="flex items-center gap-2">
                               {expandable ? (
                                 <button type="button" onClick={() => toggleRow(p.id)} title={open ? 'Recolher variações' : `Ver ${vs!.length} variações`} className="cursor-pointer rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800">
@@ -677,26 +790,26 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                                 </button>
                               ) : <span className="inline-block w-5" />}
                               <div className="min-w-0">
-                                <p onClick={() => openEdit(p)} className="max-w-xs cursor-pointer truncate text-sm font-semibold text-slate-800 hover:text-[color:var(--sll-b-brand)] dark:text-white" title={p.name}>{p.name}</p>
+                                <p onClick={() => openEdit(p)} className="max-w-[230px] cursor-pointer truncate text-sm font-semibold text-slate-800 hover:text-[color:var(--sll-b-brand)] dark:text-white" title={p.name}>{p.name}</p>
                                 {p.sku && <p className="text-[11px] text-slate-400">SKU {p.sku}</p>}
                               </div>
                               {expandable && <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800">{vs!.length} var.</span>}
                             </div>
                           </td>
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-2.5 py-3 text-center">
                             {stock.has(p.id) ? stockBtn(p, stock.get(p.id) || 0) : <span className="text-xs text-slate-300">—</span>}
                           </td>
-                          <td className="px-4 py-3 text-center font-mono text-xs font-bold text-slate-800 dark:text-white">{brl(p.price)}</td>
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-2.5 py-3 text-center font-mono text-xs font-bold text-slate-800 dark:text-white">{brl(p.price)}</td>
+                          <td className="px-2.5 py-3 text-center">
                             <span className="inline-flex max-w-[140px] items-center gap-1 truncate rounded-lg bg-slate-100 dark:bg-[#111524] px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                               <Tag size={11} className="shrink-0 text-[color:var(--sll-b-brand)]" />
                               <span className="truncate">{p.category || 'Sem categoria'}</span>
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-2.5 py-3 text-center">
                             <OriginBadge product={p} />
                           </td>
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-2.5 py-3 text-center">
                             <button
                               type="button"
                               disabled={!perms.edit}
@@ -708,12 +821,12 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                               {!(chLinks.get(p.id)?.length) && <span className="text-xs text-slate-300">—</span>}
                             </button>
                           </td>
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-2.5 py-3 text-center">
                             <button type="button" onClick={() => toggleStatus(p)} disabled={!perms.edit} className={cn('h-7 w-[100px] rounded-lg border text-[10px] font-bold uppercase cursor-pointer transition', p.active ? 'border-[color:color-mix(in_srgb,var(--sll-b-brand)_30%,transparent)] bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] text-[color:var(--sll-b-brand)]' : 'border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-800/40 dark:bg-rose-950/30 dark:text-rose-400')}>
-                              {p.active ? 'Ativo' : 'Desativado'}
+                              {p.active ? 'Ativo' : 'Inativo'}
                             </button>
                           </td>
-                          <td className="px-4 py-3 text-center">
+                          <td className="px-2.5 py-3 text-center">
                             <div className="flex items-center justify-center gap-1">
                               {p.origin === 'yampi' && perms.edit && (
                                 <button type="button" onClick={() => syncOne(p)} disabled={syncingId === p.id} title="Sincronizar este produto" className="mr-1 cursor-pointer text-slate-400 hover:text-[color:var(--sll-b-brand)] disabled:opacity-50">
@@ -823,6 +936,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     </>
   );
 }
+
 
 
 
