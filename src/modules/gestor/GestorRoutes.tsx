@@ -56,7 +56,7 @@ export default function GestorRoutes() {
         <Route path="contas-a-receber" element={<FinanceiroLancamentosPage tipo="receber" />} />
             <Route path="propostas" element={<ProposalsPage />} />
         <Route path="meios-pagamento" element={<MeiosPagamentoRoute />} />
-<Route path="config-financeiro" element={<RedirectKeepSearch to="/dashboard/modules/gestor/meios-pagamento" />} />
+<Route path="config-financeiro" element={<RedirectKeepSearch to="/dashboard/modules/gestor/integracoes?categoria=gateways" />} />
         <Route path="integracoes" element={<IntegracoesPage />} />
         <Route path="whatsapp" element={<Navigate to="/dashboard/modules/gestor/integracoes?categoria=whatsapp" replace />} />
         <Route path="canais" element={<ChannelsConfigPage />} />
@@ -81,6 +81,7 @@ export default function GestorRoutes() {
     </Routes>
   );
 }
+
 
 
 

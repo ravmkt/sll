@@ -1,10 +1,9 @@
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import FinanceiroConfigPage from './FinanceiroConfigPage';
-import MeiosPagamentoPage from './MeiosPagamentoPage';
 
-/** Sem parametros: cards de gateways. Com ?canal= ou ?aba=: tela de regras por canal de regras por canal (links de Canais continuam funcionando). */
+/** Sem parametros: redireciona para Integracoes > Gateways de Pagamento. Com ?canal= ou ?aba=: abre regras por canal. */
 export default function MeiosPagamentoRoute() {
   const [qs] = useSearchParams();
   if (qs.get('canal') || qs.get('aba')) return <FinanceiroConfigPage />;
-  return <MeiosPagamentoPage />;
+  return <Navigate to="/dashboard/modules/gestor/integracoes?categoria=gateways" replace />;
 }
