@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, ArrowRight, ArrowUpRight, Calculator, CheckCircle2, Eye, EyeOff,
-  FileSpreadsheet, FileText, Loader2, Package, Plus, Play, Radio, RefreshCw,
-  ShieldCheck, ShoppingBag, ShoppingCart, Sparkles, Store, TrendingUp, Truck, Wallet, X,
+  AlertCircle, AlertTriangle, ArrowUpRight, Bell, CheckCircle2, Clock, Eye, EyeOff,
+  FileText, Loader2, PackageX, Plug, RefreshCw, ServerCrash, ShieldAlert, ShoppingCart,
+  Store, TrendingUp, Truck,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
@@ -16,7 +16,6 @@ import GestorBannerCarousel from '../components/GestorBannerCarousel';
 
 const sb: any = supabase;
 const HIDE_VALUES_KEY = 'sll_gestor_hide_values';
-const DISMISSED_PROMOS_KEY = 'sll_gestor_dismissed_promos';
 
 type PeriodDays = 7 | 30 | 90 | 180 | 365;
 
@@ -133,7 +132,6 @@ function TrendLineChart({
           </linearGradient>
         </defs>
 
-        {/* Linhas de grade horizontais */}
         {[0, 0.5, 1].map((g) => {
           const gy = padT + plotH * g;
           return (
@@ -150,10 +148,8 @@ function TrendLineChart({
           );
         })}
 
-        {/* Área em degradê */}
         {areaPath && <path d={areaPath} fill={`url(#${gradId})`} />}
 
-        {/* Linha principal de evolução */}
         {linePath && (
           <path
             d={linePath}
@@ -165,7 +161,6 @@ function TrendLineChart({
           />
         )}
 
-        {/* Pontos e rótulos do eixo X */}
         {coords.map((pt, idx) => (
           <g key={`${pt.label}-${idx}`} className="group">
             <circle
@@ -208,6 +203,19 @@ export default function GestorHomePage() {
   const [days, setDays] = useState(30 as PeriodDays);
   const [overview, setOverview] = useState(EMPTY_OVERVIEW as DashboardOverview);
   const [lowStock, setLowStock] = useState([] as LowStockRow[]);
+  const [opAlerts, setOpAlerts] = useState<{
+    toShipCount: number;
+    delayedShipmentsCount: number;
+    lostOrdersCount: number;
+    disconnectedChannels: string[];
+    externalNotices: { id: string; title: string; message: string; severity: 'warning' | 'danger' }[];
+  }>({
+    toShipCount: 0,
+    delayedShipmentsCount: 0,
+    lostOrdersCount: 0,
+    disconnectedChannels: [],
+    externalNotices: [],
+  });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -215,25 +223,10 @@ export default function GestorHomePage() {
     try { return localStorage.getItem(HIDE_VALUES_KEY) === '1'; } catch { return false; }
   });
 
-  const [dismissedPromos, setDismissedPromos] = useState(() => {
-    try {
-      const raw = localStorage.getItem(DISMISSED_PROMOS_KEY);
-      return raw ? (JSON.parse(raw) as string[]) : [];
-    } catch {
-      return [] as string[];
-    }
-  });
-
   const toggleHideValues = () => {
     const next = !hideValues;
     setHideValues(next);
     try { localStorage.setItem(HIDE_VALUES_KEY, next ? '1' : '0'); } catch { /* ignora */ }
-  };
-
-  const dismissPromo = (id: string) => {
-    const next = Array.from(new Set([...dismissedPromos, id]));
-    setDismissedPromos(next);
-    try { localStorage.setItem(DISMISSED_PROMOS_KEY, JSON.stringify(next)); } catch { /* ignora */ }
   };
 
   const money = (v: number) => (hideValues ? 'R$ •••••' : brl(v));
@@ -260,6 +253,73 @@ export default function GestorHomePage() {
         cert_valid_until: d.cert_valid_until ?? null,
       });
       setLowStock(stockRows);
+
+      const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+      const [toShipRes, delayedRes, lostRes, channelsSyncRes, noticesRes] = await Promise.allSettled([
+        sb
+          .from('orders')
+          .select('id', { count: 'exact', head: true })
+          .eq('store_id', storeId)
+          .in('fulfillment_status', ['pending', 'production', 'separating', 'ready']),
+        sb
+          .from('orders')
+          .select('id', { count: 'exact', head: true })
+          .eq('store_id', storeId)
+          .in('fulfillment_status', ['shipped', 'out_for_delivery'])
+          .lt('updated_at', sevenDaysAgo),
+        sb
+          .from('gestor_reverse_logistics')
+          .select('id', { count: 'exact', head: true })
+          .eq('store_id', storeId)
+          .in('reason', ['avaria', 'extravio'])
+          .neq('status', 'concluido'),
+        sb.rpc('gestor_channels_sync', { p_store: storeId }),
+        sb
+          .from('dashboard_notices')
+          .select('id, title, message, content, severity, tone')
+          .eq('active', true)
+          .limit(5),
+      ]);
+
+      const toShipCount =
+        toShipRes.status === 'fulfilled' && !toShipRes.value.error ? Number(toShipRes.value.count ?? 0) : 0;
+      const delayedShipmentsCount =
+        delayedRes.status === 'fulfilled' && !delayedRes.value.error ? Number(delayedRes.value.count ?? 0) : 0;
+      const lostOrdersCount =
+        lostRes.status === 'fulfilled' && !lostRes.value.error ? Number(lostRes.value.count ?? 0) : 0;
+
+      const disconnectedChannels: string[] = [];
+      if (channelsSyncRes.status === 'fulfilled' && !channelsSyncRes.value.error && channelsSyncRes.value.data) {
+        const syncMap = channelsSyncRes.value.data as Record<string, { required?: boolean; installed?: boolean }>;
+        for (const [chKey, info] of Object.entries(syncMap)) {
+          if (info?.required && !info?.installed) {
+            disconnectedChannels.push(chKey.toUpperCase());
+          }
+        }
+      }
+
+      const externalNotices: { id: string; title: string; message: string; severity: 'warning' | 'danger' }[] = [];
+      if (noticesRes.status === 'fulfilled' && !noticesRes.value.error && Array.isArray(noticesRes.value.data)) {
+        for (const n of noticesRes.value.data as any[]) {
+          const textBlob = `${n.title ?? ''} ${n.message ?? ''} ${n.content ?? ''}`.toLowerCase();
+          if (/sefaz|correio|transportadora|instab|indispon|atraso|bling|yampi|gateway/.test(textBlob)) {
+            externalNotices.push({
+              id: String(n.id),
+              title: String(n.title || 'Aviso operacional'),
+              message: String(n.message || n.content || ''),
+              severity: n.severity === 'danger' || n.tone === 'danger' ? 'danger' : 'warning',
+            });
+          }
+        }
+      }
+
+      setOpAlerts({
+        toShipCount,
+        delayedShipmentsCount,
+        lostOrdersCount,
+        disconnectedChannels,
+        externalNotices,
+      });
     } catch (e) {
       console.error('[GestorHome]', e);
       showError('Erro ao carregar resumo operacional do Gestor.');
@@ -273,7 +333,7 @@ export default function GestorHomePage() {
     if (!lojaLoading) void loadData();
   }, [lojaLoading, loadData]);
 
-  // Atalhos rapidos de 1 clique
+  // 4 atalhos principais de 1 clique
   const quickActions = useMemo(() => {
     const list = [
       {
@@ -295,14 +355,6 @@ export default function GestorHomePage() {
         show: can('pedidos', 'ver'),
       },
       {
-        key: 'produtos',
-        label: 'Produtos',
-        desc: 'Catálogo e preços',
-        to: '/dashboard/modules/gestor/produtos',
-        icon: Package,
-        show: can('produtos', 'ver'),
-      },
-      {
         key: 'notas',
         label: 'Notas Fiscais',
         desc: 'Emitir e consultar NF-e',
@@ -318,76 +370,121 @@ export default function GestorHomePage() {
         icon: Truck,
         show: can('expedicao', 'ver'),
       },
-      {
-        key: 'caixa',
-        label: 'Controle de Caixa',
-        desc: 'Gavetas, turnos e sangrias',
-        to: '/dashboard/modules/gestor/controle-de-caixa',
-        icon: Wallet,
-        show: can('financeiro', 'ver'),
-      },
     ];
     return list.filter((item) => item.show);
   }, [can]);
 
-  // Cards de oportunidade / conversao (Gestor + Ecossistema SLL)
-  const promoCards = useMemo(() => {
+  // Lista consolidada de alertas operacionais e de integrações
+  const alertItems = useMemo(() => {
     const items: {
       id: string;
-      tag: string;
+      tone: 'danger' | 'warning' | 'info';
       title: string;
-      desc: string;
-      cta: string;
+      detail: string;
       to: string;
+      cta: string;
       icon: any;
-      highlight?: boolean;
     }[] = [];
 
-    if (overview.cert_status !== 'valid' && can('configuracoes', 'ver')) {
+    if (opAlerts.lostOrdersCount > 0) {
       items.push({
-        id: 'cert-a1',
-        tag: overview.cert_status === 'expired' ? 'Atenção fiscal' : 'NF-e em nuvem',
-        title: overview.cert_status === 'expired' ? 'Certificado Digital vencido' : 'Certificado Digital e-CNPJ A1',
-        desc: 'Emita NF-e e NFC-e direto da nuvem sem depender de máquina ligada. Validade de 12 meses.',
-        cta: overview.cert_status === 'missing' ? 'Configurar ou comprar' : 'Renovar agora',
-        to: '/dashboard/modules/gestor/config-certificado',
-        icon: ShieldCheck,
-        highlight: true,
+        id: 'lost-orders',
+        tone: 'danger',
+        title: `${opAlerts.lostOrdersCount} pedido(s) com extravio ou avaria`,
+        detail: 'Exige tratativa imediata com a transportadora ou reenvio.',
+        to: '/dashboard/modules/gestor/trocas-e-devolucoes',
+        cta: 'Resolver',
+        icon: PackageX,
       });
     }
 
-    items.push(
-      {
-        id: 'precifica',
-        tag: 'Margem & Lucro',
-        title: 'Já conferiu sua margem real?',
-        desc: 'Simule taxas de marketplaces, impostos e frete no Precifica para não vender no prejuízo.',
-        cta: 'Abrir Precifica',
-        to: '/dashboard/modules/precifica',
-        icon: Calculator,
-      },
-      {
-        id: 'vidlytics',
-        tag: 'Conversão na loja',
-        title: 'Vídeos interativos nos produtos',
-        desc: 'Aumente a taxa de conversão exibindo vídeos curtos e stories clicáveis direto no catálogo.',
-        cta: 'Conhecer Vidlytics',
-        to: '/dashboard/modules/vidlytics',
-        icon: Play,
-      },
-      {
-        id: 'streamsell',
-        tag: 'Live Commerce',
-        title: 'Venda ao vivo com checkout integrado',
-        desc: 'Transforme suas lives em vendas instantâneas com carrinho e estoque sincronizados.',
-        cta: 'Abrir Stream Sell',
-        to: '/dashboard/modules/stream-sell',
-        icon: Radio,
-      },
-    );
+    if (opAlerts.delayedShipmentsCount > 0) {
+      items.push({
+        id: 'delayed-shipments',
+        tone: 'danger',
+        title: `${opAlerts.delayedShipmentsCount} entrega(s) com possível atraso`,
+        detail: 'Pedidos em trânsito há mais de 7 dias sem baixa de entrega.',
+        to: '/dashboard/modules/gestor/expedicao',
+        cta: 'Rastrear',
+        icon: Clock,
+      });
+    }
 
-    return items.filter((p) => !dismissedPromos.includes(p.id)).slice(0, 3);
-  }, [overview.cert_status, can, dismissedPromos]);
+    if (overview.nf_today.rejected_total > 0) {
+      items.push({
+        id: 'nf-rejected',
+        tone: 'danger',
+        title: `${overview.nf_today.rejected_total} NF-e rejeitada(s) pela SEFAZ`,
+        detail: 'Corrija os dados fiscais para liberar o faturamento e envio.',
+        to: '/dashboard/modules/gestor/notas-fiscais',
+        cta: 'Corrigir',
+        icon: ServerCrash,
+      });
+    }
+
+    if (overview.cert_status === 'expired' || overview.cert_status === 'expiring') {
+      items.push({
+        id: 'cert-alert',
+        tone: overview.cert_status === 'expired' ? 'danger' : 'warning',
+        title: overview.cert_status === 'expired' ? 'Certificado Digital A1 vencido' : 'Certificado Digital A1 próximo do vencimento',
+        detail: 'A emissão de NF-e/NFC-e será interrompida sem certificado válido.',
+        to: '/dashboard/modules/gestor/config-certificado',
+        cta: 'Verificar',
+        icon: ShieldAlert,
+      });
+    }
+
+    if (opAlerts.disconnectedChannels.length > 0) {
+      items.push({
+        id: 'channels-sync',
+        tone: 'warning',
+        title: `Integração pendente: ${opAlerts.disconnectedChannels.join(', ')}`,
+        detail: 'Sincronização de pedidos ou webhooks requer atenção.',
+        to: '/dashboard/modules/gestor/integracoes',
+        cta: 'Conferir',
+        icon: Plug,
+      });
+    }
+
+    for (const notice of opAlerts.externalNotices) {
+      items.push({
+        id: `notice-${notice.id}`,
+        tone: notice.severity,
+        title: notice.title,
+        detail: notice.message || 'Comunicado operacional de serviços externos (SEFAZ / Correios).',
+        to: '/dashboard/modules/gestor/integracoes',
+        cta: 'Detalhes',
+        icon: AlertCircle,
+      });
+    }
+
+    if (opAlerts.toShipCount > 0) {
+      items.push({
+        id: 'to-ship',
+        tone: 'info',
+        title: `${opAlerts.toShipCount} pedido(s) aguardando envio`,
+        detail: 'Fila de separação, embalagem e postagem na expedição.',
+        to: '/dashboard/modules/gestor/expedicao',
+        cta: 'Expedir',
+        icon: Truck,
+      });
+    }
+
+    if (overview.nf_today.pending_total > 0) {
+      items.push({
+        id: 'nf-pending',
+        tone: 'warning',
+        title: `${overview.nf_today.pending_total} NF-e pendente(s) de emissão`,
+        detail: 'Pedidos aguardando autorização fiscal para despacho.',
+        to: '/dashboard/modules/gestor/notas-fiscais',
+        cta: 'Emitir',
+        icon: FileText,
+      });
+    }
+
+    return items;
+  }, [opAlerts, overview.nf_today, overview.cert_status]);
+
   const maxSkuQty = useMemo(
     () => Math.max(1, ...overview.top_skus.map((s) => Number(s.qty || 0))),
     [overview.top_skus],
@@ -395,7 +492,7 @@ export default function GestorHomePage() {
 
   return (
     <div className="space-y-6 pb-12">
-      {/* 0. CARROSSEL DE BANNERS DO MASTER (TOPO ABSOLUTO ACIMA DE VISÃO GERAL) */}
+      {/* 0. CARROSSEL DE BANNERS DO MASTER */}
       <GestorBannerCarousel storeId={storeId} />
 
       {/* Cabeçalho com controle de privacidade e atualização */}
@@ -429,69 +526,135 @@ export default function GestorHomePage() {
         </div>
       </div>
 
-      {/* 1. CENTRAL DE ATALHOS RÁPIDOS (1 CLIQUE) */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Acesso rápido</h2>
-          <span className="text-[11px] text-slate-400">Operações mais usadas no dia a dia</span>
+      {/* 1. CENTRAL DE ATALHOS RÁPIDOS (4 CARDS) + CENTRAL DE ALERTAS OPERACIONAIS (2 COLUNAS) */}
+      <section className="grid grid-cols-1 gap-4 lg:grid-cols-6">
+        <div className="space-y-2.5 lg:col-span-4">
+          <div className="flex items-center justify-between">
+            <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Acesso rápido</h2>
+            <span className="text-[11px] text-[color:var(--sll-text-muted)]">Operações mais usadas no dia a dia</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {quickActions.map((act) => {
+              const Icon = act.icon;
+              const cardCls = act.primary
+                ? 'group flex min-h-[132px] flex-col justify-between rounded-2xl bg-[color:var(--sll-b-brand)] p-4 text-[color:var(--sll-on-primary)] shadow-md transition hover:bg-[color:var(--sll-b-brand-hover)]'
+                : 'group flex min-h-[132px] flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 transition hover:border-[color:var(--sll-b-brand)] hover:shadow-sm';
+
+              const inner = (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span
+                      className={
+                        act.primary
+                          ? 'flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-[color:var(--sll-on-primary)]'
+                          : 'flex h-10 w-10 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                      }
+                    >
+                      <Icon size={20} />
+                    </span>
+                    <ArrowUpRight
+                      size={16}
+                      className={
+                        act.primary
+                          ? 'text-white/80 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5'
+                          : 'text-[color:var(--sll-text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[color:var(--sll-b-brand)]'
+                      }
+                    />
+                  </div>
+                  <div className="mt-3">
+                    <p className={act.primary ? 'text-sm font-black text-[color:var(--sll-on-primary)]' : 'text-sm font-black text-[color:var(--sll-text)]'}>
+                      {act.label}
+                    </p>
+                    <p className={act.primary ? 'mt-0.5 text-[11px] text-white/85' : 'mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]'}>
+                      {act.desc}
+                    </p>
+                  </div>
+                </>
+              );
+
+              if (act.newTab && act.href) {
+                return (
+                  <a key={act.key} href={act.href} target="_blank" rel="noopener noreferrer" className={cardCls}>
+                    {inner}
+                  </a>
+                );
+              }
+              return (
+                <Link key={act.key} to={act.to!} className={cardCls}>
+                  {inner}
+                </Link>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {quickActions.map((act) => {
-            const Icon = act.icon;
-            const cardCls = act.primary
-              ? 'group flex flex-col justify-between rounded-2xl bg-[color:var(--sll-b-brand)] p-4 text-white shadow-md transition hover:bg-[color:var(--sll-b-brand-hover)]'
-              : 'group flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 transition hover:border-[color:var(--sll-b-brand)] hover:shadow-sm';
+        {/* Coluna Direita (2 cols): Central de Alertas Operacionais & Integrações */}
+        <div className="space-y-2.5 lg:col-span-2">
+          <div className="flex items-center justify-between">
+            <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Alertas</h2>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
+              <Bell size={12} className="text-[color:var(--sll-b-brand)]" />
+              {alertItems.length > 0 ? `${alertItems.length} aviso(s)` : 'Tudo em dia'}
+            </span>
+          </div>
 
-            const inner = (
-              <>
-                <div className="flex items-center justify-between">
-                  <span
-                    className={
-                      act.primary
-                        ? 'flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white'
-                        : 'flex h-10 w-10 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-                    }
-                  >
-                    <Icon size={20} />
-                  </span>
-                  <ArrowUpRight
-                    size={16}
-                    className={
-                      act.primary
-                        ? 'text-white/80 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5'
-                        : 'text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[color:var(--sll-b-brand)]'
-                    }
-                  />
-                </div>
-                <div className="mt-3">
-                  <p className={act.primary ? 'text-sm font-bold text-white' : 'text-sm font-black text-[color:var(--sll-text)]'}>
-                    {act.label}
-                  </p>
-                  <p className={act.primary ? 'mt-0.5 text-[11px] text-white/85' : 'mt-0.5 text-[11px] text-slate-400'}>
-                    {act.desc}
+          <div className="flex min-h-[132px] max-h-[156px] flex-col justify-between overflow-y-auto rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5 shadow-xs">
+            {loading ? (
+              <div className="flex h-full items-center justify-center py-6">
+                <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
+              </div>
+            ) : alertItems.length === 0 ? (
+              <div className="flex h-full items-center gap-3 px-1 py-2">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                  <CheckCircle2 size={20} />
+                </span>
+                <div>
+                  <p className="text-xs font-black text-[color:var(--sll-text)]">Nenhum alerta operacional</p>
+                  <p className="mt-0.5 text-[11px] leading-snug text-[color:var(--sll-text-muted)]">
+                    Entregas, SEFAZ, Correios e integrações operando sem pendências.
                   </p>
                 </div>
-              </>
-            );
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {alertItems.map((al) => {
+                  const AlertIcon = al.icon;
+                  const toneBadge =
+                    al.tone === 'danger'
+                      ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
+                      : al.tone === 'warning'
+                        ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'
+                        : 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]';
 
-            if (act.newTab && act.href) {
-              return (
-                <a key={act.key} href={act.href} target="_blank" rel="noopener noreferrer" className={cardCls}>
-                  {inner}
-                </a>
-              );
-            }
-            return (
-              <Link key={act.key} to={act.to!} className={cardCls}>
-                {inner}
-              </Link>
-            );
-          })}
+                  return (
+                    <Link
+                      key={al.id}
+                      to={al.to}
+                      className="group flex items-center justify-between gap-2.5 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)]/60 px-3 py-2 transition hover:border-[color:var(--sll-b-brand)]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${toneBadge}`}>
+                          <AlertIcon size={15} />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-bold text-[color:var(--sll-text)]">{al.title}</p>
+                          <p className="truncate text-[10px] text-[color:var(--sll-text-muted)]">{al.detail}</p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 text-[11px] font-bold text-[color:var(--sll-b-brand)] group-hover:underline">
+                        {al.cta} →
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </section>
 
-      {/* 3. RESUMO OPERACIONAL DO DIA */}
+      {/* 2. RESUMO OPERACIONAL DO DIA */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Resumo diário</h2>
@@ -611,7 +774,7 @@ export default function GestorHomePage() {
         </div>
       </section>
 
-      {/* 4. GRÁFICOS DE DESEMPENHO E TOP 5 SKUS */}
+      {/* 3. GRÁFICOS DE DESEMPENHO (LINHA) E TOP 5 SKUS */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Desempenho e produtos mais vendidos</h2>
@@ -789,12 +952,3 @@ export default function GestorHomePage() {
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
