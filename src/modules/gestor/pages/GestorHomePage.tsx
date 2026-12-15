@@ -182,10 +182,10 @@ export default function GestorHomePage() {
         show: can('expedicao', 'ver'),
       },
       {
-        key: 'receber',
-        label: 'Contas a Receber',
-        desc: 'Baixas e cobranças',
-        to: '/dashboard/modules/gestor/contas-a-receber',
+        key: 'caixa',
+        label: 'Controle de Caixa',
+        desc: 'Gavetas, turnos e sangrias',
+        to: '/dashboard/modules/gestor/controle-de-caixa',
         icon: Wallet,
         show: can('financeiro', 'ver'),
       },
@@ -685,6 +685,7 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
 
 
