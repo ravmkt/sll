@@ -16,12 +16,6 @@ export const SECOES: Record<string, Secao> = {
     description: 'Separação, embalagem e envio dos pedidos pagos.',
     features: ['Fila de pedidos prontos para separar', 'Etiquetas e código de rastreio', 'Status: separado, embalado, enviado', 'Baixa de estoque na saída'],
   },
-  'venda-manual': {
-    title: 'Venda manual',
-    icon: ShoppingCart,
-    description: 'Lançamento de pedidos feitos fora da loja virtual (balcão, WhatsApp, telefone).',
-    features: ['Escolha do cliente cadastrado', 'Produtos e variações com estoque', 'Desconto, frete e forma de pagamento', 'Gera o pedido e baixa o estoque'],
-  },
   propostas: {
     title: 'Propostas comerciais',
     icon: FileText,

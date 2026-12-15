@@ -158,14 +158,6 @@ export default function GestorHomePage() {
         show: can('pedidos', 'criar') || can('pedidos', 'ver'),
       },
       {
-        key: 'venda-manual',
-        label: 'Novo Pedido',
-        desc: 'Lançar venda manual',
-        to: '/dashboard/modules/gestor/venda-manual',
-        icon: ShoppingBag,
-        show: can('pedidos', 'criar'),
-      },
-      {
         key: 'produtos',
         label: 'Produtos',
         desc: 'Catálogo e preços',
@@ -693,6 +685,7 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
 
 

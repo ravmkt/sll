@@ -16,7 +16,6 @@ const SEGMENT_AREA: Record<string, string> = {
   usuarios: 'configuracoes',
   pedidos: 'pedidos',
   pdv: 'pedidos',
-  'venda-manual': 'pedidos',
   propostas: 'pedidos',
   'notas-fiscais': 'notas_fiscais',
   expedicao: 'expedicao',
@@ -105,6 +104,7 @@ export function GestorAccessProvider({ children }: { children: ReactNode }) {
 }
 
 export const useGestorAccess = () => useContext(AccessContext);
+
 
 
 
