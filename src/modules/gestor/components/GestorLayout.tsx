@@ -60,20 +60,20 @@ const GROUPS: Group[] = [
   {
     key: 'config', label: 'Configurações', icon: Settings,
     items: [
-      { label: 'Empresa', to: `${BASE}/empresa` },
-      { label: 'Usuários', to: `${BASE}/usuarios` },
-      { label: 'Integrações', to: `${BASE}/integracoes` },
+      { label: 'Backup', to: `${BASE}/config-backup` },
       { label: 'Canais', to: `${BASE}/canais` },
+      { label: 'Certificado digital', to: `${BASE}/config-certificado` },
+      { label: 'Contabilidade', to: `${BASE}/config-contabilidade` },
+      { label: 'Empresa', to: `${BASE}/empresa` },
+      { label: 'Etiquetas', to: `${BASE}/config-etiquetas` },
+      { label: 'Integrações', to: `${BASE}/integracoes` },
+      { label: 'Logística', to: `${BASE}/config-logistica` },
+      { label: 'Migração de dados', to: `${BASE}/migracao` },
+      { label: 'Notas fiscais', to: `${BASE}/config-notas-fiscais` },
       { label: 'PDV', to: `${BASE}/config-pdv` },
       { label: 'Status dos pedidos', to: `${BASE}/config-status` },
-      { label: 'Notas fiscais', to: `${BASE}/config-notas-fiscais` },
-      { label: 'Certificado digital', to: `${BASE}/config-certificado` },
-      { label: 'Etiquetas', to: `${BASE}/config-etiquetas` },
-      { label: 'Logística', to: `${BASE}/config-logistica` },
       { label: 'Suprimentos', to: `${BASE}/config-suprimentos` },
-      { label: 'Contabilidade', to: `${BASE}/config-contabilidade` },
-      { label: 'Backup', to: `${BASE}/config-backup` },
-      { label: 'Migração de dados', to: `${BASE}/migracao` },
+      { label: 'Usuários', to: `${BASE}/usuarios` },
     ],
   },
 ];
@@ -328,3 +328,4 @@ export default function GestorLayout() {
     </GestorAccessProvider>
   );
 }
+
