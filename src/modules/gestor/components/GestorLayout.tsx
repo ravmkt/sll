@@ -35,7 +35,7 @@ const GROUPS: Group[] = [
     key: 'vendas', label: 'Vendas', icon: ShoppingCart,
     items: [
       { label: 'Pedidos de vendas', to: `${BASE}/pedidos` },
-          { label: 'PDV', to: `${BASE}/pdv`, href: '/dashboard/modules/pdv', newTab: true },
+      { label: 'PDV', to: `${BASE}/pdv`, href: '/dashboard/modules/pdv', newTab: true },
       { label: 'Notas Fiscais', to: `${BASE}/notas-fiscais` },
       { label: 'Propostas Comerciais', to: `${BASE}/propostas` },
     ],
@@ -43,9 +43,9 @@ const GROUPS: Group[] = [
   {
     key: 'logistica', label: 'Logística', icon: Truck,
     items: [
-          { label: 'Expedição', to: `${BASE}/expedicao` },
-          { label: 'Trocas e devoluções', to: `${BASE}/trocas-e-devolucoes` },
-        ],
+      { label: 'Expedição', to: `${BASE}/expedicao` },
+      { label: 'Trocas e devoluções', to: `${BASE}/trocas-e-devolucoes` },
+    ],
   },
   {
     key: 'financeiro', label: 'Financeiro', icon: Wallet,
@@ -62,8 +62,8 @@ const GROUPS: Group[] = [
     items: [
       { label: 'Empresa', to: `${BASE}/empresa` },
       { label: 'Usuários', to: `${BASE}/usuarios` },
+      { label: 'Integrações', to: `${BASE}/integracoes` },
       { label: 'Canais', to: `${BASE}/canais` },
-/meios-pagamento` },
       { label: 'PDV', to: `${BASE}/config-pdv` },
       { label: 'Status dos pedidos', to: `${BASE}/config-status` },
       { label: 'Notas fiscais', to: `${BASE}/config-notas-fiscais` },
@@ -73,10 +73,7 @@ const GROUPS: Group[] = [
       { label: 'Suprimentos', to: `${BASE}/config-suprimentos` },
       { label: 'Contabilidade', to: `${BASE}/config-contabilidade` },
       { label: 'Backup', to: `${BASE}/config-backup` },
-{ label: 'Migração de dados', to: `${BASE}/migracao` },
-    ],
-  },
-      { label: 'WhatsApp', to: `${BASE}/whatsapp` },
+      { label: 'Migração de dados', to: `${BASE}/migracao` },
     ],
   },
 ];
@@ -143,7 +140,6 @@ function GestorLayoutInner() {
     const isSingle = !g.items;
     const groupActive = activeKey === g.key;
 
-    // Recolhido: só ícones
     if (!isExpanded) {
       if (isSingle && g.to) {
         return (
@@ -172,7 +168,6 @@ function GestorLayoutInner() {
       );
     }
 
-    // Expandido: item único
     if (isSingle) {
       if (g.to) {
         return (
@@ -191,7 +186,6 @@ function GestorLayoutInner() {
       );
     }
 
-    // Expandido: acordeão
     const isOpen = open === g.key;
     return (
       <div key={g.key}>
@@ -329,20 +323,8 @@ function GestorLayoutInner() {
 
 export default function GestorLayout() {
   return (
-      <>
-        <GestorAccessProvider>
+    <GestorAccessProvider>
       <GestorLayoutInner />
     </GestorAccessProvider>
-</>
   );
 }
-
-
-
-
-
-
-
-
-
-
