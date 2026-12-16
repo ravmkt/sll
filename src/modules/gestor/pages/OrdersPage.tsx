@@ -222,7 +222,7 @@ export default function OrdersPage() {
     if (!storeId) { setLoading(false); return; }
     setLoading(true);
     try {
-      const r = await listOrders(storeId, { search: query, payment: '', fulfillment, channel, page, pageSize, from: range.from, to: range.to });
+      const r = await listOrders(storeId, { search: query, payment: '', fulfillment, channel, page, pageSize, sort: sort.key, dir: sort.dir, from: range.from, to: range.to });
       setRows(r.rows);
       setTotal(r.total);
     } catch (e) {
@@ -231,7 +231,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId, query, fulfillment, channel, page, pageSize, range.from, range.to]);
+  }, [storeId, query, fulfillment, channel, page, pageSize, sort, range.from, range.to]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
 
@@ -358,6 +358,7 @@ export default function OrdersPage() {
         ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
         : { key, dir: key === 'cli' || key === 'canal' || key === 'origem' || key === 'status' ? 'asc' : 'desc' },
     );
+    setPage(0);
   };
 
   const sortedRows = useMemo(() => {
@@ -567,7 +568,7 @@ export default function OrdersPage() {
 
       <SllTable
         columns={columns}
-        rows={sortedRows}
+        rows={rows}
         rowKey={(r) => r.id}
         sort={sort}
         onSort={onSort}
@@ -694,5 +695,6 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 

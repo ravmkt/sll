@@ -12,6 +12,8 @@ export interface OrderFilters {
   channel: string;
   page: number;
   pageSize?: number;
+  sort?: string;
+  dir?: 'asc' | 'desc';
   from?: string | null;
   to?: string | null;
 }
@@ -140,6 +142,8 @@ export async function listOrders(storeId: string, f: OrderFilters): Promise<{ to
     p_to: f.to || null,
     p_limit: size,
     p_offset: f.page * size,
+    p_sort: f.sort || 'data',
+    p_dir: f.dir || 'desc',
   });
   if (error) throw new Error(error.message);
   return data as { total: number; rows: Row[] };
@@ -208,3 +212,4 @@ export async function reopenOrder(id: string, reason: string): Promise<ReopenRes
     message: typeof d.message === 'string' ? d.message : null,
   };
 }
+
