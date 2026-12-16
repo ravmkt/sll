@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Loader2, Send } from 'lucide-react';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { cn } from '@/lib/utils';
 import { showError, showSuccess } from '@/utils/toast';
 import { runBidirectionalSync } from '@/services/catalogSyncService';
+import type { PullOptions } from '@/services/yampiService';
 import { CHANNEL_META, listActiveChannels } from '../services/canais';
 import type { ChannelKey } from '../services/canais';
 import { listChannelLinks, setChannelLink } from '../services/vinculos';
@@ -11,12 +13,31 @@ import ChannelFavicon, { normChannel } from './ChannelFavicon';
 
 type Props = { storeId: string; productId: string; onChanged?: () => void };
 
+const EXPORT_GROUPS: { key: keyof Pick<PullOptions, 'texts' | 'media' | 'prices' | 'stock' | 'measures'>; label: string; hint: string }[] = [
+  { key: 'texts', label: 'Textos e cadastro', hint: 'Nome, descrição, status ativo e variações' },
+  { key: 'media', label: 'Imagens e galeria', hint: 'Foto principal e fotos adicionais do produto' },
+  { key: 'prices', label: 'Preços', hint: 'Preço de venda e promocional do produto e variações' },
+  { key: 'stock', label: 'Estoque', hint: 'Saldo disponível por variação' },
+  { key: 'measures', label: 'Medidas e peso', hint: 'Peso bruto, altura, largura e profundidade' },
+];
+
 export default function ProductChannelsPanel({ storeId, productId, onChanged }: Props) {
   const [linked, setLinked] = useState(() => new Map<ChannelKey, boolean>());
   const [active, setActive] = useState<ChannelKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<ChannelKey | null>(null);
   const [pushing, setPushing] = useState<ChannelKey | null>(null);
+
+  const [exportChannel, setExportChannel] = useState<ChannelKey | null>(null);
+  const [exportOpts, setExportOpts] = useState<PullOptions>({
+    texts: true,
+    media: true,
+    prices: true,
+    stock: true,
+    measures: true,
+    overwrite: true,
+    createNew: true,
+  });
 
   const load = useCallback(async () => {
     try {
@@ -53,8 +74,24 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
     }
   };
 
-  const handleSendToChannel = async (ch: ChannelKey) => {
+  const openExportDialog = (ch: ChannelKey) => {
+    setExportOpts({
+      texts: true,
+      media: true,
+      prices: true,
+      stock: true,
+      measures: true,
+      overwrite: true,
+      createNew: true,
+    });
+    setExportChannel(ch);
+  };
+
+  const confirmExportToChannel = async () => {
+    if (!exportChannel) return;
+    const ch = exportChannel;
     const label = CHANNEL_META[ch].label;
+    setExportChannel(null);
     setPushing(ch);
     try {
       const res = await runBidirectionalSync({
@@ -63,15 +100,7 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
         channels: [ch],
         scope: 'selected',
         selectedIds: [productId],
-        options: {
-          texts: true,
-          media: true,
-          prices: true,
-          stock: true,
-          measures: true,
-          overwrite: true,
-          createNew: true,
-        },
+        options: exportOpts,
       });
       const rep = res.reports[0];
       if (rep && rep.failed > 0) {
@@ -97,6 +126,7 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
   }
 
   const isBusyAny = busy !== null || pushing !== null;
+  const anySelected = exportOpts.texts || exportOpts.media || exportOpts.prices || exportOpts.stock || exportOpts.measures;
 
   return (
     <div className="space-y-3">
@@ -143,7 +173,7 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
                   <button
                     type="button"
                     disabled={isBusyAny}
-                    onClick={() => void handleSendToChannel(ch)}
+                    onClick={() => openExportDialog(ch)}
                     className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-3 py-1.5 text-xs font-semibold text-[color:var(--sll-b-brand)] transition hover:bg-[color:var(--sll-b-brand)] hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {isSendingThis ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
@@ -170,6 +200,58 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
           );
         })}
       </ul>
+
+      <SllModal
+        open={exportChannel !== null}
+        onOpenChange={(v) => { if (!v) setExportChannel(null); }}
+        title={exportChannel ? `Exportar para ${CHANNEL_META[exportChannel].label}` : 'Exportar produto'}
+        size="md"
+        footer={
+          <>
+            <button type="button" onClick={() => setExportChannel(null)} className={sllBtnGhost}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={!anySelected}
+              onClick={() => void confirmExportToChannel()}
+              className={sllBtnPrimary}
+            >
+              <Send size={14} /> Confirmar envio
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Selecione quais informações deste produto você deseja enviar agora para o canal:
+          </p>
+          <div className="space-y-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5">
+            {EXPORT_GROUPS.map((g) => (
+              <label
+                key={g.key}
+                className="flex cursor-pointer items-start gap-2.5 rounded-lg p-2 transition hover:bg-slate-50 dark:hover:bg-white/5"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(exportOpts[g.key])}
+                  onChange={(e) => setExportOpts((prev) => ({ ...prev, [g.key]: e.target.checked }))}
+                  className="mt-0.5 h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+                />
+                <span>
+                  <span className="block text-xs font-bold text-slate-800 dark:text-slate-100">{g.label}</span>
+                  <span className="block text-[11px] text-slate-500 dark:text-slate-400">{g.hint}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+          {!anySelected && (
+            <p className="text-xs font-semibold text-rose-500">
+              Selecione ao menos um grupo de dados para exportar.
+            </p>
+          )}
+        </div>
+      </SllModal>
     </div>
   );
 }

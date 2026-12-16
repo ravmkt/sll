@@ -613,6 +613,37 @@ Deno.serve(async (req) => {
           });
         }
 
+        if (opts.media) {
+          const imgs: string[] = Array.isArray(p.images) && p.images.length > 0
+            ? p.images
+            : p.image_url
+              ? [p.image_url]
+              : [];
+          if (imgs.length > 0) {
+            let existingUrls = new Set<string>();
+            try {
+              const curProd = await yampi(c, `catalog/products/${extProdId}?include=images`);
+              const curImgs: any[] = curProd?.data?.images?.data ?? [];
+              existingUrls = new Set(
+                curImgs
+                  .map((im: any) => String(im.large?.url || im.medium?.url || im.url || '').split('?')[0])
+                  .filter(Boolean)
+              );
+            } catch { /* segue para envio das imagens */ }
+
+            for (const imgUrl of imgs) {
+              const cleanUrl = String(imgUrl || '').trim();
+              if (!cleanUrl || existingUrls.has(cleanUrl.split('?')[0])) continue;
+              try {
+                await yampi(c, `catalog/products/${extProdId}/images`, {
+                  method: 'POST',
+                  body: JSON.stringify({ url: cleanUrl }),
+                });
+              } catch { /* ignora imagem duplicada ou recusada individualmente */ }
+            }
+          }
+        }
+
         for (const v of pVars) {
           if (!v.external_id) continue;
           const skuId = encodeURIComponent(String(v.external_id));
@@ -717,11 +748,13 @@ Deno.serve(async (req) => {
           };
         });
 
-        const imgs = Array.isArray(p.images) && p.images.length > 0
-          ? p.images
-          : p.image_url
-            ? [p.image_url]
-            : [];
+        const imgs = opts.media !== false
+          ? (Array.isArray(p.images) && p.images.length > 0
+              ? p.images
+              : p.image_url
+                ? [p.image_url]
+                : [])
+          : [];
 
         const created = await yampi(c, 'catalog/products', {
           method: 'POST',
@@ -802,5 +835,6 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
 });
+
 
 
