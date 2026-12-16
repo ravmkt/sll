@@ -603,6 +603,45 @@ Deno.serve(async (req) => {
     throw new Error('Não foi possível resolver ou criar uma marca (brand_id) na Yampi. Cadastre uma marca no painel da Yampi.');
   };
 
+  const uploadImagesToYampiSkus = async (
+    targetSkus: { yampiSkuId: number | string; preferredUrl?: string | null }[],
+    fallbackUrls: string[],
+  ) => {
+    for (const item of targetSkus) {
+      const sId = encodeURIComponent(String(item.yampiSkuId));
+      const orderedUrls = Array.from(
+        new Set(
+          [item.preferredUrl, ...fallbackUrls]
+            .map((u) => String(u || '').trim())
+            .filter((u) => /^https?:\/\//i.test(u))
+        )
+      );
+      if (orderedUrls.length === 0) continue;
+
+      let existingCount = 0;
+      try {
+        const skuInfo = await yampi(c, `catalog/skus/${sId}?include=images`);
+        const curImgs: any[] = skuInfo?.data?.images?.data ?? [];
+        existingCount = curImgs.length;
+      } catch { /* segue */ }
+
+      const toUpload = orderedUrls.slice(existingCount);
+      for (const imgUrl of toUpload) {
+        try {
+          await yampi(c, `catalog/skus/${sId}/images`, {
+            method: 'POST',
+            body: JSON.stringify({ url: imgUrl }),
+          });
+        } catch (imgErr) {
+          const msg = imgErr instanceof Error ? imgErr.message : String(imgErr);
+          if (!summary.first_error) {
+            summary.first_error = `Erro ao enviar imagem para Yampi: ${msg}`;
+          }
+        }
+      }
+    }
+  };
+
   const now = new Date().toISOString();
   for (const p of list) {
     try {
@@ -661,15 +700,7 @@ Deno.serve(async (req) => {
           });
         }
 
-        if (opts.media && imgs.length > 0) {
-          try {
-            const checkProd = await yampi(c, `catalog/products/${extProdId}?include=images&skipCache=true`);
-            const afterImgs: any[] = checkProd?.data?.images?.data ?? [];
-            if (afterImgs.length === 0 && !summary.first_error) {
-              summary.first_error = 'Produto atualizado na Yampi! Nota: a Yampi só aceita envio automático de imagens ao criar um produto novo — para alterar fotos de um produto já publicado, edite-as no painel da Yampi.';
-            }
-          } catch { /* segue */ }
-        }
+
 
         for (const v of pVars) {
           if (!v.external_id) continue;
@@ -717,6 +748,24 @@ Deno.serve(async (req) => {
                 }),
               });
             }
+          }
+        }
+
+        if (opts.media && imgs.length > 0) {
+          let targetSkus: { yampiSkuId: number | string; preferredUrl?: string | null }[] = pVars
+            .filter((v: any) => Boolean(v.external_id))
+            .map((v: any) => ({ yampiSkuId: v.external_id, preferredUrl: v.image_url }));
+
+          if (targetSkus.length === 0) {
+            try {
+              const yProdInfo = await yampi(c, `catalog/products/${extProdId}?include=skus`);
+              const ySkus: any[] = yProdInfo?.data?.skus?.data ?? [];
+              targetSkus = ySkus.map((ys: any) => ({ yampiSkuId: ys.id, preferredUrl: null }));
+            } catch { /* segue */ }
+          }
+
+          if (targetSkus.length > 0) {
+            await uploadImagesToYampiSkus(targetSkus, imgs);
           }
         }
 
@@ -820,6 +869,7 @@ Deno.serve(async (req) => {
             .eq('id', p.id);
 
           const remoteSkus: any[] = remoteProd.skus?.data ?? [];
+          const createdTargets: { yampiSkuId: number | string; preferredUrl?: string | null }[] = [];
           for (const rs of remoteSkus) {
             const matchVar = pVars.find((v: any) => String(v.sku || '').toLowerCase() === String(rs.sku || '').toLowerCase());
             if (matchVar) {
@@ -828,6 +878,11 @@ Deno.serve(async (req) => {
                 .update({ external_id: String(rs.id), updated_at: now })
                 .eq('id', matchVar.id);
             }
+            createdTargets.push({ yampiSkuId: rs.id, preferredUrl: matchVar?.image_url ?? null });
+          }
+
+          if (opts.media && imgs.length > 0 && createdTargets.length > 0) {
+            await uploadImagesToYampiSkus(createdTargets, imgs);
           }
         }
 
@@ -850,7 +905,7 @@ Deno.serve(async (req) => {
 
   return summary;
 }
-        if (body.action === 'probe_product') {
+            if (body.action === 'probe_product') {
       const extId = encodeURIComponent(String(body.external_id || ''));
       if (!extId) return json({ error: 'Informe external_id.' }, 400);
       const data = await yampi(c, `catalog/products/${extId}?include=skus,images&skipCache=true`);
@@ -879,6 +934,8 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
 });
+
+
 
 
 

@@ -15,7 +15,7 @@ type Props = { storeId: string; productId: string; onChanged?: () => void };
 
 const EXPORT_GROUPS: { key: keyof Pick<PullOptions, 'texts' | 'media' | 'prices' | 'stock' | 'measures'>; label: string; hint: string }[] = [
   { key: 'texts', label: 'Textos e cadastro', hint: 'Nome, descrição, status ativo e variações' },
-  { key: 'media', label: 'Imagens e galeria', hint: 'Enviadas na criação do produto no canal (na Yampi, edições posteriores de fotos são feitas no painel)' },
+  { key: 'media', label: 'Imagens e galeria', hint: 'Foto principal e fotos adicionais do produto e variações' },
   { key: 'prices', label: 'Preços', hint: 'Preço de venda e promocional do produto e variações' },
   { key: 'stock', label: 'Estoque', hint: 'Saldo disponível por variação' },
   { key: 'measures', label: 'Medidas e peso', hint: 'Peso bruto, altura, largura e profundidade' },
@@ -255,4 +255,5 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
     </div>
   );
 }
+
 
