@@ -3,6 +3,7 @@ import MissingMeasuresBar from '@/components/products/MissingMeasuresBar';
 import PageTour from '@/components/tour/PageTour';
 import { produtosTour } from '@/tours/produtosTour';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ElementType } from 'react';
 import {
   BadgeCheck, Ban, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Edit3, ExternalLink, Link2, List, ListTree, Loader2,
@@ -183,6 +184,118 @@ function OriginBadge({ product }: { product: CatalogProduct }) {
     </div>
   );
 }
+function ProductThumbPreview({
+  src,
+  alt,
+  onClick,
+  size = 'md',
+}: {
+  src?: string | null;
+  alt: string;
+  onClick?: () => void;
+  size?: 'sm' | 'md';
+}) {
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const [ratioKind, setRatioKind] = useState<'square' | 'portrait' | 'landscape'>('square');
+  const [broken, setBroken] = useState(false);
+  const [hoverPos, setHoverPos] = useState<{ top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    setBroken(false);
+    setRatioKind('square');
+  }, [src]);
+
+  const validSrc = Boolean(src && !broken);
+
+  const boxSizeCls = useMemo(() => {
+    if (!validSrc) {
+      return size === 'sm' ? 'h-10 w-10' : 'h-12 w-12';
+    }
+    if (ratioKind === 'portrait') {
+      return size === 'sm' ? 'h-12 w-9' : 'h-14 w-10';
+    }
+    if (ratioKind === 'landscape') {
+      return size === 'sm' ? 'h-8 w-12' : 'h-10 w-14';
+    }
+    return size === 'sm' ? 'h-10 w-10' : 'h-12 w-12';
+  }, [validSrc, ratioKind, size]);
+
+  const handleEnter = () => {
+    if (!validSrc || !triggerRef.current) return;
+    const rect = triggerRef.current.getBoundingClientRect();
+    const previewW = 240;
+    const previewH = 290;
+    const left = Math.min(rect.right + 12, window.innerWidth - previewW - 16);
+    const top = Math.max(12, Math.min(rect.top - 24, window.innerHeight - previewH - 16));
+    setHoverPos({ top, left });
+  };
+
+  const handleLeave = () => setHoverPos(null);
+
+  return (
+    <>
+      <div
+        ref={triggerRef}
+        role={onClick ? 'button' : undefined}
+        tabIndex={onClick ? 0 : undefined}
+        title={onClick ? 'Editar produto' : undefined}
+        onClick={onClick}
+        onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
+        onMouseEnter={handleEnter}
+        onMouseLeave={handleLeave}
+        className={cn(
+          'mx-auto flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 transition dark:border-slate-700 dark:bg-[#111524]',
+          boxSizeCls,
+          onClick && 'cursor-pointer hover:border-[color:var(--sll-b-brand)]'
+        )}
+      >
+        {validSrc ? (
+          <img
+            src={src as string}
+            alt={alt}
+            onLoad={(e) => {
+              const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+              if (w > 0 && h > 0) {
+                const r = w / h;
+                if (r < 0.88) setRatioKind('portrait');
+                else if (r > 1.15) setRatioKind('landscape');
+                else setRatioKind('square');
+              }
+            }}
+            onError={() => {
+              setBroken(true);
+              setHoverPos(null);
+            }}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <Package size={size === 'sm' ? 16 : 18} className="text-slate-400" />
+        )}
+      </div>
+
+      {validSrc && hoverPos && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            style={{ top: hoverPos.top, left: hoverPos.left }}
+            className="pointer-events-none fixed z-[250] overflow-hidden rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-2 shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+          >
+            <div className="flex max-h-[260px] max-w-[220px] items-center justify-center overflow-hidden rounded-xl bg-slate-50 dark:bg-slate-950">
+              <img
+                src={src as string}
+                alt={alt}
+                className="max-h-[260px] max-w-[220px] object-contain"
+              />
+            </div>
+            <p className="mt-1.5 max-w-[220px] truncate px-1 text-center text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+              {alt}
+            </p>
+          </div>,
+          document.body
+        )}
+    </>
+  );
+}
+
 const selectCls = cn(inputCls, '!w-auto !py-2.5 cursor-pointer');
 
 const TONES = {
@@ -895,9 +1008,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                         <tr className={cn('transition-colors', selected.has(p.id) ? 'bg-[color:color-mix(in_srgb,var(--sll-b-brand)_5%,transparent)]' : 'hover:bg-slate-50 dark:hover:bg-white/[0.02]')}>
                           <td className="px-2.5 py-3 text-center"><input type="checkbox" checked={selected.has(p.id)} onChange={() => toggleOne(p.id)} className="h-4 w-4 cursor-pointer" /></td>
                           <td className="px-2.5 py-3">
-                            <div role="button" tabIndex={0} title="Editar produto" onClick={() => openEdit(p)} className="mx-auto flex h-12 w-12 cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-[#111524] hover:border-[color:var(--sll-b-brand)] transition">
-                              {p.image_url ? <img src={p.image_url} alt={p.name} className="h-full w-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : <Package size={18} className="text-slate-400" />}
-                            </div>
+                            <ProductThumbPreview src={p.image_url} alt={p.name} onClick={() => openEdit(p)} size="md" />
                           </td>
                           <td className="sll-left px-2.5 py-3">
                             <div className="flex items-center gap-2">
@@ -1020,13 +1131,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                         {open && vs!.map((v) => (
                           <tr key={v.id} className="bg-slate-50/70 dark:bg-white/[0.02]">
                             <td className="py-2 pl-6 pr-3">
-                              <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)]">
-                                {(v.image_url || p.image_url) ? (
-                                  <img src={(v.image_url || p.image_url) as string} alt="" className="h-full w-full object-cover" />
-                                ) : (
-                                  <Package size={16} className="text-[color:var(--sll-b-tx-400)]" />
-                                )}
-                              </span>
+                              <ProductThumbPreview src={v.image_url || p.image_url} alt={variantLabel(v)} size="sm" />
                             </td>
                             <td />
                             <td className="sll-left py-2 pl-12 pr-4">
@@ -1122,6 +1227,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     </>
   );
 }
+
 
 
 
