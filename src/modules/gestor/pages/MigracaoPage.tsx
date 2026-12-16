@@ -204,13 +204,24 @@ export default function MigracaoPage() {
   const handleImport = async () => {
     if (!storeId) return;
     if (usaMapeamento) {
-      if (!mapa.sku && tipo === 'produtos') {
-        showError('Mapeie a coluna Código / SKU antes de importar.');
-        return;
-      }
-      if (!mapa.name) {
-        showError('Mapeie a coluna de Nome/Descrição antes de importar.');
-        return;
+      if (tipo === 'pedidos') {
+        if (!mapa.number) {
+          showError('Mapeie a coluna Número do Pedido antes de importar.');
+          return;
+        }
+        if (!mapa.customer_name) {
+          showError('Mapeie a coluna Nome do Cliente / Comprador antes de importar.');
+          return;
+        }
+      } else {
+        if (!mapa.sku && tipo === 'produtos') {
+          showError('Mapeie a coluna Código / SKU antes de importar.');
+          return;
+        }
+        if (!mapa.name) {
+          showError('Mapeie a coluna de Nome/Descrição antes de importar.');
+          return;
+        }
       }
     }
 
@@ -669,4 +680,5 @@ export default function MigracaoPage() {
     </div>
   );
 }
+
 
