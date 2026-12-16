@@ -7,7 +7,7 @@ export interface ChannelLink { product_id: string; channel: string; published: b
 let rpcUnavailable = false;
 
 export async function listChannelLinks(storeId: string): Promise<ChannelLink[]> {
-  if (rpcUnavailable) return [];
+  if (rpcUnavailable || !storeId) return [];
   const out: ChannelLink[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb
@@ -15,19 +15,20 @@ export async function listChannelLinks(storeId: string): Promise<ChannelLink[]> 
       .range(from, from + 999);
     if (error) {
       if (String(error.code || '') === 'PGRST202' || String(error.message || '').includes('404')) {
-      console.warn('[vinculos] gestor_product_channels_list indisponivel - vinculos produto/canal vazios.', {
-        code: (error as { code?: string }).code,
-        message: error.message,
-      });
+        console.warn('[vinculos] gestor_product_channels_list indisponivel - vinculos produto/canal vazios.', {
+          code: (error as { code?: string }).code,
+          message: error.message,
+        });
         rpcUnavailable = true;
         return [];
       }
       throw new Error(error.message);
     }
-    for (const r of (data || []) as { product_id: string; channel: string; status: string }[]) {
+    const rows = Array.isArray(data) ? data : [];
+    for (const r of rows as { product_id: string; channel: string; status: string }[]) {
       out.push({ product_id: r.product_id, channel: r.channel, published: r.status === 'published' });
     }
-    if (!data || data.length < 1000) break;
+    if (rows.length < 1000) break;
   }
   return out;
 }

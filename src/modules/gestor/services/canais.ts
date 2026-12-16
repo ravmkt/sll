@@ -32,7 +32,7 @@ export async function listActiveChannels(storeId: string): Promise<ChannelKey[]>
     throw error;
   }
   const out: ChannelKey[] = [];
-  for (const r of (data || []) as Record<string, unknown>[]) {
+  for (const r of (Array.isArray(data) ? data : []) as Record<string, unknown>[]) {
     const key = String(r.channel ?? r.key ?? '').replace('mercadolivre', 'mercado_livre');
     const on = r.enabled ?? r.active ?? r.is_active;
     if (isKey(key) && on !== false && !out.includes(key)) out.push(key);
@@ -54,13 +54,13 @@ export async function listProductChannels(storeId: string): Promise<Map<string, 
       });
       throw error;
     }
-    for (const r of (data || []) as { product_id: string; channel: string; status: LinkStatus }[]) {
+    const rows = Array.isArray(data) ? data : []; for (const r of rows as { product_id: string; channel: string; status: LinkStatus }[]) {
       if (!isKey(r.channel)) continue;
       const list = map.get(r.product_id) ?? [];
       list.push({ channel: r.channel, status: r.status });
       map.set(r.product_id, list);
     }
-    if (!data || data.length < 1000) break;
+    if (rows.length < 1000) break;
   }
   return map;
 }
@@ -80,4 +80,5 @@ export async function unlinkProducts(storeId: string, productIds: string[], chan
   if (error) throw error;
   return Number(data ?? 0);
 }
+
 

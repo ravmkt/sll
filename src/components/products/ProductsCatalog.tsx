@@ -409,8 +409,8 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
         listActiveChannels(storeId).catch(() => [] as ChannelKey[]),
       ]);
       setMetrics(m);
-      setCategories(c);
-      setActiveCh(act);
+      setCategories(Array.isArray(c) ? c : []);
+      setActiveCh(Array.isArray(act) ? act : []);
 
       try {
         const { supabase } = await import('@/lib/supabase');
@@ -488,7 +488,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
       if (fChannel !== 'all') {
         const lk2 = await listChannelLinks(storeId).catch(() => []);
         channelMap = new Map();
-        for (const l of lk2) {
+        for (const l of (Array.isArray(lk2) ? lk2 : [])) {
           const ch = normChannel(l.channel);
           if (!ch) continue;
           const arr = channelMap.get(l.product_id) ?? [];
@@ -517,7 +517,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
 
       if (seq !== reqSeq.current) return;
 
-      const pageIds = res.items.map((p) => p.id);
+      const safeItems = Array.isArray(res?.items) ? res.items : []; const pageIds = safeItems.map((p) => p.id);
       const [st, vs] = await Promise.all([
         listStockForProducts(storeId, pageIds).catch(() => new Map()),
         listVariantsForProducts(storeId, pageIds).catch(() => new Map()),
@@ -533,7 +533,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
             if (seq !== reqSeq.current) return;
             const m = new Map();
             const idSet = new Set(pageIds);
-            for (const l of lk2) {
+            for (const l of (Array.isArray(lk2) ? lk2 : [])) {
               if (!idSet.has(l.product_id)) continue;
               const ch = normChannel(l.channel);
               if (!ch) continue;
@@ -548,7 +548,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
         setChLinks(new Map());
       }
 
-      setProducts(res.items);
+      setProducts(safeItems);
       setTotalFiltered(res.total);
       setStock(st);
       setVariants(vs);
@@ -675,7 +675,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
       if (fChannel !== 'all') {
         const lk2 = await listChannelLinks(storeId).catch(() => []);
         const channelMap = new Map<string, ChannelKey[]>();
-        for (const l of lk2) {
+        for (const l of (Array.isArray(lk2) ? lk2 : [])) {
           const ch = normChannel(l.channel);
           if (!ch) continue;
           const arr = channelMap.get(l.product_id) ?? [];
@@ -1227,6 +1227,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     </>
   );
 }
+
 
 
 
