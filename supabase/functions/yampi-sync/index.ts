@@ -68,7 +68,7 @@ async function yampi(c: Conn, path: string, init: RequestInit = {}) {
   if (!r.ok) {
     if (r.status === 401 || r.status === 403) throw new Error('Credenciais da Yampi recusadas.');
     const d = (await r.text().catch(() => '')).slice(0, 300);
-    throw new Error(`Erro ${r.status} na API da Yampi: ${d}`);
+    throw new Error(`Erro ${r.status} na API da Yampi (${path}): ${d}`);
   }
   const t = await r.text();
   return t ? JSON.parse(t) : {};
@@ -583,22 +583,44 @@ Deno.serve(async (req) => {
     if (cachedBrands!.length > 0 && cachedBrands![0]?.id) {
       return Number(cachedBrands![0].id);
     }
-    const fallbackBrand = await yampi(c, 'catalog/brands', {
-      method: 'POST',
-      body: JSON.stringify({ name: 'Geral', active: true }),
-    });
-    if (fallbackBrand?.data?.id) {
-      cachedBrands!.push(fallbackBrand.data);
-      return Number(fallbackBrand.data.id);
-    }
-    throw new Error('Não foi possível resolver ou criar uma marca (brand_id) na Yampi.');
+    try {
+      const fallbackBrand = await yampi(c, 'catalog/brands', {
+        method: 'POST',
+        body: JSON.stringify({ name: 'Geral', active: true }),
+      });
+      if (fallbackBrand?.data?.id) {
+        cachedBrands!.push(fallbackBrand.data);
+        return Number(fallbackBrand.data.id);
+      }
+    } catch { /* segue para fallback via produto existente */ }
+
+    try {
+      const sampleProd = await yampi(c, 'catalog/products?limit=5');
+      const withBrand = (sampleProd?.data ?? []).find((sp: any) => Number(sp?.brand_id) > 0);
+      if (withBrand?.brand_id) return Number(withBrand.brand_id);
+    } catch { /* segue */ }
+
+    throw new Error('Não foi possível resolver ou criar uma marca (brand_id) na Yampi. Cadastre uma marca no painel da Yampi.');
   };
 
   const now = new Date().toISOString();
   for (const p of list) {
     try {
       const pVars = varsByProd.get(p.id) || [];
-      const hasYampiExt = p.source_platform === 'yampi' && Boolean(p.external_id);
+      let hasYampiExt = p.source_platform === 'yampi' && Boolean(p.external_id);
+
+      if (hasYampiExt) {
+        try {
+          await yampi(c, `catalog/products/${encodeURIComponent(String(p.external_id))}`);
+        } catch (chkErr) {
+          const msg = chkErr instanceof Error ? chkErr.message : String(chkErr);
+          if (msg.includes('404')) {
+            hasYampiExt = false;
+          } else {
+            throw chkErr;
+          }
+        }
+      }
 
       if (hasYampiExt) {
         const extProdId = encodeURIComponent(String(p.external_id));
@@ -835,6 +857,7 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
 });
+
 
 
 
