@@ -10,7 +10,7 @@ import {
   detectarMapeamento, importarClientes, importarProdutos, parseCsv,
 } from '../services/migracaoImport';
 import { importFornecedores, readSupplierCsv } from '../services/migracaoFornecedores';
-import { importPedidos, readPedidosCsv } from '../services/migracaoPedidos';
+import { CAMPOS_PEDIDOS, buildPedidosGroups, detectarMapeamentoPedidos, importPedidos } from '../services/migracaoPedidos';
 import { importNFs, readNFsCsv } from '../services/migracaoNFs';
 import type { LinhaMigracao, ModoConflitoSku, PlataformaMigracao, ResumoImportacao } from '../services/migracaoImport';
 import type { ParsedSupplier, SupplierImportResult } from '../services/migracaoFornecedores';
@@ -115,8 +115,8 @@ export default function MigracaoPage() {
   const [resumoPed, setResumoPed] = useState(null as PedidoImportResult | null);
   const [resumoNF, setResumoNF] = useState(null as NFImportResult | null);
 
-  const campos = tipo === 'produtos' ? CAMPOS_PRODUTOS : CAMPOS_CLIENTES;
-  const usaMapeamento = tipo === 'produtos' || tipo === 'clientes';
+  const campos = tipo === 'produtos' ? CAMPOS_PRODUTOS : tipo === 'pedidos' ? CAMPOS_PEDIDOS : CAMPOS_CLIENTES;
+  const usaMapeamento = tipo === 'produtos' || tipo === 'clientes' || tipo === 'pedidos';
   const preview = useMemo(() => linhas.slice(0, 10), [linhas]);
 
   const resetFlow = () => {
@@ -151,9 +151,23 @@ export default function MigracaoPage() {
         setFornRows(rows);
         setProgress({ done: 0, total: rows.length });
       } else if (tipo === 'pedidos') {
-        const det = detectarMapeamento(parseCsv(text).colunas, 'produtos');
-        setPlataforma(det.plataforma);
-        const groups = readPedidosCsv(text, det.plataforma);
+        const parsed = parseCsv(text);
+        if (parsed.colunas.length === 0 || parsed.linhas.length === 0) {
+          showError('Arquivo vazio ou em formato não reconhecido. Exporte um CSV do Bling ou Tiny.');
+          return;
+        }
+        const detPlat = detectarMapeamento(parsed.colunas, 'produtos');
+        const plat: PlataformaMigracao = parsed.colunas.some((c) => /comprador/i.test(c)) ? 'bling' : detPlat.plataforma;
+        const mapaPed = detectarMapeamentoPedidos(parsed.colunas);
+        setColunas(parsed.colunas);
+        setLinhas(parsed.linhas);
+        setMapa(mapaPed);
+        setPlataforma(plat);
+        const groups = buildPedidosGroups(parsed.linhas, plat, mapaPed);
+        if (groups.length === 0) {
+          showError('Nenhuma linha com Número de Pedido válido foi encontrada.');
+          return;
+        }
         setPedGroups(groups);
         setProgress({ done: 0, total: groups.length });
       } else if (tipo === 'nfs') {
@@ -420,7 +434,17 @@ export default function MigracaoPage() {
                   <select
                     className={sllFieldCls}
                     value={mapa[c.key] ?? ''}
-                    onChange={(e) => setMapa((m) => ({ ...m, [c.key]: e.target.value || null }))}
+                    onChange={(e) => {
+                      const nextMapa = { ...mapa, [c.key]: e.target.value || null };
+                      setMapa(nextMapa);
+                      if (tipo === 'pedidos') {
+                        try {
+                          setPedGroups(buildPedidosGroups(linhas, plataforma, nextMapa));
+                        } catch {
+                          setPedGroups([]);
+                        }
+                      }
+                    }}
                   >
                     <option value="">- Não importar -</option>
                     {colunas.map((col) => (
@@ -445,7 +469,7 @@ export default function MigracaoPage() {
                   {tipo === 'nfs' && ['NF', 'Série', 'Destinatário', 'Total', 'Situação'].map((h) => (
                     <th key={h} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{h}</th>
                   ))}
-                  {usaMapeamento && campos.filter((c) => mapa[c.key]).map((c) => (
+                  {usaMapeamento && tipo !== 'pedidos' && campos.filter((c) => mapa[c.key]).map((c) => (
                     <th key={c.key} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{c.label}</th>
                   ))}
                 </tr>
@@ -480,7 +504,7 @@ export default function MigracaoPage() {
                     <td className="px-3 py-1.5 font-bold text-slate-700 dark:text-slate-200">{r.status}</td>
                   </tr>
                 ))}
-                {usaMapeamento && preview.map((l, i) => (
+                {usaMapeamento && tipo !== 'pedidos' && preview.map((l, i) => (
                   <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                     {campos.filter((c) => mapa[c.key]).map((c) => (
                       <td key={c.key} className="max-w-48 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">
@@ -645,3 +669,4 @@ export default function MigracaoPage() {
     </div>
   );
 }
+

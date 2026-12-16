@@ -11,6 +11,29 @@ export interface PedidoImportResult {
   errors: PedidoImportError[];
 }
 
+export const CAMPOS_PEDIDOS: { key: string; label: string }[] = [
+  { key: 'number', label: 'Número do Pedido *' },
+  { key: 'customer_name', label: 'Nome do Cliente / Comprador *' },
+  { key: 'customer_doc', label: 'CPF / CNPJ' },
+  { key: 'customer_email', label: 'E-mail' },
+  { key: 'customer_phone', label: 'Telefone / Celular' },
+  { key: 'order_date', label: 'Data do Pedido' },
+  { key: 'item_sku', label: 'SKU do Item' },
+  { key: 'item_name', label: 'Nome do Produto' },
+  { key: 'item_qty', label: 'Quantidade' },
+  { key: 'item_price', label: 'Valor Unitário' },
+  { key: 'item_total', label: 'Valor Total do Item' },
+  { key: 'order_total', label: 'Total do Pedido' },
+  { key: 'shipping', label: 'Frete' },
+  { key: 'discount', label: 'Desconto' },
+  { key: 'status', label: 'Situação / Status' },
+  { key: 'payment_method', label: 'Forma de Pagamento' },
+  { key: 'tracking', label: 'Rastreamento' },
+  { key: 'city', label: 'Cidade' },
+  { key: 'state', label: 'UF' },
+  { key: 'zip', label: 'CEP' },
+];
+
 const norm = (s: unknown) =>
   String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
@@ -18,26 +41,47 @@ const ALIASES: Record<string, string[]> = {
   number: ['numero pedido', 'numero do pedido', 'numero', 'pedido', 'n pedido', 'numero da venda', 'numero da nota'],
   order_date: ['data pedido', 'data do pedido', 'data', 'data venda', 'data da venda', 'data de venda', 'data de compra', 'data emissao'],
   customer_name: [
-    'cliente', 'nome cliente', 'nome do cliente', 'contato', 'nome contato', 'nome do contato',
-    'cliente fornecedor', 'destinatario', 'nome destinatario', 'comprador', 'razao social',
+    'nome comprador', 'cliente', 'nome cliente', 'nome do cliente', 'contato', 'nome contato', 'nome do contato',
+    'cliente fornecedor', 'destinatario', 'nome destinatario', 'nome entrega', 'comprador', 'razao social',
   ],
   customer_ext_id: ['id contato', 'id do contato', 'codigo contato', 'codigo do contato', 'id cliente'],
-  customer_doc: ['cpf cnpj', 'cpf/cnpj', 'cnpj cpf', 'cnpj', 'cpf', 'documento', 'cpf cnpj cliente', 'cpf cnpj destinatario'],
+  customer_doc: [
+    'cpf cnpj comprador', 'cpf cnpj', 'cpf/cnpj', 'cnpj cpf', 'cnpj', 'cpf', 'documento',
+    'cpf cnpj cliente', 'cpf cnpj destinatario',
+  ],
+  customer_email: ['e mail comprador', 'email comprador', 'e mail', 'email', 'e mail cliente', 'email cliente'],
+  customer_phone: ['celular comprador', 'telefone comprador', 'telefone', 'celular', 'fone', 'whatsapp'],
   item_sku: ['sku', 'codigo', 'codigo item', 'codigo produto', 'codigo do produto', 'sku item'],
   item_name: ['produto', 'descricao', 'descricao do produto', 'item', 'nome produto', 'produto item'],
   item_qty: ['quantidade', 'qtde', 'qtd', 'qtd item', 'quantidade item'],
   item_price: ['valor unit', 'valor unitario', 'preco unitario', 'preco item'],
-  item_total: ['valor total item', 'total item'],
-  order_total: ['total pedido', 'total do pedido', 'valor total', 'total venda', 'total da venda', 'total'],
-  shipping: ['frete', 'valor frete', 'valor do frete'],
-  discount: ['desconto', 'valor desconto', 'valor do desconto'],
+  item_total: ['valor total item', 'total item', 'valor total'],
+  order_total: ['total pedido', 'total do pedido', 'total venda', 'total da venda', 'total', 'valor total'],
+  shipping: ['valor frete pedido', 'frete', 'valor frete', 'valor do frete'],
+  discount: ['valor desconto pedido', 'desconto', 'valor desconto', 'valor do desconto'],
   status: ['situacao', 'status', 'status pedido'],
   payment_method: ['forma pagamento', 'forma de pagamento', 'pagamento'],
   tracking: ['rastreamento', 'codigo rastreamento', 'codigo de rastreamento'],
-  city: ['cidade', 'municipio'],
-  state: ['uf', 'estado'],
-  zip: ['cep'],
+  city: ['cidade entrega', 'cidade comprador', 'cidade', 'municipio'],
+  state: ['uf entrega', 'uf comprador', 'uf', 'estado'],
+  zip: ['cep entrega', 'cep comprador', 'cep'],
 };
+
+export function detectarMapeamentoPedidos(colunas: string[]): Record<string, string | null> {
+  const mapa: Record<string, string | null> = {};
+  for (const [field, names] of Object.entries(ALIASES)) {
+    let found: string | null = null;
+    for (const candidate of names) {
+      const hit = colunas.find((c) => norm(c) === candidate);
+      if (hit) {
+        found = hit;
+        break;
+      }
+    }
+    mapa[field] = found;
+  }
+  return mapa;
+}
 
 const STATUS_MAP: [string, string][] = [
   ['cancelad', 'cancelled'],
@@ -104,6 +148,8 @@ export interface ParsedPedidoGroup {
   customerName: string;
   customerExtId: string;
   customerDoc: string;
+  customerEmail: string;
+  customerPhone: string;
   items: ParsedPedidoItem[];
   orderTotal: number | null;
   shipping: number | null;
@@ -115,25 +161,19 @@ export interface ParsedPedidoGroup {
   zip: string;
 }
 
-/** Le o CSV de pedidos do Bling/Tiny. Cada linha e um item; linhas com o mesmo numero de pedido sao agrupadas. */
-export function readPedidosCsv(text: string, plataforma: 'bling' | 'tiny' | 'generica'): ParsedPedidoGroup[] {
-  const { colunas, linhas } = parseCsv(text);
-  if (colunas.length === 0 || linhas.length === 0) {
-    throw new Error('Arquivo vazio ou em formato não reconhecido. Exporte um CSV do Bling ou Tiny.');
-  }
-  const cols: Record<string, string> = {};
-  for (const key of colunas) {
-    const n = norm(key);
-    for (const [field, names] of Object.entries(ALIASES)) {
-      if (!cols[field] && names.includes(n)) cols[field] = key;
-    }
-  }
-  if (!cols.number) throw new Error('Não encontrei a coluna "Número do Pedido" no arquivo. Confira o cabeçalho do CSV.');
-  if (!cols.customer_name && !cols.customer_ext_id) {
-    console.info('[migracaoPedidos] Coluna de cliente não detectada. Cabeçalhos do CSV:', colunas.join(' | '));
-  }
+type LinhaMigracao_ = { [coluna: string]: string };
 
-  const s = (l: LinhaMigracao_, k: string) => (cols[k] ? String(l[cols[k]] ?? '').trim() : '');
+export function buildPedidosGroups(
+  linhas: LinhaMigracao_[],
+  plataforma: 'bling' | 'tiny' | 'generica',
+  cols: Record<string, string | null>,
+): ParsedPedidoGroup[] {
+  if (!cols.number) throw new Error('Mapeie a coluna "Número do Pedido" antes de continuar.');
+
+  const s = (l: LinhaMigracao_, k: string) => {
+    const col = cols[k];
+    return col ? String(l[col] ?? '').trim() : '';
+  };
   const groups = new Map<string, ParsedPedidoGroup>();
 
   linhas.forEach((l) => {
@@ -150,6 +190,8 @@ export function readPedidosCsv(text: string, plataforma: 'bling' | 'tiny' | 'gen
         customerName: s(l, 'customer_name'),
         customerExtId: s(l, 'customer_ext_id'),
         customerDoc: s(l, 'customer_doc').replace(/\D/g, ''),
+        customerEmail: s(l, 'customer_email').toLowerCase(),
+        customerPhone: s(l, 'customer_phone'),
         items: [],
         orderTotal: total,
         shipping: cols.shipping ? toNumber(s(l, 'shipping')) : null,
@@ -165,27 +207,49 @@ export function readPedidosCsv(text: string, plataforma: 'bling' | 'tiny' | 'gen
       if (!g.customerName && s(l, 'customer_name')) g.customerName = s(l, 'customer_name');
       if (!g.customerExtId && s(l, 'customer_ext_id')) g.customerExtId = s(l, 'customer_ext_id');
       if (!g.customerDoc && s(l, 'customer_doc')) g.customerDoc = s(l, 'customer_doc').replace(/\D/g, '');
+      if (!g.customerEmail && s(l, 'customer_email')) g.customerEmail = s(l, 'customer_email').toLowerCase();
+      if (!g.customerPhone && s(l, 'customer_phone')) g.customerPhone = s(l, 'customer_phone');
     }
 
     const sku = s(l, 'item_sku');
     const name = s(l, 'item_name');
-    if (sku || name) {
-      const qty = toNumber(s(l, 'item_qty')) ?? 1;
-      const total = toNumber(s(l, 'item_total'));
-      let unit = toNumber(s(l, 'item_price'));
-      if (unit == null && total != null && qty > 0) unit = total / qty;
-      g.items.push({ sku, name: name || sku, qty: Math.max(1, Math.round(qty)), unit_price: unit, total });
+    const qty = toNumber(s(l, 'item_qty')) ?? 1;
+    const itemTotal = toNumber(s(l, 'item_total'));
+    let unit = toNumber(s(l, 'item_price'));
+    if (unit == null && itemTotal != null && qty > 0) unit = itemTotal / qty;
+
+    if (sku || name || unit != null || itemTotal != null) {
+      g.items.push({
+        sku,
+        name: name || sku || `Item pedido #${numRaw}`,
+        qty: Math.max(1, Math.round(qty)),
+        unit_price: unit,
+        total: itemTotal ?? (unit != null ? unit * Math.max(1, Math.round(qty)) : null),
+      });
     } else if (g.items.length === 0 && !cols.item_sku && !cols.item_name) {
       g.items.push({ sku: '', name: `Pedido ${numRaw}`, qty: 1, unit_price: g.orderTotal, total: g.orderTotal });
     }
   });
 
-  const out = Array.from(groups.values());
+  return Array.from(groups.values());
+}
+
+/** Le o CSV de pedidos do Bling/Tiny. Cada linha e um item; linhas com o mesmo numero de pedido sao agrupadas. */
+export function readPedidosCsv(
+  text: string,
+  plataforma: 'bling' | 'tiny' | 'generica',
+  customCols?: Record<string, string | null>,
+): ParsedPedidoGroup[] {
+  const { colunas, linhas } = parseCsv(text);
+  if (colunas.length === 0 || linhas.length === 0) {
+    throw new Error('Arquivo vazio ou em formato não reconhecido. Exporte um CSV do Bling ou Tiny.');
+  }
+  const cols = customCols ?? detectarMapeamentoPedidos(colunas);
+  if (!cols.number) throw new Error('Não encontrei a coluna "Número do Pedido" no arquivo. Confira o cabeçalho do CSV.');
+  const out = buildPedidosGroups(linhas, plataforma, cols);
   if (out.length === 0) throw new Error('Nenhuma linha com Número de Pedido válido foi encontrada.');
   return out;
 }
-
-type LinhaMigracao_ = { [coluna: string]: string };
 
 /** Importa pedidos e itens. Nao duplica (external_id plataforma-numero), mas preenche cliente faltante em pedidos existentes. */
 export async function importPedidos(
@@ -225,10 +289,11 @@ export async function importPedidos(
   const custByDoc = new Map<string, string>();
   const custByName = new Map<string, string>();
   const custByExt = new Map<string, string>();
+  const custByEmail = new Map<string, string>();
   for (let from = 0; ; from += 1000) {
     const { data: customers } = await sb
       .from('customers')
-      .select('id, document, name, external_id')
+      .select('id, document, name, external_id, email')
       .eq('store_id', storeId)
       .range(from, from + 999);
     for (const c of customers || []) {
@@ -236,6 +301,7 @@ export async function importPedidos(
       if (d) custByDoc.set(d, c.id);
       if (c.name) custByName.set(norm(c.name), c.id);
       if (c.external_id) custByExt.set(String(c.external_id).trim(), c.id);
+      if (c.email) custByEmail.set(String(c.email).trim().toLowerCase(), c.id);
     }
     if (!customers || customers.length < 1000) break;
   }
@@ -244,13 +310,17 @@ export async function importPedidos(
     if (g.customerDoc && custByDoc.has(g.customerDoc)) return custByDoc.get(g.customerDoc)!;
     if (g.customerExtId && custByExt.has(g.customerExtId)) return custByExt.get(g.customerExtId)!;
     if (g.customerName && custByName.has(norm(g.customerName))) return custByName.get(norm(g.customerName))!;
+    if (g.customerEmail && custByEmail.has(g.customerEmail)) return custByEmail.get(g.customerEmail)!;
     if (g.customerName) {
+      const emailToInsert = g.customerEmail && !custByEmail.has(g.customerEmail) ? g.customerEmail : null;
       const { data: nc, error: ncErr } = await sb
         .from('customers')
         .insert({
           store_id: storeId,
           name: g.customerName,
           document: g.customerDoc || null,
+          email: emailToInsert,
+          phone: g.customerPhone || null,
           external_id: g.customerExtId || null,
           source_platform: plataforma,
         })
@@ -259,6 +329,7 @@ export async function importPedidos(
       if (!ncErr && nc) {
         if (g.customerDoc) custByDoc.set(g.customerDoc, nc.id);
         if (g.customerExtId) custByExt.set(g.customerExtId, nc.id);
+        if (emailToInsert) custByEmail.set(emailToInsert, nc.id);
         custByName.set(norm(g.customerName), nc.id);
         return nc.id;
       }
