@@ -55,7 +55,7 @@ export default function CategoryTagPicker({ value, allTags, disabled, onChange }
         disabled={disabled}
         onClick={open}
         title={disabled ? undefined : 'Escolher tags'}
-        className={`flex max-w-[22rem] shrink-0 flex-wrap items-center justify-end gap-1 ${disabled ? 'cursor-default' : 'cursor-pointer'}`}
+        className={`flex w-full max-w-full min-w-0 flex-wrap items-center justify-center gap-1 overflow-hidden ${disabled ? 'cursor-default' : 'cursor-pointer'}`}
       >
         {value.length === 0 ? (
           <span className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-2.5 py-0.5 text-[10px] font-bold text-slate-400 hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] dark:border-slate-600">

@@ -264,7 +264,7 @@ export default function CustomersPage() {
       key: 'tags',
       sortKey: 'tags',
       header: 'Tags',
-      className: 'w-[22%]',
+      className: 'w-[24%] overflow-hidden',
       render: (r) => (
         <div className="flex items-start justify-center gap-1" onClick={(e) => e.stopPropagation()}>
           {canEdit ? (
@@ -520,3 +520,4 @@ export default function CustomersPage() {
     </div>
   );
 }
+
