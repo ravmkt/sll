@@ -58,7 +58,23 @@ export default function CategoryTagsDialog({ storeId, tree, tags, allTags, onSav
   }
 
   return (
-    <Modal wide title="Vincular tags às categorias" onClose={() => { if (!busy) onClose(); }}>
+        <Modal
+      wide
+      title="Vincular tags às categorias"
+      onClose={() => { if (!busy) onClose(); }}
+      footer={
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="text-xs text-slate-400">{changed.length} alteração(ões)</span>
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} onClick={onClose} className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold disabled:opacity-50 dark:border-slate-700">Cancelar</button>
+            <button type="button" disabled={busy || changed.length === 0} onClick={() => void save()} className={primaryBtn + ' disabled:opacity-50'}>
+              {busy && <Loader2 size={15} className="mr-2 inline animate-spin" />}
+              {busy ? 'Salvando...' : `Salvar${changed.length ? ` (${changed.length})` : ''}`}
+            </button>
+          </div>
+        </div>
+      }
+    >
       <div className="space-y-4 p-6">
         <div className="relative">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -85,16 +101,7 @@ export default function CategoryTagsDialog({ storeId, tree, tags, allTags, onSav
           {shown.length === 0 && <p className="py-6 text-center text-sm text-slate-400">Nenhuma categoria encontrada.</p>}
         </div>
 
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-slate-400">{changed.length} alteração(ões)</span>
-          <div className="flex gap-2">
-            <button type="button" disabled={busy} onClick={onClose} className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold disabled:opacity-50 dark:border-slate-700">Cancelar</button>
-            <button type="button" disabled={busy || changed.length === 0} onClick={() => void save()} className={primaryBtn + ' disabled:opacity-50'}>
-              {busy && <Loader2 size={15} className="mr-2 inline animate-spin" />}
-              {busy ? 'Salvando...' : `Salvar${changed.length ? ` (${changed.length})` : ''}`}
-            </button>
-          </div>
-        </div>
+
       </div>
     </Modal>
   );

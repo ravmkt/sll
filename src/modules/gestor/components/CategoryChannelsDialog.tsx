@@ -121,7 +121,7 @@ export default function CategoryChannelsDialog({ storeId, onChanged, onClose }: 
   const crumb = step === 'type' ? 'Escolha o tipo de canal' : step === 'channel' ? TYPES[type].label : `${TYPES[type].label} › ${channelLabel(channel)}`;
 
   return (
-    <Modal wide title="Vincular categorias dos canais" onClose={onClose}>
+    <Modal wide title="Vincular categorias dos canais" onClose={onClose} footer={<button type="button" onClick={onClose} className={primaryBtn}>Concluído</button>}>
       <div className="space-y-4 p-6">
         {loading ? (
           <div className="flex justify-center py-10"><Loader2 className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
@@ -220,7 +220,7 @@ export default function CategoryChannelsDialog({ storeId, onChanged, onClose }: 
             )}
           </>
         )}
-        <div className="flex justify-end"><button type="button" onClick={onClose} className={primaryBtn}>Concluído</button></div>
+
       </div>
     </Modal>
   );

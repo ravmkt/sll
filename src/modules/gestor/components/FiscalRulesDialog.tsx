@@ -212,7 +212,7 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
             )}
           </>
         )}
-        <div className="flex justify-end"><button type="button" onClick={onClose} className={primaryBtn}>Concluído</button></div>
+
       </div>
     </Modal>
   );
