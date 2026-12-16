@@ -1,8 +1,8 @@
-﻿import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import {
-  ArrowDown, ChevronDown, ChevronRight, Download, History, List, ListTree, Loader2,
-  Package, RefreshCw, Save, Search, Settings2, Undo2, Upload, X,
+  ArrowDown, ChevronDown, ChevronRight, ChevronUp, Download, History, List, ListTree, Loader2,
+  Package, RefreshCw, Save, Search, Undo2, Upload, X,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useLoja } from '@/contexts/LojaContext';
@@ -22,7 +22,6 @@ import ChannelFavicon from '../components/ChannelFavicon';
 import HistoryDialog from '../components/HistoryDialog';
 import StockSyncModal from '../components/StockSyncModal';
 import type { SyncProduct } from '../components/StockSyncModal';
-import ChannelsModal from '../components/ChannelsModal';
 import TransferDialog from '../components/TransferDialog';
 import { ChannelsCell, TotalCell } from '../components/ChannelChips';
 import { EMPTY_AVAIL, loadAvailability } from '../services/estoqueCanais';
@@ -35,6 +34,7 @@ const sb: any = supabase;
 
 type Item = { product: CatalogProduct; variants: VariantRow[]; multi: boolean };
 type Filter = 'all' | 'with' | 'without' | 'changed';
+type SortKey = 'name' | 'sku' | 'current' | 'total' | 'next';
 type StatusFilter = 'all' | 'active' | 'inactive';
 type StockViewMode = 'parents' | 'expanded';
 
@@ -151,6 +151,8 @@ export default function StockPage() {
   });
   const [toggled, setToggled] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>('all');
+  const [sortKey, setSortKey] = useState<SortKey>('name');
+  const [asc, setAsc] = useState(true);
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -161,7 +163,6 @@ export default function StockPage() {
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncProducts, setSyncProducts] = useState<SyncProduct[]>([]);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [channelsOpen, setChannelsOpen] = useState(false);
   const [transferFor, setTransferFor] = useState<{ id: string; label: string; sku: string } | null>(null);
   const [avail, setAvail] = useState<Availability>(EMPTY_AVAIL);
   const [whCount, setWhCount] = useState(1);
@@ -243,7 +244,7 @@ export default function StockPage() {
   }, [storeId]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
-  useEffect(() => { setPage(1); }, [search, fCat, fStatus, filter, chFilter, fOrigin, pageSize]);
+  useEffect(() => { setPage(1); }, [search, fCat, fStatus, filter, chFilter, fOrigin, pageSize, sortKey, asc]);
 
   const dirtyCount = Object.keys(edits).length;
   useEffect(() => {
@@ -316,9 +317,44 @@ export default function StockPage() {
     });
   }, [items, search, fCat, fStatus, fOrigin, filter, edits, chFilter, activeCh, links]);
 
-  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const sortBy = (k: SortKey) => {
+    if (sortKey === k) setAsc(!asc);
+    else {
+      setSortKey(k);
+      setAsc(true);
+    }
+  };
+
+  const sorted = useMemo(() => {
+    const dir = asc ? 1 : -1;
+    const skuOf = (it: Item) => (it.multi ? it.product.sku || it.variants[0]?.sku || '' : it.variants[0]?.sku || '');
+    const curOf = (it: Item) => it.variants.reduce((s, v) => s + v.stock, 0);
+    const nextOf = (it: Item) => it.variants.reduce((s, v) => s + (edits[v.id] !== undefined ? Number(edits[v.id] || 0) : v.stock), 0);
+    const physOf = (it: Item) =>
+      it.variants.reduce((s, v) => s + (avail.byVariant.get(v.id)?.total ?? v.stock), 0);
+
+    return [...filtered].sort((a, b) => {
+      if (sortKey === 'name') return a.product.name.localeCompare(b.product.name, 'pt-BR') * dir;
+      if (sortKey === 'sku') return skuOf(a).localeCompare(skuOf(b), 'pt-BR', { numeric: true }) * dir;
+      if (sortKey === 'current') return (curOf(a) - curOf(b)) * dir;
+      if (sortKey === 'total') return (physOf(a) - physOf(b)) * dir;
+      if (sortKey === 'next') return (nextOf(a) - nextOf(b)) * dir;
+      return 0;
+    });
+  }, [filtered, sortKey, asc, edits, avail]);
+
+  const Th = ({ k, label, cls, title }: { k: SortKey; label: string; cls?: string; title?: string }) => (
+    <th onClick={() => sortBy(k)} title={title} className={cn('cursor-pointer select-none px-2.5 py-3 hover:text-[color:var(--sll-b-brand)]', cls)}>
+      <span className="inline-flex items-center gap-1">
+        {label}
+        {sortKey === k && (asc ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
+      </span>
+    </th>
+  );
+
+  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const safePage = Math.min(page, pages);
-  const pageItems = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const pageItems = sorted.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const pending = useMemo(
     () => items.flatMap((it) => it.variants.filter((v) => edits[v.id] !== undefined).map((v) => ({ it, v }))),
@@ -587,9 +623,6 @@ export default function StockPage() {
           <button type="button" onClick={() => setHistoryOpen(true)} className={btn}>
             <History size={15} className="text-[color:var(--sll-b-brand)]" /> Histórico de movimentações
           </button>
-          <button type="button" onClick={() => setChannelsOpen(true)} className={btn}>
-            <Settings2 size={15} className="text-[color:var(--sll-b-brand)]" /> Canais e depósitos
-          </button>
         </div>
       </div>
 
@@ -728,12 +761,12 @@ export default function StockPage() {
                       className="h-4 w-4 cursor-pointer"
                     />
                   </th>
-                  <th className="px-2.5 py-3">Produto / variação</th>
-                  <th className="px-2.5 py-3 text-center">SKU</th>
-                  <th className="px-2.5 py-3 text-center">Atual</th>
-                  {showTotal && <th className="px-2.5 py-3 text-center" title="Soma de todos os depósitos ativos">Total físico</th>}
+                  <Th k="name" label="Produto / variação" />
+                  <Th k="sku" label="SKU" cls="text-center" />
+                  <Th k="current" label="Atual" cls="text-center" />
+                  {showTotal && <Th k="total" label="Total físico" cls="text-center" title="Soma de todos os depósitos ativos" />}
                   {showCh && <th className="px-2.5 py-3 text-center" title="O que cada canal exibe, já com teto e reserva">Disponível por canal</th>}
-                  <th className="px-2.5 py-3 text-center">Novo saldo</th>
+                  <Th k="next" label="Novo saldo" cls="text-center" />
                   <th className="px-2.5 py-3 text-center" title="Canais ativos em que o produto está vinculado">Canais</th>
                   <th className="whitespace-nowrap px-2.5 py-3 text-center">Ações</th>
                 </tr>
@@ -851,7 +884,6 @@ export default function StockPage() {
 
       <HistoryDialog open={historyOpen} onOpenChange={setHistoryOpen} />
       {syncOpen && storeId && <StockSyncModal storeId={storeId} products={syncProducts} activeChannels={activeCh} onClose={() => setSyncOpen(false)} onDone={() => void reload()} />}
-      {channelsOpen && storeId && <ChannelsModal storeId={storeId} onClose={() => setChannelsOpen(false)} onChanged={() => { void refreshAvail(); void refreshActive(); }} />}
       {transferFor && <TransferDialog variant={transferFor} onClose={() => setTransferFor(null)} onDone={() => void reload()} />}
 
       {pending.length > 0 && (
@@ -999,6 +1031,7 @@ export default function StockPage() {
     </div>
   );
 }
+
 
 
 

@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Layers, Loader2, Pencil, Plus, Save, Trash2, X } from 'lucide-react';
+import { Check, Layers, Loader2, Pencil, Plus, Save, Trash2, Warehouse as WarehouseIcon, X } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
+import { cn } from '@/lib/utils';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { showError, showSuccess } from '@/utils/toast';
+import { listWarehouses, saveWarehouse, type Warehouse } from '@/shared/products/lookups';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   deleteVariationPreset,
@@ -25,8 +27,10 @@ export default function ProductsConfigPage() {
   const { storeId, loading: lojaLoading } = useLoja();
   const { can } = useGestorAccess();
   const canEdit = can('configuracoes', 'editar') || can('produtos', 'editar');
+  const canEditStock = can('configuracoes', 'editar') || can('estoque', 'editar');
 
   const [presets, setPresets] = useState<VariationPreset[]>([]);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -37,6 +41,12 @@ export default function ProductsConfigPage() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  const [whName, setWhName] = useState('');
+  const [whKind, setWhKind] = useState<'physical' | 'other'>('physical');
+  const [whBusy, setWhBusy] = useState(false);
+  const [whEditId, setWhEditId] = useState<string | null>(null);
+  const [whEditName, setWhEditName] = useState('');
+
   const load = useCallback(async () => {
     if (!storeId) {
       setLoading(false);
@@ -44,9 +54,14 @@ export default function ProductsConfigPage() {
     }
     setLoading(true);
     try {
-      setPresets(await listVariationPresets(storeId));
+      const [presetList, whList] = await Promise.all([
+        listVariationPresets(storeId),
+        listWarehouses(storeId),
+      ]);
+      setPresets(presetList);
+      setWarehouses(whList);
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erro ao carregar variações pré-criadas.');
+      showError(e instanceof Error ? e.message : 'Erro ao carregar configurações de produtos.');
     } finally {
       setLoading(false);
     }
@@ -124,6 +139,43 @@ export default function ProductsConfigPage() {
     }
   };
 
+  const runWarehouseAction = async (fn: () => Promise<void>, successMsg: string) => {
+    setWhBusy(true);
+    try {
+      await fn();
+      showSuccess(successMsg);
+      await load();
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao atualizar depósito.');
+    } finally {
+      setWhBusy(false);
+    }
+  };
+
+  const handleAddWarehouse = () => {
+    if (!storeId || !whName.trim()) return;
+    void runWarehouseAction(async () => {
+      await saveWarehouse(storeId, whName.trim(), whKind, null, true);
+      setWhName('');
+    }, 'Depósito adicionado com sucesso!');
+  };
+
+  const handleRenameWarehouse = (w: Warehouse) => {
+    if (!storeId || !whEditName.trim()) return;
+    void runWarehouseAction(async () => {
+      await saveWarehouse(storeId, whEditName.trim(), w.kind, w.id, w.active);
+      setWhEditId(null);
+    }, 'Depósito renomeado!');
+  };
+
+  const handleToggleWarehouse = (w: Warehouse) => {
+    if (!storeId) return;
+    void runWarehouseAction(
+      () => saveWarehouse(storeId, w.name, w.kind, w.id, !w.active),
+      w.active ? 'Depósito desativado.' : 'Depósito ativado.',
+    );
+  };
+
   if (loading || lojaLoading) {
     return (
       <div className="flex justify-center py-16">
@@ -133,10 +185,10 @@ export default function ProductsConfigPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <SllPageHeader
         title="Configurações de Produtos"
-        subtitle="Cadastre grades e variações pré-criadas (como Tamanho, Cor ou Voltagem) para aplicar em 1 clique nos produtos."
+        subtitle="Gerencie grades de variações pré-criadas e os depósitos físicos onde o estoque é armazenado."
         actions={
           canEdit ? (
             <button type="button" onClick={() => openNew()} className={sllBtnPrimary}>
@@ -146,6 +198,7 @@ export default function ProductsConfigPage() {
         }
       />
 
+      {/* ==================== SEÇÃO 1: VARIAÇÕES PRÉ-CRIADAS ==================== */}
       <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="flex items-center gap-3">
@@ -234,6 +287,145 @@ export default function ProductsConfigPage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* ==================== SEÇÃO 2: DEPÓSITOS DE ESTOQUE ==================== */}
+      <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
+              <WarehouseIcon size={20} />
+            </span>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Depósitos de Estoque</h2>
+              <p className="text-xs text-slate-500">
+                Locais físicos onde os produtos ficam armazenados (estoque principal, loja física, consignado).
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+          {warehouses.map((w) => (
+            <li key={w.id} className="flex flex-wrap items-center gap-3 p-3.5">
+              {whEditId === w.id ? (
+                <>
+                  <Input
+                    autoFocus
+                    value={whEditName}
+                    onChange={(e) => setWhEditName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleRenameWarehouse(w);
+                      if (e.key === 'Escape') setWhEditId(null);
+                    }}
+                    className="h-9 max-w-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={whBusy}
+                    onClick={() => handleRenameWarehouse(w)}
+                    className="cursor-pointer rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50"
+                    title="Salvar"
+                  >
+                    <Check size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setWhEditId(null)}
+                    className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                    title="Cancelar"
+                  >
+                    <X size={16} />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <p className={cn('truncate text-sm font-semibold text-slate-800 dark:text-white', !w.active && 'text-slate-400 line-through')}>
+                      {w.name}
+                    </p>
+                    <p className="text-[11px] text-slate-400">
+                      {w.is_ecommerce ? 'Depósito principal (alimenta o e-commerce)' : w.kind === 'physical' ? 'Loja física' : 'Outro local'}
+                    </p>
+                  </div>
+                  {canEditStock && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWhEditId(w.id);
+                        setWhEditName(w.name);
+                      }}
+                      className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800"
+                      title="Renomear depósito"
+                    >
+                      <Pencil size={15} />
+                    </button>
+                  )}
+                  {canEditStock && !w.is_ecommerce && (
+                    <button
+                      type="button"
+                      disabled={whBusy}
+                      onClick={() => handleToggleWarehouse(w)}
+                      className={cn(
+                        'cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-bold uppercase transition',
+                        w.active
+                          ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                          : 'border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-800/40 dark:bg-rose-950/30 dark:text-rose-400',
+                      )}
+                    >
+                      {w.active ? 'Ativo' : 'Inativo'}
+                    </button>
+                  )}
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+
+        {canEditStock && (
+          <div className="flex flex-wrap items-end gap-2 pt-1">
+            <div className="min-w-[14rem] flex-1 space-y-1.5">
+              <Label htmlFor="wh-new-name">Novo depósito</Label>
+              <Input
+                id="wh-new-name"
+                value={whName}
+                placeholder="Ex.: Loja Centro, Estoque Secundário"
+                onChange={(e) => setWhName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddWarehouse();
+                  }
+                }}
+              />
+            </div>
+            <div className="w-44 space-y-1.5">
+              <Label htmlFor="wh-new-kind">Tipo</Label>
+              <select
+                id="wh-new-kind"
+                value={whKind}
+                onChange={(e) => setWhKind(e.target.value as 'physical' | 'other')}
+                className="h-10 w-full cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              >
+                <option value="physical">Loja física</option>
+                <option value="other">Outro</option>
+              </select>
+            </div>
+            <button
+              type="button"
+              disabled={whBusy || !whName.trim()}
+              onClick={handleAddWarehouse}
+              className={sllBtnPrimary}
+            >
+              {whBusy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
+              Adicionar depósito
+            </button>
+          </div>
+        )}
+
+        <p className="text-[11px] text-slate-400">
+          Para desativar um depósito secundário, transfira o saldo dele antes na tela de Estoque.
+        </p>
       </section>
 
       <SllModal
