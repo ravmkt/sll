@@ -12,7 +12,6 @@ import { applyTagsByPurchase, listCustomerTags, setCustomerTags } from '../servi
 import type { CustomerTag } from '../services/clientes-tags';
 import CustomerDialog from '../components/CustomerDialog';
 import CustomerActions from '../components/CustomerActions';
-import CustomerEmailModal from '../components/CustomerEmailModal';
 import { deleteCustomer } from '../services/clientes';
 import CategoryTagPicker from '../components/CategoryTagPicker';
 import ImportCustomersModal from '../components/ImportCustomersModal';
@@ -55,7 +54,6 @@ export default function CustomersPage() {
   const [importOpen, setImportOpen] = useState(false);
   const [removing, setRemoving] = useState<CustomerRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [emailTarget, setEmailTarget] = useState<CustomerRow | null>(null);
 
   const canEdit = allow('clientes', 'editar');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -327,7 +325,6 @@ export default function CustomersPage() {
           row={r}
           canEdit={canEdit}
           onEdit={() => open(r.customer_id)}
-          onEmail={() => setEmailTarget(r)}
           canDelete={allow('clientes', 'excluir')}
           onDelete={() => setRemoving(r)}
         />
@@ -503,8 +500,6 @@ export default function CustomersPage() {
         />
       )}
 
-      <CustomerEmailModal customer={emailTarget} onClose={() => setEmailTarget(null)} />
-
       {storeId && (
         <CustomerDialog
           storeId={storeId}
@@ -520,4 +515,5 @@ export default function CustomersPage() {
     </div>
   );
 }
+
 
