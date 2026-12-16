@@ -26,7 +26,7 @@ import TransferDialog from '../components/TransferDialog';
 import { ChannelsCell, TotalCell } from '../components/ChannelChips';
 import { EMPTY_AVAIL, loadAvailability } from '../services/estoqueCanais';
 import type { Availability } from '../services/estoqueCanais';
-import { listWarehouses } from '@/shared/products/lookups';
+import { listAllProductWarehouses, listWarehouses, type Warehouse } from '@/shared/products/lookups';
 import StockImportModal, { IMPORT_MAX_MB, IMPORT_MAX_ROWS } from '../components/StockImportModal';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
@@ -34,7 +34,7 @@ const sb: any = supabase;
 
 type Item = { product: CatalogProduct; variants: VariantRow[]; multi: boolean };
 type Filter = 'all' | 'with' | 'without' | 'changed';
-type SortKey = 'name' | 'sku' | 'current' | 'total' | 'next';
+type SortKey = 'name' | 'sku' | 'warehouse' | 'current' | 'total' | 'next';
 type StatusFilter = 'all' | 'active' | 'inactive';
 type StockViewMode = 'parents' | 'expanded';
 
@@ -166,6 +166,9 @@ export default function StockPage() {
   const [transferFor, setTransferFor] = useState<{ id: string; label: string; sku: string } | null>(null);
   const [avail, setAvail] = useState<Availability>(EMPTY_AVAIL);
   const [whCount, setWhCount] = useState(1);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [prodWhMap, setProdWhMap] = useState>>(new Map());
+  const [fWarehouse, setFWarehouse] = useState<string>('all');
   const [links, setLinks] = useState<Map<string, Set<string>>>(new Map());
   const isLinked = (pid: string, ch: string) => links.get(pid)?.has(ch) ?? false;
   const hasCh = (pid: string, ch: string) => {
@@ -206,9 +209,23 @@ export default function StockPage() {
   const refreshAvail = useCallback(async () => {
     if (!storeId) return;
     try {
-      const [a, w] = await Promise.all([loadAvailability(storeId), listWarehouses(storeId)]);
+      const [a, w, pwLinks] = await Promise.all([
+        loadAvailability(storeId),
+        listWarehouses(storeId),
+        listAllProductWarehouses(storeId).catch(() => [] as { product_id: string; warehouse_id: string }[]),
+      ]);
       setAvail(a);
-      setWhCount(Array.isArray(w) ? w.filter((x) => x.active).length : 1);
+      const activeWhs = Array.isArray(w) ? w.filter((x) => x.active) : [];
+      setWarehouses(activeWhs);
+      setWhCount(activeWhs.length || 1);
+
+      const m = new Map<string, Set<string>>();
+      for (const row of pwLinks) {
+        const s = m.get(row.product_id) ?? new Set<string>();
+        s.add(row.warehouse_id);
+        m.set(row.product_id, s);
+      }
+      setProdWhMap(m);
     } catch (e) {
       console.warn('[Gestor] disponibilidade por canal indisponivel', e);
     }
@@ -244,7 +261,7 @@ export default function StockPage() {
   }, [storeId]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
-  useEffect(() => { setPage(1); }, [search, fCat, fStatus, filter, chFilter, fOrigin, pageSize, sortKey, asc]);
+  useEffect(() => { setPage(1); }, [search, fCat, fStatus, filter, chFilter, fOrigin, fWarehouse, pageSize, sortKey, asc]);
 
   const dirtyCount = Object.keys(edits).length;
   useEffect(() => {
@@ -294,6 +311,15 @@ export default function StockPage() {
     );
   }, [items]);
 
+  const productWarehousesOf = useCallback(
+    (productId: string): Warehouse[] => {
+      const extraIds = prodWhMap.get(productId);
+      const list = warehouses.filter((w) => w.is_ecommerce || Boolean(extraIds?.has(w.id)));
+      return list.length > 0 ? list : warehouses.filter((w) => w.is_ecommerce);
+    },
+    [warehouses, prodWhMap],
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((it) => {
@@ -307,6 +333,10 @@ export default function StockPage() {
       if (fStatus === 'active' && !it.product.active) return false;
       if (fStatus === 'inactive' && it.product.active) return false;
       if (fOrigin !== 'all' && productOriginKey(it.product) !== fOrigin) return false;
+      if (fWarehouse !== 'all') {
+        const pWhs = productWarehousesOf(it.product.id);
+        if (!pWhs.some((w) => w.id === fWarehouse)) return false;
+      }
       if (chFilter === 'none') {
         if (activeCh.some((c) => hasCh(it.product.id, c))) return false;
       } else if (chFilter !== 'all' && !hasCh(it.product.id, chFilter)) return false;
@@ -315,7 +345,7 @@ export default function StockPage() {
       if (filter === 'changed') return it.variants.some((v) => edits[v.id] !== undefined);
       return true;
     });
-  }, [items, search, fCat, fStatus, fOrigin, filter, edits, chFilter, activeCh, links]);
+  }, [items, search, fCat, fStatus, fOrigin, fWarehouse, productWarehousesOf, filter, edits, chFilter, activeCh, links]);
 
   const sortBy = (k: SortKey) => {
     if (sortKey === k) setAsc(!asc);
@@ -328,6 +358,10 @@ export default function StockPage() {
   const sorted = useMemo(() => {
     const dir = asc ? 1 : -1;
     const skuOf = (it: Item) => (it.multi ? it.product.sku || it.variants[0]?.sku || '' : it.variants[0]?.sku || '');
+    const whLabelOf = (it: Item) =>
+      productWarehousesOf(it.product.id)
+        .map((w) => w.name)
+        .join(', ');
     const curOf = (it: Item) => it.variants.reduce((s, v) => s + v.stock, 0);
     const nextOf = (it: Item) => it.variants.reduce((s, v) => s + (edits[v.id] !== undefined ? Number(edits[v.id] || 0) : v.stock), 0);
     const physOf = (it: Item) =>
@@ -336,12 +370,13 @@ export default function StockPage() {
     return [...filtered].sort((a, b) => {
       if (sortKey === 'name') return a.product.name.localeCompare(b.product.name, 'pt-BR') * dir;
       if (sortKey === 'sku') return skuOf(a).localeCompare(skuOf(b), 'pt-BR', { numeric: true }) * dir;
+      if (sortKey === 'warehouse') return whLabelOf(a).localeCompare(whLabelOf(b), 'pt-BR') * dir;
       if (sortKey === 'current') return (curOf(a) - curOf(b)) * dir;
       if (sortKey === 'total') return (physOf(a) - physOf(b)) * dir;
       if (sortKey === 'next') return (nextOf(a) - nextOf(b)) * dir;
       return 0;
     });
-  }, [filtered, sortKey, asc, edits, avail]);
+  }, [filtered, sortKey, asc, edits, avail, productWarehousesOf]);
 
   const Th = ({ k, label, cls, title }: { k: SortKey; label: string; cls?: string; title?: string }) => (
     <th onClick={() => sortBy(k)} title={title} className={cn('cursor-pointer select-none px-2.5 py-3 hover:text-[color:var(--sll-b-brand)]', cls)}>
@@ -649,6 +684,16 @@ export default function StockPage() {
               <option value="active">Ativos</option>
               <option value="inactive">Inativos</option>
             </select>
+            {warehouses.length > 0 && (
+              <select value={fWarehouse} onChange={(e) => setFWarehouse(e.target.value)} className={selCls}>
+                <option value="all">Todos depósitos</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <select value={chFilter} onChange={(e) => setChFilter(e.target.value)} className={selCls}>
               <option value="all">Todos canais</option>
               {activeCh.map((c) => <option key={c} value={c}>{CHANNEL_META[c].label}</option>)}
@@ -763,6 +808,7 @@ export default function StockPage() {
                   </th>
                   <Th k="name" label="Produto / variação" />
                   <Th k="sku" label="SKU" cls="text-center" />
+                  <Th k="warehouse" label="Depósitos" cls="text-center" />
                   <Th k="current" label="Atual" cls="text-center" />
                   {showTotal && <Th k="total" label="Total físico" cls="text-center" title="Soma de todos os depósitos ativos" />}
                   {showCh && <th className="px-2.5 py-3 text-center" title="O que cada canal exibe, já com teto e reserva">Disponível por canal</th>}
@@ -796,6 +842,23 @@ export default function StockPage() {
                           </div>
                         </td>
                         <td className="px-2.5 py-2.5 text-center text-xs text-slate-500">{single ? single.sku : it.product.sku || '—'}</td>
+                        <td className="px-2.5 py-2.5 text-center">
+                          <div className="flex flex-wrap items-center justify-center gap-1">
+                            {productWarehousesOf(it.product.id).map((w) => (
+                              <span
+                                key={w.id}
+                                className={cn(
+                                  'rounded-full px-2 py-0.5 text-[10px] font-bold',
+                                  w.is_ecommerce
+                                    ? 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+                                )}
+                              >
+                                {w.name}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
                         <td className="px-2.5 py-2.5 text-center font-mono text-sm">{cur}</td>
                         {showTotal && <TotalCell ids={it.variants.map((x) => x.id)} avail={avail} onTransfer={canTransfer && single ? () => setTransferFor({ id: single.id, label: it.product.name, sku: single.sku }) : undefined} />}
                         {showCh && <ChannelsCell ids={it.variants.map((x) => x.id)} avail={avail} />}
@@ -836,6 +899,7 @@ export default function StockPage() {
                             </div>
                           </td>
                           <td className="px-2.5 py-2 text-center text-[11px] text-slate-500">{v.sku}</td>
+                          <td />
                           <td className="px-2.5 py-2 text-center font-mono text-xs">{v.stock}</td>
                           {showTotal && <TotalCell compact ids={[v.id]} avail={avail} onTransfer={canTransfer ? () => setTransferFor({ id: v.id, label: `${it.product.name} · ${variantLabel(v)}`, sku: v.sku }) : undefined} />}
                           {showCh && <ChannelsCell compact ids={[v.id]} avail={avail} />}
@@ -859,7 +923,7 @@ export default function StockPage() {
                 })}
                 {pageItems.length === 0 && (
                   <tr>
-                    <td colSpan={7 + (showTotal ? 1 : 0) + (showCh ? 1 : 0)} className="px-6 py-16 text-center">
+                    <td colSpan={8 + (showTotal ? 1 : 0) + (showCh ? 1 : 0)} className="px-6 py-16 text-center">
                       <Package size={40} className="mx-auto mb-3 text-slate-300" />
                       <p className="text-sm font-semibold text-slate-600 dark:text-slate-300">Nenhum produto encontrado</p>
                       <p className="mt-1 text-xs text-slate-400">Produtos sem variação cadastrada não aparecem aqui.</p>
@@ -1031,6 +1095,7 @@ export default function StockPage() {
     </div>
   );
 }
+
 
 
 

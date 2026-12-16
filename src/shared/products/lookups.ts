@@ -83,3 +83,16 @@ export async function toggleProductWarehouse(
   });
   if (error) throw new Error(error.message);
 }
+
+export async function listAllProductWarehouses(
+  storeId: string,
+): Promise<{ product_id: string; warehouse_id: string }[]> {
+  const { data, error } = await sb.rpc('gestor_store_product_warehouses', {
+    p_store: storeId,
+  });
+  if (error) throw new Error(error.message);
+  return ((data || []) as any[]).map((r) => ({
+    product_id: String(r.product_id),
+    warehouse_id: String(r.warehouse_id),
+  }));
+}
