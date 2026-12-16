@@ -21,6 +21,7 @@ import ChannelsConfigPage from './pages/ChannelsConfigPage';
 import IntegracoesPage from './pages/IntegracoesPage';
 import EmpresaPage from './pages/EmpresaPage';
 import PdvConfigPage from './pages/PdvConfigPage';
+import ProductsConfigPage from './pages/ProductsConfigPage';
 import LogisticaConfigPage from './pages/LogisticaConfigPage';
 import OrderStatusConfigPage from './pages/OrderStatusConfigPage';
 import EtiquetasConfigPage from './pages/EtiquetasConfigPage';
@@ -62,6 +63,7 @@ export default function GestorRoutes() {
         <Route path="canais" element={<ChannelsConfigPage />} />
         <Route path="empresa" element={<EmpresaPage />} />
         <Route path="config-pdv" element={<PdvConfigPage />} />
+        <Route path="config-produtos" element={<ProductsConfigPage />} />
         <Route path="config-logistica" element={<LogisticaConfigPage />} />
         <Route path="config-status" element={<OrderStatusConfigPage />} />
         <Route path="config-etiquetas" element={<EtiquetasConfigPage />} />
@@ -81,6 +83,7 @@ export default function GestorRoutes() {
     </Routes>
   );
 }
+
 
 
 

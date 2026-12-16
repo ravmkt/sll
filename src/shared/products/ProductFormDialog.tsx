@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Boxes, ChevronLeft, Globe, ChevronRight, DollarSign, FileText, Layers, ListPlus, Loader2, Package, Puzzle, Ruler, Tag, Truck } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -17,7 +17,7 @@ import FornecedoresTab from './tabs/FornecedoresTab';
 import TaxTab from './tabs/TaxTab';
 import CustomFieldsTab from './tabs/CustomFieldsTab';
 import KitTab from './tabs/KitTab';
-import VariationsTab from './tabs/VariationsTab';
+import VariationsTab, { type VariationsTabHandle } from './tabs/VariationsTab';
 import ProductChannelsPanel from '@/modules/gestor/components/ProductChannelsPanel';
 import { DESCRIPTION_LIMIT } from './tabs/uiHelpers';
 
@@ -71,6 +71,7 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
   const [tab, setTab] = useState('geral');
   const [guided, setGuided] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const variationsRef = useRef<VariationsTabHandle | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -122,6 +123,13 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
     if (problems.length) { setErrors(problems); return; }
     setSaving(true);
     try {
+      if (format === 'variation' && currentId && variationsRef.current) {
+        const flushed = await variationsRef.current.flushPending();
+        if (!flushed) {
+          setTab('variacoes');
+          return;
+        }
+      }
       const id = await saveProduct(storeId, draft);
       void autoPropagateProductFromGestor(storeId, id);
       onSaved?.(id);
@@ -223,7 +231,7 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
             </TabsContent>
             {format === 'variation' && (
               <TabsContent value="variacoes" className={PANE}>
-                <VariationsTab storeId={storeId} productId={currentId} product={draft.product} />
+                <VariationsTab ref={variationsRef} storeId={storeId} productId={currentId} product={draft.product} onChanged={() => currentId && onSaved?.(currentId)} />
               </TabsContent>
             )}
             {format === 'kit' && (
@@ -274,4 +282,5 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
     </Dialog>
   );
 }
+
 
