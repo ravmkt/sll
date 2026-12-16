@@ -27,7 +27,9 @@ const FAVICONS: Record<string, FaviconEntry> = {
   woocommerce: { src: '/assets/platforms/fav-woocommerce.png', domain: 'woocommerce.com', label: 'WooCommerce', color: '#7f54b3', letter: 'W' },
   lojaintegrada: { src: '/assets/platforms/fav-lojaintegrada.png', domain: 'lojaintegrada.com.br', label: 'Loja Integrada', color: '#0d9488', letter: 'L' },
   irroba: { src: '/assets/platforms/fav-irroba.png', domain: 'irroba.com.br', label: 'Irroba', color: '#2563eb', letter: 'I' },
-  pdv: { src: '/assets/sll-hub-logo-favico.png', label: 'PDV (Loja física)', color: '#0094eb', letter: 'P' },
+  bling: { src: '/assets/platforms/fav-bling.png', domain: 'bling.com.br', label: 'Bling', color: '#16a34a', letter: 'B' },
+  olist: { src: '/assets/platforms/fav-olist.png', domain: 'olist.com', label: 'Olist', color: '#2563eb', letter: 'O' },
+  pdv: { src: '/assets/platforms/fav-pdv.png', label: 'PDV (Loja física)', color: '#0094eb', letter: 'P' },
   sll: { src: '/assets/sll-hub-logo-favico.png', label: 'SLL Hub', color: '#0094eb', letter: 'S' },
 };
 
@@ -43,6 +45,9 @@ const ALIASES: Record<string, string> = {
   loja_integrada: 'lojaintegrada',
   'loja integrada': 'lojaintegrada',
   tiendanube: 'nuvemshop',
+  bling_erp: 'bling',
+  olist_tiny: 'olist',
+  tiny: 'olist',
   balcao: 'pdv',
   manual: 'pdv',
 };
@@ -52,6 +57,8 @@ export function resolveChannelKey(raw: string | null | undefined): string | null
   if (!clean) return null;
   if (clean === 'pdv' || clean.startsWith('pdv-') || clean.startsWith('pdv ')) return 'pdv';
   if (clean.startsWith('yampi')) return 'yampi';
+  if (clean.startsWith('bling')) return 'bling';
+  if (clean.startsWith('olist')) return 'olist';
   const mapped = ALIASES[clean] ?? clean.replace(/[\s-]+/g, '_');
   if (mapped in FAVICONS) return mapped;
   const compact = mapped.replace(/_/g, '');
