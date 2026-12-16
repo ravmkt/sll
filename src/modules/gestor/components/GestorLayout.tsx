@@ -71,6 +71,7 @@ const GROUPS: Group[] = [
       { label: 'Migração de dados', to: `${BASE}/migracao` },
       { label: 'Notas fiscais', to: `${BASE}/config-notas-fiscais` },
       { label: 'PDV', to: `${BASE}/config-pdv` },
+      { label: 'Produtos', to: `${BASE}/config-produtos` },
       { label: 'Status dos pedidos', to: `${BASE}/config-status` },
       { label: 'Suprimentos', to: `${BASE}/config-suprimentos` },
       { label: 'Usuários', to: `${BASE}/usuarios` },
@@ -328,5 +329,6 @@ export default function GestorLayout() {
     </GestorAccessProvider>
   );
 }
+
 
 
