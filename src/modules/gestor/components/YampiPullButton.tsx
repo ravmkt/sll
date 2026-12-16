@@ -194,7 +194,7 @@ export default function YampiPullButton({
                         <span>Plataformas</span>
                       </span>
                       <span className="text-xs text-slate-500 dark:text-slate-400">
-                        Envia produtos, preços e estoque do Gestor para os canais marcados (ex.: ao conectar uma nova loja como a Nuvemshop).
+                        Envia produtos, preços e estoque do Gestor para os canais marcados.
                       </span>
                     </button>
 
@@ -510,3 +510,4 @@ export default function YampiPullButton({
     </>
   );
 }
+
