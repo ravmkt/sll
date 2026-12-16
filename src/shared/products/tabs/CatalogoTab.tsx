@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ImagePlus, Loader2, Star, Trash2 } from 'lucide-react';
+import { Film, ImagePlus, Loader2, Star, Trash2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import HlsPlayer from '@/components/vidlytics/HlsPlayer';
 import { flattenTree, listBrands, listCategories } from '@/modules/gestor/services/catalogo';
 import type { Brand, Category } from '@/modules/gestor/services/catalogo';
 import RichTextEditor from '../RichTextEditor';
+import LibraryVideoPickerModal from '../LibraryVideoPickerModal';
 import { createBrand, createCategory } from '../lookups';
 import type { ProductRow } from '../types';
 import { DESCRIPTION_LIMIT, Field, selectCls } from './uiHelpers';
 
-const BUCKET = 'marketing';
+const BUCKETS = ['marketing', 'store-assets'] as const;
 const NEW = '__new__';
 
 interface Props {
@@ -29,6 +31,11 @@ function embedUrl(url?: string | null): string | null {
   return null;
 }
 
+function isDirectVideoUrl(url?: string | null): boolean {
+  if (!url) return false;
+  return /\.(mp4|webm|mov|m3u8)($|\?)/i.test(url) || /b-cdn\.net|bunnycdn|supabase\.co\/storage\/v1\/object\/public\/videos/i.test(url);
+}
+
 function readSize(file: File): Promise<{ w: number; h: number }> {
   return new Promise((resolve, reject) => {
     const u = URL.createObjectURL(file);
@@ -43,9 +50,16 @@ async function uploadImage(storeId: string, file: File): Promise<string> {
   const sb: any = supabase;
   const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
   const path = `${storeId}/products/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
-  if (error) throw new Error(`Falha no envio (${BUCKET}): ${error.message}`);
-  return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl as string;
+
+  let lastErr = '';
+  for (const bucket of BUCKETS) {
+    const { error } = await sb.storage.from(bucket).upload(path, file, { contentType: file.type, upsert: false });
+    if (!error) {
+      return sb.storage.from(bucket).getPublicUrl(path).data.publicUrl as string;
+    }
+    lastErr = `Falha no envio (${bucket}): ${error.message}`;
+  }
+  throw new Error(lastErr || 'Falha ao enviar imagem.');
 }
 
 export default function CatalogoTab({ storeId, product, onChange }: Props) {
@@ -57,6 +71,7 @@ export default function CatalogoTab({ storeId, product, onChange }: Props) {
   const [err, setErr] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [urlText, setUrlText] = useState('');
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const reload = useCallback(async () => {
@@ -128,6 +143,8 @@ export default function CatalogoTab({ storeId, product, onChange }: Props) {
   const makeMain = (i: number) => setGallery([gallery[i], ...gallery.filter((_, idx) => idx !== i)]);
   const removeAt = (i: number) => setGallery(gallery.filter((_, idx) => idx !== i));
   const embed = embedUrl(product.video_url);
+  const isDirectVid = !embed && isDirectVideoUrl(product.video_url);
+  const isHls = Boolean(product.video_url && /\.m3u8($|\?)/i.test(product.video_url));
 
   return (
     <div className="space-y-6">
@@ -228,13 +245,58 @@ export default function CatalogoTab({ storeId, product, onChange }: Props) {
         </div>
       </div>
 
-      <Field label="Vídeo do produto (YouTube ou Vimeo)">
-        <Input type="url" placeholder="https://www.youtube.com/watch?v=..." value={product.video_url ?? ''} onChange={(e) => onChange({ video_url: e.target.value || null })} />
-        {product.video_url && !embed && <p className="mt-1 text-xs text-slate-400">Link salvo, mas sem pré-visualização (só YouTube e Vimeo).</p>}
-      </Field>
+      {/* Vídeo do produto: escolher da Biblioteca SLL ou colar URL */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+            Vídeo do produto (Biblioteca SLL, YouTube ou Vimeo)
+          </label>
+          <div className="flex items-center gap-2">
+            {product.video_url && (
+              <button
+                type="button"
+                onClick={() => onChange({ video_url: null })}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-500 hover:border-rose-300 hover:text-rose-600 dark:border-slate-700"
+              >
+                <X size={13} /> Remover vídeo
+              </button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setLibraryOpen(true)}
+              className="rounded-xl border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand)] hover:text-white"
+            >
+              <Film className="mr-1.5 h-4 w-4" /> Escolher da Biblioteca
+            </Button>
+          </div>
+        </div>
+
+        <Input
+          type="url"
+          placeholder="Selecione da Biblioteca acima ou cole uma URL (YouTube, Vimeo ou MP4)..."
+          value={product.video_url ?? ''}
+          onChange={(e) => onChange({ video_url: e.target.value || null })}
+        />
+
+        {product.video_url && !embed && !isDirectVid && (
+          <p className="text-xs text-slate-400">Link salvo, mas sem pré-visualização incorporada.</p>
+        )}
+      </div>
+
       {embed && (
-        <div className="aspect-video w-full max-w-md overflow-hidden rounded-md border">
+        <div className="aspect-video w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
           <iframe src={embed} title="Pré-visualização do vídeo" className="h-full w-full" allowFullScreen />
+        </div>
+      )}
+
+      {isDirectVid && product.video_url && (
+        <div className="aspect-[9/16] w-44 overflow-hidden rounded-2xl border border-slate-200 bg-black shadow-sm dark:border-slate-800">
+          {isHls ? (
+            <HlsPlayer src={product.video_url} className="h-full w-full object-cover" />
+          ) : (
+            <video src={product.video_url} controls className="h-full w-full object-cover" />
+          )}
         </div>
       )}
 
@@ -243,6 +305,14 @@ export default function CatalogoTab({ storeId, product, onChange }: Props) {
       </Field>
 
       {err && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{err}</p>}
+
+      <LibraryVideoPickerModal
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        storeId={storeId}
+        currentUrl={product.video_url}
+        onSelect={(vid) => onChange({ video_url: vid.video_url })}
+      />
     </div>
   );
 }
