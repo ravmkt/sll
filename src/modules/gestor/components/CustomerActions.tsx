@@ -14,11 +14,12 @@ type Props = {
   row: CustomerRow;
   canEdit: boolean;
   onEdit: () => void;
+  onEmail?: () => void;
   canDelete?: boolean;
   onDelete?: () => void;
 };
 
-export default function CustomerActions({ row, canEdit, onEdit, canDelete, onDelete }: Props) {
+export default function CustomerActions({ row, canEdit, onEdit, onEmail, canDelete, onDelete }: Props) {
   const wa = whatsappLink(row.phone);
   const mail = mailLink(row.email);
   const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -38,9 +39,15 @@ export default function CustomerActions({ row, canEdit, onEdit, canDelete, onDel
         <span title="Cliente sem telefone válido" className={cn(base, off)}><MessageCircle size={16} /></span>
       )}
       {mail ? (
-        <a href={mail} title="Enviar e-mail" aria-label="Enviar e-mail" onClick={stop} className={cn(base, on)}>
-          <Mail size={16} />
-        </a>
+        onEmail ? (
+          <button type="button" title="Enviar e-mail" aria-label="Enviar e-mail" onClick={(e) => { stop(e); onEmail(); }} className={cn(base, on)}>
+            <Mail size={16} />
+          </button>
+        ) : (
+          <a href={mail} title="Enviar e-mail" aria-label="Enviar e-mail" onClick={stop} className={cn(base, on)}>
+            <Mail size={16} />
+          </a>
+        )
       ) : (
         <span title="Cliente sem e-mail válido" className={cn(base, off)}><Mail size={16} /></span>
       )}
