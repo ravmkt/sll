@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Loader2, Plus, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { flattenTree, listCategories } from '@/modules/gestor/services/catalogo';
+import type { Category } from '@/modules/gestor/services/catalogo';
+import { showError, showSuccess } from '@/utils/toast';
+import { createCategory } from '../lookups';
 import { isValidGtin } from '../productService';
 import type { ProductFormat, ProductRow } from '../types';
 import { selectCls } from './uiHelpers';
@@ -14,10 +19,28 @@ interface Props {
 }
 
 const UNITS = ['UN', 'PC', 'CX', 'KG', 'G', 'L', 'ML', 'M', 'M2', 'PAR', 'KIT'];
+const NEW_CAT = '__new__';
 
 export default function GeralTab({ storeId, product, onChange }: Props) {
   const [tagsText, setTagsText] = useState('');
   const [known, setKnown] = useState<string[]>([]);
+  const [cats, setCats] = useState<Category[]>([]);
+  const [addingCat, setAddingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [savingCat, setSavingCat] = useState(false);
+
+  const loadCats = useCallback(async () => {
+    try {
+      const list = await listCategories(storeId);
+      setCats(list);
+    } catch {
+      /* ignora falha silenciosa */
+    }
+  }, [storeId]);
+
+  useEffect(() => {
+    void loadCats();
+  }, [loadCats]);
 
   useEffect(() => {
     let alive = true;
@@ -36,6 +59,29 @@ export default function GeralTab({ storeId, product, onChange }: Props) {
     return () => { alive = false; };
   }, [storeId]);
 
+  const tree = useMemo(
+    () => flattenTree(cats.filter((c) => c.active || c.id === product.category_id)),
+    [cats, product.category_id]
+  );
+
+  async function handleCreateCategory() {
+    const clean = newCatName.trim();
+    if (!clean) return;
+    setSavingCat(true);
+    try {
+      const id = await createCategory(storeId, clean);
+      await loadCats();
+      onChange({ category_id: id, category: clean } as Partial<ProductRow>);
+      setAddingCat(false);
+      setNewCatName('');
+      showSuccess(`Categoria "${clean}" criada e vinculada.`);
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao criar categoria.');
+    } finally {
+      setSavingCat(false);
+    }
+  }
+
   const addTags = (raw: string) => {
     const next = raw.split(',').map((t) => t.trim()).filter(Boolean);
     if (next.length) onChange({ tags: Array.from(new Set([...product.tags, ...next])) });
@@ -48,10 +94,86 @@ export default function GeralTab({ storeId, product, onChange }: Props) {
 
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-6">
-      <div className="space-y-1.5 md:col-span-6">
+      <div className="space-y-1.5 md:col-span-4">
         <Label htmlFor="p-name">Nome do produto *</Label>
         <Input id="p-name" value={product.name} onChange={(e) => onChange({ name: e.target.value })} />
       </div>
+
+      <div className="space-y-1.5 md:col-span-2">
+        <Label htmlFor="p-category">Categoria</Label>
+        <select
+          id="p-category"
+          className={selectCls}
+          value={product.category_id ?? ''}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === NEW_CAT) {
+              setAddingCat(true);
+              setNewCatName('');
+              return;
+            }
+            const found = cats.find((c) => c.id === v);
+            onChange({ category_id: v || null, category: found?.name ?? null } as Partial<ProductRow>);
+          }}
+        >
+          <option value="">Sem categoria</option>
+          <option value={NEW_CAT}>+ Criar nova categoria</option>
+          {tree.map(({ cat, depth }) => (
+            <option key={cat.id} value={cat.id}>
+              {`${'— '.repeat(depth)}${cat.name}`}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {addingCat && (
+        <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3.5 md:col-span-6">
+          <div className="min-w-[14rem] flex-1 space-y-1.5">
+            <Label htmlFor="p-new-cat" className="flex items-center gap-1 text-[color:var(--sll-b-brand)]">
+              <Plus size={12} /> Nome da nova categoria
+            </Label>
+            <Input
+              id="p-new-cat"
+              autoFocus
+              value={newCatName}
+              disabled={savingCat}
+              placeholder="Ex.: Linha Confort"
+              onChange={(e) => setNewCatName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleCreateCategory();
+                }
+                if (e.key === 'Escape') {
+                  setAddingCat(false);
+                  setNewCatName('');
+                }
+              }}
+            />
+          </div>
+          <Button
+            type="button"
+            disabled={savingCat || !newCatName.trim()}
+            onClick={() => void handleCreateCategory()}
+            className="rounded-xl bg-[color:var(--sll-b-brand)] text-white hover:bg-[color:var(--sll-b-brand-hover)]"
+          >
+            {savingCat && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+            Criar categoria
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={savingCat}
+            onClick={() => {
+              setAddingCat(false);
+              setNewCatName('');
+            }}
+            className="rounded-xl"
+          >
+            Cancelar
+          </Button>
+        </div>
+      )}
 
       <div className="space-y-1.5 md:col-span-2">
         <Label htmlFor="p-sku">SKU (código)</Label>
