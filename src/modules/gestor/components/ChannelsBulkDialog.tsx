@@ -53,7 +53,7 @@ export default function ChannelsBulkDialog({ storeId, productIds, onClose, onDon
         {loading ? (
           <div className="flex justify-center py-8"><Loader2 className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
         ) : active.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-400">Nenhum canal ativo. Ative em Estoque › Canais e depósitos.</p>
+          <p className="py-6 text-center text-sm text-slate-400">Nenhum canal ativo. Ative em Configurações › Canais.</p>
         ) : (
           <ul className="space-y-2">
             {active.map((ch) => (
