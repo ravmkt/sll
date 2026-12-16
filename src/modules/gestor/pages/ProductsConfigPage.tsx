@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Layers, Loader2, Pencil, Plus, Save, Tag, Trash2, Warehouse as WarehouseIcon, X } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import {
+  Check, Layers, Loader2, Lock, Pencil, Plus, Save, Tag, Trash2, Warehouse as WarehouseIcon, X,
+} from 'lucide-react';
+import type { ElementType } from 'react';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
@@ -18,6 +22,8 @@ import {
   type VariationPreset,
 } from '@/services/variationPresetsService';
 
+type ConfigTab = 'categorias' | 'variacoes' | 'depositos';
+
 const SUGGESTED_TEMPLATES: { name: string; values: string[] }[] = [
   { name: 'Tamanho', values: ['PP', 'P', 'M', 'G', 'GG', 'XG'] },
   { name: 'Cor', values: ['Preto', 'Branco', 'Azul Marinho', 'Verde', 'Rosa'] },
@@ -27,13 +33,23 @@ const SUGGESTED_TEMPLATES: { name: string; values: string[] }[] = [
 export default function ProductsConfigPage() {
   const { storeId, loading: lojaLoading } = useLoja();
   const { can } = useGestorAccess();
+  const [params, setParams] = useSearchParams();
+
   const canEdit = can('configuracoes', 'editar') || can('produtos', 'editar');
   const canEditStock = can('configuracoes', 'editar') || can('estoque', 'editar');
+
+  const asked = params.get('aba') as ConfigTab | null;
+  const tab: ConfigTab = asked === 'variacoes' || asked === 'depositos' ? asked : 'categorias';
+  const setTab = (next: ConfigTab) => setParams(next === 'categorias' ? {} : { aba: next }, { replace: true });
+
+  const [catCount, setCatCount] = useState<number | null>(null);
+  const [catCreateOpen, setCatCreateOpen] = useState(false);
 
   const [presets, setPresets] = useState<VariationPreset[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // Modal de Variações Pré-criadas
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -42,6 +58,8 @@ export default function ProductsConfigPage() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
+  // Modal & ações de Depósitos
+  const [whModalOpen, setWhModalOpen] = useState(false);
   const [whName, setWhName] = useState('');
   const [whKind, setWhKind] = useState<'physical' | 'other'>('physical');
   const [whBusy, setWhBusy] = useState(false);
@@ -72,7 +90,7 @@ export default function ProductsConfigPage() {
     if (!lojaLoading) void load();
   }, [lojaLoading, load]);
 
-  const openNew = (template?: { name: string; values: string[] }) => {
+  const openNewPreset = (template?: { name: string; values: string[] }) => {
     setEditingId(null);
     setName(template?.name ?? '');
     setValues(template?.values ? [...template.values] : []);
@@ -80,7 +98,7 @@ export default function ProductsConfigPage() {
     setModalOpen(true);
   };
 
-  const openEdit = (preset: VariationPreset) => {
+  const openEditPreset = (preset: VariationPreset) => {
     setEditingId(preset.id);
     setName(preset.name);
     setValues([...preset.values]);
@@ -99,7 +117,7 @@ export default function ProductsConfigPage() {
     setDraftVal('');
   };
 
-  const handleSave = async () => {
+  const handleSavePreset = async () => {
     if (!storeId) return;
     const extra = draftVal
       .split(',')
@@ -125,7 +143,7 @@ export default function ProductsConfigPage() {
     }
   };
 
-  const handleDelete = async (preset: VariationPreset) => {
+  const handleDeletePreset = async (preset: VariationPreset) => {
     if (!storeId) return;
     if (!window.confirm(`Excluir o grupo de variação "${preset.name}"?`)) return;
     setDeletingId(preset.id);
@@ -158,6 +176,8 @@ export default function ProductsConfigPage() {
     void runWarehouseAction(async () => {
       await saveWarehouse(storeId, whName.trim(), whKind, null, true);
       setWhName('');
+      setWhKind('physical');
+      setWhModalOpen(false);
     }, 'Depósito adicionado com sucesso!');
   };
 
@@ -177,6 +197,45 @@ export default function ProductsConfigPage() {
     );
   };
 
+  const tabs: { key: ConfigTab; label: string; icon: ElementType; count: number | null }[] = [
+    { key: 'categorias', label: 'Categorias', icon: Tag, count: catCount },
+    { key: 'variacoes', label: 'Variações pré-criadas', icon: Layers, count: presets.length },
+    { key: 'depositos', label: 'Depósitos', icon: WarehouseIcon, count: warehouses.length },
+  ];
+
+  const headerAction = () => {
+    if (tab === 'categorias' && canEdit) {
+      return (
+        <button type="button" onClick={() => setCatCreateOpen(true)} className={sllBtnPrimary}>
+          <Plus size={15} /> Nova categoria
+        </button>
+      );
+    }
+    if (tab === 'variacoes' && canEdit) {
+      return (
+        <button type="button" onClick={() => openNewPreset()} className={sllBtnPrimary}>
+          <Plus size={15} /> Nova variação
+        </button>
+      );
+    }
+    if (tab === 'depositos' && canEditStock) {
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            setWhName('');
+            setWhKind('physical');
+            setWhModalOpen(true);
+          }}
+          className={sllBtnPrimary}
+        >
+          <Plus size={15} /> Novo depósito
+        </button>
+      );
+    }
+    return undefined;
+  };
+
   if (loading || lojaLoading) {
     return (
       <div className="flex justify-center py-16">
@@ -186,278 +245,299 @@ export default function ProductsConfigPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <SllPageHeader
+        className="mb-0"
         title="Configurações de Produtos"
-        subtitle="Gerencie categorias do catálogo, grades de variações pré-criadas e os depósitos físicos onde o estoque é armazenado."
-        actions={
-          canEdit ? (
-            <button type="button" onClick={() => openNew()} className={sllBtnPrimary}>
-              <Plus size={15} /> Nova variação pré-criada
-            </button>
-          ) : undefined
-        }
+        subtitle="Organize categorias, grades de variações pré-criadas e depósitos físicos do seu catálogo."
+        actions={headerAction()}
       />
 
-      {/* ==================== SEÇÃO 1: CATEGORIAS ==================== */}
-      <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
+      {/* Abas de navegação */}
+      <div className="flex flex-wrap gap-2">
+        {tabs.map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setTab(t.key)}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition',
+                active
+                  ? 'bg-[color:var(--sll-b-brand)] text-white shadow-sm'
+                  : 'border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] text-[color:var(--sll-p-text)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]',
+              )}
+            >
+              <Icon size={16} />
+              <span>{t.label}</span>
+              {t.count !== null && (
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-[11px] font-bold',
+                    active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[color:var(--sll-b-bg-100)] text-[color:var(--sll-b-tx-400)]',
+                  )}
+                >
+                  {t.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ==================== ABA 1: CATEGORIAS ==================== */}
+      {tab === 'categorias' && (
+        <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-5 shadow-sm">
+          <div className="flex items-center gap-3 border-b border-[color:var(--sll-b-bd-200)] pb-4">
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
               <Tag size={20} />
             </span>
             <div>
-              <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Categorias de Produtos</h2>
-              <p className="text-xs text-slate-500">
-                Organize o catálogo, vincule categorias dos canais de venda, regras fiscais e tags de clientes.
+              <h2 className="text-base font-extrabold text-[color:var(--sll-p-text)]">Categorias do Catálogo</h2>
+              <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+                Gerencie a árvore de categorias, vincule categorias dos canais de venda, regras fiscais e tags de clientes.
               </p>
             </div>
           </div>
-        </div>
 
-        <CategoriesPanel canEdit={canEdit} embedded />
-      </section>
+          <CategoriesPanel
+            canEdit={canEdit}
+            embedded
+            externalCreateOpen={catCreateOpen}
+            onExternalCreateOpenChange={setCatCreateOpen}
+            onCountChange={setCatCount}
+          />
+        </section>
+      )}
 
-      {/* ==================== SEÇÃO 2: VARIAÇÕES PRÉ-CRIADAS ==================== */}
-      <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
-              <Layers size={20} />
-            </span>
-            <div>
-              <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Variações Pré-criadas</h2>
-              <p className="text-xs text-slate-500">
-                Ao cadastrar ou editar um produto com variações, você poderá selecionar qualquer grade abaixo sem precisar digitar tudo novamente.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {presets.length === 0 ? (
-          <div className="space-y-4 rounded-2xl border border-dashed border-slate-300 p-8 text-center dark:border-slate-700">
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-              Nenhuma variação pré-criada cadastrada ainda.
-            </p>
-            <p className="text-xs text-slate-500">
-              Crie uma grade personalizada ou comece com um dos modelos prontos abaixo:
-            </p>
-            {canEdit && (
-              <div className="flex flex-wrap justify-center gap-2 pt-1">
-                {SUGGESTED_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.name}
-                    type="button"
-                    onClick={() => openNew(tpl)}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-3.5 py-2 text-xs font-bold text-[color:var(--sll-b-brand)] transition hover:bg-[color:var(--sll-b-brand)] hover:text-white"
-                  >
-                    <Plus size={13} /> {tpl.name} ({tpl.values.join(', ')})
-                  </button>
-                ))}
+      {/* ==================== ABA 2: VARIAÇÕES PRÉ-CRIADAS ==================== */}
+      {tab === 'variacoes' && (
+        <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--sll-b-bd-200)] pb-4">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
+                <Layers size={20} />
+              </span>
+              <div>
+                <h2 className="text-base font-extrabold text-[color:var(--sll-p-text)]">Variações Pré-criadas</h2>
+                <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+                  Grades reutilizáveis para aplicar em 1 clique ao cadastrar ou editar produtos com variação.
+                </p>
               </div>
-            )}
+            </div>
           </div>
-        ) : (
-          <div className="grid gap-3 md:grid-cols-2">
-            {presets.map((preset) => (
-              <div
-                key={preset.id}
-                className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/50 p-4 dark:border-slate-800 dark:bg-slate-900/50"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">{preset.name}</h3>
-                    <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      {preset.values.length} {preset.values.length === 1 ? 'opção' : 'opções'}
-                    </span>
-                  </div>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
-                    {preset.values.map((val) => (
-                      <span
-                        key={val}
-                        className="rounded-full border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-xs font-semibold text-[color:var(--sll-b-brand)]"
-                      >
-                        {val}
-                      </span>
-                    ))}
-                  </div>
-                </div>
 
-                {canEdit && (
-                  <div className="flex items-center justify-end gap-2 border-t border-slate-200/70 pt-2.5 dark:border-slate-800">
+          {presets.length === 0 ? (
+            <div className="space-y-4 rounded-2xl border border-dashed border-[color:var(--sll-b-bd-200)] p-8 text-center">
+              <p className="text-sm font-semibold text-[color:var(--sll-p-text)]">
+                Nenhuma variação pré-criada cadastrada ainda.
+              </p>
+              <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+                Crie uma grade personalizada ou comece com um dos modelos prontos abaixo:
+              </p>
+              {canEdit && (
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  {SUGGESTED_TEMPLATES.map((tpl) => (
                     <button
+                      key={tpl.name}
                       type="button"
-                      onClick={() => openEdit(preset)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-200/70 hover:text-[color:var(--sll-b-brand)] dark:text-slate-300 dark:hover:bg-slate-800"
+                      onClick={() => openNewPreset(tpl)}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-3.5 py-2 text-xs font-bold text-[color:var(--sll-b-brand)] transition hover:bg-[color:var(--sll-b-brand)] hover:text-white"
                     >
-                      <Pencil size={13} /> Editar
+                      <Plus size={13} /> {tpl.name} ({tpl.values.join(', ')})
                     </button>
-                    <button
-                      type="button"
-                      disabled={deletingId === preset.id}
-                      onClick={() => void handleDelete(preset)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                    >
-                      {deletingId === preset.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-                      Excluir
-                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {presets.map((preset) => (
+                <div
+                  key={preset.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-4"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-sm font-extrabold text-[color:var(--sll-p-text)]">{preset.name}</h3>
+                      <span className="rounded-full bg-[color:var(--sll-b-bg-0)] px-2.5 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-tx-400)]">
+                        {preset.values.length} {preset.values.length === 1 ? 'opção' : 'opções'}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {preset.values.map((val) => (
+                        <span
+                          key={val}
+                          className="rounded-full border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-xs font-semibold text-[color:var(--sll-b-brand)]"
+                        >
+                          {val}
+                        </span>
+                      ))}
+                    </div>
                   </div>
+
+                  {canEdit && (
+                    <div className="flex items-center justify-end gap-2 border-t border-[color:var(--sll-b-bd-200)] pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditPreset(preset)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-[color:var(--sll-b-tx-300)] transition hover:bg-[color:var(--sll-b-bg-0)] hover:text-[color:var(--sll-b-brand)]"
+                      >
+                        <Pencil size={13} /> Editar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === preset.id}
+                        onClick={() => void handleDeletePreset(preset)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                      >
+                        {deletingId === preset.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                        Excluir
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* ==================== ABA 3: DEPÓSITOS ==================== */}
+      {tab === 'depositos' && (
+        <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--sll-b-bd-200)] pb-4">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
+                <WarehouseIcon size={20} />
+              </span>
+              <div>
+                <h2 className="text-base font-extrabold text-[color:var(--sll-p-text)]">Depósitos de Estoque</h2>
+                <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+                  Locais físicos de armazenamento. Por padrão, todo produto usa o depósito principal; depósitos extras são vinculados individualmente no produto.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="divide-y divide-[color:var(--sll-b-bd-200)] overflow-hidden rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)]">
+            {warehouses.map((w) => (
+              <div key={w.id} className="flex flex-wrap items-center gap-3 p-4">
+                {whEditId === w.id ? (
+                  <>
+                    <Input
+                      autoFocus
+                      value={whEditName}
+                      onChange={(e) => setWhEditName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleRenameWarehouse(w);
+                        if (e.key === 'Escape') setWhEditId(null);
+                      }}
+                      className="h-9 max-w-sm"
+                    />
+                    <button
+                      type="button"
+                      disabled={whBusy}
+                      onClick={() => handleRenameWarehouse(w)}
+                      className="cursor-pointer rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50"
+                      title="Salvar"
+                    >
+                      <Check size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setWhEditId(null)}
+                      className="cursor-pointer rounded-lg p-1.5 text-[color:var(--sll-b-tx-400)] hover:bg-[color:var(--sll-b-bg-100)]"
+                      title="Cancelar"
+                    >
+                      <X size={16} />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p
+                          className={cn(
+                            'truncate text-sm font-bold text-[color:var(--sll-p-text)]',
+                            !w.active && 'text-[color:var(--sll-b-tx-400)] line-through',
+                          )}
+                        >
+                          {w.name}
+                        </p>
+                        {w.is_ecommerce && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-brand)]">
+                            <Lock size={10} /> Principal · E-commerce
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">
+                        {w.is_ecommerce
+                          ? 'Aplicado automaticamente a todos os produtos da loja'
+                          : w.kind === 'physical'
+                            ? 'Loja física · vinculado sob demanda na aba Estoque do produto'
+                            : 'Outro local · vinculado sob demanda na aba Estoque do produto'}
+                      </p>
+                    </div>
+
+                    {canEditStock && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setWhEditId(w.id);
+                          setWhEditName(w.name);
+                        }}
+                        className="cursor-pointer rounded-lg p-1.5 text-[color:var(--sll-b-tx-400)] transition hover:bg-[color:var(--sll-b-bg-100)] hover:text-[color:var(--sll-b-brand)]"
+                        title="Renomear depósito"
+                      >
+                        <Pencil size={15} />
+                      </button>
+                    )}
+
+                    {canEditStock && !w.is_ecommerce && (
+                      <button
+                        type="button"
+                        disabled={whBusy}
+                        onClick={() => handleToggleWarehouse(w)}
+                        className={cn(
+                          'cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-bold uppercase transition',
+                          w.active
+                            ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                            : 'border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-800/40 dark:bg-rose-950/30 dark:text-rose-400',
+                        )}
+                      >
+                        {w.active ? 'Ativo' : 'Inativo'}
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             ))}
           </div>
-        )}
-      </section>
 
-      {/* ==================== SEÇÃO 3: DEPÓSITOS DE ESTOQUE ==================== */}
-      <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
-              <WarehouseIcon size={20} />
-            </span>
-            <div>
-              <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Depósitos de Estoque</h2>
-              <p className="text-xs text-slate-500">
-                Locais físicos onde os produtos ficam armazenados (estoque principal, loja física, consignado).
-              </p>
-            </div>
-          </div>
-        </div>
+          <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">
+            Para desativar um depósito secundário, transfira o saldo dele antes na página de Estoque.
+          </p>
+        </section>
+      )}
 
-        <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-          {warehouses.map((w) => (
-            <li key={w.id} className="flex flex-wrap items-center gap-3 p-3.5">
-              {whEditId === w.id ? (
-                <>
-                  <Input
-                    autoFocus
-                    value={whEditName}
-                    onChange={(e) => setWhEditName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleRenameWarehouse(w);
-                      if (e.key === 'Escape') setWhEditId(null);
-                    }}
-                    className="h-9 max-w-sm"
-                  />
-                  <button
-                    type="button"
-                    disabled={whBusy}
-                    onClick={() => handleRenameWarehouse(w)}
-                    className="cursor-pointer rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-50"
-                    title="Salvar"
-                  >
-                    <Check size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setWhEditId(null)}
-                    className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-                    title="Cancelar"
-                  >
-                    <X size={16} />
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div className="min-w-0 flex-1">
-                    <p className={cn('truncate text-sm font-semibold text-slate-800 dark:text-white', !w.active && 'text-slate-400 line-through')}>
-                      {w.name}
-                    </p>
-                    <p className="text-[11px] text-slate-400">
-                      {w.is_ecommerce ? 'Depósito principal (alimenta o e-commerce)' : w.kind === 'physical' ? 'Loja física' : 'Outro local'}
-                    </p>
-                  </div>
-                  {canEditStock && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setWhEditId(w.id);
-                        setWhEditName(w.name);
-                      }}
-                      className="cursor-pointer rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800"
-                      title="Renomear depósito"
-                    >
-                      <Pencil size={15} />
-                    </button>
-                  )}
-                  {canEditStock && !w.is_ecommerce && (
-                    <button
-                      type="button"
-                      disabled={whBusy}
-                      onClick={() => handleToggleWarehouse(w)}
-                      className={cn(
-                        'cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-bold uppercase transition',
-                        w.active
-                          ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-                          : 'border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-800/40 dark:bg-rose-950/30 dark:text-rose-400',
-                      )}
-                    >
-                      {w.active ? 'Ativo' : 'Inativo'}
-                    </button>
-                  )}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-
-        {canEditStock && (
-          <div className="flex flex-wrap items-end gap-2 pt-1">
-            <div className="min-w-[14rem] flex-1 space-y-1.5">
-              <Label htmlFor="wh-new-name">Novo depósito</Label>
-              <Input
-                id="wh-new-name"
-                value={whName}
-                placeholder="Ex.: Loja Centro, Estoque Secundário"
-                onChange={(e) => setWhName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddWarehouse();
-                  }
-                }}
-              />
-            </div>
-            <div className="w-44 space-y-1.5">
-              <Label htmlFor="wh-new-kind">Tipo</Label>
-              <select
-                id="wh-new-kind"
-                value={whKind}
-                onChange={(e) => setWhKind(e.target.value as 'physical' | 'other')}
-                className="h-10 w-full cursor-pointer rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-              >
-                <option value="physical">Loja física</option>
-                <option value="other">Outro</option>
-              </select>
-            </div>
-            <button
-              type="button"
-              disabled={whBusy || !whName.trim()}
-              onClick={handleAddWarehouse}
-              className={sllBtnPrimary}
-            >
-              {whBusy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
-              Adicionar depósito
-            </button>
-          </div>
-        )}
-
-        <p className="text-[11px] text-slate-400">
-          Para desativar um depósito secundário, transfira o saldo dele antes na tela de Estoque.
-        </p>
-      </section>
-
+      {/* Modal: Nova / Editar Variação Pré-criada */}
       <SllModal
         open={modalOpen}
-        onOpenChange={(o) => { if (!o && !saving) setModalOpen(false); }}
+        onOpenChange={(o) => {
+          if (!o && !saving) setModalOpen(false);
+        }}
         title={editingId ? 'Editar variação pré-criada' : 'Nova variação pré-criada'}
         footer={
           <>
             <button type="button" onClick={() => setModalOpen(false)} disabled={saving} className={sllBtnGhost}>
               Cancelar
             </button>
-            <button type="button" onClick={() => void handleSave()} disabled={saving} className={sllBtnPrimary}>
+            <button type="button" onClick={() => void handleSavePreset()} disabled={saving} className={sllBtnPrimary}>
               {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
               Salvar variação
             </button>
@@ -515,6 +595,63 @@ export default function ProductsConfigPage() {
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      </SllModal>
+
+      {/* Modal: Novo Depósito */}
+      <SllModal
+        open={whModalOpen}
+        onOpenChange={(o) => {
+          if (!o && !whBusy) setWhModalOpen(false);
+        }}
+        title="Novo depósito de estoque"
+        footer={
+          <>
+            <button type="button" onClick={() => setWhModalOpen(false)} disabled={whBusy} className={sllBtnGhost}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleAddWarehouse}
+              disabled={whBusy || !whName.trim()}
+              className={sllBtnPrimary}
+            >
+              {whBusy ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+              Salvar depósito
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="wh-modal-name">Nome do depósito *</Label>
+            <Input
+              id="wh-modal-name"
+              autoFocus
+              value={whName}
+              placeholder="Ex.: Loja Centro, Estoque Secundário"
+              onChange={(e) => setWhName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddWarehouse();
+                }
+              }}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="wh-modal-kind">Tipo de local</Label>
+            <select
+              id="wh-modal-kind"
+              value={whKind}
+              onChange={(e) => setWhKind(e.target.value as 'physical' | 'other')}
+              className={cn(inputCls, 'cursor-pointer')}
+            >
+              <option value="physical">Loja física</option>
+              <option value="other">Outro local</option>
+            </select>
           </div>
         </div>
       </SllModal>
