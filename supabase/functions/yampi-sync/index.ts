@@ -520,7 +520,7 @@ Deno.serve(async (req) => {
 ) {
   let q = admin
     .from('products')
-    .select('id,external_id,name,sku,description,short_description,price,sale_price,active,image_url,images,gross_weight_kg,width_cm,height_cm,depth_cm,source_platform')
+    .select('id,external_id,name,sku,brand,description,short_description,price,cost_price,sale_price,active,image_url,images,gross_weight_kg,width_cm,height_cm,depth_cm,source_platform')
     .eq('store_id', storeId);
 
   if (opts.productIds && opts.productIds.length > 0) {
@@ -535,7 +535,7 @@ Deno.serve(async (req) => {
   const { data: allVars } = prodIds.length
     ? await admin
         .from('product_variants')
-        .select('id,product_id,external_id,sku,title,option_name,option_value,price,sale_price,stock,ean,weight_g,height_cm,width_cm,length_cm')
+        .select('id,product_id,external_id,sku,title,option_name,option_value,price,cost_price,sale_price,stock,ean,weight_g,height_cm,width_cm,length_cm')
         .eq('store_id', storeId)
         .in('product_id', prodIds)
     : { data: [] };
@@ -555,8 +555,46 @@ Deno.serve(async (req) => {
     first_error: null as string | null,
   };
 
-  const now = new Date().toISOString();
+  let cachedBrands: any[] | null = null;
+  const resolveYampiBrandId = async (brandName?: string | null): Promise<number> => {
+    if (!cachedBrands) {
+      try {
+        const j = await yampi(c, 'catalog/brands?limit=100');
+        cachedBrands = Array.isArray(j?.data) ? j.data : [];
+      } catch {
+        cachedBrands = [];
+      }
+    }
+    const clean = String(brandName ?? '').trim();
+    if (clean) {
+      const hit = cachedBrands!.find((b: any) => String(b.name ?? '').trim().toLowerCase() === clean.toLowerCase());
+      if (hit?.id) return Number(hit.id);
+      try {
+        const createdBrand = await yampi(c, 'catalog/brands', {
+          method: 'POST',
+          body: JSON.stringify({ name: clean, active: true }),
+        });
+        if (createdBrand?.data?.id) {
+          cachedBrands!.push(createdBrand.data);
+          return Number(createdBrand.data.id);
+        }
+      } catch { /* fallback para marca existente ou padrão */ }
+    }
+    if (cachedBrands!.length > 0 && cachedBrands![0]?.id) {
+      return Number(cachedBrands![0].id);
+    }
+    const fallbackBrand = await yampi(c, 'catalog/brands', {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Geral', active: true }),
+    });
+    if (fallbackBrand?.data?.id) {
+      cachedBrands!.push(fallbackBrand.data);
+      return Number(fallbackBrand.data.id);
+    }
+    throw new Error('Não foi possível resolver ou criar uma marca (brand_id) na Yampi.');
+  };
 
+  const now = new Date().toISOString();
   for (const p of list) {
     try {
       const pVars = varsByProd.get(p.id) || [];
@@ -642,12 +680,15 @@ Deno.serve(async (req) => {
           continue;
         }
 
+        const brandId = await resolveYampiBrandId(p.brand);
+
         const skusPayload = (pVars.length > 0
           ? pVars
           : [{
               id: null,
               sku: p.sku || `SLL-${String(p.id).slice(0, 8).toUpperCase()}`,
               price: Number(p.price ?? 0) || 1,
+              cost_price: Number(p.cost_price ?? 0) || 0,
               sale_price: p.sale_price ?? 0,
               stock: 0,
               ean: null,
@@ -658,12 +699,15 @@ Deno.serve(async (req) => {
             }]
         ).map((v: any) => {
           const priceSale = Number(v.price ?? p.price ?? 0) || 1;
+          const priceCost = Number(v.cost_price ?? p.cost_price ?? 0) || 0;
           const sale = Number(v.sale_price ?? 0) > 0 && Number(v.sale_price) < priceSale ? Number(v.sale_price) : 0;
           return {
             sku: v.sku,
             barcode: v.ean || undefined,
+            price_cost: priceCost,
             price_sale: priceSale,
             price_discount: sale,
+            blocked_sale: false,
             quantity_managed: true,
             quantity: Math.max(0, Math.floor(Number(v.stock ?? 0))),
             weight: Number(v.weight_g) > 0 ? Number(v.weight_g) / 1000 : Number(p.gross_weight_kg ?? 0.2) || 0.2,
@@ -683,6 +727,7 @@ Deno.serve(async (req) => {
           method: 'POST',
           body: JSON.stringify({
             name: p.name,
+            brand_id: brandId,
             active: p.active !== false,
             simple: skusPayload.length <= 1,
             description: p.description || p.short_description || '',
@@ -757,3 +802,4 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
 });
+
