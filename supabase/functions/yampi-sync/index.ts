@@ -662,34 +662,13 @@ Deno.serve(async (req) => {
         }
 
         if (opts.media && imgs.length > 0) {
-          let afterImgs: any[] = [];
           try {
             const checkProd = await yampi(c, `catalog/products/${extProdId}?include=images&skipCache=true`);
-            afterImgs = checkProd?.data?.images?.data ?? [];
-          } catch { /* segue */ }
-
-          if (afterImgs.length === 0) {
-            for (let idx = 0; idx < imgs.length; idx++) {
-              const cleanUrl = imgs[idx];
-              try {
-                await yampi(c, 'catalog/images', {
-                  method: 'POST',
-                  body: JSON.stringify({
-                    product_id: Number(p.external_id),
-                    url: cleanUrl,
-                    image_url: cleanUrl,
-                    main: idx === 0,
-                    order: idx + 1,
-                  }),
-                });
-              } catch (imgErr) {
-                const msg = imgErr instanceof Error ? imgErr.message : String(imgErr);
-                if (!summary.first_error) {
-                  summary.first_error = `Imagem (${cleanUrl.slice(0, 45)}...): ${msg}`;
-                }
-              }
+            const afterImgs: any[] = checkProd?.data?.images?.data ?? [];
+            if (afterImgs.length === 0 && !summary.first_error) {
+              summary.first_error = 'Produto atualizado na Yampi, mas a API v2 não anexou imagens via PUT catalog/products/{id}.';
             }
-          }
+          } catch { /* segue */ }
         }
 
         for (const v of pVars) {
@@ -834,27 +813,6 @@ Deno.serve(async (req) => {
         });
 
         const remoteProd = created?.data;
-        if (remoteProd?.id && imgs.length > 0 && !(remoteProd.images?.data?.length > 0)) {
-          for (let idx = 0; idx < imgs.length; idx++) {
-            try {
-              await yampi(c, 'catalog/images', {
-                method: 'POST',
-                body: JSON.stringify({
-                  product_id: Number(remoteProd.id),
-                  url: imgs[idx],
-                  image_url: imgs[idx],
-                  main: idx === 0,
-                  order: idx + 1,
-                }),
-              });
-            } catch (imgErr) {
-              const msg = imgErr instanceof Error ? imgErr.message : String(imgErr);
-              if (!summary.first_error) {
-                summary.first_error = `Imagem pós-criação: ${msg}`;
-              }
-            }
-          }
-        }
         if (remoteProd?.id) {
           await admin
             .from('products')
@@ -897,6 +855,12 @@ Deno.serve(async (req) => {
 
   return summary;
 }
+        if (body.action === 'probe_product') {
+      const extId = encodeURIComponent(String(body.external_id || ''));
+      if (!extId) return json({ error: 'Informe external_id.' }, 400);
+      const data = await yampi(c, `catalog/products/${extId}?include=skus,images&skipCache=true`);
+      return json(data);
+    }
     if (body.action === 'push_products') {
       const r = await pushProductsToYampi(c, c.store_id, {
         productIds: Array.isArray(body.product_ids) ? body.product_ids.map(String) : undefined,
@@ -920,6 +884,7 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
 });
+
 
 
 
