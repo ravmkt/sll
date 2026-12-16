@@ -249,18 +249,19 @@ export async function detectarArquivos(
     try {
       if (type === 'contatos') {
         // Split streaming: acumula so as linhas de saida (strings)
-        const headC = 'nome,cpf_cnpj,email,telefone,cep,endereco,numero,complemento,bairro,cidade,uf';
+        const headC = 'codigo,nome,cpf_cnpj,email,telefone,cep,endereco,numero,complemento,bairro,cidade,uf';
         const headF = 'nome,razao social,cnpj cpf,inscricao estadual,contato,email,telefone,cep,endereco,numero,bairro,cidade,uf';
         const rowsC: string[] = [];
         const rowsF: string[] = [];
         let header: string[] | null = null;
         let colTipo = -1;
-        let iNome = -1, iRazao = -1, iDoc = -1, iIE = -1, iContato = -1, iEmail = -1, iFone = -1, iCep = -1, iEnd = -1, iNum = -1, iComp = -1, iBairro = -1, iCid = -1, iUf = -1;
+        let iId = -1, iNome = -1, iRazao = -1, iDoc = -1, iIE = -1, iContato = -1, iEmail = -1, iFone = -1, iCep = -1, iEnd = -1, iNum = -1, iComp = -1, iBairro = -1, iCid = -1, iUf = -1;
 
         await streamCsvRows(f, (fields) => {
           if (!header) {
             header = fields;
             colTipo = idxDe(header, ['tipo', 'tipo contato', 'tipo de contato']);
+            iId = idxDe(header, ['id', 'codigo', 'id contato']);
             iNome = idxDe(header, ['nome', 'nome fantasia']);
             iRazao = idxDe(header, ['razao social', 'nome legal']);
             iDoc = idxDe(header, ['cnpj cpf', 'cpf cnpj', 'cnpj', 'cpf', 'documento']);
@@ -285,10 +286,10 @@ export async function detectarArquivos(
           let ehF = t.includes('fornec') || t.includes('ambos');
           if (!t) { ehC = true; }
           if (colTipo < 0) {
-            rowsC.push([nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
+            rowsC.push([g(fields, iId), nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
             return;
           }
-          if (ehC) rowsC.push([nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
+          if (ehC) rowsC.push([g(fields, iId), nome, doc, g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iComp), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
           if (ehF) rowsF.push([nome, g(fields, iRazao) || nome, doc, g(fields, iIE), g(fields, iContato), g(fields, iEmail), g(fields, iFone), g(fields, iCep), g(fields, iEnd), g(fields, iNum), g(fields, iBairro), g(fields, iCid), g(fields, iUf)].map(csvEsc).join(','));
         });
 
@@ -747,3 +748,4 @@ function validarResumoLoteProdutos(resumo: {
     throw new Error(`Resultado suspeito na importação de produtos: ` + JSON.stringify(resumo));
   }
 }
+

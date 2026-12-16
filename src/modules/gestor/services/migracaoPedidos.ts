@@ -15,21 +15,25 @@ const norm = (s: unknown) =>
   String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 const ALIASES: Record<string, string[]> = {
-  number: ['numero pedido', 'numero', 'pedido', 'n pedido', 'numero da venda', 'numero da nota'],
-  order_date: ['data pedido', 'data', 'data venda', 'data de venda', 'data de compra'],
-  customer_name: ['cliente', 'nome cliente', 'nome do cliente', 'contato'],
-  customer_doc: ['cpf cnpj', 'cpf/cnpj', 'cnpj', 'cpf', 'documento'],
-  item_sku: ['sku', 'codigo', 'codigo item', 'codigo produto', 'sku item'],
-  item_name: ['produto', 'descricao', 'item', 'nome produto', 'produto item'],
+  number: ['numero pedido', 'numero do pedido', 'numero', 'pedido', 'n pedido', 'numero da venda', 'numero da nota'],
+  order_date: ['data pedido', 'data do pedido', 'data', 'data venda', 'data da venda', 'data de venda', 'data de compra', 'data emissao'],
+  customer_name: [
+    'cliente', 'nome cliente', 'nome do cliente', 'contato', 'nome contato', 'nome do contato',
+    'cliente fornecedor', 'destinatario', 'nome destinatario', 'comprador', 'razao social',
+  ],
+  customer_ext_id: ['id contato', 'id do contato', 'codigo contato', 'codigo do contato', 'id cliente'],
+  customer_doc: ['cpf cnpj', 'cpf/cnpj', 'cnpj cpf', 'cnpj', 'cpf', 'documento', 'cpf cnpj cliente', 'cpf cnpj destinatario'],
+  item_sku: ['sku', 'codigo', 'codigo item', 'codigo produto', 'codigo do produto', 'sku item'],
+  item_name: ['produto', 'descricao', 'descricao do produto', 'item', 'nome produto', 'produto item'],
   item_qty: ['quantidade', 'qtde', 'qtd', 'qtd item', 'quantidade item'],
   item_price: ['valor unit', 'valor unitario', 'preco unitario', 'preco item'],
   item_total: ['valor total item', 'total item'],
-  order_total: ['total pedido', 'valor total', 'total venda', 'total'],
-  shipping: ['frete', 'valor frete'],
-  discount: ['desconto', 'valor desconto'],
+  order_total: ['total pedido', 'total do pedido', 'valor total', 'total venda', 'total da venda', 'total'],
+  shipping: ['frete', 'valor frete', 'valor do frete'],
+  discount: ['desconto', 'valor desconto', 'valor do desconto'],
   status: ['situacao', 'status', 'status pedido'],
   payment_method: ['forma pagamento', 'forma de pagamento', 'pagamento'],
-  tracking: ['rastreamento', 'codigo rastreamento'],
+  tracking: ['rastreamento', 'codigo rastreamento', 'codigo de rastreamento'],
   city: ['cidade', 'municipio'],
   state: ['uf', 'estado'],
   zip: ['cep'],
@@ -98,6 +102,7 @@ export interface ParsedPedidoGroup {
   status: string;
   orderDate: string | null;
   customerName: string;
+  customerExtId: string;
   customerDoc: string;
   items: ParsedPedidoItem[];
   orderTotal: number | null;
@@ -124,14 +129,16 @@ export function readPedidosCsv(text: string, plataforma: 'bling' | 'tiny' | 'gen
     }
   }
   if (!cols.number) throw new Error('Não encontrei a coluna "Número do Pedido" no arquivo. Confira o cabeçalho do CSV.');
+  if (!cols.customer_name && !cols.customer_ext_id) {
+    console.info('[migracaoPedidos] Coluna de cliente não detectada. Cabeçalhos do CSV:', colunas.join(' | '));
+  }
 
   const s = (l: LinhaMigracao_, k: string) => (cols[k] ? String(l[cols[k]] ?? '').trim() : '');
   const groups = new Map<string, ParsedPedidoGroup>();
 
-  linhas.forEach((l, i) => {
+  linhas.forEach((l) => {
     const numRaw = s(l, 'number').replace(/\D/g, '');
     if (!numRaw) return;
-    const lineRef = `Linha ${i + 2} · Pedido ${numRaw}`;
     let g = groups.get(numRaw);
     if (!g) {
       const total = toNumber(s(l, 'order_total'));
@@ -141,6 +148,7 @@ export function readPedidosCsv(text: string, plataforma: 'bling' | 'tiny' | 'gen
         status: mapStatus(s(l, 'status')),
         orderDate: parseDateTime(s(l, 'order_date')),
         customerName: s(l, 'customer_name'),
+        customerExtId: s(l, 'customer_ext_id'),
         customerDoc: s(l, 'customer_doc').replace(/\D/g, ''),
         items: [],
         orderTotal: total,
@@ -153,7 +161,12 @@ export function readPedidosCsv(text: string, plataforma: 'bling' | 'tiny' | 'gen
         zip: s(l, 'zip').replace(/\D/g, ''),
       };
       groups.set(numRaw, g);
+    } else {
+      if (!g.customerName && s(l, 'customer_name')) g.customerName = s(l, 'customer_name');
+      if (!g.customerExtId && s(l, 'customer_ext_id')) g.customerExtId = s(l, 'customer_ext_id');
+      if (!g.customerDoc && s(l, 'customer_doc')) g.customerDoc = s(l, 'customer_doc').replace(/\D/g, '');
     }
+
     const sku = s(l, 'item_sku');
     const name = s(l, 'item_name');
     if (sku || name) {
@@ -163,7 +176,6 @@ export function readPedidosCsv(text: string, plataforma: 'bling' | 'tiny' | 'gen
       if (unit == null && total != null && qty > 0) unit = total / qty;
       g.items.push({ sku, name: name || sku, qty: Math.max(1, Math.round(qty)), unit_price: unit, total });
     } else if (g.items.length === 0 && !cols.item_sku && !cols.item_name) {
-      // CSV sem colunas de item: um item generico por pedido
       g.items.push({ sku: '', name: `Pedido ${numRaw}`, qty: 1, unit_price: g.orderTotal, total: g.orderTotal });
     }
   });
@@ -175,7 +187,7 @@ export function readPedidosCsv(text: string, plataforma: 'bling' | 'tiny' | 'gen
 
 type LinhaMigracao_ = { [coluna: string]: string };
 
-/** Importa pedidos e itens. Nao duplica (external_id plataforma-numero) e nao gera movimento de estoque. */
+/** Importa pedidos e itens. Nao duplica (external_id plataforma-numero), mas preenche cliente faltante em pedidos existentes. */
 export async function importPedidos(
   storeId: string,
   plataforma: 'bling' | 'tiny' | 'generica',
@@ -184,66 +196,95 @@ export async function importPedidos(
 ): Promise<PedidoImportResult> {
   const res: PedidoImportResult = { created: 0, skipped: 0, items_created: 0, errors: [] };
 
-  const existing: string[] = [];
+  const existingByExt = new Map<string, { id: string; customer_id: string | null }>();
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb
       .from('orders')
-      .select('external_id')
+      .select('id, external_id, customer_id')
       .eq('store_id', storeId)
       .not('external_id', 'is', null)
       .range(from, from + 999);
     if (error) throw new Error(error.message);
-    existing.push(...((data || []).map((r: any) => r.external_id as string)));
+    for (const r of data || []) {
+      existingByExt.set(String(r.external_id), { id: String(r.id), customer_id: r.customer_id ?? null });
+    }
     if (!data || data.length < 1000) break;
   }
-  const existingSet = new Set(existing);
 
-  const { data: variants } = await sb
-    .from('product_variants')
-    .select('id, product_id, sku')
-    .eq('store_id', storeId);
   const variantBySku = new Map<string, { id: string; product_id: string | null }>();
-  for (const v of variants || []) if (v.sku) variantBySku.set(String(v.sku), { id: v.id, product_id: v.product_id });
+  for (let from = 0; ; from += 1000) {
+    const { data: variants } = await sb
+      .from('product_variants')
+      .select('id, product_id, sku')
+      .eq('store_id', storeId)
+      .range(from, from + 999);
+    for (const v of variants || []) if (v.sku) variantBySku.set(String(v.sku), { id: v.id, product_id: v.product_id });
+    if (!variants || variants.length < 1000) break;
+  }
 
-  const { data: customers } = await sb
-    .from('customers')
-    .select('id, document, name')
-    .eq('store_id', storeId);
   const custByDoc = new Map<string, string>();
   const custByName = new Map<string, string>();
-  for (const c of customers || []) {
-    const d = String(c.document || '').replace(/\D/g, '');
-    if (d) custByDoc.set(d, c.id);
-    custByName.set(norm(c.name), c.id);
+  const custByExt = new Map<string, string>();
+  for (let from = 0; ; from += 1000) {
+    const { data: customers } = await sb
+      .from('customers')
+      .select('id, document, name, external_id')
+      .eq('store_id', storeId)
+      .range(from, from + 999);
+    for (const c of customers || []) {
+      const d = String(c.document || '').replace(/\D/g, '');
+      if (d) custByDoc.set(d, c.id);
+      if (c.name) custByName.set(norm(c.name), c.id);
+      if (c.external_id) custByExt.set(String(c.external_id).trim(), c.id);
+    }
+    if (!customers || customers.length < 1000) break;
   }
+
+  const resolveCustomerId = async (g: ParsedPedidoGroup): Promise<string | null> => {
+    if (g.customerDoc && custByDoc.has(g.customerDoc)) return custByDoc.get(g.customerDoc)!;
+    if (g.customerExtId && custByExt.has(g.customerExtId)) return custByExt.get(g.customerExtId)!;
+    if (g.customerName && custByName.has(norm(g.customerName))) return custByName.get(norm(g.customerName))!;
+    if (g.customerName) {
+      const { data: nc, error: ncErr } = await sb
+        .from('customers')
+        .insert({
+          store_id: storeId,
+          name: g.customerName,
+          document: g.customerDoc || null,
+          external_id: g.customerExtId || null,
+          source_platform: plataforma,
+        })
+        .select('id')
+        .single();
+      if (!ncErr && nc) {
+        if (g.customerDoc) custByDoc.set(g.customerDoc, nc.id);
+        if (g.customerExtId) custByExt.set(g.customerExtId, nc.id);
+        custByName.set(norm(g.customerName), nc.id);
+        return nc.id;
+      }
+    }
+    return null;
+  };
 
   let done = 0;
   onProgress(0, groups.length);
   for (const g of groups) {
     try {
-      if (existingSet.has(g.externalId)) {
+      const exOrder = existingByExt.get(g.externalId);
+      if (exOrder) {
+        if (!exOrder.customer_id) {
+          const cid = await resolveCustomerId(g);
+          if (cid) {
+            await sb.from('orders').update({ customer_id: cid }).eq('id', exOrder.id).eq('store_id', storeId);
+          }
+        }
         res.skipped++;
         done++;
         onProgress(done, groups.length);
         continue;
       }
 
-      let customerId: string | null = null;
-      if (g.customerDoc && custByDoc.has(g.customerDoc)) customerId = custByDoc.get(g.customerDoc)!;
-      else if (g.customerName && custByName.has(norm(g.customerName))) customerId = custByName.get(norm(g.customerName))!;
-      else if (g.customerName) {
-        const { data: nc, error: ncErr } = await sb
-          .from('customers')
-          .insert({ store_id: storeId, name: g.customerName, document: g.customerDoc || null, source_platform: plataforma })
-          .select('id')
-          .single();
-        if (!ncErr && nc) {
-          customerId = nc.id;
-          if (g.customerDoc) custByDoc.set(g.customerDoc, nc.id);
-          custByName.set(norm(g.customerName), nc.id);
-        }
-      }
-
+      const customerId = await resolveCustomerId(g);
       const itemsSum = g.items.reduce((acc, it) => acc + (it.total ?? (it.unit_price ?? 0) * it.qty), 0);
       const total = g.orderTotal ?? itemsSum;
       const shipping = g.shipping ?? 0;
@@ -274,6 +315,7 @@ export async function importPedidos(
           tracking_url: g.tracking.startsWith('http') ? g.tracking : null,
           internal_note: g.tracking && !g.tracking.startsWith('http') ? `Rastreamento: ${g.tracking}` : null,
           source_module: 'migracao',
+          created_at: g.orderDate || undefined,
           paid_at: paidLike ? g.orderDate : null,
           shipped_at: ['shipped', 'delivered'].includes(g.status) ? g.orderDate : null,
           delivered_at: g.status === 'delivered' ? g.orderDate : null,
