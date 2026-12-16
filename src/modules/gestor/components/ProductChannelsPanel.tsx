@@ -12,7 +12,7 @@ import ChannelFavicon, { normChannel } from './ChannelFavicon';
 type Props = { storeId: string; productId: string; onChanged?: () => void };
 
 export default function ProductChannelsPanel({ storeId, productId, onChanged }: Props) {
-  const [linked, setLinked] = useState>(new Map());
+  const [linked, setLinked] = useState(() => new Map<ChannelKey, boolean>());
   const [active, setActive] = useState<ChannelKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<ChannelKey | null>(null);
@@ -22,13 +22,13 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
     try {
       const [links, act] = await Promise.all([listChannelLinks(storeId), listActiveChannels(storeId)]);
       const m = new Map<ChannelKey, boolean>();
-      for (const l of links) {
+      for (const l of (Array.isArray(links) ? links : [])) {
         if (l.product_id !== productId) continue;
         const k = normChannel(l.channel);
         if (k) m.set(k, l.published);
       }
       setLinked(m);
-      setActive(act);
+      setActive(Array.isArray(act) ? act : []);
     } catch (e) {
       showError((e as Error).message);
     } finally {
