@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, Info, Loader2, Pencil, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -124,8 +125,14 @@ export default function EstoqueTab({ storeId, product: p, onChange }: Props) {
       <div className="flex items-start gap-2 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3 text-xs text-sky-800 dark:border-sky-900/40 dark:bg-sky-950/30 dark:text-sky-200">
         <Info size={14} className="mt-0.5 shrink-0" />
         <p>
-          O saldo não é editado aqui. Entradas, saídas, ajustes e transferências entre depósitos são feitos no <strong>Livro de estoque</strong>,
-          que guarda o histórico. Em produtos com variação, o saldo é por variação.
+          O saldo não é editado aqui. Entradas, saídas, ajustes e transferências entre depósitos são feitos na{' '}
+          <Link
+            to="/dashboard/modules/gestor/produtos?aba=estoque"
+            className="font-bold text-[color:var(--sll-b-brand)] underline hover:text-[color:var(--sll-b-brand-hover)]"
+          >
+            página de estoque
+          </Link>
+          , que guarda o histórico. Em produtos com variação, o saldo é por variação.
         </p>
       </div>
     </div>
