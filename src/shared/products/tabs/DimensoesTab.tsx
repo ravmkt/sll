@@ -18,10 +18,10 @@ export default function DimensionsTab({ product: p, onChange }: Props) {
         <h3 className="text-sm font-bold text-slate-800 dark:text-white">Peso</h3>
         <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Peso líquido (kg)" hint="Peso do produto sem embalagem.">
-            <NumInput value={p.net_weight_kg} step="0.001" onChange={(v) => onChange({ net_weight_kg: v })} />
+            <NumInput value={p.net_weight_kg} step="0.001" placeholder="Ex.: 0,250" onChange={(v) => onChange({ net_weight_kg: v })} />
           </Field>
           <Field label="Peso bruto (kg)" hint="Peso com embalagem. Usado no cálculo de frete.">
-            <NumInput value={p.gross_weight_kg} step="0.001" onChange={(v) => onChange({ gross_weight_kg: v })} />
+            <NumInput value={p.gross_weight_kg} step="0.001" placeholder="Ex.: 0,320" onChange={(v) => onChange({ gross_weight_kg: v })} />
           </Field>
         </div>
         {weightError && <p className="mt-2 text-xs font-semibold text-rose-500">O peso líquido não pode ser maior que o bruto.</p>}
@@ -31,13 +31,13 @@ export default function DimensionsTab({ product: p, onChange }: Props) {
         <h3 className="text-sm font-bold text-slate-800 dark:text-white">Dimensões da embalagem</h3>
         <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Largura (cm)">
-            <NumInput value={p.width_cm} step="0.01" onChange={(v) => onChange({ width_cm: v })} />
+            <NumInput value={p.width_cm} step="0.01" placeholder="Ex.: 22" onChange={(v) => onChange({ width_cm: v })} />
           </Field>
           <Field label="Altura (cm)">
-            <NumInput value={p.height_cm} step="0.01" onChange={(v) => onChange({ height_cm: v })} />
+            <NumInput value={p.height_cm} step="0.01" placeholder="Ex.: 5" onChange={(v) => onChange({ height_cm: v })} />
           </Field>
           <Field label="Profundidade (cm)">
-            <NumInput value={p.depth_cm} step="0.01" onChange={(v) => onChange({ depth_cm: v })} />
+            <NumInput value={p.depth_cm} step="0.01" placeholder="Ex.: 30" onChange={(v) => onChange({ depth_cm: v })} />
           </Field>
         </div>
         {volume != null && (
@@ -49,3 +49,4 @@ export default function DimensionsTab({ product: p, onChange }: Props) {
     </div>
   );
 }
+
