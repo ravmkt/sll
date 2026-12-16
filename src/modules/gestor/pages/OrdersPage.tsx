@@ -116,17 +116,26 @@ function OriginCell({ r }: { r: Row }) {
   );
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+const ORDER_PAGE_SIZES = [10, 20, 50, 100];
 
 function OrderRefCell({ r }: { r: Row }) {
-  const ext = String(r.external_id ?? '').trim();
-  const ch = String(r.channel ?? '').toLowerCase();
-  const isPdv = ch === 'pdv' || ch.startsWith('pdv-');
-  const showRef = !!ext && !isPdv && !UUID_RE.test(ext) && ext !== String(r.number ?? '');
   return (
-    <div className="flex flex-col items-center leading-tight">
-      <span className="font-bold text-slate-800 dark:text-white">#{pick(r, 'number', 'external_id')}</span>
-      {showRef && <span className="text-[11px] text-[color:var(--sll-b-tx-400)]" title="Numero do pedido no canal de origem">Canal: #{ext}</span>}
+    <span className="font-bold whitespace-nowrap text-[color:var(--sll-p-text)]">
+      #{pick(r, 'number', 'external_id')}
+    </span>
+  );
+}
+
+function DateStackCell({ value }: { value: string | null | undefined }) {
+  if (!value) return <span className="text-[color:var(--sll-b-tx-400)]">-</span>;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return <span className="text-[color:var(--sll-b-tx-400)]">-</span>;
+  const dateStr = d.toLocaleDateString('pt-BR');
+  const timeStr = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  return (
+    <div className="flex flex-col items-center leading-tight whitespace-nowrap">
+      <span className="text-xs font-semibold text-[color:var(--sll-p-text)]">{dateStr}</span>
+      <span className="text-[11px] text-[color:var(--sll-b-tx-400)]">{timeStr}</span>
     </div>
   );
 }
@@ -175,6 +184,7 @@ export default function OrdersPage() {
   const [channel, setChannel] = useState('');
   const [period, setPeriod] = useState<PeriodValue>(PERIOD_ALL);
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZE);
   const [channels, setChannels] = useState<string[]>([]);
   const [detail, setDetail] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -211,7 +221,7 @@ export default function OrdersPage() {
     if (!storeId) { setLoading(false); return; }
     setLoading(true);
     try {
-      const r = await listOrders(storeId, { search: query, payment: '', fulfillment, channel, page, from: range.from, to: range.to });
+      const r = await listOrders(storeId, { search: query, payment: '', fulfillment, channel, page, pageSize, from: range.from, to: range.to });
       setRows(r.rows);
       setTotal(r.total);
     } catch (e) {
@@ -220,7 +230,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId, query, fulfillment, channel, page, range.from, range.to]);
+  }, [storeId, query, fulfillment, channel, page, pageSize, range.from, range.to]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
 
@@ -261,7 +271,7 @@ export default function OrdersPage() {
   const nextNf = () =>
     setNfQueue((q) => (q && q.index + 1 < q.items.length ? { ...q, index: q.index + 1 } : null));
 
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
 
   const pageIds = rows.map((r) => r.id as string);
   const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
@@ -355,10 +365,10 @@ export default function OrdersPage() {
         </label>
       ),
     },
-    { key: 'num', header: H('Pedido'), align: 'center', render: (r) => <OrderRefCell r={r} /> },
-    { key: 'data', header: H('Data'), align: 'center', render: (r) => <span className="text-slate-500">{fmtDate(pick(r, 'created_at', 'ordered_at'))}</span> },
+    { key: 'num', header: H('Pedido'), align: 'center', className: 'w-20', render: (r) => <OrderRefCell r={r} /> },
+    { key: 'data', header: H('Data'), align: 'center', className: 'w-24', render: (r) => <DateStackCell value={pick(r, 'created_at', 'ordered_at')} /> },
     { key: 'cli', header: H('Nome'), align: 'left', className: 'min-w-[11rem]', render: (r) => <span className="block truncate text-sm font-semibold text-[color:var(--sll-p-text)]" title={customerName(r, r.customer)}>{customerName(r, r.customer)}</span> },
-    { key: 'canal', header: H('Canal'), align: 'center', className: 'w-24', render: (r) => <ChannelCell value={r.channel} /> },
+    { key: 'canal', header: H('Canal'), align: 'center', className: 'w-16', render: (r) => <ChannelCell value={r.channel} /> },
     { key: 'origem', header: H('Origem'), align: 'center', className: 'w-28', render: (r) => <OriginCell r={r} /> },
     {
       key: 'status', header: H('Status'), align: 'center',
@@ -505,10 +515,29 @@ export default function OrdersPage() {
         onRowClick={(r) => setDetail(r.id)}
         loading={loading}
         empty="Nenhum pedido encontrado."
-        minWidth="76rem"
+        minWidth="64rem"
       />
 
-      <SllPager page={page} pages={pages} total={total} noun="pedido(s)" onPage={setPage} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <label className="flex items-center gap-2 text-xs font-medium text-[color:var(--sll-b-tx-400)]">
+          Linhas por página
+          <div className="w-24">
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setPage(0);
+              }}
+              className={sllFieldCls + ' cursor-pointer'}
+            >
+              {ORDER_PAGE_SIZES.map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </div>
+        </label>
+        <SllPager page={page} pages={pages} total={total} noun="pedido(s)" onPage={setPage} />
+      </div>
 
       {storeId && <OrderDetailDialog storeId={storeId} orderId={detail} onClose={() => setDetail(null)} onChanged={() => void reload()} />}
 
@@ -606,3 +635,4 @@ export default function OrdersPage() {
     </div>
   );
 }
+

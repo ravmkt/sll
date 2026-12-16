@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 const sb: any = supabase;
 
 export type Row = Record<string, any>;
-export const PAGE_SIZE = 25;
+export const PAGE_SIZE = 20;
 
 export interface OrderFilters {
   search: string;
@@ -11,6 +11,7 @@ export interface OrderFilters {
   fulfillment: string;
   channel: string;
   page: number;
+  pageSize?: number;
   from?: string | null;
   to?: string | null;
 }
@@ -128,6 +129,7 @@ export function fulfillmentOf(o: Row): string {
 }
 
 export async function listOrders(storeId: string, f: OrderFilters): Promise<{ total: number; rows: Row[] }> {
+  const size = f.pageSize ?? PAGE_SIZE;
   const { data, error } = await sb.rpc('gestor_orders_list', {
     p_store: storeId,
     p_search: f.search.trim() || null,
@@ -136,8 +138,8 @@ export async function listOrders(storeId: string, f: OrderFilters): Promise<{ to
     p_channel: f.channel || null,
     p_from: f.from || null,
     p_to: f.to || null,
-    p_limit: PAGE_SIZE,
-    p_offset: f.page * PAGE_SIZE,
+    p_limit: size,
+    p_offset: f.page * size,
   });
   if (error) throw new Error(error.message);
   return data as { total: number; rows: Row[] };
