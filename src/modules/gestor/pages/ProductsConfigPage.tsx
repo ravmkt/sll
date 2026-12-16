@@ -6,8 +6,8 @@ import {
 import type { ElementType } from 'react';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
-import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { inputCls } from '@/components/products/Modal';
+import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -50,7 +50,7 @@ export default function ProductsConfigPage() {
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Modal de Variações Pré-criadas
+  // Modal de Variações
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -134,7 +134,7 @@ export default function ProductsConfigPage() {
         values: mergedValues,
         active: true,
       });
-      showSuccess(editingId ? 'Variação pré-criada atualizada!' : 'Variação pré-criada salva!');
+      showSuccess(editingId ? 'Variação atualizada!' : 'Variação salva!');
       setModalOpen(false);
       await load();
     } catch (e) {
@@ -150,7 +150,7 @@ export default function ProductsConfigPage() {
     setDeletingId(preset.id);
     try {
       await deleteVariationPreset(storeId, preset.id);
-      showSuccess('Variação pré-criada excluída.');
+      showSuccess('Variação excluída.');
       await load();
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao excluir.');
@@ -200,7 +200,7 @@ export default function ProductsConfigPage() {
 
   const tabs: { key: ConfigTab; label: string; icon: ElementType; count: number | null }[] = [
     { key: 'categorias', label: 'Categorias', icon: Tag, count: catCount },
-    { key: 'variacoes', label: 'Variações pré-criadas', icon: Layers, count: presets.length },
+    { key: 'variacoes', label: 'Variações', icon: Layers, count: presets.length },
     { key: 'depositos', label: 'Depósitos', icon: WarehouseIcon, count: warehouses.length },
   ];
 
@@ -246,15 +246,15 @@ export default function ProductsConfigPage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <SllPageHeader
         className="mb-0"
-        title="Configurações de Produtos"
+        title="Produtos"
         subtitle="Organize categorias, grades de variações pré-criadas e depósitos físicos do seu catálogo."
         actions={headerAction()}
       />
 
-      {/* Abas de navegação */}
+      {/* Abas principais */}
       <div className="flex flex-wrap gap-2">
         {tabs.map((t) => {
           const Icon = t.icon;
@@ -292,19 +292,7 @@ export default function ProductsConfigPage() {
 
       {/* ==================== ABA 1: CATEGORIAS ==================== */}
       {tab === 'categorias' && (
-        <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-5 shadow-sm">
-          <div className="flex items-center gap-3 border-b border-[color:var(--sll-b-bd-200)] pb-4">
-            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
-              <Tag size={20} />
-            </span>
-            <div>
-              <h2 className="text-base font-extrabold text-[color:var(--sll-p-text)]">Categorias do Catálogo</h2>
-              <p className="text-xs text-[color:var(--sll-b-tx-400)]">
-                Gerencie a árvore de categorias, vincule categorias dos canais de venda, regras fiscais e tags de clientes.
-              </p>
-            </div>
-          </div>
-
+        <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-5 shadow-sm">
           <CategoriesPanel
             canEdit={canEdit}
             embedded
@@ -315,7 +303,7 @@ export default function ProductsConfigPage() {
         </section>
       )}
 
-      {/* ==================== ABA 2: VARIAÇÕES PRÉ-CRIADAS ==================== */}
+      {/* ==================== ABA 2: VARIAÇÕES ==================== */}
       {tab === 'variacoes' && (
         <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--sll-b-bd-200)] pb-4">
@@ -324,7 +312,7 @@ export default function ProductsConfigPage() {
                 <Layers size={20} />
               </span>
               <div>
-                <h2 className="text-base font-extrabold text-[color:var(--sll-p-text)]">Variações Pré-criadas</h2>
+                <h2 className="text-base font-extrabold text-[color:var(--sll-p-text)]">Grades de Variações</h2>
                 <p className="text-xs text-[color:var(--sll-b-tx-400)]">
                   Grades reutilizáveis para aplicar em 1 clique ao cadastrar ou editar produtos com variação.
                 </p>
@@ -335,7 +323,7 @@ export default function ProductsConfigPage() {
           {presets.length === 0 ? (
             <div className="space-y-4 rounded-2xl border border-dashed border-[color:var(--sll-b-bd-200)] p-8 text-center">
               <p className="text-sm font-semibold text-[color:var(--sll-p-text)]">
-                Nenhuma variação pré-criada cadastrada ainda.
+                Nenhuma variação cadastrada ainda.
               </p>
               <p className="text-xs text-[color:var(--sll-b-tx-400)]">
                 Crie uma grade personalizada ou comece com um dos modelos prontos abaixo:
@@ -526,13 +514,13 @@ export default function ProductsConfigPage() {
         </section>
       )}
 
-      {/* Modal: Nova / Editar Variação Pré-criada */}
+      {/* Modal: Nova / Editar Variação */}
       <SllModal
         open={modalOpen}
         onOpenChange={(o) => {
           if (!o && !saving) setModalOpen(false);
         }}
-        title={editingId ? 'Editar variação pré-criada' : 'Nova variação pré-criada'}
+        title={editingId ? 'Editar variação' : 'Nova variação'}
         footer={
           <>
             <button type="button" onClick={() => setModalOpen(false)} disabled={saving} className={sllBtnGhost}>
@@ -659,4 +647,3 @@ export default function ProductsConfigPage() {
     </div>
   );
 }
-
