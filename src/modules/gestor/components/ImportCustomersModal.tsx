@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { showError } from '@/utils/toast';
 import {
   IMPORT_MAX_MB, IMPORT_MAX_ROWS, PLATFORM, downloadCustomersTemplate, downloadImportErrors,
-  importCustomersRows, importPlatformHistory, probePlatform, readCustomerSheet,
+  importCustomersRows, importPlatformCustomers, probePlatform, readCustomerSheet,
 } from '../services/clientes-import';
 import type { ImportError } from '../services/clientes-import';
 
@@ -53,20 +53,34 @@ export default function ImportCustomersModal({ storeId, onClose, onDone }: Props
     stopRef.current = false;
     setMode('platform');
     setStage('running');
-    setProgress({ pct: 0, label: 'Iniciando a importação...' });
-    const r = await importPlatformHistory(
+    setProgress({ pct: 0, label: 'Iniciando a importação de clientes...' });
+    const r = await importPlatformCustomers(
       storeId,
-      (p) => setProgress({ pct: p.total ? Math.round((p.page / p.total) * 100) : 0, label: `Página ${p.page} de ${p.total} · ${p.ok} pedido(s) gravado(s)` }),
+      (p) =>
+        setProgress({
+          pct: p.total ? Math.round((p.page / p.total) * 100) : 0,
+          label: `Página ${p.page} de ${p.total} · ${p.created} novo(s), ${p.existing} já cadastrado(s)`,
+        }),
       () => stopRef.current,
     );
-    const lines = [`${r.newCustomers} cliente(s) novo(s) cadastrado(s).`, `${r.processed} pedido(s) lido(s) na ${PLATFORM.label}.`];
-    if (r.no_items) lines.push(`${r.no_items} pedido(s) vieram sem itens.`);
-    const unk = Object.entries(r.unknown);
-    if (unk.length) lines.push(`Status novos da plataforma: ${unk.map(([k, v]) => `${k} (${v})`).join(', ')}.`);
+    const lines = [
+      `${r.created} cliente(s) novo(s) cadastrado(s).`,
+      `${r.existing} cliente(s) já cadastrado(s) (identificados pelo CPF/CNPJ ou e-mail).`,
+      `${r.processed} cadastro(s) lido(s) na ${PLATFORM.label}.`,
+    ];
+    if (r.updated) lines.push(`${r.updated} cadastro(s) existente(s) tiveram campos vazios completados.`);
+
     setResult({
-      ok: r.ok, okLabel: 'pedido(s) importado(s)', fail: r.failed, lines, errors: r.errors,
-      warn: r.fatal ? `A importação parou: ${r.fatal} O que já entrou foi mantido; rode de novo para continuar.`
-        : r.stopped ? 'Importação interrompida por você. Rode de novo para continuar: o que já entrou não é duplicado.' : undefined,
+      ok: r.created + r.updated,
+      okLabel: 'cliente(s) importado(s) / atualizado(s)',
+      fail: r.failed,
+      lines,
+      errors: r.errors,
+      warn: r.fatal
+        ? `A importação parou: ${r.fatal} O que já entrou foi mantido; rode de novo para continuar.`
+        : r.stopped
+          ? 'Importação interrompida por você. Rode de novo para continuar: clientes já cadastrados não são duplicados.'
+          : undefined,
       warnTone: r.fatal ? 'rose' : 'amber',
     });
     setShowErrors(false);
@@ -123,7 +137,7 @@ export default function ImportCustomersModal({ storeId, onClose, onDone }: Props
     footer = tab === 'platform' ? (
       <>
         <button type="button" onClick={onClose} className={sllBtnGhost}>Cancelar</button>
-        <button type="button" disabled={probe.state !== 'ok'} onClick={() => setStage('confirm')} className={sllBtnPrimary}>Importar histórico</button>
+        <button type="button" disabled={probe.state !== 'ok'} onClick={() => setStage('confirm')} className={sllBtnPrimary}>Importar clientes</button>
       </>
     ) : (
       <button type="button" onClick={onClose} className={sllBtnGhost}>Cancelar</button>
@@ -149,19 +163,19 @@ export default function ImportCustomersModal({ storeId, onClose, onDone }: Props
                   <p className="mt-2 text-sm text-slate-500">
                     {probe.customers != null
                       ? `${probe.customers.toLocaleString('pt-BR')} cliente(s) encontrado(s) na plataforma.`
-                      : `${(probe.orders ?? 0).toLocaleString('pt-BR')} pedido(s) encontrado(s) na plataforma.`}
+                      : 'Base de clientes pronta para sincronização.'}
                   </p>
                 </div>
               )}
               {probe.state === 'none' && (
-                <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">Nenhuma plataforma conectada. Conecte o seu e-commerce em Integrações para importar o histórico.</p>
+                <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">Nenhuma plataforma conectada. Conecte o seu e-commerce em Integrações para importar os clientes.</p>
               )}
               {probe.state === 'error' && (
                 <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">Não foi possível falar com a plataforma: {probe.msg}</p>
               )}
               <ul className="space-y-1 text-[12px] text-slate-500">
-                <li>Importa o histórico de <strong>pedidos</strong>, <strong>clientes</strong> e <strong>itens comprados</strong>.</li>
-                <li>Pedidos já importados não são duplicados e dados já preenchidos não são alterados.</li>
+                <li>Importa <strong>apenas os clientes</strong> e seus dados cadastrais (<strong>não importa pedidos</strong>).</li>
+                <li>Usa o <strong>CPF/CNPJ</strong> para evitar cadastros duplicados, mantendo o histórico que o cliente já possui na loja e preenchendo apenas campos vazios.</li>
                 <li>O aceite de marketing dos clientes não é alterado.</li>
               </ul>
             </>
@@ -184,8 +198,8 @@ export default function ImportCustomersModal({ storeId, onClose, onDone }: Props
               <ul className="space-y-1 text-[12px] text-slate-500">
                 <li>Formatos: <strong>.xlsx</strong>, <strong>.xls</strong> ou <strong>.csv</strong> (um arquivo por vez).</li>
                 <li>Tamanho máximo: <strong>{IMPORT_MAX_MB} MB</strong> e até <strong>{IMPORT_MAX_ROWS.toLocaleString('pt-BR')} linhas</strong>.</li>
-                <li>Obrigatório: <strong>Nome</strong> e <strong>E-mail</strong> ou <strong>Documento</strong>.</li>
-                <li>Quem já existe não é duplicado: só campos vazios são preenchidos. O aceite de marketing não é alterado.</li>
+                <li>Obrigatório: <strong>Nome</strong> e <strong>CPF/CNPJ</strong> ou <strong>E-mail</strong>.</li>
+                <li>Clientes com o mesmo <strong>CPF/CNPJ</strong> não são duplicados: só campos vazios são preenchidos. O aceite de marketing não é alterado.</li>
               </ul>
               <div className="border-t border-slate-100 pt-4 dark:border-slate-800">
                 <button type="button" disabled={tplBusy} onClick={() => void template()} className={sllBtnGhost}>
@@ -200,7 +214,7 @@ export default function ImportCustomersModal({ storeId, onClose, onDone }: Props
       </div>
     );
   } else if (stage === 'confirm') {
-    title = `Importar histórico da ${PLATFORM.label}?`;
+    title = `Importar clientes da ${PLATFORM.label}?`;
     footer = (
       <>
         <button type="button" onClick={() => setStage('pick')} className={sllBtnGhost}>Voltar</button>
@@ -209,13 +223,13 @@ export default function ImportCustomersModal({ storeId, onClose, onDone }: Props
     );
     body = (
       <div className="space-y-3 py-2 text-sm text-slate-600 dark:text-slate-300">
-        <p>Vamos trazer todo o histórico de <strong>pedidos</strong> e <strong>clientes</strong> da {PLATFORM.label}, com os itens comprados.</p>
-        <p>Pode levar alguns minutos. Você acompanha o andamento aqui e pode interromper quando quiser.</p>
-        <p>Pedidos já importados não são duplicados.</p>
+        <p>Vamos importar <strong>apenas a base de clientes</strong> e seus dados cadastrais da {PLATFORM.label} (<strong>pedidos não serão importados</strong>).</p>
+        <p>O sistema verifica o <strong>CPF/CNPJ</strong> de cada cliente para não criar cadastros duplicados e preserva todo o histórico já existente no Gestor.</p>
+        <p>Você acompanha o andamento aqui e pode interromper quando quiser.</p>
       </div>
     );
   } else if (stage === 'running') {
-    title = mode === 'platform' ? `Importando da ${PLATFORM.label}...` : 'Importando planilha...';
+    title = mode === 'platform' ? `Importando clientes da ${PLATFORM.label}...` : 'Importando planilha...';
     footer = mode === 'platform' ? (
       <button type="button" onClick={() => { stopRef.current = true; setProgress((p) => ({ ...p, label: p.label + ' · finalizando o lote atual...' })); }} className={sllBtnGhost}>Parar importação</button>
     ) : undefined;

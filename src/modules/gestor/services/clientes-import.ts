@@ -24,6 +24,13 @@ export type FileImportResult = { created: number; updated: number; unchanged: nu
 const norm = (s: unknown) =>
   String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+const normDoc = (v: unknown): string => {
+  const d = String(v ?? '').replace(/\D/g, '');
+  if (d.length >= 9 && d.length <= 11) return d.padStart(11, '0');
+  if (d.length >= 12 && d.length <= 14) return d.padStart(14, '0');
+  return '';
+};
+
 const ALIASES: Record<string, string[]> = {
   name: ['nome', 'nome completo', 'cliente', 'name'],
   email: ['e mail', 'email'],
@@ -82,16 +89,13 @@ export async function readCustomerSheet(file: File): Promise<Parsed> {
 
     const name = s('name');
     const email = s('email').toLowerCase();
-    let doc = s('document').replace(/\D/g, '');
+    const rawDoc = s('document').replace(/\D/g, '');
+    const doc = normDoc(rawDoc);
     const ref = `Linha ${line}${name ? ' · ' + name : email ? ' · ' + email : ''}`;
     const fail = (msg: string) => out.errors.push({ ref, msg });
 
-    if (doc) {
-      if (doc.length >= 9 && doc.length <= 11) doc = doc.padStart(11, '0');
-      else if (doc.length >= 12 && doc.length <= 14) doc = doc.padStart(14, '0');
-      else return fail('Documento inválido. CPF tem 11 dígitos e CNPJ tem 14.');
-    }
-    if (!email && !doc) return fail('Informe o e-mail ou o documento do cliente.');
+    if (rawDoc && !doc) return fail('Documento inválido. CPF tem 11 dígitos e CNPJ tem 14.');
+    if (!email && !doc) return fail('Informe o CPF/CNPJ ou o e-mail do cliente.');
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail('E-mail inválido.');
     const birth = toBirth(s('birth_date'));
     if (birth === 'invalid') return fail('Nascimento inválido. Use dd/mm/aaaa.');
@@ -113,7 +117,7 @@ export async function readCustomerSheet(file: File): Promise<Parsed> {
 }
 
 const friendly = (e: any) =>
-  e?.code === '23505' ? 'E-mail ou documento já pertence a outro cliente.' : String(e?.message || 'Erro ao gravar.');
+  e?.code === '23505' ? 'CPF/CNPJ ou e-mail já pertence a outro cliente.' : String(e?.message || 'Erro ao gravar.');
 
 const FILL: (keyof F)[] = ['email', 'phone', 'document', 'birth_date', 'zip', 'street', 'number', 'complement', 'district', 'city', 'state', 'notes'];
 
@@ -134,46 +138,71 @@ export async function importCustomersRows(
   const byDoc = new Map<string, Record<string, any>>();
   const byEmail = new Map<string, Record<string, any>>();
   for (const c of existing) {
-    const d = String(c.document || '').replace(/\D/g, '');
+    const d = normDoc(c.document);
     if (d) byDoc.set(d, c);
     if (c.email) byEmail.set(String(c.email).toLowerCase(), c);
   }
 
-  const seen = new Set<string>();
+  const seenDocs = new Set<string>();
+  const seenEmails = new Set<string>();
   const creates: { ref: string; payload: Record<string, any> }[] = [];
   const updates: { ref: string; id: string; patch: Record<string, any> }[] = [];
 
   for (const row of parsed.rows) {
     const { f } = row;
-    const kd = f.document ? 'd:' + f.document : '';
-    const ke = f.email ? 'e:' + f.email : '';
-    if ((kd && seen.has(kd)) || (ke && seen.has(ke))) {
-      res.errors.push({ ref: row.ref, msg: 'Documento ou e-mail repetido na planilha. Só a primeira linha é considerada.' });
+    if (f.document && seenDocs.has(f.document)) {
+      res.errors.push({ ref: row.ref, msg: 'CPF/CNPJ repetido na planilha. Só a primeira linha é considerada.' });
       continue;
     }
-    if (kd) seen.add(kd);
-    if (ke) seen.add(ke);
+    if (!f.document && f.email && seenEmails.has(f.email)) {
+      res.errors.push({ ref: row.ref, msg: 'E-mail repetido na planilha. Só a primeira linha é considerada.' });
+      continue;
+    }
+    if (f.document) seenDocs.add(f.document);
+    if (f.email) seenEmails.add(f.email);
 
-    const ex = (f.document && byDoc.get(f.document)) || (f.email && byEmail.get(f.email)) || null;
+    // 1) Prioridade: CPF/CNPJ
+    let ex = (f.document && byDoc.get(f.document)) || null;
+    // 2) Fallback por e-mail apenas se não houver CPF/CNPJ na linha ou se o cliente existente estiver sem documento
+    if (!ex && f.email) {
+      const emailHit = byEmail.get(f.email) || null;
+      if (emailHit && (!f.document || !normDoc(emailHit.document))) {
+        ex = emailHit;
+      }
+    }
+
     if (ex) {
       const patch: Record<string, any> = {};
-      for (const k of FILL) if (!String(ex[k] ?? '').trim() && f[k]) patch[k] = f[k];
+      for (const k of FILL) {
+        if (k === 'document') {
+          if (!normDoc(ex.document) && f.document) patch.document = f.document;
+        } else if (k === 'email') {
+          if (!String(ex.email ?? '').trim() && f.email && !byEmail.has(f.email)) patch.email = f.email;
+        } else if (!String(ex[k] ?? '').trim() && f[k]) {
+          patch[k] = f[k];
+        }
+      }
       const cur: string[] = Array.isArray(ex.tags) ? ex.tags : [];
       const merged = Array.from(new Set([...cur, ...f.tags]));
       if (merged.length > cur.length) patch.tags = merged;
       if (Object.keys(patch).length === 0) res.unchanged++;
-      else updates.push({ ref: row.ref, id: ex.id, patch: { ...patch, updated_at: new Date().toISOString() } });
+      else {
+        updates.push({ ref: row.ref, id: ex.id, patch: { ...patch, updated_at: new Date().toISOString() } });
+        if (patch.document) byDoc.set(patch.document, ex);
+        if (patch.email) byEmail.set(patch.email, ex);
+      }
     } else {
       if (!f.name) { res.errors.push({ ref: row.ref, msg: 'Cliente novo precisa de nome.' }); continue; }
-      creates.push({
-        ref: row.ref,
-        payload: {
-          store_id: storeId, name: f.name, email: f.email || null, phone: f.phone || null, document: f.document || null,
-          birth_date: f.birth_date || null, zip: f.zip || null, street: f.street || null, number: f.number || null,
-          complement: f.complement || null, district: f.district || null, city: f.city || null, state: f.state || null,
-          tags: f.tags, notes: f.notes || null, source_platform: 'planilha',
-        },
-      });
+      const emailToInsert = f.email && !byEmail.has(f.email) ? f.email : null;
+      const payload = {
+        store_id: storeId, name: f.name, email: emailToInsert, phone: f.phone || null, document: f.document || null,
+        birth_date: f.birth_date || null, zip: f.zip || null, street: f.street || null, number: f.number || null,
+        complement: f.complement || null, district: f.district || null, city: f.city || null, state: f.state || null,
+        tags: f.tags, notes: f.notes || null, source_platform: 'planilha',
+      };
+      creates.push({ ref: row.ref, payload });
+      if (f.document) byDoc.set(f.document, payload);
+      if (emailToInsert) byEmail.set(emailToInsert, payload);
     }
   }
 
@@ -217,8 +246,8 @@ export async function downloadCustomersTemplate() {
   const help = XLSX.utils.aoa_to_sheet([
     ['Como preencher'],
     ['1. Preencha a aba "Clientes", uma linha por cliente. Não renomeie as colunas.'],
-    ['2. Obrigatório: Nome e, pelo menos, E-mail ou Documento (CPF 11 dígitos, CNPJ 14).'],
-    ['3. Cliente que já existe (mesmo documento ou e-mail) não é duplicado: só campos vazios são preenchidos e as tags são somadas.'],
+    ['2. Obrigatório: Nome e, pelo menos, CPF/CNPJ (Documento) ou E-mail.'],
+    ['3. Cliente que já existe (mesmo CPF/CNPJ) não é duplicado: só campos vazios são preenchidos e as tags são somadas.'],
     ['4. Nascimento no formato dd/mm/aaaa. UF com 2 letras (ex.: PR). Tags separadas por vírgula.'],
     ['5. Esta importação não altera o aceite de marketing nem de WhatsApp dos clientes.'],
     ['6. Exemplo de linha: Maria Silva | maria@email.com | 41999990000 | 12345678909 | 25/12/1990 | 80000000 | Rua A | 10 | Ap 2 | Centro | Curitiba | PR | vip, atacado | Cliente antiga'],
@@ -261,61 +290,66 @@ export async function probePlatform(storeId: string): Promise<{ orders: number; 
   };
 }
 
-async function countCustomers(storeId: string): Promise<number> {
-  const { count } = await sb.from('customers').select('id', { count: 'exact', head: true }).eq('store_id', storeId);
-  return Number(count || 0);
-}
-
-export type PlatformResult = {
-  processed: number; ok: number; failed: number; no_items: number; newCustomers: number;
-  unknown: Record<string, number>; errors: ImportError[]; stopped: boolean; fatal: string | null;
+export type PlatformCustomersResult = {
+  processed: number;
+  created: number;
+  updated: number;
+  existing: number;
+  failed: number;
+  errors: ImportError[];
+  stopped: boolean;
+  fatal: string | null;
 };
 
-export async function importPlatformHistory(
+/** Importa apenas a base de clientes da plataforma, deduplicando por CPF/CNPJ (sem importar pedidos). */
+export async function importPlatformCustomers(
   storeId: string,
-  onProgress: (p: { page: number; total: number; ok: number }) => void,
+  onProgress: (p: { page: number; total: number; created: number; existing: number }) => void,
   shouldStop: () => boolean,
-): Promise<PlatformResult> {
-  const r: PlatformResult = { processed: 0, ok: 0, failed: 0, no_items: 0, newCustomers: 0, unknown: {}, errors: [], stopped: false, fatal: null };
-  let before = 0;
-  try { before = await countCustomers(storeId); } catch { /* segue */ }
-  let page = 1;
+): Promise<PlatformCustomersResult> {
+  const r: PlatformCustomersResult = {
+    processed: 0,
+    created: 0,
+    updated: 0,
+    existing: 0,
+    failed: 0,
+    errors: [],
+    stopped: false,
+    fatal: null,
+  };
+  let cp = 1;
+  const skipped: SkippedCustomer[] = [];
   try {
-    for (let guard = 0; guard < 400; guard++) {
-      const d = await invoke({ action: 'import', store_id: storeId, from_page: page, pages: 3 });
-      r.processed += d.processed; r.ok += d.ok; r.failed += d.failed; r.no_items += d.no_items;
+    for (let guard = 0; guard < 150; guard++) {
+      const d = await invoke({ action: 'import_customers', store_id: storeId, from_page: cp, pages: 3 });
+      r.processed += Number(d.processed || 0);
+      r.created += Number(d.created || 0);
+      r.updated += Number(d.updated || 0);
+      r.existing += Number(d.existing || 0);
+      r.failed += Number(d.failed || 0);
+      skipped.push(...((d.skipped || []) as SkippedCustomer[]));
       for (const m of (d.errors || []) as string[]) {
         const i = m.indexOf(': ');
-        r.errors.push(i > 0 ? { ref: `Pedido ${m.slice(0, i)}`, msg: m.slice(i + 2) } : { ref: 'Pedido', msg: m });
+        r.errors.push(i > 0 ? { ref: `Cliente ${m.slice(0, i)}`, msg: m.slice(i + 2) } : { ref: 'Cliente', msg: m });
       }
-      for (const [k, v] of Object.entries(d.unknown_status || {})) r.unknown[k] = (r.unknown[k] || 0) + Number(v);
-      onProgress({ page: Math.min(d.next_page - 1, d.total_pages), total: d.total_pages, ok: r.ok });
-      if (d.done) break;
-      if (shouldStop()) { r.stopped = true; break; }
-      page = d.next_page;
+      onProgress({
+        page: Math.min(Number(d.next_page || 1) - 1, Number(d.total_pages || 1)),
+        total: Number(d.total_pages || 1),
+        created: r.created,
+        existing: r.existing,
+      });
+      if (d.done) {
+        reportCustomerImport(r.created, r.existing, skipped);
+        break;
+      }
+      if (shouldStop()) {
+        r.stopped = true;
+        break;
+      }
+      cp = Number(d.next_page || cp + 1);
     }
-      if (!r.stopped) {
-        let cp = 1;
-        let created = 0, existing = 0;
-        const skipped: SkippedCustomer[] = [];
-        for (let guard = 0; guard < 50; guard++) {
-          const d = await invoke({ action: 'import_customers', store_id: storeId, from_page: cp, pages: 2 });
-          created += d.created || 0;
-          existing += d.existing || 0;
-          skipped.push(...((d.skipped || []) as SkippedCustomer[]));
-          r.failed += d.failed;
-          for (const m of (d.errors || []) as string[]) {
-            const i = m.indexOf(': ');
-            r.errors.push(i > 0 ? { ref: `Cliente ${m.slice(0, i)}`, msg: m.slice(i + 2) } : { ref: 'Cliente', msg: m });
-          }
-          if (d.done) { reportCustomerImport(created, existing, skipped); break; }
-          if (shouldStop()) { r.stopped = true; break; }
-          cp = d.next_page;
-        }
-      }
   } catch (e) {
     r.fatal = (e as Error).message;
   }
-  try { r.newCustomers = Math.max(0, (await countCustomers(storeId)) - before); } catch { /* segue */ }
   return r;
 }

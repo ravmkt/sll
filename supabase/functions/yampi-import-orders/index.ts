@@ -51,6 +51,13 @@ const shape = (v: any): unknown => {
   return v === null ? 'null' : typeof v;
 };
 
+const normDoc = (v: unknown): string => {
+  const d = String(v ?? '').replace(/\D/g, '');
+  if (d.length >= 9 && d.length <= 11) return d.padStart(11, '0');
+  if (d.length >= 12 && d.length <= 14) return d.padStart(14, '0');
+  return '';
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -89,63 +96,149 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'import_customers') {
-      const span = Math.min(5, Math.max(1, Number(pages) || 2));
+      const span = Math.min(5, Math.max(1, Number(pages) || 3));
       const first = Math.max(1, Number(from_page) || 1);
       let next = first;
       let totalPages = first + span;
-      const res = { processed: 0, created: 0, existing: 0, failed: 0, errors: [] as string[], skipped: [] as any[] };
-      const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+      const res = {
+        processed: 0,
+        created: 0,
+        updated: 0,
+        existing: 0,
+        failed: 0,
+        errors: [] as string[],
+        skipped: [] as any[],
+      };
+
       const phoneOf = (v: any): string => {
         if (v == null) return '';
         if (typeof v === 'object') return String(v.data?.full_number ?? v.full_number ?? v.formated_number ?? v.number ?? '');
         return String(v);
       };
+
+      // Carrega índice da base atual normalizando CPF/CNPJ (apenas dígitos) e e-mail
+      const existingRows: Record<string, any>[] = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await admin
+          .from('customers')
+          .select('id,name,email,phone,document,birth_date')
+          .eq('store_id', store_id)
+          .order('id')
+          .range(from, from + 999);
+        if (error) throw new Error(error.message);
+        existingRows.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+
+      const byDoc = new Map<string, Record<string, any>>();
+      const byEmail = new Map<string, Record<string, any>>();
+      for (const row of existingRows) {
+        const d = normDoc(row.document);
+        if (d) byDoc.set(d, row);
+        const e = String(row.email ?? '').trim().toLowerCase();
+        if (e) byEmail.set(e, row);
+      }
+
       while (next < first + span && next <= totalPages) {
         const j = await yampi(c, `customers?limit=100&page=${next}`);
         totalPages = Number(j.meta?.pagination?.total_pages || 1);
         for (const cu of (j.data || []) as any[]) {
           res.processed++;
           const email = String(cu.email ?? '').trim().toLowerCase();
-          let doc = digits(cu.cpf ?? cu.cnpj ?? cu.document ?? cu.generic_document ?? '');
-          if (doc.length >= 9 && doc.length <= 11) doc = doc.padStart(11, '0');
-          else if (doc.length >= 12 && doc.length <= 14) doc = doc.padStart(14, '0');
-          else doc = '';
+          const doc = normDoc(cu.cpf ?? cu.cnpj ?? cu.document ?? cu.generic_document ?? '');
           const name = String(cu.name ?? [cu.first_name, cu.last_name].filter(Boolean).join(' ') ?? '').trim() || email;
           const ref = name || String(cu.id ?? '?');
-          if (!email && !doc) { res.failed++; if (res.errors.length < 20) res.errors.push(`${ref}: sem e-mail e sem documento`); continue; }
-          if (!name) { res.failed++; if (res.errors.length < 20) res.errors.push(`${ref}: sem nome`); continue; }
-
-          let exists = false;
-          if (doc) {
-            const { data } = await admin.from('customers').select('id').eq('store_id', store_id).eq('document', doc).limit(1);
-            exists = !!data?.length;
+          if (!email && !doc) {
+            res.failed++;
+            if (res.errors.length < 20) res.errors.push(`${ref}: sem CPF/CNPJ e sem e-mail`);
+            continue;
           }
-          if (!exists && email) {
-            const { data } = await admin.from('customers').select('id').eq('store_id', store_id).eq('email', email).limit(1);
-            exists = !!data?.length;
-          }
-          if (exists) {
-            res.existing++;
-            const parts = [doc ? `document.eq.${doc}` : '', email ? `email.eq.${email}` : ''].filter(Boolean);
-            const { data: hit } = await admin.from('customers').select('id,name,email,document').eq('store_id', store_id).or(parts.join(',')).limit(1);
-            const g = hit?.[0];
-            res.skipped.push({ y_id: cu.id ?? null, name, email: email || null, doc: doc || null, g_id: g?.id ?? null, g_name: g?.name ?? null, g_email: g?.email ?? null, g_doc: g?.document ?? null });
+          if (!name) {
+            res.failed++;
+            if (res.errors.length < 20) res.errors.push(`${ref}: sem nome`);
             continue;
           }
 
+          const phone = phoneOf(cu.phone) || phoneOf(cu.mobile) || '';
           const birthRaw = String(cu.birthday ?? cu.birth_date ?? '');
-          const birth = /^\d{4}-\d{2}-\d{2}/.test(birthRaw) ? birthRaw.slice(0, 10) : null;
-          const { error } = await admin.from('customers').insert({
-            store_id, name, email: email || null, phone: phoneOf(cu.phone) || phoneOf(cu.mobile) || null,
-            document: doc || null, birth_date: birth, source_platform: 'yampi',
-          });
-          if (error) { res.failed++; if (res.errors.length < 20) res.errors.push(`${ref}: ${error.message}`); }
-          else res.created++;
+          const birth = /^\d{4}-\d{2}-\d{2}/.test(birthRaw) ? birthRaw.slice(0, 10) : '';
+
+          // 1) Prioridade máxima: CPF/CNPJ
+          let hit = doc ? byDoc.get(doc) ?? null : null;
+          // 2) Fallback por e-mail apenas quando o cliente importado não tem CPF/CNPJ ou o cadastro existente não tem documento
+          if (!hit && email) {
+            const emailHit = byEmail.get(email) ?? null;
+            if (emailHit && (!doc || !normDoc(emailHit.document))) {
+              hit = emailHit;
+            }
+          }
+
+          if (hit) {
+            res.existing++;
+            const patch: Record<string, any> = {};
+            if (!normDoc(hit.document) && doc) patch.document = doc;
+            if (!String(hit.email ?? '').trim() && email && !byEmail.has(email)) patch.email = email;
+            if (!String(hit.phone ?? '').trim() && phone) patch.phone = phone;
+            if (!String(hit.birth_date ?? '').trim() && birth) patch.birth_date = birth;
+
+            if (Object.keys(patch).length > 0) {
+              const { error: upErr } = await admin
+                .from('customers')
+                .update({ ...patch, updated_at: new Date().toISOString() })
+                .eq('id', hit.id);
+              if (!upErr) {
+                res.updated++;
+                Object.assign(hit, patch);
+                if (patch.document) byDoc.set(patch.document, hit);
+                if (patch.email) byEmail.set(patch.email, hit);
+              }
+            }
+
+            res.skipped.push({
+              y_id: cu.id ?? null,
+              name,
+              email: email || null,
+              doc: doc || null,
+              g_id: hit.id ?? null,
+              g_name: hit.name ?? null,
+              g_email: hit.email ?? null,
+              g_doc: hit.document ?? null,
+            });
+            continue;
+          }
+
+          // Evita colisão de índice único (store_id, email) caso outro CPF/CNPJ já use o mesmo e-mail
+          const emailToInsert = email && !byEmail.has(email) ? email : null;
+          const { data: inserted, error } = await admin
+            .from('customers')
+            .insert({
+              store_id,
+              name,
+              email: emailToInsert,
+              phone: phone || null,
+              document: doc || null,
+              birth_date: birth || null,
+              source_platform: 'yampi',
+            })
+            .select('id,name,email,phone,document,birth_date')
+            .single();
+
+          if (error) {
+            res.failed++;
+            if (res.errors.length < 20) res.errors.push(`${ref}: ${error.message}`);
+          } else {
+            res.created++;
+            if (inserted) {
+              if (doc) byDoc.set(doc, inserted);
+              if (emailToInsert) byEmail.set(emailToInsert, inserted);
+            }
+          }
         }
         next++;
       }
       return json({ ...res, next_page: next, total_pages: totalPages, done: next > totalPages });
     }
+
     if (action === 'import') {
       const span = Math.min(5, Math.max(1, Number(pages) || 3));
       const first = Math.max(1, Number(from_page) || 1);
@@ -166,10 +259,10 @@ Deno.serve(async (req) => {
             if (!Array.isArray(items) || items.length === 0) res.no_items++;
             const alias = String(o.status?.data?.alias ?? o.status?.alias ?? '');
             if (alias && !KNOWN.has(alias)) res.unknown_status[alias] = (res.unknown_status[alias] || 0) + 1;
-                if (['paid', 'handling_products', 'shipped', 'delivered'].includes(alias)) {
-                  const tx = o.transactions?.data ?? o.transactions;
-                  if (!Array.isArray(tx) || tx.length === 0) res.no_payment++;
-                }
+            if (['paid', 'handling_products', 'shipped', 'delivered'].includes(alias)) {
+              const tx = o.transactions?.data ?? o.transactions;
+              if (!Array.isArray(tx) || tx.length === 0) res.no_payment++;
+            }
             const { data, error } = await admin.rpc('gestor_ingest_yampi_order', {
               p_payload: { event: 'order.imported', merchant: { alias: c.alias }, resource: o },
             });
