@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileText, Loader2, Printer, RefreshCw, RotateCcw, Trash2, Store as StoreIcon } from 'lucide-react';
+import { FileText, Loader2, Printer, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllPeriodFilter, PERIOD_ALL, periodRange } from '@/components/sll/SllPeriodFilter';
@@ -20,7 +20,7 @@ import { NotaDetailModal, NotaRegisterModal, StatusBadge } from '../components/N
 import type { NfOrderPrefill } from '../components/NotasModals';
 import { NF_STATUS_LABEL, activeNotasByOrder, fmtNumber } from '../services/notas';
 import type { NfNota } from '../services/notas';
-import ChannelFavicon, { normChannel } from '../components/ChannelFavicon';
+import ChannelFavicon, { resolveChannelKey } from '../components/ChannelFavicon';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import { useSellerOnly } from '@/hooks/useSellerOnly';
 import {
@@ -38,22 +38,33 @@ const actDone =
 
 function ChannelCell({ value }: { value: string | null }) {
   const raw = String(value || '').trim();
+  if (!raw) return <span className="text-slate-300">-</span>;
   const x = raw.toLowerCase();
-  const key = normChannel(x) ?? (x.startsWith('yampi') ? 'yampi' : null);
-  if (key) return <span className="inline-flex"><ChannelFavicon channel={key} size={20} /></span>;
-  if (x === 'pdv' || x.startsWith('pdv-') || x.startsWith('pdv ')) {
+  const key = resolveChannelKey(x);
+  if (key === 'pdv') {
     const suffix = x === 'pdv' ? '' : raw.replace(/^pdv[-_\s]*/i, '').trim();
     return (
-      <span
-        title={suffix ? `PDV ${suffix}` : 'PDV (loja física)'}
-        className="inline-flex items-center gap-1 rounded bg-[color:var(--sll-b-brand-soft)] px-1.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]"
-      >
-        <StoreIcon size={13} />
-        {suffix && <span>{suffix}</span>}
+      <span className="inline-flex items-center justify-center">
+        <ChannelFavicon
+          channel="pdv"
+          labelOverride={suffix ? `PDV · ${suffix}` : 'PDV (Loja física)'}
+          size={20}
+        />
       </span>
     );
   }
-  return <span className="text-slate-400">{raw || '-'}</span>;
+  if (key) {
+    return (
+      <span className="inline-flex items-center justify-center">
+        <ChannelFavicon channel={key} size={20} />
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center justify-center">
+      <ChannelFavicon channel={raw} labelOverride={raw} size={20} />
+    </span>
+  );
 }
 
 const ORIGIN_META: Record<string, { label: string; cls: string }> = {
@@ -346,7 +357,7 @@ export default function OrdersPage() {
     },
     { key: 'num', header: H('Pedido'), align: 'center', render: (r) => <OrderRefCell r={r} /> },
     { key: 'data', header: H('Data'), align: 'center', render: (r) => <span className="text-slate-500">{fmtDate(pick(r, 'created_at', 'ordered_at'))}</span> },
-    { key: 'cli', header: H('Cliente'), align: 'left', render: (r) => <span className="text-sm font-semibold text-slate-800 dark:text-white">{customerName(r, r.customer)}</span> },
+    { key: 'cli', header: H('Nome'), align: 'left', className: 'min-w-[11rem]', render: (r) => <span className="block truncate text-sm font-semibold text-[color:var(--sll-p-text)]" title={customerName(r, r.customer)}>{customerName(r, r.customer)}</span> },
     { key: 'canal', header: H('Canal'), align: 'center', className: 'w-24', render: (r) => <ChannelCell value={r.channel} /> },
     { key: 'origem', header: H('Origem'), align: 'center', className: 'w-28', render: (r) => <OriginCell r={r} /> },
     {
