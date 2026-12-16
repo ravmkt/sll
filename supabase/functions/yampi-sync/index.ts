@@ -801,12 +801,7 @@ Deno.serve(async (req) => {
             skus: skusPayload,
             ...(imgs.length > 0
               ? {
-                  images: imgs.map((url: string, idx: number) => ({
-                    url,
-                    image_url: url,
-                    main: idx === 0,
-                    order: idx + 1,
-                  })),
+                  images: imgs.map((url: string) => ({ url })),
                 }
               : {}),
           }),
@@ -884,6 +879,7 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
 });
+
 
 
 
