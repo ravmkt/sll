@@ -132,7 +132,7 @@ export function fulfillmentOf(o: Row): string {
 
 export async function listOrders(storeId: string, f: OrderFilters): Promise<{ total: number; rows: Row[] }> {
   const size = f.pageSize ?? PAGE_SIZE;
-  const { data, error } = await sb.rpc('gestor_orders_list', {
+  const baseParams = {
     p_store: storeId,
     p_search: f.search.trim() || null,
     p_payment: f.payment || null,
@@ -142,10 +142,24 @@ export async function listOrders(storeId: string, f: OrderFilters): Promise<{ to
     p_to: f.to || null,
     p_limit: size,
     p_offset: f.page * size,
+  };
+
+  const { data, error } = await sb.rpc('gestor_orders_list', {
+    ...baseParams,
     p_sort: f.sort || 'data',
     p_dir: f.dir || 'desc',
   });
-  if (error) throw new Error(error.message);
+
+  if (error) {
+    const msg = String(error.message || '');
+    if (error.code === 'PGRST202' || msg.includes('p_sort') || msg.includes('Could not find the function')) {
+      const retry = await sb.rpc('gestor_orders_list', baseParams);
+      if (retry.error) throw new Error(retry.error.message);
+      return retry.data as { total: number; rows: Row[] };
+    }
+    throw new Error(msg);
+  }
+
   return data as { total: number; rows: Row[] };
 }
 
@@ -212,4 +226,5 @@ export async function reopenOrder(id: string, reason: string): Promise<ReopenRes
     message: typeof d.message === 'string' ? d.message : null,
   };
 }
+
 

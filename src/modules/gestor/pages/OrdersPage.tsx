@@ -227,7 +227,7 @@ export default function OrdersPage() {
       setTotal(r.total);
     } catch (e) {
       console.error('[Gestor]', e);
-      showError('Erro ao carregar pedidos.');
+      showError(e instanceof Error && e.message ? `Erro ao carregar pedidos: ${e.message}` : 'Erro ao carregar pedidos.');
     } finally {
       setLoading(false);
     }
@@ -695,6 +695,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
