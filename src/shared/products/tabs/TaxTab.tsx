@@ -168,7 +168,7 @@ export default function TaxTab({ product, onChange }: Props) {
                 <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 <Input
                   value={query}
-                  placeholder="Ex.: jaleco, camisa, calça, mochila, vela, óculos..."
+                  placeholder="Ex.: camisa, tênis, perfume, capinha, caneca, ração, suplemento, ferramenta..."
                   className="pl-9 pr-8"
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -201,7 +201,7 @@ export default function TaxTab({ product, onChange }: Props) {
 
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-semibold text-slate-400">Sugestões rápidas:</span>
-              {['Jaleco / Vestuário', 'Camisas / Blusas', 'Mochilas / Bolsas', 'Óculos', 'Velas', 'Artesanato / Objetos', 'Cosméticos'].map((label) => (
+              {['Vestuário / Moda', 'Calçados', 'Cosméticos / Beleza', 'Eletrônicos / Celular', 'Casa / Decoração', 'Pet Shop', 'Suplementos / Alimentos', 'Ferramentas / Auto'].map((label) => (
                 <button
                   key={label}
                   type="button"
@@ -343,4 +343,5 @@ export default function TaxTab({ product, onChange }: Props) {
     </div>
   );
 }
+
 
