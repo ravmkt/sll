@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Layers, Loader2, Pencil, Plus, Save, Trash2, Warehouse as WarehouseIcon, X } from 'lucide-react';
+import { Check, Layers, Loader2, Pencil, Plus, Save, Tag, Trash2, Warehouse as WarehouseIcon, X } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { showError, showSuccess } from '@/utils/toast';
 import { listWarehouses, saveWarehouse, type Warehouse } from '@/shared/products/lookups';
+import CategoriesPanel from '../components/CategoriesPanel';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   deleteVariationPreset,
@@ -188,7 +189,7 @@ export default function ProductsConfigPage() {
     <div className="space-y-6">
       <SllPageHeader
         title="Configurações de Produtos"
-        subtitle="Gerencie grades de variações pré-criadas e os depósitos físicos onde o estoque é armazenado."
+        subtitle="Gerencie categorias do catálogo, grades de variações pré-criadas e os depósitos físicos onde o estoque é armazenado."
         actions={
           canEdit ? (
             <button type="button" onClick={() => openNew()} className={sllBtnPrimary}>
@@ -198,7 +199,26 @@ export default function ProductsConfigPage() {
         }
       />
 
-      {/* ==================== SEÇÃO 1: VARIAÇÕES PRÉ-CRIADAS ==================== */}
+      {/* ==================== SEÇÃO 1: CATEGORIAS ==================== */}
+      <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
+          <div className="flex items-center gap-3">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
+              <Tag size={20} />
+            </span>
+            <div>
+              <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Categorias de Produtos</h2>
+              <p className="text-xs text-slate-500">
+                Organize o catálogo, vincule categorias dos canais de venda, regras fiscais e tags de clientes.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <CategoriesPanel canEdit={canEdit} embedded />
+      </section>
+
+      {/* ==================== SEÇÃO 2: VARIAÇÕES PRÉ-CRIADAS ==================== */}
       <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="flex items-center gap-3">
@@ -289,7 +309,7 @@ export default function ProductsConfigPage() {
         )}
       </section>
 
-      {/* ==================== SEÇÃO 2: DEPÓSITOS DE ESTOQUE ==================== */}
+      {/* ==================== SEÇÃO 3: DEPÓSITOS DE ESTOQUE ==================== */}
       <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="flex items-center gap-3">

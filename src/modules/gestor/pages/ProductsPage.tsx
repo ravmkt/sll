@@ -1,19 +1,17 @@
 import { useSearchParams } from 'react-router-dom';
-import { Boxes, Package, Tag } from 'lucide-react';
+import { Boxes, Package } from 'lucide-react';
 import type { ElementType } from 'react';
 import ProductsCatalog from '@/components/products/ProductsCatalog';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { cn } from '@/lib/utils';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import StockPage from './StockPage';
-import CategoriesPanel from '../components/CategoriesPanel';
 
-type Aba = 'produtos' | 'estoque' | 'categorias';
+type Aba = 'produtos' | 'estoque';
 
 const HEAD: Record<Aba, { icon: ElementType; title: string; subtitle: string }> = {
   produtos: { icon: Package, title: 'Produtos', subtitle: 'Cadastro central de produtos e variações, compartilhado com os módulos do SLL.' },
   estoque: { icon: Boxes, title: 'Estoque', subtitle: 'Saldos por variação, canais e depósitos. Cada alteração entra no histórico.' },
-  categorias: { icon: Tag, title: 'Categorias', subtitle: 'Organize o catálogo e vincule as categorias dos canais de venda.' },
 };
 
 export default function ProductsPage() {
@@ -23,7 +21,6 @@ export default function ProductsPage() {
   const tabs: { key: Aba; label: string; icon: ElementType; show: boolean }[] = [
     { key: 'produtos', label: 'Produtos', icon: Package, show: true },
     { key: 'estoque', label: 'Estoque', icon: Boxes, show: can('estoque', 'ver') },
-    { key: 'categorias', label: 'Categorias', icon: Tag, show: can('produtos', 'ver') },
   ];
   const visible = tabs.filter((t) => t.show);
   const asked = params.get('aba') as Aba | null;
@@ -54,7 +51,6 @@ export default function ProductsPage() {
             </button>
           );
         })}
-
       </div>
 
       <div className="[&_h1]:hidden [&_h1+p]:hidden">
@@ -71,7 +67,6 @@ export default function ProductsPage() {
           />
         )}
         {aba === 'estoque' && <StockPage />}
-        {aba === 'categorias' && <CategoriesPanel canEdit={can('produtos', 'editar')} />}
       </div>
     </div>
   );
