@@ -520,7 +520,7 @@ Deno.serve(async (req) => {
 ) {
   let q = admin
     .from('products')
-    .select('id,external_id,name,sku,brand,description,short_description,price,cost_price,sale_price,active,image_url,images,gross_weight_kg,width_cm,height_cm,depth_cm,source_platform')
+    .select('id,external_id,name,sku,description,short_description,price,cost_price,sale_price,active,image_url,images,gross_weight_kg,width_cm,height_cm,depth_cm,source_platform,extra_fields')
     .eq('store_id', storeId);
 
   if (opts.productIds && opts.productIds.length > 0) {
@@ -680,7 +680,7 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        const brandId = await resolveYampiBrandId(p.brand);
+        const brandId = await resolveYampiBrandId(p.extra_fields?.brand ?? null);
 
         const skusPayload = (pVars.length > 0
           ? pVars
@@ -802,4 +802,5 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
 });
+
 
