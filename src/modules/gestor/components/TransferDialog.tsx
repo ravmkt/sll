@@ -62,7 +62,7 @@ export default function TransferDialog({ variant, onClose, onDone }: Props) {
         {loading ? (
           <div className="flex justify-center py-8"><Loader2 className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
         ) : rows.length < 2 ? (
-          <p className="py-4 text-center text-sm text-slate-400">É preciso ter ao menos dois depósitos ativos. Crie em Canais e depósitos.</p>
+          <p className="py-4 text-center text-sm text-slate-400">Habilite um segundo depósito na aba Estoque deste produto (crie depósitos em Configurações > Produtos).</p>
         ) : (
           <>
             <ul className="divide-y rounded-xl border border-slate-200 text-sm dark:divide-slate-800 dark:border-slate-800">

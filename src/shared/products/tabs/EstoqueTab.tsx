@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Info, Loader2, Pencil, Plus, X } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Info, Loader2, Lock } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
-import { listWarehouses, saveWarehouse } from '../lookups';
-import type { Warehouse } from '../lookups';
+import { showError, showSuccess } from '@/utils/toast';
+import {
+  listProductWarehouses,
+  listWarehouses,
+  toggleProductWarehouse,
+  type ProductWarehouseOption,
+} from '../lookups';
 import type { ProductRow } from '../types';
-import { DecimalInput, Field, selectCls } from './uiHelpers';
+import { DecimalInput, Field } from './uiHelpers';
 
 interface Props {
   storeId: string;
@@ -15,42 +20,64 @@ interface Props {
 }
 
 export default function EstoqueTab({ storeId, product: p, onChange }: Props) {
-  const [list, setList] = useState<Warehouse[]>([]);
+  const [options, setOptions] = useState<ProductWarehouseOption[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState('physical');
-  const [editId, setEditId] = useState<string | null>(null);
-  const [editName, setEditName] = useState('');
 
   const load = useCallback(async () => {
-    try { setList(await listWarehouses(storeId)); setErr(null); }
-    catch (e) { setErr((e as Error).message); }
-    finally { setLoading(false); }
-  }, [storeId]);
+    setLoading(true);
+    try {
+      if (p.id) {
+        setOptions(await listProductWarehouses(storeId, p.id));
+      } else {
+        const all = await listWarehouses(storeId);
+        setOptions(
+          all
+            .filter((w) => w.active)
+            .map((w) => ({
+              warehouse_id: w.id,
+              name: w.name,
+              kind: w.kind,
+              is_ecommerce: w.is_ecommerce,
+              enabled: w.is_ecommerce,
+              qty: 0,
+            })),
+        );
+      }
+      setErr(null);
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [storeId, p.id]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  async function run(fn: () => Promise<void>) {
-    setBusy(true);
-    try { await fn(); await load(); setErr(null); }
-    catch (e) { setErr((e as Error).message); }
-    finally { setBusy(false); }
-  }
-
-  const add = () => run(async () => {
-    if (!name.trim()) throw new Error('Informe o nome do depósito.');
-    await saveWarehouse(storeId, name, kind, null, true);
-    setName('');
-  });
-
-  const rename = (w: Warehouse) => run(async () => {
-    await saveWarehouse(storeId, editName, w.kind, w.id, w.active);
-    setEditId(null);
-  });
-
-  const toggle = (w: Warehouse) => run(() => saveWarehouse(storeId, w.name, w.kind, w.id, !w.active));
+  const handleToggle = async (opt: ProductWarehouseOption, checked: boolean) => {
+    if (opt.is_ecommerce) return;
+    if (!p.id) {
+      showError('Salve o produto primeiro para vincular depósitos adicionais.');
+      return;
+    }
+    setTogglingId(opt.warehouse_id);
+    try {
+      await toggleProductWarehouse(storeId, p.id, opt.warehouse_id, checked);
+      showSuccess(
+        checked
+          ? `Produto vinculado ao depósito "${opt.name}".`
+          : `Depósito "${opt.name}" desvinculado deste produto.`,
+      );
+      await load();
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao atualizar depósito do produto.');
+    } finally {
+      setTogglingId(null);
+    }
+  };
 
   const range = p.min_stock != null && p.max_stock != null && p.min_stock > p.max_stock;
 
@@ -70,60 +97,81 @@ export default function EstoqueTab({ storeId, product: p, onChange }: Props) {
       {range && <p className="text-xs font-semibold text-rose-500">O estoque mínimo não pode ser maior que o máximo.</p>}
 
       <div className="space-y-3">
-        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Depósitos</p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Depósitos deste produto</p>
+            <p className="text-[11px] text-slate-400">
+              Por padrão, o produto pertence apenas ao depósito padrão. Marque os depósitos adicionais onde este produto também terá estoque.
+            </p>
+          </div>
+          <Link
+            to="/dashboard/modules/gestor/config-produtos"
+            className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+          >
+            Gerenciar depósitos em Configurações › Produtos
+          </Link>
+        </div>
+
         {loading ? (
-          <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin" /></div>
+          <div className="flex justify-center py-6">
+            <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
+          </div>
         ) : (
-          <ul className="divide-y rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-            {list.map((w) => (
-              <li key={w.id} className="flex items-center gap-3 p-3">
-                {editId === w.id ? (
-                  <>
-                    <Input value={editName} onChange={(e) => setEditName(e.target.value)} className="h-8" />
-                    <button type="button" disabled={busy} onClick={() => void rename(w)} className="cursor-pointer text-emerald-600" title="Salvar"><Check size={16} /></button>
-                    <button type="button" onClick={() => setEditId(null)} className="cursor-pointer text-slate-400" title="Cancelar"><X size={16} /></button>
-                  </>
-                ) : (
-                  <>
+          <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900">
+            {options.map((opt) => {
+              const busy = togglingId === opt.warehouse_id;
+              const disabled = opt.is_ecommerce || !p.id || busy;
+              return (
+                <li key={opt.warehouse_id}>
+                  <label
+                    className={cn(
+                      'flex items-center gap-3 p-3.5 transition',
+                      disabled ? 'cursor-default' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50',
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={opt.enabled}
+                      disabled={disabled}
+                      onChange={(e) => void handleToggle(opt, e.target.checked)}
+                      className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed"
+                    />
                     <div className="min-w-0 flex-1">
-                      <p className={`truncate text-sm font-medium ${w.active ? '' : 'text-slate-400 line-through'}`}>{w.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-slate-800 dark:text-white">{opt.name}</p>
+                        {opt.is_ecommerce && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-brand)]">
+                            <Lock size={10} /> Depósito padrão
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] text-slate-400">
-                        {w.is_ecommerce ? 'Depósito do e-commerce (padrão)' : w.kind === 'physical' ? 'Loja física' : 'Outro'}
+                        {opt.is_ecommerce
+                          ? 'Sempre aplicado a todos os produtos'
+                          : opt.enabled
+                            ? `Vinculado a este produto · Saldo atual: ${opt.qty} un.`
+                            : 'Não aplicado a este produto'}
                       </p>
                     </div>
-                    <button type="button" onClick={() => { setEditId(w.id); setEditName(w.name); }} className="cursor-pointer text-slate-400 hover:text-[color:var(--sll-b-brand)]" title="Renomear"><Pencil size={15} /></button>
-                    {!w.is_ecommerce && (
-                      <button
-                        type="button" disabled={busy} onClick={() => void toggle(w)}
-                        className={`cursor-pointer rounded-lg border px-2.5 py-1 text-[10px] font-bold uppercase ${w.active ? 'border-[color:color-mix(in_srgb,var(--sll-b-brand)_30%,transparent)] bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] text-[color:var(--sll-b-brand)]' : 'border-rose-200 bg-rose-50 text-rose-600'}`}
-                      >
-                        {w.active ? 'Ativo' : 'Inativo'}
-                      </button>
-                    )}
-                  </>
-                )}
-              </li>
-            ))}
+                    {busy && <Loader2 size={15} className="animate-spin text-[color:var(--sll-b-brand)]" />}
+                  </label>
+                </li>
+              );
+            })}
           </ul>
         )}
 
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label="Novo depósito" className="min-w-[14rem] flex-1">
-            <Input value={name} placeholder="Ex.: Loja Centro" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void add(); } }} />
-          </Field>
-          <Field label="Tipo" className="w-40">
-            <select className={selectCls} value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="physical">Loja física</option>
-              <option value="other">Outro</option>
-            </select>
-          </Field>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void add()}><Plus className="mr-1 h-4 w-4" /> Adicionar</Button>
-        </div>
+        {!p.id && (
+          <p className="text-[11px] text-slate-400">
+            Salve o produto primeiro para habilitar depósitos adicionais além do depósito padrão.
+          </p>
+        )}
+
         {err && <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{err}</p>}
       </div>
 
-      <div className="flex items-start gap-2 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3 text-xs text-sky-800 dark:border-sky-900/40 dark:bg-sky-950/30 dark:text-sky-200">
-        <Info size={14} className="mt-0.5 shrink-0" />
+      <div className="flex items-start gap-2 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3 text-xs text-slate-700 dark:text-slate-200">
+        <Info size={14} className="mt-0.5 shrink-0 text-[color:var(--sll-b-brand)]" />
         <p>
           O saldo não é editado aqui. Entradas, saídas, ajustes e transferências entre depósitos são feitos na{' '}
           <Link
