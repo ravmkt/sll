@@ -38,7 +38,7 @@ export async function createBrand(storeId: string, name: string): Promise<string
 export async function listWarehouses(storeId: string): Promise<Warehouse[]> {
   const { data, error } = await sb.rpc('gestor_warehouses', { p_store: storeId });
   if (error) throw new Error(error.message);
-  return (data || []) as Warehouse[];
+  return Array.isArray(data) ? (data as Warehouse[]) : [];
 }
 
 export async function saveWarehouse(
@@ -59,7 +59,7 @@ export async function listProductWarehouses(
     p_product: productId,
   });
   if (error) throw new Error(error.message);
-  return ((data || []) as any[]).map((r) => ({
+  return (Array.isArray(data) ? data : []).map((r: any) => ({
     warehouse_id: String(r.warehouse_id),
     name: String(r.name ?? ''),
     kind: String(r.kind ?? 'physical'),
@@ -91,8 +91,9 @@ export async function listAllProductWarehouses(
     p_store: storeId,
   });
   if (error) throw new Error(error.message);
-  return ((data || []) as any[]).map((r) => ({
+  return (Array.isArray(data) ? data : []).map((r: any) => ({
     product_id: String(r.product_id),
     warehouse_id: String(r.warehouse_id),
   }));
 }
+

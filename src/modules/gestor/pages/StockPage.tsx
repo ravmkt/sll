@@ -220,7 +220,7 @@ export default function StockPage() {
       setWhCount(activeWhs.length || 1);
 
       const m = new Map<string, Set<string>>();
-      for (const row of pwLinks) {
+      for (const row of (Array.isArray(pwLinks) ? pwLinks : [])) {
         const s = m.get(row.product_id) ?? new Set<string>();
         s.add(row.warehouse_id);
         m.set(row.product_id, s);
@@ -1095,6 +1095,7 @@ export default function StockPage() {
     </div>
   );
 }
+
 
 
 

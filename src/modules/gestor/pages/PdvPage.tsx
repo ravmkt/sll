@@ -137,7 +137,8 @@ export default function PdvPage() {
       }
       try {
         const [p, v] = await Promise.all([listProducts(storeId), listVariantsByProduct(storeId)]);
-        const active = p.filter((x) => !!x.active);
+        const pList = Array.isArray(p) ? p : Array.isArray((p as any)?.items) ? (p as any).items : [];
+        const active = pList.filter((x: CatalogProduct) => !!x.active);
         let st: StockMap = new Map();
         try { st = await loadStockByWarehouse(storeId); } catch { /* segue sem estoque por depósito */ }
         setProducts(active);
