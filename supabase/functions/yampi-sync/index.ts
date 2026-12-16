@@ -666,7 +666,7 @@ Deno.serve(async (req) => {
             const checkProd = await yampi(c, `catalog/products/${extProdId}?include=images&skipCache=true`);
             const afterImgs: any[] = checkProd?.data?.images?.data ?? [];
             if (afterImgs.length === 0 && !summary.first_error) {
-              summary.first_error = 'Produto atualizado na Yampi, mas a API v2 não anexou imagens via PUT catalog/products/{id}.';
+              summary.first_error = 'Produto atualizado na Yampi! Nota: a Yampi só aceita envio automático de imagens ao criar um produto novo — para alterar fotos de um produto já publicado, edite-as no painel da Yampi.';
             }
           } catch { /* segue */ }
         }
@@ -884,6 +884,7 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
 });
+
 
 
 
