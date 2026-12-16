@@ -7,6 +7,7 @@ import type { ElementType } from 'react';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
+import { inputCls } from '@/components/products/Modal';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -658,3 +659,4 @@ export default function ProductsConfigPage() {
     </div>
   );
 }
+
