@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { emptyProduct, getProductFull, saveProduct, validateDraft } from './productService';
+import { autoPropagateProductFromGestor } from '@/services/catalogSyncService';
 import type { ProductDraft, ProductRow } from './types';
 import GeralTab from './tabs/GeralTab';
 import CatalogoTab from './tabs/CatalogoTab';
@@ -122,6 +123,7 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
     setSaving(true);
     try {
       const id = await saveProduct(storeId, draft);
+      void autoPropagateProductFromGestor(storeId, id);
       onSaved?.(id);
       if (isCreate && format === 'variation') {
         // mantém o modal aberto para criar as variações do produto já salvo

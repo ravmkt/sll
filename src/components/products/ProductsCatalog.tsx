@@ -715,7 +715,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               </button>
             )}
             {isGestor && perms.edit && storeId && (
-              <YampiPullButton storeId={storeId} onDone={() => void reload()} className={btnGhost} />
+              <YampiPullButton storeId={storeId} selectedIds={Array.from(selected)} totalFiltered={totalFiltered} onDone={() => void reload()} className={btnGhost} />
             )}
           </div>
         </div>
@@ -1122,6 +1122,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     </>
   );
 }
+
 
 
 

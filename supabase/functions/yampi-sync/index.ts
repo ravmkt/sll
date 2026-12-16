@@ -505,6 +505,247 @@ Deno.serve(async (req) => {
           }
           return json(out);
         }
+    async function pushProductsToYampi(
+  c: Conn,
+  storeId: string,
+  opts: {
+    productIds?: string[];
+    texts?: boolean;
+    media?: boolean;
+    prices?: boolean;
+    stock?: boolean;
+    measures?: boolean;
+    createNew?: boolean;
+  }
+) {
+  let q = admin
+    .from('products')
+    .select('id,external_id,name,sku,description,short_description,price,sale_price,active,image_url,images,gross_weight_kg,width_cm,height_cm,depth_cm,source_platform')
+    .eq('store_id', storeId);
+
+  if (opts.productIds && opts.productIds.length > 0) {
+    q = q.in('id', opts.productIds);
+  }
+
+  const { data: prods, error: pErr } = await q.limit(500);
+  if (pErr) throw new Error(pErr.message);
+
+  const list = prods || [];
+  const prodIds = list.map((p: any) => p.id);
+  const { data: allVars } = prodIds.length
+    ? await admin
+        .from('product_variants')
+        .select('id,product_id,external_id,sku,title,option_name,option_value,price,sale_price,stock,ean,weight_g,height_cm,width_cm,length_cm')
+        .eq('store_id', storeId)
+        .in('product_id', prodIds)
+    : { data: [] };
+
+  const varsByProd = new Map<string, any[]>();
+  for (const v of allVars || []) {
+    const arr = varsByProd.get(v.product_id) || [];
+    arr.push(v);
+    varsByProd.set(v.product_id, arr);
+  }
+
+  const summary = {
+    created: 0,
+    updated: 0,
+    skipped: 0,
+    failed: 0,
+    first_error: null as string | null,
+  };
+
+  const now = new Date().toISOString();
+
+  for (const p of list) {
+    try {
+      const pVars = varsByProd.get(p.id) || [];
+      const hasYampiExt = p.source_platform === 'yampi' && Boolean(p.external_id);
+
+      if (hasYampiExt) {
+        const extProdId = encodeURIComponent(String(p.external_id));
+        if (opts.texts) {
+          await yampi(c, `catalog/products/${extProdId}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              name: p.name,
+              active: p.active !== false,
+              description: p.description || p.short_description || '',
+            }),
+          });
+        }
+
+        for (const v of pVars) {
+          if (!v.external_id) continue;
+          const skuId = encodeURIComponent(String(v.external_id));
+          await admin
+            .from('product_variants')
+            .update({ sync_hold_until: new Date(Date.now() + 60000).toISOString() })
+            .eq('id', v.id);
+
+          const cur = (await yampi(c, `catalog/skus/${skuId}`)).data;
+          const nextPrice = opts.prices ? Number(v.price ?? p.price ?? 0) : Number(cur.price_sale ?? 0);
+          const nextSale = opts.prices
+            ? (Number(v.sale_price ?? 0) > 0 && Number(v.sale_price) < nextPrice ? Number(v.sale_price) : 0)
+            : Number(cur.price_discount ?? 0);
+
+          await yampi(c, `catalog/skus/${skuId}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              product_id: cur.product_id,
+              sku: v.sku || cur.sku,
+              barcode: v.ean || cur.barcode,
+              erp_id: cur.erp_id,
+              blocked_sale: cur.blocked_sale,
+              quantity_managed: cur.quantity_managed,
+              price_cost: cur.price_cost,
+              price_sale: nextPrice > 0 ? nextPrice : cur.price_sale,
+              price_discount: nextSale,
+              weight: opts.measures && Number(v.weight_g) > 0 ? Number(v.weight_g) / 1000 : cur.weight,
+              height: opts.measures && Number(v.height_cm) > 0 ? Number(v.height_cm) : cur.height,
+              width: opts.measures && Number(v.width_cm) > 0 ? Number(v.width_cm) : cur.width,
+              length: opts.measures && Number(v.length_cm) > 0 ? Number(v.length_cm) : cur.length,
+            }),
+          });
+
+          if (opts.stock) {
+            const qty = Math.max(0, Math.floor(Number(v.stock ?? 0)));
+            const lines: any[] = (await yampi(c, `catalog/skus/${skuId}/stocks`)).data ?? [];
+            if (lines.length === 1) {
+              await yampi(c, `catalog/skus/${skuId}/stocks/${lines[0].id}`, {
+                method: 'PUT',
+                body: JSON.stringify({
+                  stock_id: lines[0].stock_id,
+                  quantity: qty,
+                  min_quantity: lines[0].min_quantity ?? 0,
+                }),
+              });
+            }
+          }
+        }
+
+        await admin
+          .from('products')
+          .update({ last_synced_at: now, updated_at: now })
+          .eq('id', p.id);
+        await admin
+          .schema('erp')
+          .from('product_channels')
+          .upsert(
+            { store_id: storeId, product_id: p.id, channel: 'yampi', status: 'published', updated_at: now },
+            { onConflict: 'store_id,product_id,channel' }
+          );
+        summary.updated++;
+      } else {
+        if (opts.createNew === false) {
+          summary.skipped++;
+          continue;
+        }
+
+        const skusPayload = (pVars.length > 0
+          ? pVars
+          : [{
+              id: null,
+              sku: p.sku || `SLL-${String(p.id).slice(0, 8).toUpperCase()}`,
+              price: Number(p.price ?? 0) || 1,
+              sale_price: p.sale_price ?? 0,
+              stock: 0,
+              ean: null,
+              weight_g: Number(p.gross_weight_kg ?? 0) * 1000,
+              height_cm: p.height_cm ?? 0,
+              width_cm: p.width_cm ?? 0,
+              length_cm: p.depth_cm ?? 0,
+            }]
+        ).map((v: any) => {
+          const priceSale = Number(v.price ?? p.price ?? 0) || 1;
+          const sale = Number(v.sale_price ?? 0) > 0 && Number(v.sale_price) < priceSale ? Number(v.sale_price) : 0;
+          return {
+            sku: v.sku,
+            barcode: v.ean || undefined,
+            price_sale: priceSale,
+            price_discount: sale,
+            quantity_managed: true,
+            quantity: Math.max(0, Math.floor(Number(v.stock ?? 0))),
+            weight: Number(v.weight_g) > 0 ? Number(v.weight_g) / 1000 : Number(p.gross_weight_kg ?? 0.2) || 0.2,
+            height: Number(v.height_cm) > 0 ? Number(v.height_cm) : Number(p.height_cm ?? 5) || 5,
+            width: Number(v.width_cm) > 0 ? Number(v.width_cm) : Number(p.width_cm ?? 15) || 15,
+            length: Number(v.length_cm) > 0 ? Number(v.length_cm) : Number(p.depth_cm ?? 20) || 20,
+          };
+        });
+
+        const imgs = Array.isArray(p.images) && p.images.length > 0
+          ? p.images
+          : p.image_url
+            ? [p.image_url]
+            : [];
+
+        const created = await yampi(c, 'catalog/products', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: p.name,
+            active: p.active !== false,
+            simple: skusPayload.length <= 1,
+            description: p.description || p.short_description || '',
+            skus: skusPayload,
+            images: imgs.map((url: string) => ({ url })),
+          }),
+        });
+
+        const remoteProd = created?.data;
+        if (remoteProd?.id) {
+          await admin
+            .from('products')
+            .update({
+              external_id: String(remoteProd.id),
+              source_platform: p.source_platform || 'yampi',
+              last_synced_at: now,
+              updated_at: now,
+            })
+            .eq('id', p.id);
+
+          const remoteSkus: any[] = remoteProd.skus?.data ?? [];
+          for (const rs of remoteSkus) {
+            const matchVar = pVars.find((v: any) => String(v.sku || '').toLowerCase() === String(rs.sku || '').toLowerCase());
+            if (matchVar) {
+              await admin
+                .from('product_variants')
+                .update({ external_id: String(rs.id), updated_at: now })
+                .eq('id', matchVar.id);
+            }
+          }
+        }
+
+        await admin
+          .schema('erp')
+          .from('product_channels')
+          .upsert(
+            { store_id: storeId, product_id: p.id, channel: 'yampi', status: 'published', updated_at: now },
+            { onConflict: 'store_id,product_id,channel' }
+          );
+        summary.created++;
+      }
+    } catch (e) {
+      summary.failed++;
+      if (!summary.first_error) {
+        summary.first_error = e instanceof Error ? e.message : String(e);
+      }
+    }
+  }
+
+  return summary;
+}
+    if (body.action === 'push_products') {
+      const r = await pushProductsToYampi(c, c.store_id, {
+        productIds: Array.isArray(body.product_ids) ? body.product_ids.map(String) : undefined,
+        texts: body.texts !== false,
+        media: body.media !== false,
+        prices: body.prices !== false,
+        stock: body.stock !== false,
+        measures: body.measures !== false,
+        createNew: body.create_new !== false,
+      });
+      return json(r);
+    }
     if (body.action === 'sync') {
       if (!body.product_id && c.webhook_status !== 'ok') await registerWebhook(c);
       const r = await syncStore(c.store_id, body.product_id ? String(body.product_id) : undefined);
