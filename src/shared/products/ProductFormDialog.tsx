@@ -33,21 +33,21 @@ const blankDraft = (): ProductDraft => ({
   product: emptyProduct(), prices: [], suppliers: [], kitItems: [],
 });
 
-const PANE = 'mt-0 min-h-0 flex-1 overflow-y-auto px-1 pb-2';
+const PANE = 'sll-scroll mt-0 min-h-0 flex-1 overflow-y-auto bg-slate-50 px-6 py-5 dark:bg-slate-950';
 
 // Identidade visual SLL Hub: cards arredondados, rótulos em caixa alta, abas em pílula azul
 const SHELL = [
-  'flex h-[85vh] w-full max-w-6xl flex-col gap-4 overflow-hidden rounded-3xl border-slate-200 bg-white p-6 text-slate-900 shadow-xl dark:border-slate-800 dark:bg-[#1a1f2c] dark:text-slate-100',
+  'flex h-[90vh] w-full max-w-6xl flex-col gap-0 overflow-hidden border-0 bg-white p-0 text-slate-800 shadow-2xl sm:rounded-2xl dark:bg-slate-900 dark:text-slate-100',
   '[&_label]:text-[11px] [&_label]:font-bold [&_label]:uppercase [&_label]:tracking-wider [&_label]:text-slate-500',
-  '[&_input:not([type=checkbox]):not([type=file]):not([type=radio])]:rounded-2xl [&_select]:rounded-2xl [&_textarea]:rounded-2xl',
+  '[&_input:not([type=checkbox]):not([type=file]):not([type=radio])]:rounded-xl [&_select]:rounded-xl [&_textarea]:rounded-xl',
 ].join(' ');
 const TRIGGER = [
   'w-full justify-start gap-1.5 rounded-xl bg-slate-100 px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wide text-slate-600 shadow-none dark:bg-[#111524] dark:text-slate-300',
   'data-[state=active]:bg-[color:var(--sll-b-brand)] data-[state=active]:text-white data-[state=active]:shadow-md',
   'dark:data-[state=active]:bg-[color:var(--sll-b-brand)] dark:data-[state=active]:text-white',
 ].join(' ');
-const BTN = 'rounded-xl bg-[color:var(--sll-b-brand)] px-5 font-bold uppercase tracking-wide text-white hover:bg-[color:var(--sll-b-brand-hover)]';
-const BTN_OUT = 'rounded-xl font-bold uppercase tracking-wide';
+const BTN = 'rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[color:var(--sll-b-brand-hover)]';
+const BTN_OUT = 'rounded-xl px-5 py-2.5 text-sm font-semibold';
 
 const TAB_META: Record<string, { label: string; icon: LucideIcon }> = {
   geral: { label: 'Geral', icon: Package },
@@ -144,7 +144,7 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className={SHELL}>
-        <DialogHeader className="shrink-0 pr-8">
+        <DialogHeader className="shrink-0 border-b border-slate-200 px-6 py-4 pr-14 dark:border-slate-700">
           <div className="flex items-center justify-between gap-4">
             <DialogTitle className="text-xl font-extrabold tracking-tight">{isCreate ? 'Novo produto' : 'Editar produto'}</DialogTitle>
             <button
@@ -165,8 +165,8 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
         {loading ? (
           <div className="flex flex-1 items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>
         ) : (
-          <Tabs value={current} onValueChange={(v) => { setTab(v); setGuided(false); }} className="flex min-h-0 flex-1 gap-6">
-            <TabsList className="flex h-auto w-52 shrink-0 flex-col items-stretch justify-start gap-1.5 self-start bg-transparent p-0">
+          <Tabs value={current} onValueChange={(v) => { setTab(v); setGuided(false); }} className="flex min-h-0 flex-1 gap-0 bg-slate-50 dark:bg-slate-950">
+            <TabsList className="sll-scroll flex h-full w-56 shrink-0 flex-col items-stretch justify-start gap-1.5 overflow-y-auto border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
               {available.map((v) => {
                 const Icon = TAB_META[v].icon;
                 return (
@@ -247,7 +247,7 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
           </ul>
         )}
 
-        <DialogFooter className="shrink-0 items-center gap-2 sm:justify-between">
+        <DialogFooter className="shrink-0 items-center gap-2 border-t border-slate-200 bg-white px-6 py-4 sm:justify-between dark:border-slate-700 dark:bg-slate-900">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             {guided && isCreate && idx >= 0 ? `Passo ${idx + 1} de ${steps.length}` : ''}
           </span>
@@ -274,3 +274,4 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
     </Dialog>
   );
 }
+
