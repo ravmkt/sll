@@ -1,3 +1,10 @@
+window.addEventListener('vite:preloadError', () => {
+  const key = 'sll_chunk_reload';
+  if (!sessionStorage.getItem(key)) {
+    sessionStorage.setItem(key, '1');
+    window.location.reload();
+  }
+});
 import './lib/offlineFetch';
 import { getActiveReferralCode } from '@/lib/auth';
 import { StrictMode } from 'react';
@@ -18,3 +25,4 @@ createRoot(document.getElementById('root')!).render(
 
 // Guarda o codigo de indicacao (?ref=) assim que o app abre, antes de cadastro/login/OAuth
 getActiveReferralCode();
+
