@@ -132,3 +132,67 @@ export async function deleteCustomer(storeId: string, id: string): Promise<numbe
   if (error) throw new Error(error.message);
   return Number(data ?? 0);
 }
+
+export type DuplicateCustomerMatch = {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  document: string | null;
+  matchedBy: ('document' | 'phone')[];
+};
+
+const normDocDigits = (v: string | null | undefined): string => {
+  const d = (v ?? '').replace(/\D/g, '');
+  if (d.length >= 9 && d.length <= 11) return d.padStart(11, '0');
+  if (d.length >= 12 && d.length <= 14) return d.padStart(14, '0');
+  return '';
+};
+
+const normPhoneDigits = (v: string | null | undefined): string => {
+  let d = (v ?? '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
+  return d.length >= 10 ? d : '';
+};
+
+/** Verifica se já existe cliente na loja com o mesmo CPF/CNPJ ou WhatsApp. */
+export async function findDuplicateCustomer(
+  storeId: string,
+  params: { phone?: string | null; document?: string | null; excludeId?: string | null },
+): Promise<DuplicateCustomerMatch | null> {
+  const targetDoc = normDocDigits(params.document);
+  const targetPhone = normPhoneDigits(params.phone);
+  if (!targetDoc && !targetPhone) return null;
+
+  for (let from = 0; ; from += 1000) {
+    let q = supabase
+      .from('customers')
+      .select('id, name, email, phone, document')
+      .eq('store_id', storeId)
+      .order('id', { ascending: true })
+      .range(from, from + 999);
+
+    if (params.excludeId) {
+      q = q.neq('id', params.excludeId);
+    }
+
+    const { data, error } = await q;
+    if (error) throw error;
+    const rows = (data ?? []) as { id: string; name: string; email: string | null; phone: string | null; document: string | null }[];
+
+    for (const r of rows) {
+      const matchedBy: ('document' | 'phone')[] = [];
+      if (targetDoc && normDocDigits(r.document) === targetDoc) matchedBy.push('document');
+      if (targetPhone && normPhoneDigits(r.phone) === targetPhone) matchedBy.push('phone');
+      if (matchedBy.length > 0) {
+        return { ...r, matchedBy };
+      }
+    }
+
+    if (rows.length < 1000) break;
+  }
+
+  return null;
+}
+

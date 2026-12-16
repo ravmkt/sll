@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Loader2, X } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllTable } from '@/components/sll/SllTable';
 import type { SllColumn } from '@/components/sll/SllTable';
 import {
-  brl, fmtDate, getCustomer, getCustomerOrders, getCustomerProducts, saveCustomer,
+  brl, findDuplicateCustomer, fmtDate, getCustomer, getCustomerOrders, getCustomerProducts, saveCustomer,
 } from '../services/clientes';
-import type { CustomerFull, CustomerOrder, CustomerProduct } from '../services/clientes';
+import type { CustomerFull, CustomerOrder, CustomerProduct, DuplicateCustomerMatch } from '../services/clientes';
 import { listCustomerTags } from '../services/clientes-tags';
 import CategoryTagPicker from './CategoryTagPicker';
 import { useGestorAccess } from '../hooks/useGestorAccess';
@@ -90,10 +90,18 @@ function socialHref(key: string, v: string): string | null {
   return null;
 }
 
-type Props = { storeId: string; customerId: string | null; open: boolean; onClose: () => void; onSaved: () => void };
+type Props = {
+  storeId: string;
+  customerId: string | null;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+  onSelectCustomer?: (id: string) => void;
+};
 
-export default function CustomerDialog({ storeId, customerId, open, onClose, onSaved }: Props) {
+export default function CustomerDialog({ storeId, customerId, open, onClose, onSaved, onSelectCustomer }: Props) {
   const { can: allow } = useGestorAccess();
+  const [activeId, setActiveId] = useState<string | null>(customerId);
   const [cust, setCust] = useState<CustomerFull | null>(null);
   const [products, setProducts] = useState<CustomerProduct[]>([]);
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
@@ -102,26 +110,35 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [duplicate, setDuplicate] = useState<DuplicateCustomerMatch | null>(null);
+
+  useEffect(() => {
+    setActiveId(customerId);
+  }, [customerId, open]);
 
   useEffect(() => {
     if (!open) return;
     setErr('');
+    setDuplicate(null);
     listCustomerTags(storeId)
       .then((list) => setAllTags(list.map((t) => t.tag)))
       .catch(() => { /* segue sem sugestões */ });
 
-    if (!customerId) { setCust(null); setProducts([]); setOrders([]); setForm(EMPTY); setEditing(true); return; }
+    if (!activeId) { setCust(null); setProducts([]); setOrders([]); setForm(EMPTY); setEditing(true); return; }
     setEditing(false);
     setCust(null);
     (async () => {
       try {
-        const [c, p, o] = await Promise.all([getCustomer(customerId), getCustomerProducts(customerId), getCustomerOrders(customerId)]);
+        const [c, p, o] = await Promise.all([getCustomer(activeId), getCustomerProducts(activeId), getCustomerOrders(activeId)]);
         setCust(c); setProducts(p); setOrders(o); setForm(toForm(c));
       } catch (e: any) { setErr(e?.message ?? 'Erro ao carregar'); }
     })();
-  }, [open, customerId, storeId]);
+  }, [open, activeId, storeId]);
 
-  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => {
+    setDuplicate(null);
+    setForm((f) => ({ ...f, [k]: v }));
+  };
   const setSocial = (k: string, v: string) =>
     setForm((f) => ({ ...f, social_links: { ...(f.social_links ?? {}), [k]: v } }));
 
@@ -129,18 +146,73 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     set('tags', form.tags.filter((t) => t.trim().toLowerCase() !== tagToRemove.trim().toLowerCase()));
 
   const submit = async () => {
-    if (!form.name.trim()) { setErr('Informe o nome.'); return; }
-    setBusy(true); setErr('');
+    setErr('');
+    setDuplicate(null);
+
+    if (!form.name.trim()) {
+      setErr('Informe o nome do cliente.');
+      return;
+    }
+
+    const phoneDigits = (form.phone ?? '').replace(/\D/g, '');
+    const docDigits = (form.document ?? '').replace(/\D/g, '');
+
+    if (!activeId && !phoneDigits && !docDigits) {
+      setErr('Informe o WhatsApp ou o CPF/CNPJ do cliente (pelo menos um é obrigatório).');
+      return;
+    }
+    if (phoneDigits && phoneDigits.length < 10) {
+      setErr('WhatsApp inválido. Informe DDD + número (ex.: 45 99999-8888).');
+      return;
+    }
+    if (docDigits && (docDigits.length < 9 || docDigits.length > 14)) {
+      setErr('CPF/CNPJ inválido. Informe 11 dígitos para CPF ou 14 dígitos para CNPJ.');
+      return;
+    }
+
+    setBusy(true);
     try {
-      await saveCustomer(storeId, customerId, form, cust);
-      onSaved(); onClose();
-    } catch (e: any) { setErr(e?.message ?? 'Erro ao salvar'); }
-    finally { setBusy(false); }
+      const dup = await findDuplicateCustomer(storeId, {
+        phone: form.phone,
+        document: form.document,
+        excludeId: activeId,
+      });
+
+      if (dup) {
+        setDuplicate(dup);
+        const fields = dup.matchedBy
+          .map((m) => (m === 'document' ? 'CPF/CNPJ' : 'WhatsApp'))
+          .join(' e ');
+        setErr(`Já existe um cliente cadastrado com este ${fields}.`);
+        return;
+      }
+
+      await saveCustomer(storeId, activeId, form, cust);
+      onSaved();
+      onClose();
+    } catch (e: any) {
+      setErr(e?.message ?? 'Erro ao salvar');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const input = (label: string, k: keyof Form, type = 'text', cls = '') => (
+  const openExistingDuplicate = (id: string) => {
+    setDuplicate(null);
+    setErr('');
+    setActiveId(id);
+    onSelectCustomer?.(id);
+  };
+
+  const input = (label: string, k: keyof Form, type = 'text', cls = '', placeholder = '') => (
     <SllField label={label} className={cls}>
-      <input type={type} className={sllFieldCls} value={String(form[k] ?? '')} onChange={(e) => set(k, e.target.value as any)} />
+      <input
+        type={type}
+        placeholder={placeholder}
+        className={sllFieldCls}
+        value={String(form[k] ?? '')}
+        onChange={(e) => set(k, e.target.value as any)}
+      />
     </SllField>
   );
 
@@ -148,12 +220,12 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     ? [cust.street, cust.number, cust.complement, cust.district, cust.city && cust.state ? cust.city + '/' + cust.state : cust.city, cust.zip].filter(Boolean).join(', ')
     : '';
 
-  const title = customerId ? (editing ? 'Editar cliente' : cust?.name ?? 'Cliente') : 'Novo cliente';
+  const title = activeId ? (editing ? 'Editar cliente' : cust?.name ?? 'Cliente') : 'Novo cliente';
   const check = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]';
 
   const footer = editing ? (
     <>
-      <button type="button" disabled={busy} onClick={() => (customerId ? setEditing(false) : onClose())} className={sllBtnGhost}>Cancelar</button>
+      <button type="button" disabled={busy} onClick={() => (activeId ? setEditing(false) : onClose())} className={sllBtnGhost}>Cancelar</button>
       <button type="button" disabled={busy} onClick={() => void submit()} className={sllBtnPrimary}>
         {busy && <Loader2 size={15} className="animate-spin" />}{busy ? 'Salvando...' : 'Salvar'}
       </button>
@@ -170,16 +242,56 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   return (
     <SllModal open={open} onOpenChange={(v) => { if (!v) onClose(); }} title={title} size="lg" footer={footer}>
       <div className="space-y-4">
-        {err && <p className="rounded-xl border border-[color:var(--sll-danger)] bg-[color:var(--sll-surface-2)] px-4 py-2 text-sm font-medium text-[color:var(--sll-danger)]">{err}</p>}
+        {err && !duplicate && (
+          <p className="rounded-xl border border-[color:var(--sll-danger)] bg-[color:var(--sll-surface-2)] px-4 py-2 text-sm font-medium text-[color:var(--sll-danger)]">
+            {err}
+          </p>
+        )}
+
+        {duplicate && (
+          <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div className="min-w-0 flex-1 text-sm">
+                <p className="font-bold">
+                  Cliente já cadastrado com este{' '}
+                  {duplicate.matchedBy.map((m) => (m === 'document' ? 'CPF/CNPJ' : 'WhatsApp')).join(' e ')}:
+                </p>
+                <div className="mt-2 rounded-lg border border-amber-200/80 bg-white/80 p-3 text-xs dark:border-amber-800/50 dark:bg-slate-900/60">
+                  <p className="text-sm font-extrabold text-[color:var(--sll-p-text)]">{duplicate.name}</p>
+                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[color:var(--sll-b-tx-400)]">
+                    {duplicate.document && <span>CPF/CNPJ: <strong className="font-mono text-[color:var(--sll-p-text)]">{duplicate.document}</strong></span>}
+                    {duplicate.phone && <span>WhatsApp: <strong className="font-mono text-[color:var(--sll-p-text)]">{duplicate.phone}</strong></span>}
+                    {duplicate.email && <span>E-mail: <strong className="text-[color:var(--sll-p-text)]">{duplicate.email}</strong></span>}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => openExistingDuplicate(duplicate.id)}
+                className={sllBtnPrimary + ' !py-1.5 !text-xs'}
+              >
+                <ExternalLink size={14} /> Abrir cadastro existente
+              </button>
+            </div>
+          </div>
+        )}
 
         {editing ? (
           <>
             <Card title="Dados">
+              {!activeId && (
+                <p className="mb-3 text-xs text-[color:var(--sll-b-tx-400)]">
+                  Preencha o <strong>Nome</strong> e pelo menos o <strong>WhatsApp</strong> ou o <strong>CPF / CNPJ</strong>.
+                </p>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
-                {input('Nome *', 'name', 'text', 'sm:col-span-2')}
-                {input('E-mail', 'email', 'email')}
-                {input('Telefone / WhatsApp', 'phone')}
-                {input('CPF / CNPJ', 'document')}
+                {input('Nome *', 'name', 'text', 'sm:col-span-2', 'Nome completo do cliente')}
+                {input(activeId ? 'Telefone / WhatsApp' : 'Telefone / WhatsApp *', 'phone', 'text', '', '(45) 99999-8888')}
+                {input(activeId ? 'CPF / CNPJ' : 'CPF / CNPJ *', 'document', 'text', '', 'Somente números ou formatado')}
+                {input('E-mail', 'email', 'email', '', 'cliente@email.com')}
                 {input('Nascimento', 'birth_date', 'date')}
               </div>
             </Card>

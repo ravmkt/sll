@@ -506,6 +506,7 @@ export default function CustomersPage() {
           customerId={openId}
           open={dialogOpen}
           onClose={() => setDialogOpen(false)}
+          onSelectCustomer={(id) => setOpenId(id)}
           onSaved={() => {
             void load();
             void loadTags();
@@ -515,5 +516,6 @@ export default function CustomersPage() {
     </div>
   );
 }
+
 
 
