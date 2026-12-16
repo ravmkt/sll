@@ -624,55 +624,68 @@ Deno.serve(async (req) => {
 
       if (hasYampiExt) {
         const extProdId = encodeURIComponent(String(p.external_id));
-        if (opts.texts) {
+        const rawImgs: string[] = opts.media
+          ? [
+              ...(Array.isArray(p.images) ? p.images : []),
+              ...(p.image_url ? [p.image_url] : []),
+              ...pVars.map((v: any) => v.image_url).filter(Boolean),
+            ]
+          : [];
+        const imgs = Array.from(
+          new Set(
+            rawImgs
+              .map((u) => String(u || '').trim())
+              .filter((u) => /^https?:\/\//i.test(u))
+          )
+        );
+
+        if (opts.texts || (opts.media && imgs.length > 0)) {
+          const putPayload: Record<string, unknown> = {
+            name: p.name,
+            active: p.active !== false,
+            ...(opts.texts ? { description: p.description || p.short_description || '' } : {}),
+            ...(opts.media && imgs.length > 0
+              ? {
+                  images: imgs.map((url, idx) => ({
+                    url,
+                    main: idx === 0,
+                    order: idx + 1,
+                  })),
+                }
+              : {}),
+          };
+
           await yampi(c, `catalog/products/${extProdId}`, {
             method: 'PUT',
-            body: JSON.stringify({
-              name: p.name,
-              active: p.active !== false,
-              description: p.description || p.short_description || '',
-            }),
+            body: JSON.stringify(putPayload),
           });
         }
 
-        if (opts.media) {
-          const rawImgs: string[] = [
-            ...(Array.isArray(p.images) ? p.images : []),
-            ...(p.image_url ? [p.image_url] : []),
-            ...pVars.map((v: any) => v.image_url).filter(Boolean),
-          ];
-          const imgs = Array.from(
-            new Set(
-              rawImgs
-                .map((u) => String(u || '').trim())
-                .filter((u) => /^https?:\/\//i.test(u))
-            )
-          );
+        if (opts.media && imgs.length > 0) {
+          let afterImgs: any[] = [];
+          try {
+            const checkProd = await yampi(c, `catalog/products/${extProdId}?include=images&skipCache=true`);
+            afterImgs = checkProd?.data?.images?.data ?? [];
+          } catch { /* segue */ }
 
-          if (imgs.length > 0) {
-            let existingCount = 0;
-            try {
-              const curProd = await yampi(c, `catalog/products/${extProdId}?include=images`);
-              const curImgs: any[] = curProd?.data?.images?.data ?? [];
-              existingCount = curImgs.length;
-            } catch { /* segue para envio */ }
-
+          if (afterImgs.length === 0) {
             for (let idx = 0; idx < imgs.length; idx++) {
               const cleanUrl = imgs[idx];
               try {
-                await yampi(c, `catalog/products/${extProdId}/images`, {
+                await yampi(c, 'catalog/images', {
                   method: 'POST',
                   body: JSON.stringify({
+                    product_id: Number(p.external_id),
                     url: cleanUrl,
                     image_url: cleanUrl,
-                    main: existingCount === 0 && idx === 0,
-                    order: existingCount + idx + 1,
+                    main: idx === 0,
+                    order: idx + 1,
                   }),
                 });
               } catch (imgErr) {
                 const msg = imgErr instanceof Error ? imgErr.message : String(imgErr);
                 if (!summary.first_error) {
-                  summary.first_error = `Imagem (${cleanUrl.slice(0, 50)}...): ${msg}`;
+                  summary.first_error = `Imagem (${cleanUrl.slice(0, 45)}...): ${msg}`;
                 }
               }
             }
@@ -824,9 +837,10 @@ Deno.serve(async (req) => {
         if (remoteProd?.id && imgs.length > 0 && !(remoteProd.images?.data?.length > 0)) {
           for (let idx = 0; idx < imgs.length; idx++) {
             try {
-              await yampi(c, `catalog/products/${encodeURIComponent(String(remoteProd.id))}/images`, {
+              await yampi(c, 'catalog/images', {
                 method: 'POST',
                 body: JSON.stringify({
+                  product_id: Number(remoteProd.id),
                   url: imgs[idx],
                   image_url: imgs[idx],
                   main: idx === 0,
@@ -906,6 +920,7 @@ Deno.serve(async (req) => {
     return json({ error: e instanceof Error ? e.message : String(e) }, 400);
   }
 });
+
 
 
 
