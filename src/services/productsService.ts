@@ -10,8 +10,12 @@ export interface CatalogProduct {
   price: number | null;
   sku: string | null;
   category: string | null;
+  category_id?: string | null;
+  channel_category?: string | null;
   image_url: string | null;
   product_url: string | null;
+  link?: string | null;
+  purchase_url?: string | null;
   active: boolean | null;
   origin: string | null;
   source_platform?: string | null;
@@ -20,7 +24,13 @@ export interface CatalogProduct {
   created_at: string | null;
 }
 
-export interface CatalogCategory { id: string; name: string }
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  parent_id?: string | null;
+  active?: boolean;
+  unlinkedOnly?: boolean;
+}
 
 export interface ProductInput {
   name: string;
@@ -47,7 +57,7 @@ export interface ImportSummary {
   discarded: { name: string; sku: string; reason: string }[];
 }
 
-const COLS = 'id,store_id,name,price,sku,category,image_url,product_url,active,origin,source_platform,import_source,extra_fields,created_at';
+const COLS = 'id,store_id,name,price,sku,category,category_id,channel_category,image_url,product_url,link,purchase_url,active,origin,source_platform,import_source,extra_fields,created_at';
 const INVALID_SKU = ['-', '—', 'N/A', 'NA', 'NULL', 'UNDEFINED'];
 
 export const normalizeSku = (value: string): string => {
@@ -111,9 +121,59 @@ export async function deleteProducts(storeId: string, ids: string[]): Promise<vo
 }
 
 export async function listCategories(storeId: string): Promise<CatalogCategory[]> {
-  const { data, error } = await sb.from('product_categories').select('id,name').eq('store_id', storeId).order('name');
+  const { data, error } = await sb
+    .from('product_categories')
+    .select('id,name,parent_id,active')
+    .eq('store_id', storeId)
+    .order('name');
   if (error) throw error;
-  return data || [];
+
+  const official: CatalogCategory[] = (data || []).map((r: any) => ({
+    id: String(r.id),
+    name: String(r.name),
+    parent_id: r.parent_id ?? null,
+    active: r.active !== false,
+    unlinkedOnly: false,
+  }));
+
+  const knownKeys = new Set(official.map((c) => normCat(c.name)));
+  const extraMap = new Map<string, string>();
+
+  try {
+    for (let from = 0; ; from += 1000) {
+      const { data: prodRows, error: pErr } = await sb
+        .from('products')
+        .select('category,channel_category')
+        .eq('store_id', storeId)
+        .range(from, from + 999);
+      if (pErr || !prodRows || prodRows.length === 0) break;
+      for (const r of prodRows) {
+        for (const raw of [r.category, r.channel_category]) {
+          const clean = String(raw || '').trim();
+          if (!clean) continue;
+          const k = normCat(clean);
+          if (k && !knownKeys.has(k) && !extraMap.has(k)) {
+            extraMap.set(k, clean);
+          }
+        }
+      }
+      if (prodRows.length < 1000) break;
+    }
+  } catch {
+    // fallback silencioso mantendo categorias oficiais
+  }
+
+  const unlinked: CatalogCategory[] = Array.from(extraMap.values())
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
+    .map((name) => ({
+      id: `raw:${name}`,
+      name,
+      parent_id: null,
+      active: true,
+      unlinkedOnly: true,
+    }));
+
+  return [...official, ...unlinked];
 }
 
 export async function addCategory(storeId: string, name: string): Promise<CatalogCategory> {
@@ -274,7 +334,25 @@ export async function listProductsPage(
   }
 
   if (q.category && q.category !== 'all') {
-    query = query.eq('category', q.category);
+    if (q.category === 'none') {
+      query = query.is('category_id', null).is('category', null);
+    } else if (q.category.startsWith('cat:')) {
+      const rawVal = q.category.slice(4);
+      const sepIdx = rawVal.indexOf(':');
+      const catId = sepIdx >= 0 ? rawVal.slice(0, sepIdx) : rawVal;
+      const catName = sepIdx >= 0 ? rawVal.slice(sepIdx + 1) : '';
+      if (catName) {
+        const safeName = catName.replace(/[,()]/g, ' ').trim();
+        query = query.or(`category_id.eq.${catId},category.ilike.${safeName}`);
+      } else {
+        query = query.eq('category_id', catId);
+      }
+    } else if (q.category.startsWith('raw:')) {
+      const rawName = q.category.slice(4).replace(/[,()]/g, ' ').trim();
+      query = query.or(`category.eq.${rawName},channel_category.eq.${rawName}`);
+    } else {
+      query = query.eq('category', q.category);
+    }
   }
   if (q.status === 'active') {
     query = query.eq('active', true);
@@ -352,4 +430,5 @@ export async function listStockFilterProductIds(
   });
   return out;
 }
+
 

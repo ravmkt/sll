@@ -1,11 +1,11 @@
-﻿import YampiPullButton from '@/modules/gestor/components/YampiPullButton';
+import YampiPullButton from '@/modules/gestor/components/YampiPullButton';
 import MissingMeasuresBar from '@/components/products/MissingMeasuresBar';
 import PageTour from '@/components/tour/PageTour';
 import { produtosTour } from '@/tours/produtosTour';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementType } from 'react';
 import {
-  BadgeCheck, Ban, ChevronDown, ChevronRight, ChevronUp, Edit3, Link2, List, ListTree, Loader2,
+  BadgeCheck, Ban, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Edit3, ExternalLink, Link2, List, ListTree, Loader2,
   Globe, Package, PackageX, Plus, RefreshCw, Search, Tag, Trash2, Upload, X,
 } from 'lucide-react';
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
@@ -35,6 +35,7 @@ import type { ChannelKey } from '@/modules/gestor/services/canais';
 import ChannelFavicon, { normChannel } from '@/modules/gestor/components/ChannelFavicon';
 import ProductChannelsPanel from '@/modules/gestor/components/ProductChannelsPanel';
 import ChannelsBulkDialog from '@/modules/gestor/components/ChannelsBulkDialog';
+import ProductCategoryBulkDialog from '@/modules/gestor/components/ProductCategoryBulkDialog';
 import { listStockForProducts } from '@/services/productVariantsService';
 import { syncYampi } from '@/services/yampiSyncService';
 import { hasRealVariants, listVariantsForProducts, variantLabel } from '@/components/products/variantsData';
@@ -48,6 +49,17 @@ const VIEW_KEY = 'sll_products_view';
 
 const brl = (v: number | string | null | undefined) =>
   Number(v ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+function resolveProductStoreUrl(p: CatalogProduct, storeBaseUrl?: string | null): string | null {
+  const raw = (p.link || p.product_url || p.purchase_url || '').trim();
+  if (!raw) return null;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  const base = (storeBaseUrl || '').trim().replace(/\/+$/, '');
+  if (raw.startsWith('/')) {
+    return base ? `${base}${raw}` : null;
+  }
+  return `https://${raw}`;
+}
 
 function PlatformGlyph({ kind, size = 15 }: { kind: string; size?: number }) {
   if (kind === 'bling') {
@@ -251,6 +263,14 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const [fChannel, setFChannel] = useState('all');
   const [chProduct, setChProduct] = useState(null as CatalogProduct | null);
   const [bulkChOpen, setBulkChOpen] = useState(false);
+  const [catDialog, setCatDialog] = useState<{
+    ids: string[];
+    initialCategoryId?: string | null;
+    suggestedNewName?: string | null;
+    label?: string;
+  } | null>(null);
+  const [storeBaseUrl, setStoreBaseUrl] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const reqSeq = useRef(0);
 
@@ -278,6 +298,18 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
       setMetrics(m);
       setCategories(c);
       setActiveCh(act);
+
+      try {
+        const { supabase } = await import('@/lib/supabase');
+        const { data: stRow } = await (supabase as any)
+          .from('stores')
+          .select('store_url,url')
+          .eq('id', storeId)
+          .maybeSingle();
+        setStoreBaseUrl((stRow?.store_url || stRow?.url || '').trim() || null);
+      } catch {
+        setStoreBaseUrl(null);
+      }
 
       try {
         const foundOrigins = new Set<string>();
@@ -440,10 +472,63 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const cardLinked = () => { setFStatus('all'); setFStock('all'); setFLinked(!fLinked); };
   const cardNoStock = () => { setFStatus('all'); setFLinked(false); setFStock(fStock === 'without' ? 'all' : 'without'); };
 
-  const categoryNames = useMemo(
-    () => Array.from(new Set(categories.map((c) => c.name).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'pt-BR')),
+  const officialCategories = useMemo(
+    () => categories.filter((c) => !c.unlinkedOnly),
     [categories]
   );
+  const unlinkedCategories = useMemo(
+    () => categories.filter((c) => c.unlinkedOnly),
+    [categories]
+  );
+  const categoryById = useMemo(() => {
+    const m = new Map<string, CatalogCategory>();
+    for (const c of officialCategories) m.set(c.id, c);
+    return m;
+  }, [officialCategories]);
+
+  const copyProductLink = async (p: CatalogProduct, url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedId(p.id);
+    showSuccess('Link do produto copiado!');
+    window.setTimeout(() => {
+      setCopiedId((cur) => (cur === p.id ? null : cur));
+    }, 1800);
+  };
+
+  const openBulkCategoryDialog = () => {
+    if (selected.size === 0) {
+      showError('Marque os produtos na lista (caixinha à esquerda) e clique de novo.');
+      return;
+    }
+    const selProducts = products.filter((p) => selected.has(p.id));
+    const distinctRaw = Array.from(
+      new Set(
+        selProducts
+          .filter((p) => !p.category_id && (p.category || p.channel_category))
+          .map((p) => (p.category || p.channel_category || '').trim())
+          .filter(Boolean)
+      )
+    );
+    setCatDialog({
+      ids: Array.from(selected),
+      suggestedNewName: distinctRaw.length === 1 ? distinctRaw[0] : '',
+      label:
+        selProducts.length === 1
+          ? selProducts[0].name
+          : `${selected.size.toLocaleString('pt-BR')} produtos selecionados`,
+    });
+  };
 
   const pageItems = products;
   const pages = Math.max(1, Math.ceil(totalFiltered / pageSize));
@@ -654,7 +739,25 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
             <div className="flex flex-wrap gap-2">
               <select value={fCat} onChange={(e) => setFCat(e.target.value)} className={selectCls}>
                 <option value="all">Todas categorias</option>
-                {categoryNames.map((c) => <option key={c} value={c}>{c}</option>)}
+                <option value="none">Sem categoria</option>
+                {officialCategories.length > 0 && (
+                  <optgroup label="Categorias cadastradas">
+                    {officialCategories.map((c) => (
+                      <option key={c.id} value={`cat:${c.id}:${c.name}`}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {unlinkedCategories.length > 0 && (
+                  <optgroup label="Categorias dos produtos (não vinculadas)">
+                    {unlinkedCategories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
               <select value={fStock} onChange={(e) => setFStock(e.target.value as StockFilter)} className={selectCls}>
                 <option value="all">Todo estoque</option>
@@ -722,6 +825,16 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               {perms.edit && (
                 <button
                   type="button"
+                  title="Marque os produtos na lista e vincule todos a uma categoria"
+                  onClick={openBulkCategoryDialog}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-[#1a1f2c] dark:text-slate-200"
+                >
+                  <Tag size={14} className="text-[color:var(--sll-b-brand)]" /> Vincular a categoria{selected.size > 0 ? ' (' + selected.size + ')' : ''}
+                </button>
+              )}
+              {perms.edit && (
+                <button
+                  type="button"
                   title="Marque os produtos na lista e vincule todos de uma vez"
                   onClick={() => {
                     if (selected.size === 0) { showError('Marque os produtos na lista (caixinha à esquerda) e clique de novo.'); return; }
@@ -773,6 +886,10 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                     const vs = variants.get(p.id);
                     const expandable = hasRealVariants(vs);
                     const open = expandable && isOpen(p.id);
+                    const storeUrl = resolveProductStoreUrl(p, storeBaseUrl);
+                    const linkedCat = p.category_id ? categoryById.get(p.category_id) : undefined;
+                    const displayCategory = linkedCat?.name || p.category || p.channel_category || null;
+                    const isUnlinkedCat = Boolean(displayCategory && !p.category_id);
                     return (
                       <Fragment key={p.id}>
                         <tr className={cn('transition-colors', selected.has(p.id) ? 'bg-[color:color-mix(in_srgb,var(--sll-b-brand)_5%,transparent)]' : 'hover:bg-slate-50 dark:hover:bg-white/[0.02]')}>
@@ -801,10 +918,33 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                           </td>
                           <td className="px-2.5 py-3 text-center font-mono text-xs font-bold text-slate-800 dark:text-white">{brl(p.price)}</td>
                           <td className="px-2.5 py-3 text-center">
-                            <span className="inline-flex max-w-[140px] items-center gap-1 truncate rounded-lg bg-slate-100 dark:bg-[#111524] px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                              <Tag size={11} className="shrink-0 text-[color:var(--sll-b-brand)]" />
-                              <span className="truncate">{p.category || 'Sem categoria'}</span>
-                            </span>
+                            <button
+                              type="button"
+                              disabled={!perms.edit}
+                              onClick={() =>
+                                setCatDialog({
+                                  ids: [p.id],
+                                  initialCategoryId: p.category_id ?? '',
+                                  suggestedNewName: isUnlinkedCat ? displayCategory : '',
+                                  label: p.name,
+                                })
+                              }
+                              title={
+                                isUnlinkedCat
+                                  ? `Categoria "${displayCategory}" ainda não vinculada ao cadastro. Clique para vincular.`
+                                  : 'Clique para vincular ou alterar categoria'
+                              }
+                              className={cn(
+                                'inline-flex max-w-[155px] items-center gap-1.5 truncate rounded-lg px-2.5 py-1 text-[11px] font-semibold transition',
+                                perms.edit ? 'cursor-pointer hover:ring-1 hover:ring-[color:var(--sll-b-brand)]' : 'cursor-default',
+                                isUnlinkedCat
+                                  ? 'border border-amber-300/80 bg-amber-50/70 text-amber-800 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-300'
+                                  : 'bg-slate-100 text-slate-600 dark:bg-[#111524] dark:text-slate-300'
+                              )}
+                            >
+                              <Tag size={11} className={cn('shrink-0', isUnlinkedCat ? 'text-amber-500' : 'text-[color:var(--sll-b-brand)]')} />
+                              <span className="truncate">{displayCategory || 'Sem categoria'}</span>
+                            </button>
                           </td>
                           <td className="px-2.5 py-3 text-center">
                             <OriginBadge product={p} />
@@ -828,9 +968,41 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                           </td>
                           <td className="px-2.5 py-3 text-center">
                             <div className="flex items-center justify-center gap-1">
+                              {storeUrl ? (
+                                <a
+                                  href={storeUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title="Ver na loja"
+                                  className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800"
+                                >
+                                  <ExternalLink size={15} />
+                                </a>
+                              ) : (
+                                <span
+                                  title="Produto sem link na loja"
+                                  className="cursor-not-allowed rounded-lg p-1.5 text-slate-300 dark:text-slate-600"
+                                >
+                                  <ExternalLink size={15} />
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                disabled={!storeUrl}
+                                title={storeUrl ? 'Copiar link do produto' : 'Produto sem link na loja'}
+                                onClick={() => storeUrl && void copyProductLink(p, storeUrl)}
+                                className={cn(
+                                  'rounded-lg p-1.5 transition',
+                                  storeUrl
+                                    ? 'cursor-pointer text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-800'
+                                    : 'cursor-not-allowed text-slate-300 dark:text-slate-600'
+                                )}
+                              >
+                                {copiedId === p.id ? <Check size={15} className="text-emerald-500" /> : <Copy size={15} />}
+                              </button>
                               {p.origin === 'yampi' && perms.edit && (
-                                <button type="button" onClick={() => syncOne(p)} disabled={syncingId === p.id} title="Sincronizar este produto" className="mr-1 cursor-pointer text-slate-400 hover:text-[color:var(--sll-b-brand)] disabled:opacity-50">
-                                  {syncingId === p.id ? <Loader2 size={16} className="animate-spin" /> : <RefreshCw size={16} />}
+                                <button type="button" onClick={() => syncOne(p)} disabled={syncingId === p.id} title="Sincronizar este produto" className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] disabled:opacity-50 dark:hover:bg-slate-800">
+                                  {syncingId === p.id ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
                                 </button>
                               )}
                               {perms.edit && (
@@ -916,6 +1088,20 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
       {bulkChOpen && storeId && (
         <ChannelsBulkDialog storeId={storeId} productIds={Array.from(selected)} onClose={() => setBulkChOpen(false)} onDone={() => void reload()} />
       )}
+      {catDialog && storeId && (
+        <ProductCategoryBulkDialog
+          storeId={storeId}
+          productIds={catDialog.ids}
+          initialCategoryId={catDialog.initialCategoryId}
+          suggestedNewName={catDialog.suggestedNewName}
+          productLabel={catDialog.label}
+          onClose={() => setCatDialog(null)}
+          onDone={() => {
+            setSelected(new Set());
+            void reload();
+          }}
+        />
+      )}
       <ConfirmDeleteDialog
         isOpen={!!del}
         title="Excluir produtos"
@@ -936,6 +1122,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
     </>
   );
 }
+
 
 
 
