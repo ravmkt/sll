@@ -199,6 +199,24 @@ export default function TaxTab({ product, onChange }: Props) {
               </Button>
             </div>
 
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-slate-400">Sugestões rápidas:</span>
+              {['Jaleco / Vestuário', 'Camisas / Blusas', 'Mochilas / Bolsas', 'Óculos', 'Velas', 'Artesanato / Objetos', 'Cosméticos'].map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={() => {
+                    const term = label.split('/')[0].trim();
+                    setQuery(term);
+                    void runSearch(term);
+                  }}
+                  className="cursor-pointer rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             {searchErr && (
               <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-medium text-rose-600 dark:bg-rose-950/30 dark:text-rose-300">
                 {searchErr}
@@ -325,3 +343,4 @@ export default function TaxTab({ product, onChange }: Props) {
     </div>
   );
 }
+
