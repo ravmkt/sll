@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllTable } from '@/components/sll/SllTable';
@@ -9,20 +9,22 @@ import {
   brl, fmtDate, getCustomer, getCustomerOrders, getCustomerProducts, saveCustomer,
 } from '../services/clientes';
 import type { CustomerFull, CustomerOrder, CustomerProduct } from '../services/clientes';
+import { listCustomerTags } from '../services/clientes-tags';
+import CategoryTagPicker from './CategoryTagPicker';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
-type Form = Omit<CustomerFull, 'id' | 'source_platform' | 'tags'> & { tagsText: string };
+type Form = Omit<CustomerFull, 'id' | 'source_platform'>;
 
 const EMPTY: Form = {
   name: '', email: '', phone: '', document: '', birth_date: '', zip: '', street: '', number: '', complement: '',
-  district: '', city: '', state: '', tagsText: '', notes: '', accepts_marketing: false, accepts_whatsapp: false,
+  district: '', city: '', state: '', tags: [], notes: '', accepts_marketing: false, accepts_whatsapp: false,
   profession: '', social_links: {},
 };
 
 const toForm = (c: CustomerFull): Form => ({
   name: c.name, email: c.email ?? '', phone: c.phone ?? '', document: c.document ?? '', birth_date: c.birth_date ?? '',
   zip: c.zip ?? '', street: c.street ?? '', number: c.number ?? '', complement: c.complement ?? '', district: c.district ?? '',
-  city: c.city ?? '', state: c.state ?? '', tagsText: (c.tags ?? []).join(', '), notes: c.notes ?? '',
+  city: c.city ?? '', state: c.state ?? '', tags: [...(c.tags ?? [])], notes: c.notes ?? '',
   accepts_marketing: c.accepts_marketing, accepts_whatsapp: c.accepts_whatsapp,
   profession: c.profession ?? '', social_links: { ...(c.social_links ?? {}) },
 });
@@ -95,6 +97,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   const [cust, setCust] = useState<CustomerFull | null>(null);
   const [products, setProducts] = useState<CustomerProduct[]>([]);
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
+  const [allTags, setAllTags] = useState<string[]>([]);
   const [form, setForm] = useState<Form>(EMPTY);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -103,6 +106,10 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   useEffect(() => {
     if (!open) return;
     setErr('');
+    listCustomerTags(storeId)
+      .then((list) => setAllTags(list.map((t) => t.tag)))
+      .catch(() => { /* segue sem sugestões */ });
+
     if (!customerId) { setCust(null); setProducts([]); setOrders([]); setForm(EMPTY); setEditing(true); return; }
     setEditing(false);
     setCust(null);
@@ -112,19 +119,20 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
         setCust(c); setProducts(p); setOrders(o); setForm(toForm(c));
       } catch (e: any) { setErr(e?.message ?? 'Erro ao carregar'); }
     })();
-  }, [open, customerId]);
+  }, [open, customerId, storeId]);
 
-  const set = (k: keyof Form, v: string | boolean) => setForm((f) => ({ ...f, [k]: v }));
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const setSocial = (k: string, v: string) =>
     setForm((f) => ({ ...f, social_links: { ...(f.social_links ?? {}), [k]: v } }));
+
+  const removeTag = (tagToRemove: string) =>
+    set('tags', form.tags.filter((t) => t.trim().toLowerCase() !== tagToRemove.trim().toLowerCase()));
 
   const submit = async () => {
     if (!form.name.trim()) { setErr('Informe o nome.'); return; }
     setBusy(true); setErr('');
     try {
-      const { tagsText, ...rest } = form;
-      const tags = tagsText.split(',').map((t) => t.trim()).filter(Boolean);
-      await saveCustomer(storeId, customerId, { ...rest, tags }, cust);
+      await saveCustomer(storeId, customerId, form, cust);
       onSaved(); onClose();
     } catch (e: any) { setErr(e?.message ?? 'Erro ao salvar'); }
     finally { setBusy(false); }
@@ -132,7 +140,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
 
   const input = (label: string, k: keyof Form, type = 'text', cls = '') => (
     <SllField label={label} className={cls}>
-      <input type={type} className={sllFieldCls} value={String(form[k] ?? '')} onChange={(e) => set(k, e.target.value)} />
+      <input type={type} className={sllFieldCls} value={String(form[k] ?? '')} onChange={(e) => set(k, e.target.value as any)} />
     </SllField>
   );
 
@@ -189,7 +197,34 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
             <Card title="Classificação">
               <div className="grid gap-3">
                 {input('Profissão', 'profession')}
-                {input('Tags (separadas por vírgula)', 'tagsText')}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-bold text-[color:var(--sll-b-tx-700)]">Tags do cliente</label>
+                  <div className="flex min-h-[2.625rem] flex-wrap items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-2">
+                    {form.tags.map((t) => (
+                      <span
+                        key={t}
+                        className="inline-flex items-center gap-1 rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]"
+                      >
+                        {t}
+                        <button
+                          type="button"
+                          onClick={() => removeTag(t)}
+                          title={`Remover tag "${t}"`}
+                          aria-label={`Remover tag ${t}`}
+                          className="cursor-pointer rounded-full p-0.5 transition hover:bg-[color:var(--sll-b-brand)] hover:text-white"
+                        >
+                          <X size={11} />
+                        </button>
+                      </span>
+                    ))}
+                    <CategoryTagPicker
+                      value={form.tags}
+                      allTags={allTags}
+                      disabled={busy}
+                      onChange={(next) => set('tags', next)}
+                    />
+                  </div>
+                </div>
                 <SllField label="Observações">
                   <textarea className={sllFieldCls} rows={3} value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} />
                 </SllField>
@@ -244,7 +279,17 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
                     </span>
                   ) : '-'}
                 </Info>
-                <Info label="Tags" wide>{cust.tags?.length ? cust.tags.join(', ') : '-'}</Info>
+                <Info label="Tags" wide>
+                  {cust.tags?.length ? (
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {cust.tags.map((t) => (
+                        <span key={t} className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-xs font-bold text-[color:var(--sll-b-brand)]">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  ) : '-'}
+                </Info>
                 {cust.notes && <Info label="Observações" wide><span className="whitespace-pre-wrap">{cust.notes}</span></Info>}
               </dl>
             </Card>
