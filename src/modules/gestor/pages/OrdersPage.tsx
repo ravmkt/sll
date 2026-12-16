@@ -184,6 +184,7 @@ export default function OrdersPage() {
   const [channel, setChannel] = useState('');
   const [period, setPeriod] = useState<PeriodValue>(PERIOD_ALL);
   const [page, setPage] = useState(0);
+  const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'data', dir: 'desc' });
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZE);
   const [channels, setChannels] = useState<string[]>([]);
   const [detail, setDetail] = useState<string | null>(null);
@@ -351,6 +352,62 @@ export default function OrdersPage() {
   const slot = 'flex h-8 w-8 items-center justify-center';
   const H = (t: string) => <div className="w-full text-center">{t}</div>;
 
+  const onSort = (key: string) => {
+    setSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'cli' || key === 'canal' || key === 'origem' || key === 'status' ? 'asc' : 'desc' },
+    );
+  };
+
+  const sortedRows = useMemo(() => {
+    const mul = sort.dir === 'asc' ? 1 : -1;
+    const statusText = (r: Row) => {
+      const stage = fulfillmentOf(r);
+      const st = resolveOrderStatus(r, statuses, stage);
+      return st ? st.name : stage;
+    };
+    const freteVal = (r: Row) =>
+      [r.shipping_provider, r.shipping_service, r.free_shipping ? 'gratis' : ''].filter(Boolean).join(' ').toLowerCase();
+    const totalVal = (r: Row) =>
+      Number(r.paid_total ?? (Number(r.total || 0) + Number(r.interest_total || 0)));
+
+    return [...rows].sort((a, b) => {
+      switch (sort.key) {
+        case 'num': {
+          const na = Number(pick(a, 'number', 'external_id') ?? 0);
+          const nb = Number(pick(b, 'number', 'external_id') ?? 0);
+          if (Number.isFinite(na) && Number.isFinite(nb) && na !== nb) return (na - nb) * mul;
+          return String(pick(a, 'number', 'external_id') ?? '').localeCompare(String(pick(b, 'number', 'external_id') ?? ''), 'pt-BR', { numeric: true }) * mul;
+        }
+        case 'data': {
+          const da = new Date(String(pick(a, 'created_at', 'ordered_at') ?? 0)).getTime() || 0;
+          const db = new Date(String(pick(b, 'created_at', 'ordered_at') ?? 0)).getTime() || 0;
+          return (da - db) * mul;
+        }
+        case 'cli':
+          return customerName(a, a.customer).localeCompare(customerName(b, b.customer), 'pt-BR') * mul;
+        case 'canal':
+          return String(a.channel ?? '').localeCompare(String(b.channel ?? ''), 'pt-BR') * mul;
+        case 'origem':
+          return String(a.source_module ?? pick(a, 'origin', 'sale_origin') ?? '').localeCompare(String(b.source_module ?? pick(b, 'origin', 'sale_origin') ?? ''), 'pt-BR') * mul;
+        case 'status':
+          return statusText(a).localeCompare(statusText(b), 'pt-BR') * mul;
+        case 'frete':
+          return freteVal(a).localeCompare(freteVal(b), 'pt-BR') * mul;
+        case 'total':
+          return (totalVal(a) - totalVal(b)) * mul;
+        case 'nf': {
+          const nfa = nfNotes.get(a.id)?.status ?? '';
+          const nfb = nfNotes.get(b.id)?.status ?? '';
+          return nfa.localeCompare(nfb, 'pt-BR') * mul;
+        }
+        default:
+          return 0;
+      }
+    });
+  }, [rows, sort, statuses, nfNotes]);
+
   const columns: SllColumn<Row>[] = [
     {
       key: 'sel', align: 'center', className: 'w-10',
@@ -365,13 +422,13 @@ export default function OrdersPage() {
         </label>
       ),
     },
-    { key: 'num', header: H('Pedido'), align: 'center', className: 'w-20', render: (r) => <OrderRefCell r={r} /> },
-    { key: 'data', header: H('Data'), align: 'center', className: 'w-24', render: (r) => <DateStackCell value={pick(r, 'created_at', 'ordered_at')} /> },
-    { key: 'cli', header: H('Nome'), align: 'left', className: 'min-w-[11rem]', render: (r) => <span className="block truncate text-sm font-semibold text-[color:var(--sll-p-text)]" title={customerName(r, r.customer)}>{customerName(r, r.customer)}</span> },
-    { key: 'canal', header: H('Canal'), align: 'center', className: 'w-16', render: (r) => <ChannelCell value={r.channel} /> },
-    { key: 'origem', header: H('Origem'), align: 'center', className: 'w-28', render: (r) => <OriginCell r={r} /> },
+    { key: 'num', sortKey: 'num', header: 'Pedido', align: 'center', className: 'w-20', render: (r) => <OrderRefCell r={r} /> },
+    { key: 'data', sortKey: 'data', header: 'Data', align: 'center', className: 'w-24', render: (r) => <DateStackCell value={pick(r, 'created_at', 'ordered_at')} /> },
+    { key: 'cli', sortKey: 'cli', header: 'Nome', align: 'left', className: 'min-w-[11rem]', render: (r) => <span className="block truncate text-sm font-semibold text-[color:var(--sll-p-text)]" title={customerName(r, r.customer)}>{customerName(r, r.customer)}</span> },
+    { key: 'canal', sortKey: 'canal', header: 'Canal', align: 'center', className: 'w-16', render: (r) => <ChannelCell value={r.channel} /> },
+    { key: 'origem', sortKey: 'origem', header: 'Origem', align: 'center', className: 'w-28', render: (r) => <OriginCell r={r} /> },
     {
-      key: 'status', header: H('Status'), align: 'center',
+      key: 'status', sortKey: 'status', header: 'Status', align: 'center',
       render: (r) => {
         const stage = fulfillmentOf(r);
         const st = resolveOrderStatus(r, statuses, stage);
@@ -379,10 +436,10 @@ export default function OrdersPage() {
         return <OrderStatusBadge status={stage} pickup={r.shipping_service === undefined ? undefined : /retir/i.test(String(r.shipping_service ?? ''))} />;
       },
     },
-    { key: 'frete', header: H('Frete'), align: 'center', render: (r) => <ShippingCell r={r} /> },
-    { key: 'total', header: H('Total'), align: 'center', render: (r) => <span className="font-mono font-bold" title={Number(r.interest_total || 0) > 0 ? `Inclui ${brl(r.interest_total)} de juros` : undefined}>{brl(Number(r.paid_total ?? (Number(r.total || 0) + Number(r.interest_total || 0))))}</span> },
+    { key: 'frete', sortKey: 'frete', header: 'Frete', align: 'center', render: (r) => <ShippingCell r={r} /> },
+    { key: 'total', sortKey: 'total', header: 'Total', align: 'center', render: (r) => <span className="font-mono font-bold" title={Number(r.interest_total || 0) > 0 ? `Inclui ${brl(r.interest_total)} de juros` : undefined}>{brl(Number(r.paid_total ?? (Number(r.total || 0) + Number(r.interest_total || 0))))}</span> },
     {
-      key: 'nf', header: H('NF'), align: 'center', className: 'w-28',
+      key: 'nf', sortKey: 'nf', header: 'NF', align: 'center', className: 'w-28',
       render: (r) => {
         const nf = nfNotes.get(r.id);
         if (!nf) return <span className="text-slate-300">-</span>;
@@ -510,8 +567,10 @@ export default function OrdersPage() {
 
       <SllTable
         columns={columns}
-        rows={rows}
+        rows={sortedRows}
         rowKey={(r) => r.id}
+        sort={sort}
+        onSort={onSort}
         onRowClick={(r) => setDetail(r.id)}
         loading={loading}
         empty="Nenhum pedido encontrado."
@@ -635,4 +694,5 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
