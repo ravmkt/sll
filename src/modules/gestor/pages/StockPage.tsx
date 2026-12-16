@@ -167,7 +167,7 @@ export default function StockPage() {
   const [avail, setAvail] = useState<Availability>(EMPTY_AVAIL);
   const [whCount, setWhCount] = useState(1);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
-  const [prodWhMap, setProdWhMap] = useState>>(new Map());
+  const [prodWhMap, setProdWhMap] = useState(() => new Map<string, Set<string>>());
   const [fWarehouse, setFWarehouse] = useState<string>('all');
   const [links, setLinks] = useState<Map<string, Set<string>>>(new Map());
   const isLinked = (pid: string, ch: string) => links.get(pid)?.has(ch) ?? false;
@@ -1095,6 +1095,7 @@ export default function StockPage() {
     </div>
   );
 }
+
 
 
 
