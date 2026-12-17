@@ -12,6 +12,7 @@ import {
   Printer,
   RefreshCw,
   Trash2,
+  TrendingUp,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useLoja } from '@/contexts/LojaContext';
@@ -937,7 +938,9 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             <AlertTriangle size={20} className="shrink-0 text-red-700 dark:text-red-400" />
             <div className="text-sm">
               <strong className="font-bold text-red-900 dark:text-red-200">
-                Atenção: {alertaVencidas.qtd} conta(s) vencida(s) e não paga(s)
+                {isPagar
+                  ? `Atenção: ${alertaVencidas.qtd} conta(s) vencida(s) e não paga(s)`
+                  : `Pagamentos não recebidos: ${alertaVencidas.qtd} recebimento(s) em atraso`}
               </strong>
               <span className="ml-2 font-semibold tabular-nums text-red-800 dark:text-red-300">
                 ({brl(alertaVencidas.total)})
@@ -953,7 +956,11 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             }}
             className={sllBtnGhost}
           >
-            {statusFiltro === 'vencido' ? 'Mostrar todas' : 'Filtrar vencidas'}
+            {statusFiltro === 'vencido'
+              ? 'Mostrar todas'
+              : isPagar
+                ? 'Filtrar vencidas'
+                : 'Filtrar não recebidos'}
           </button>
         </div>
       )}
@@ -961,18 +968,43 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       {alerta15Dias.qtd > 0 && (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm"
-          style={{
-            borderColor: 'rgba(245, 158, 11, 0.45)',
-            backgroundColor: 'rgba(245, 158, 11, 0.12)',
-          }}
+          style={
+            isPagar
+              ? {
+                  borderColor: 'rgba(245, 158, 11, 0.45)',
+                  backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                }
+              : {
+                  borderColor: 'rgba(16, 185, 129, 0.45)',
+                  backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                }
+          }
         >
           <div className="flex items-center gap-3">
-            <AlertTriangle size={20} className="shrink-0 text-amber-700 dark:text-amber-400" />
+            {isPagar ? (
+              <AlertTriangle size={20} className="shrink-0 text-amber-700 dark:text-amber-400" />
+            ) : (
+              <TrendingUp size={20} className="shrink-0 text-emerald-700 dark:text-emerald-400" />
+            )}
             <div className="text-sm">
-              <strong className="font-bold text-amber-900 dark:text-amber-200">
-                Atenção: {alerta15Dias.qtd} conta(s) vencem nos próximos 15 dias
+              <strong
+                className={
+                  isPagar
+                    ? 'font-bold text-amber-900 dark:text-amber-200'
+                    : 'font-bold text-emerald-900 dark:text-emerald-200'
+                }
+              >
+                {isPagar
+                  ? `Atenção: ${alerta15Dias.qtd} conta(s) vencem nos próximos 15 dias`
+                  : `Previsão de entrada: ${alerta15Dias.qtd} pagamento(s) a receber nos próximos 15 dias`}
               </strong>
-              <span className="ml-2 font-semibold tabular-nums text-amber-800 dark:text-amber-300">
+              <span
+                className={
+                  isPagar
+                    ? 'ml-2 font-semibold tabular-nums text-amber-800 dark:text-amber-300'
+                    : 'ml-2 font-semibold tabular-nums text-emerald-800 dark:text-emerald-300'
+                }
+              >
                 ({brl(alerta15Dias.total)})
               </span>
             </div>
