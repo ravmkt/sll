@@ -617,14 +617,7 @@ export default function LogisticaReversaPage() {
         ? rec.items.map((it) => `- ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''}`).join('\n')
         : `- ${rec.total_items} item(ns) do pedido #${rec.order_number}`;
 
-    let customObs = '';
-    try {
-      if (storeId) {
-        customObs = (localStorage.getItem(`sll.gestor.reverse_obs.${storeId}`) || '').trim();
-      }
-    } catch { /* sem storage */ }
 
-    const obsBlock = customObs ? `\n*Observações adicionais*:\n${customObs}` : '';
 
     if (rec.modality === 'coleta') {
       const lines = [
@@ -642,7 +635,6 @@ export default function LogisticaReversaPage() {
         '*Instruções de embalagem*:',
         'Embale os produtos com cuidado, de preferência na embalagem original ou em caixa/envelope seguro e fechado.',
       ].filter((l) => l !== undefined);
-      if (customObs) lines.push('', '*Observações adicionais*:', customObs);
       return lines.join('\n');
     }
 
@@ -655,7 +647,6 @@ export default function LogisticaReversaPage() {
         '*Produtos*:',
         itemsLines,
       ];
-      if (customObs) lines.push('', '*Observações adicionais*:', customObs);
       return lines.join('\n');
     }
 
@@ -669,7 +660,6 @@ export default function LogisticaReversaPage() {
       servico: rec.service || 'Postagem Reversa',
       validade: rec.expires_at ? fmtDate(rec.expires_at) : 'em breve',
       produtos: itemsLines,
-      observacoes: obsBlock,
     });
   };
 

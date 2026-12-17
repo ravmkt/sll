@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Check, RotateCcw, Save } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -7,10 +7,10 @@ import { showSuccess } from '@/utils/toast';
 import {
   getDefaultReverseTemplates,
   loadReverseTemplates,
-  obsStorageKey,
   REVERSE_MESSAGE_TAGS,
   REVERSE_TEMPLATE_META,
   saveReverseTemplates,
+  WHATSAPP_QUICK_EMOJIS,
 } from '../utils/reverseMessageTemplates';
 import type { ReverseMessageTemplates, ReverseTemplateKey } from '../utils/reverseMessageTemplates';
 
@@ -19,52 +19,48 @@ type Props = { storeId: string; canEdit: boolean };
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 
 export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
-  const [obs, setObs] = useState('');
-  const [savedObs, setSavedObs] = useState('');
   const [templates, setTemplates] = useState<ReverseMessageTemplates>(() => getDefaultReverseTemplates());
   const [savedTemplates, setSavedTemplates] = useState<ReverseMessageTemplates>(() => getDefaultReverseTemplates());
   const [activeKey, setActiveKey] = useState<ReverseTemplateKey>('codigo_instrucoes');
   const [savedJustNow, setSavedJustNow] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
-    try {
-      const val = localStorage.getItem(obsStorageKey(storeId)) || '';
-      setObs(val);
-      setSavedObs(val);
-    } catch {
-      setObs('');
-      setSavedObs('');
-    }
     const loaded = loadReverseTemplates(storeId);
     setTemplates(loaded);
     setSavedTemplates(loaded);
   }, [storeId]);
 
-  const dirty = obs !== savedObs || JSON.stringify(templates) !== JSON.stringify(savedTemplates);
+  const dirty = JSON.stringify(templates) !== JSON.stringify(savedTemplates);
   const activeMeta = REVERSE_TEMPLATE_META.find((m) => m.key === activeKey) ?? REVERSE_TEMPLATE_META[0];
 
   const handleSave = () => {
-    const cleanObs = obs.trim();
-    try {
-      localStorage.setItem(obsStorageKey(storeId), cleanObs);
-    } catch {
-      /* sem storage */
-    }
     saveReverseTemplates(storeId, templates);
-    setObs(cleanObs);
-    setSavedObs(cleanObs);
     setSavedTemplates({ ...templates });
     setSavedJustNow(true);
-    showSuccess('Mensagens e instruções de Trocas e Devoluções salvas.');
+    showSuccess('Mensagens de Trocas e Devoluções salvas.');
     setTimeout(() => setSavedJustNow(false), 2500);
   };
 
-  const insertTag = (tag: string) => {
+  const insertAtCursor = (snippet: string) => {
     if (!canEdit) return;
-    setTemplates((prev) => ({
-      ...prev,
-      [activeKey]: prev[activeKey] + (prev[activeKey].endsWith(' ') || prev[activeKey].endsWith('\n') || !prev[activeKey] ? '' : ' ') + tag,
-    }));
+    const el = textareaRef.current;
+    setTemplates((prev) => {
+      const current = prev[activeKey];
+      if (!el) {
+        const sep = current.endsWith(' ') || current.endsWith('\n') || !current ? '' : ' ';
+        return { ...prev, [activeKey]: current + sep + snippet };
+      }
+      const start = el.selectionStart ?? current.length;
+      const end = el.selectionEnd ?? current.length;
+      const next = current.slice(0, start) + snippet + current.slice(end);
+      requestAnimationFrame(() => {
+        el.focus();
+        const pos = start + snippet.length;
+        el.setSelectionRange(pos, pos);
+      });
+      return { ...prev, [activeKey]: next };
+    });
   };
 
   const restoreDefault = () => {
@@ -82,7 +78,7 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
             <h3 className="sll-card-title">Trocas e Devoluções (Frete Reverso)</h3>
           </div>
           <p className="sll-caption mt-1">
-            Personalize as mensagens enviadas ao cliente pelo WhatsApp em cada etapa e defina observações adicionais.
+            Personalize as mensagens enviadas ao cliente pelo WhatsApp em cada etapa. Use <strong>*texto*</strong> para deixar em negrito no WhatsApp.
           </p>
         </div>
 
@@ -121,7 +117,7 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
         })}
       </div>
 
-      <div className="mt-3 space-y-2 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-3">
+      <div className="mt-3 space-y-2.5 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-[color:var(--sll-b-tx-300)]">{activeMeta.description}</p>
           {canEdit && (
@@ -135,7 +131,25 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
           )}
         </div>
 
+        {/* Barra rápida de emojis */}
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="mr-1 text-[11px] font-semibold text-[color:var(--sll-b-tx-300)]">Emojis:</span>
+          {WHATSAPP_QUICK_EMOJIS.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              disabled={!canEdit}
+              title={item.label}
+              onClick={() => insertAtCursor(item.emoji)}
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] text-sm transition hover:border-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {item.emoji}
+            </button>
+          ))}
+        </div>
+
         <textarea
+          ref={textareaRef}
           rows={7}
           disabled={!canEdit}
           className={sllFieldCls + ' !h-auto py-2 font-mono text-xs leading-relaxed'}
@@ -145,7 +159,7 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
 
         <div className="space-y-1.5 pt-1">
           <p className="text-[11px] font-semibold text-[color:var(--sll-b-tx-300)]">
-            Tags dinâmicas (clique para inserir na mensagem):
+            Tags dinâmicas (clique para inserir onde o cursor estiver):
           </p>
           <div className="flex flex-wrap gap-1.5">
             {REVERSE_MESSAGE_TAGS.map((t) => (
@@ -153,7 +167,7 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
                 key={t.tag}
                 type="button"
                 disabled={!canEdit}
-                onClick={() => insertTag(t.tag)}
+                onClick={() => insertAtCursor(t.tag)}
                 title={t.label}
                 className="cursor-pointer rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2 py-0.5 text-[11px] font-mono text-[color:var(--sll-b-brand)] transition hover:border-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -162,21 +176,6 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
             ))}
           </div>
         </div>
-      </div>
-
-      {/* Observações adicionais */}
-      <div className="mt-4 space-y-1.5">
-        <label className="sll-caption block font-medium text-[color:var(--sll-b-tx-200)]">
-          Observações adicionais ({'{observacoes}'})
-        </label>
-        <textarea
-          rows={3}
-          disabled={!canEdit}
-          className={sllFieldCls + ' !h-auto py-2'}
-          placeholder="Ex.: O produto deve estar sem uso, com etiqueta fixada e acompanhado da nota fiscal ou declaração de conteúdo."
-          value={obs}
-          onChange={(e) => setObs(e.target.value)}
-        />
       </div>
     </section>
   );

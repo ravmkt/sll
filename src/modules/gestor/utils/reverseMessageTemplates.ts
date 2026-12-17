@@ -9,6 +9,21 @@ export type ReverseMessageTemplates = Record<ReverseTemplateKey, string>;
 export const OK_EMOJI = String.fromCodePoint(0x2705);
 export const ERR_EMOJI = String.fromCodePoint(0x274C);
 
+export const WHATSAPP_QUICK_EMOJIS: Array<{ emoji: string; label: string }> = [
+  { emoji: String.fromCodePoint(0x2705), label: 'Check verde' },
+  { emoji: String.fromCodePoint(0x274C), label: 'X vermelho' },
+  { emoji: String.fromCodePoint(0x1F4E6), label: 'Pacote / caixa' },
+  { emoji: String.fromCodePoint(0x1F69A), label: 'Caminhão / entrega' },
+  { emoji: String.fromCodePoint(0x23F0), label: 'Relógio / prazo' },
+  { emoji: String.fromCodePoint(0x26A0, 0xFE0F), label: 'Atenção' },
+  { emoji: String.fromCodePoint(0x1F4DD), label: 'Nota / instruções' },
+  { emoji: String.fromCodePoint(0x1F4AC), label: 'Conversa' },
+  { emoji: String.fromCodePoint(0x1F44B), label: 'Aceno / olá' },
+  { emoji: String.fromCodePoint(0x1F64F), label: 'Agradecimento' },
+  { emoji: String.fromCodePoint(0x2728), label: 'Brilho' },
+  { emoji: String.fromCodePoint(0x1F504), label: 'Troca' },
+];
+
 export const REVERSE_TEMPLATE_META: Array<{
   key: ReverseTemplateKey;
   label: string;
@@ -48,13 +63,12 @@ export const REVERSE_MESSAGE_TAGS: Array<{ tag: string; label: string }> = [
   { tag: '{produtos}', label: 'Lista de produtos' },
   { tag: '{resultado_conferencia}', label: 'Lista conferida (OK/Avariado)' },
   { tag: '{resumo_conferencia}', label: 'Resumo final da conferência' },
-  { tag: '{observacoes}', label: 'Observações adicionais' },
 ];
 
 export function getDefaultReverseTemplates(): ReverseMessageTemplates {
   return {
     codigo_instrucoes: [
-      'Olá, {nome}!',
+      `Olá, {nome}!`,
       '',
       'Sua solicitação de {tipo} do pedido *#{pedido}* foi gerada.',
       '',
@@ -66,7 +80,6 @@ export function getDefaultReverseTemplates(): ReverseMessageTemplates {
       '',
       '*Instruções de embalagem*:',
       'Embale os produtos bem protegidos (preferencialmente na embalagem original) e leve com um documento com foto até a agência.',
-      '{observacoes}',
     ].join('\n'),
 
     lembrete_vencimento: [
@@ -102,7 +115,6 @@ export function getDefaultReverseTemplates(): ReverseMessageTemplates {
 }
 
 const tplStorageKey = (storeId: string) => `sll.gestor.reverse_templates.${storeId}`;
-export const obsStorageKey = (storeId: string) => `sll.gestor.reverse_obs.${storeId}`;
 
 export function loadReverseTemplates(storeId: string | null | undefined): ReverseMessageTemplates {
   const defaults = getDefaultReverseTemplates();
@@ -143,5 +155,5 @@ export function renderReverseTemplate(template: string, vars: Record<string, str
   for (const [k, v] of Object.entries(vars)) {
     out = out.split(`{${k}}`).join(v);
   }
-  return out.replace(/\n{3,}/g, '\n\n').trim();
+  return out.replace(/\{observacoes\}/g, '').replace(/\n{3,}/g, '\n\n').trim();
 }
