@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle, AlertTriangle, ArrowUpRight, Bell, CheckCircle2, Clock, Eye, EyeOff,
@@ -11,6 +11,7 @@ import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { Badge } from '@/components/ui/badge';
 import { showError } from '@/utils/toast';
 import { LowStockRow, listLowStock } from '../services/cadastros';
+import { listReverseLogistics } from '../services/logisticaReversa';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import GestorBannerCarousel from '../components/GestorBannerCarousel';
 
@@ -196,6 +197,17 @@ function TrendLineChart({
   );
 }
 
+function daysUntilExpiry(expiresAt: string | null): number | null {
+  if (!expiresAt) return null;
+  const iso = expiresAt.slice(0, 10);
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(y, m - 1, d);
+  return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
+
 export default function GestorHomePage() {
   const { can } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
@@ -207,12 +219,16 @@ export default function GestorHomePage() {
     toShipCount: number;
     delayedShipmentsCount: number;
     lostOrdersCount: number;
+    expiringReturnsCount: number;
+    expiredReturnsCount: number;
     disconnectedChannels: string[];
     externalNotices: { id: string; title: string; message: string; severity: 'warning' | 'danger' }[];
   }>({
     toShipCount: 0,
     delayedShipmentsCount: 0,
     lostOrdersCount: 0,
+    expiringReturnsCount: 0,
+    expiredReturnsCount: 0,
     disconnectedChannels: [],
     externalNotices: [],
   });
@@ -255,7 +271,7 @@ export default function GestorHomePage() {
       setLowStock(stockRows);
 
       const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
-      const [toShipRes, delayedRes, lostRes, channelsSyncRes, noticesRes] = await Promise.allSettled([
+      const [toShipRes, delayedRes, lostRes, channelsSyncRes, noticesRes, reverseRes] = await Promise.allSettled([
         sb
           .from('orders')
           .select('id', { count: 'exact', head: true })
@@ -283,6 +299,7 @@ export default function GestorHomePage() {
           .select('id, title, message, content, severity, tone')
           .eq('active', true)
           .limit(5),
+        listReverseLogistics({ storeId, status: 'all' }),
       ]);
 
       const toShipCount =
@@ -317,10 +334,25 @@ export default function GestorHomePage() {
         }
       }
 
+      let expiringReturnsCount = 0;
+      let expiredReturnsCount = 0;
+      if (reverseRes.status === 'fulfilled' && Array.isArray(reverseRes.value)) {
+        for (const r of reverseRes.value) {
+          const awaiting = r.status === 'aguardando_postagem' || r.status === 'solicitada';
+          if (!awaiting || r.modality !== 'correios_reverso' || !r.expires_at) continue;
+          const dl = daysUntilExpiry(r.expires_at);
+          if (dl === null) continue;
+          if (dl < 0) expiredReturnsCount++;
+          else if (dl <= 2) expiringReturnsCount++;
+        }
+      }
+
       setOpAlerts({
         toShipCount,
         delayedShipmentsCount,
         lostOrdersCount,
+        expiringReturnsCount,
+        expiredReturnsCount,
         disconnectedChannels,
         externalNotices,
       });
@@ -399,6 +431,30 @@ export default function GestorHomePage() {
         to: '/dashboard/modules/gestor/trocas-e-devolucoes',
         cta: 'Resolver',
         icon: PackageX,
+      });
+    }
+
+    if (opAlerts.expiredReturnsCount > 0) {
+      items.push({
+        id: 'returns-expired',
+        tone: 'danger',
+        title: `${opAlerts.expiredReturnsCount} código(s) de devolução vencido(s)`,
+        detail: 'Cliente ainda não postou e o prazo da logística reversa expirou.',
+        to: '/dashboard/modules/gestor/trocas-e-devolucoes',
+        cta: 'Verificar',
+        icon: Clock,
+      });
+    }
+
+    if (opAlerts.expiringReturnsCount > 0) {
+      items.push({
+        id: 'returns-expiring',
+        tone: 'warning',
+        title: `${opAlerts.expiringReturnsCount} código(s) de devolução prestes a vencer`,
+        detail: 'Vence hoje, amanhã ou em até 2 dias — envie o lembrete ao cliente.',
+        to: '/dashboard/modules/gestor/trocas-e-devolucoes',
+        cta: 'Lembrar',
+        icon: Clock,
       });
     }
 
