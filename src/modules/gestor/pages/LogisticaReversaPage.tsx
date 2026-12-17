@@ -693,10 +693,10 @@ export default function LogisticaReversaPage() {
       '*Resultado da conferência*:',
       ...items.map((it) => {
         if (it.condition === 'bom_estado') {
-          return `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Entrega OK (seguirá para ${okAction})`;
+          return `\u2705 ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Entrega OK (seguirá para ${okAction})`;
         }
         const obsTxt = (it.obs || '').trim();
-        return `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Avariado${obsTxt ? ` (${obsTxt})` : ''}`;
+        return `\u274C ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Avariado${obsTxt ? ` (${obsTxt})` : ''}`;
       }),
       '',
     ];
@@ -1804,6 +1804,7 @@ export default function LogisticaReversaPage() {
     </div>
   );
 }
+
 
 
 
