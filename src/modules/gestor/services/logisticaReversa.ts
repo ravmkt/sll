@@ -359,7 +359,80 @@ export async function searchOrdersForReverse(storeId: string, query: string): Pr
 
   return rows.map((o) => {
     const cust = o.customer_id ? custMap.get(o.customer_id) : null;
-    const addr = (o.shipping_address || cust?.address || {}) as any;
+    const parseJsonObj = (v: any): any => {
+      if (!v) return {};
+      if (typeof v === 'string') {
+        try { return JSON.parse(v) || {}; } catch { return {}; }
+      }
+      return typeof v === 'object' ? v : {};
+    };
+    const shipAddr = parseJsonObj(o.shipping_address);
+    const ordAddr = parseJsonObj(o.address);
+    const custAddr = parseJsonObj(cust?.address);
+    const custShipAddr = parseJsonObj(cust?.shipping_address);
+    const pickField = (...vals: any[]) => {
+      for (const v of vals) {
+        const s = String(v ?? '').trim();
+        if (s && s !== 'null' && s !== 'undefined') return s;
+      }
+      return '';
+    };
+    const addr = {
+      name: pickField(shipAddr.name, shipAddr.recipient_name, ordAddr.name, cust?.name),
+      document: pickField(shipAddr.document, shipAddr.cpf, cust?.document, cust?.cpf),
+      email: pickField(shipAddr.email, cust?.email),
+      phone: pickField(shipAddr.phone, cust?.phone, cust?.whatsapp),
+      zip: pickField(
+        shipAddr.zip, shipAddr.cep, shipAddr.postal_code, shipAddr.zipcode,
+        ordAddr.zip, ordAddr.cep, ordAddr.postal_code,
+        custAddr.zip, custAddr.cep, custAddr.postal_code, custAddr.zipcode,
+        custShipAddr.zip, custShipAddr.cep,
+        cust?.zip, cust?.cep, cust?.zipcode, cust?.postal_code
+      ),
+      street: pickField(
+        shipAddr.street, shipAddr.address, shipAddr.logradouro, shipAddr.rua,
+        ordAddr.street, ordAddr.address, ordAddr.logradouro,
+        custAddr.street, custAddr.address, custAddr.logradouro,
+        custShipAddr.street, custShipAddr.address,
+        cust?.street, cust?.address_street, cust?.logradouro,
+        typeof cust?.address === 'string' ? cust.address : ''
+      ),
+      number: pickField(
+        shipAddr.number, shipAddr.numero,
+        ordAddr.number, ordAddr.numero,
+        custAddr.number, custAddr.numero,
+        custShipAddr.number, custShipAddr.numero,
+        cust?.number, cust?.numero, cust?.address_number
+      ),
+      complement: pickField(
+        shipAddr.complement, shipAddr.complemento,
+        ordAddr.complement, ordAddr.complemento,
+        custAddr.complement, custAddr.complemento,
+        custShipAddr.complement, custShipAddr.complemento,
+        cust?.complement, cust?.complemento
+      ),
+      district: pickField(
+        shipAddr.district, shipAddr.neighborhood, shipAddr.bairro,
+        ordAddr.district, ordAddr.neighborhood, ordAddr.bairro,
+        custAddr.district, custAddr.neighborhood, custAddr.bairro,
+        custShipAddr.district, custShipAddr.neighborhood, custShipAddr.bairro,
+        cust?.district, cust?.neighborhood, cust?.bairro
+      ),
+      city: pickField(
+        shipAddr.city, shipAddr.cidade,
+        ordAddr.city, ordAddr.cidade,
+        custAddr.city, custAddr.cidade,
+        custShipAddr.city, custShipAddr.cidade,
+        cust?.city, cust?.cidade
+      ),
+      state: pickField(
+        shipAddr.state, shipAddr.uf,
+        ordAddr.state, ordAddr.uf,
+        custAddr.state, custAddr.uf,
+        custShipAddr.state, custShipAddr.uf,
+        cust?.state, cust?.uf
+      ),
+    };
 
     let orderItems = itemsByOrder.get(o.id) || [];
     // Fallback se os itens vierem em JSON dentro de orders.items ou orders.line_items
@@ -462,4 +535,5 @@ export async function receiveAndRestockReverse(
   if (error) throw new Error(error.message);
   return Number(data ?? 0);
 }
+
 

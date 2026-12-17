@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeftRight,
@@ -332,17 +332,33 @@ export default function LogisticaReversaPage() {
     }
   };
 
-  const handleSearchOrders = async (term: string) => {
+  const searchSeqRef = useRef(0);
+  const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    };
+  }, []);
+
+  const handleSearchOrders = (term: string) => {
     setOrderSearch(term);
     if (!storeId) return;
+    if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
+    const seq = ++searchSeqRef.current;
     setSearchingOrders(true);
-    try {
-      setOrderCandidates(await searchOrdersForReverse(storeId, term));
-    } catch {
-      /* ignora */
-    } finally {
-      setSearchingOrders(false);
-    }
+    searchTimerRef.current = setTimeout(async () => {
+      try {
+        const res = await searchOrdersForReverse(storeId, term);
+        if (seq === searchSeqRef.current) {
+          setOrderCandidates(res);
+        }
+      } catch {
+        if (seq === searchSeqRef.current) setOrderCandidates([]);
+      } finally {
+        if (seq === searchSeqRef.current) setSearchingOrders(false);
+      }
+    }, 280);
   };
 
   const pickOrder = (ord: OrderCandidate) => {
@@ -1623,4 +1639,5 @@ export default function LogisticaReversaPage() {
     </div>
   );
 }
+
 
