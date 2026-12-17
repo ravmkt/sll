@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Copy, Eye, Mail, MessageCircle, Pencil, Plus, ShoppingCart, Trash2, Printer } from 'lucide-react';
+import { Check, Copy, Eye, Mail, MessageCircle, Pencil, Plus, ShoppingCart, Trash2, Printer } from 'lucide-react';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllFilterBar, SllField, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllPeriodFilter, PERIOD_ALL, periodRange } from '@/components/sll/SllPeriodFilter';
@@ -14,7 +14,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import ProposalModal from '../components/ProposalModal';
 import type { SellerOption } from '../components/ProposalModal';
 import {
-  PROPOSAL_STATUSES, PROPOSAL_STATUS_CLS, PROPOSAL_STATUS_LABEL, PROPOSAL_TRANSITIONS, brl, canConvertProposal,
+  PROPOSAL_STATUSES, PROPOSAL_STATUS_CLS, PROPOSAL_STATUS_LABEL, brl, canConvertProposal,
   canDeleteProposal, canEditProposal, convertProposal, deleteProposal, duplicateProposal, expireProposals, fmtDay,
   getProposal, listProposals, mailtoLink, setProposalStatus, whatsappLink,
 } from '../services/propostas';
@@ -141,6 +141,10 @@ export default function ProposalsPage() {
       const url = whatsappLink(proposal, items);
       if (!url) { showError('Cliente sem telefone cadastrado.'); return; }
       window.open(url, '_blank', 'noopener');
+      if (perms.edit && p.status === 'draft') {
+        await setProposalStatus(p.id, 'sent');
+        await load();
+      }
     } catch (e) { showError(msg(e)); }
   };
 
@@ -192,7 +196,6 @@ export default function ProposalsPage() {
     {
       key: 'actions', header: 'Ações',
       render: (p) => {
-        const trans = PROPOSAL_TRANSITIONS[p.status];
         const editable = canEditProposal(p.status) && perms.edit;
         return (
           <div className="flex items-center justify-center gap-0.5" onClick={(e) => e.stopPropagation()}>
@@ -210,16 +213,30 @@ export default function ProposalsPage() {
             {perms.edit && canConvertProposal(p.status) && (
               <button type="button" title="Transformar em pedido de venda" onClick={() => setConfirm({ kind: 'convert', p })} className={iconBtn}><ShoppingCart size={15} /></button>
             )}
-            {perms.edit && trans.length > 0 && (
-              <select
-                aria-label="Mudar status" value="" disabled={busy}
-                onChange={(e) => { const to = e.target.value as ProposalStatus; if (to) void act(() => setProposalStatus(p.id, to), 'Status atualizado.'); }}
-                className="ml-1 w-24 cursor-pointer rounded-lg border border-slate-200 bg-white px-1 py-1 text-[11px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-              >
-                <option value="">Mover…</option>
-                {trans.map((t) => <option key={t.to} value={t.to}>{t.label}</option>)}
-              </select>
-            )}
+            {(() => {
+              const isSent = p.status === 'sent' || p.status === 'revised' || p.status === 'approved' || p.status === 'converted';
+              return (
+                <button
+                  type="button"
+                  title={isSent ? 'Proposta enviada' : 'Marcar como enviada'}
+                  aria-label={isSent ? 'Proposta enviada' : 'Marcar como enviada'}
+                  disabled={busy || (!perms.edit && !isSent) || isSent}
+                  onClick={() => {
+                    if (!isSent && perms.edit) {
+                      void act(() => setProposalStatus(p.id, 'sent'), 'Proposta marcada como enviada.');
+                    }
+                  }}
+                  className={cn(
+                    iconBtn,
+                    isSent
+                      ? 'text-emerald-600 hover:text-emerald-700 disabled:cursor-default disabled:opacity-100 dark:text-emerald-400'
+                      : 'hover:text-emerald-600',
+                  )}
+                >
+                  <Check size={16} />
+                </button>
+              );
+            })()}
             {perms.del && canDeleteProposal(p.status) && (
               <button type="button" title="Excluir" onClick={() => setConfirm({ kind: 'delete', p })} className={cn(iconBtn, 'hover:text-red-600')}><Trash2 size={15} /></button>
             )}
@@ -231,7 +248,7 @@ export default function ProposalsPage() {
 
   if (noStore) return <p className="p-6 text-sm font-semibold text-slate-500">Nenhuma loja vinculada a este usuário.</p>;
 
-  const cardKeys: (ProposalStatus | 'all')[] = ['all', ...PROPOSAL_STATUSES];
+  const cardKeys: (ProposalStatus | 'all')[] = ['all', 'draft', 'sent', 'revised', 'approved', 'converted'];
 
   return (
     <div className="space-y-5 p-6">
@@ -324,3 +341,4 @@ export default function ProposalsPage() {
     </div>
   );
 }
+

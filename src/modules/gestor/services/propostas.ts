@@ -2,25 +2,27 @@ import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
-export type ProposalStatus = 'draft' | 'sent' | 'approved' | 'rejected' | 'expired' | 'converted';
+export type ProposalStatus = 'draft' | 'sent' | 'revised' | 'approved' | 'rejected' | 'expired' | 'converted';
 
 export const PROPOSAL_STATUS_LABEL: Record<ProposalStatus, string> = {
   draft: 'Rascunho',
   sent: 'Enviada',
+  revised: 'Revisada',
   approved: 'Aprovada',
+  converted: 'Convertida',
   rejected: 'Recusada',
   expired: 'Expirada',
-  converted: 'Convertida',
 };
 
 // Cores semanticas (podem ficar fixas); rascunho usa neutro.
 export const PROPOSAL_STATUS_CLS: Record<ProposalStatus, string> = {
   draft: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-200',
-  sent: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  sent: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  revised: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
   approved: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  converted: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
   rejected: 'bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300',
   expired: 'bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300',
-  converted: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
 };
 
 export const PROPOSAL_STATUSES = Object.keys(PROPOSAL_STATUS_LABEL) as ProposalStatus[];
@@ -29,8 +31,13 @@ export const PROPOSAL_STATUSES = Object.keys(PROPOSAL_STATUS_LABEL) as ProposalS
 export const PROPOSAL_TRANSITIONS: Record<ProposalStatus, { to: ProposalStatus; label: string }[]> = {
   draft: [{ to: 'sent', label: 'Marcar como enviada' }],
   sent: [
+    { to: 'revised', label: 'Marcar como revisada' },
     { to: 'approved', label: 'Aprovar' },
-    { to: 'rejected', label: 'Recusar' },
+    { to: 'draft', label: 'Voltar a rascunho' },
+  ],
+  revised: [
+    { to: 'sent', label: 'Reenviar' },
+    { to: 'approved', label: 'Aprovar' },
     { to: 'draft', label: 'Voltar a rascunho' },
   ],
   expired: [{ to: 'sent', label: 'Reenviar' }, { to: 'draft', label: 'Reabrir' }],
@@ -39,8 +46,8 @@ export const PROPOSAL_TRANSITIONS: Record<ProposalStatus, { to: ProposalStatus; 
   converted: [],
 };
 
-export const canEditProposal = (s: ProposalStatus) => s === 'draft' || s === 'sent' || s === 'expired';
-export const canConvertProposal = (s: ProposalStatus) => s === 'draft' || s === 'sent' || s === 'approved';
+export const canEditProposal = (s: ProposalStatus) => s === 'draft' || s === 'sent' || s === 'revised' || s === 'expired';
+export const canConvertProposal = (s: ProposalStatus) => s === 'draft' || s === 'sent' || s === 'revised' || s === 'approved';
 export const canDeleteProposal = (s: ProposalStatus) => s === 'draft';
 
 export interface Proposal {
@@ -315,4 +322,5 @@ export function mailtoLink(p: Proposal, items: ProposalItem[]): string | null {
   const body = formatProposalLines(p, items, { bold: false, includePhotos: true }).join('\n');
   return `mailto:${p.customer_email}?subject=${encodeURIComponent(`Proposta #${p.number}`)}&body=${encodeURIComponent(body)}`;
 }
+
 
