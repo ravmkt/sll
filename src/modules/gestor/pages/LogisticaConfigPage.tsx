@@ -16,6 +16,7 @@ import FreteRestricoesCard from '../components/FreteRestricoesCard';
 import FreteRegrasGeraisCard from '../components/FreteRegrasGeraisCard';
 import PackageDefaultsCard, { type SectionSaveHandle } from '../components/PackageDefaultsCard';
 import PickupDetailsSection from '../components/PickupDetailsSection';
+import FreteReversoConfigCard from '../components/FreteReversoConfigCard';
 
 type RegionScope = 'all' | 'regions' | 'states' | 'cep_ranges';
 type MacroRegionKey = 'sul' | 'sudeste' | 'centro_oeste' | 'norte' | 'nordeste';
@@ -482,6 +483,8 @@ export default function LogisticaConfigPage() {
       {storeId && <FretesVinculosCard storeId={storeId} canEdit={canEdit} />}
 
       {storeId && <FreteRestricoesCard ref={restRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />}
+
+      {storeId && <FreteReversoConfigCard storeId={storeId} canEdit={canEdit} />}
 
       {storeId && <div className="grid items-stretch gap-4 md:grid-cols-2">
         <PackageDefaultsCard ref={pkgRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />
