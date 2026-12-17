@@ -12,6 +12,8 @@ import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal'
 import { showError, showSuccess } from '@/utils/toast';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import { whatsappLink } from '../services/contato';
+import { getCompany } from '../services/empresa';
+import { isStoredXml, nfXmlDownloadUrl } from '../services/notasXml';
 import {
   NF_PAGE_SIZE, NF_STATUSES, NF_STATUS_LABEL, brl, countByStatus, fmtDoc, fmtNumber,
   formatAccessKey, getNota, listNotas, onlyDigits,
@@ -124,19 +126,65 @@ function buildNotaPrintHtml(d: NfDetail): string {
 </html>`;
 }
 
-function buildNotaWhatsappText(n: NfNota): string {
+type WhatsappItem = { qty: number; name: string; total?: number | null };
+
+function buildNotaWhatsappText(
+  n: NfNota,
+  opts?: {
+    company?: { name?: string | null; legal_name?: string | null; trade_name?: string | null; cnpj?: string | null } | null;
+    orderNumber?: string | number | null;
+    items?: WhatsappItem[];
+    xmlLink?: string | null;
+  },
+): string {
   const first = String(n.recipient_name || '').trim().split(/\s+/)[0];
-  const lines = [
+  const lines: string[] = [
     `Olá${first ? ', ' + first : ''}! Seguem os dados da sua Nota Fiscal *${fmtNumber(n)}*:`,
-    `• Emissão: ${fmtDay(n.issued_at)}`,
-    `• Valor: ${brl(n.total)}`,
   ];
-  if (n.access_key) {
-    lines.push(`• Chave de acesso: ${formatAccessKey(n.access_key)}`);
+
+  const c = opts?.company;
+  const companyName = String(c?.trade_name || c?.name || c?.legal_name || '').trim();
+  const companyCnpj = c?.cnpj ? fmtDoc(c.cnpj) : '';
+  if (companyName || companyCnpj) {
+    lines.push('');
+    if (companyName) lines.push(`*Emitente:* ${companyName}`);
+    if (companyCnpj) lines.push(`*CNPJ:* ${companyCnpj}`);
   }
-  if (n.danfe_url) {
-    lines.push(`• Acesse sua DANFE: ${n.danfe_url}`);
+
+  lines.push('');
+  lines.push('*Dados da Nota Fiscal:*');
+  if (opts?.orderNumber) lines.push(`• Pedido: #${opts.orderNumber}`);
+  lines.push(`• Número / Série: ${fmtNumber(n)}`);
+  lines.push(`• Emissão: ${fmtDay(n.issued_at)}`);
+  lines.push(`• Situação: ${NF_STATUS_LABEL[n.status]}`);
+  if (n.recipient_name) lines.push(`• Destinatário: ${n.recipient_name}`);
+  if (n.recipient_document) lines.push(`• CPF/CNPJ: ${fmtDoc(n.recipient_document)}`);
+  lines.push(`• Valor Total: ${brl(n.total)}`);
+  if (n.protocol) lines.push(`• Protocolo: ${n.protocol}`);
+  if (n.access_key) lines.push(`• Chave de acesso: ${formatAccessKey(n.access_key)}`);
+
+  const items = opts?.items ?? [];
+  if (items.length > 0) {
+    const maxItems = 12;
+    lines.push('');
+    lines.push('*Itens da compra:*');
+    for (const it of items.slice(0, maxItems)) {
+      const val = it.total != null ? ` — ${brl(it.total)}` : '';
+      lines.push(`• ${it.qty}x ${it.name}${val}`);
+    }
+    if (items.length > maxItems) {
+      lines.push(`• ... e mais ${items.length - maxItems} item(ns).`);
+    }
   }
+
+  if (n.danfe_url || opts?.xmlLink) {
+    lines.push('');
+    if (n.danfe_url) lines.push(`*DANFE (PDF):* ${n.danfe_url}`);
+    if (opts?.xmlLink) lines.push(`*XML da Nota:* ${opts.xmlLink}`);
+  }
+
+  lines.push('');
+  lines.push('Agradecemos pela preferência!');
   return lines.join('\n');
 }
 
@@ -160,6 +208,7 @@ export default function NotasFiscaisPage() {
 
   const [phonesByNota, setPhonesByNota] = useState<Map<string, string>>(new Map());
   const [printingId, setPrintingId] = useState<string | null>(null);
+  const [whatsLoadingId, setWhatsLoadingId] = useState<string | null>(null);
   const [whatsModal, setWhatsModal] = useState<{ nota: NfNota; phone: string; text: string } | null>(null);
   const [savingPhone, setSavingPhone] = useState(false);
 
@@ -303,15 +352,69 @@ export default function NotasFiscaisPage() {
     }
   };
 
-  const handleWhatsapp = (n: NfNota) => {
-    const knownPhone = phonesByNota.get(n.id) || '';
-    const text = buildNotaWhatsappText(n);
-    const link = whatsappLink(knownPhone);
-    if (link) {
-      window.open(`${link}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-      return;
+  const handleWhatsapp = async (n: NfNota) => {
+    if (!storeId) return;
+    setWhatsLoadingId(n.id);
+    try {
+      const [detail, compRes] = await Promise.all([
+        getNota(n.id).catch(() => null),
+        getCompany(storeId).catch(() => null),
+      ]);
+
+      let orderNumber: string | number | null = null;
+      let items: WhatsappItem[] = (detail?.items ?? []).map((it) => ({
+        qty: it.qty,
+        name: it.description,
+        total: it.total,
+      }));
+
+      if (n.order_id) {
+        const { data: ord } = await sb
+          .from('orders')
+          .select('number')
+          .eq('id', n.order_id)
+          .maybeSingle();
+        if (ord?.number) orderNumber = ord.number;
+
+        if (items.length === 0) {
+          const { data: oItems } = await sb
+            .from('order_items')
+            .select('name, qty, total')
+            .eq('order_id', n.order_id);
+          items = (oItems ?? []).map((it: any) => ({
+            qty: Number(it.qty || 1),
+            name: String(it.name || 'Item'),
+            total: it.total != null ? Number(it.total) : null,
+          }));
+        }
+      }
+
+      let xmlLink: string | null = null;
+      if (n.xml_url) {
+        xmlLink = isStoredXml(n.xml_url)
+          ? await nfXmlDownloadUrl(n.xml_url).catch(() => null)
+          : n.xml_url;
+      }
+
+      const text = buildNotaWhatsappText(detail?.nota ?? n, {
+        company: compRes?.company ?? null,
+        orderNumber,
+        items,
+        xmlLink,
+      });
+
+      const knownPhone = phonesByNota.get(n.id) || '';
+      const link = whatsappLink(knownPhone);
+      if (link) {
+        window.open(`${link}?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      setWhatsModal({ nota: n, phone: '', text });
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Não foi possível montar a mensagem do WhatsApp.');
+    } finally {
+      setWhatsLoadingId(null);
     }
-    setWhatsModal({ nota: n, phone: '', text });
   };
 
   const confirmWhatsappSend = async () => {
@@ -390,10 +493,11 @@ export default function NotasFiscaisPage() {
               type="button"
               title={phone ? `Enviar por WhatsApp (${phone})` : 'Enviar por WhatsApp para o cliente'}
               aria-label="Enviar por WhatsApp"
-              onClick={() => handleWhatsapp(n)}
+              disabled={whatsLoadingId === n.id}
+              onClick={() => void handleWhatsapp(n)}
               className={whatsBtn}
             >
-              <MessageCircle size={16} />
+              {whatsLoadingId === n.id ? <Loader2 size={16} className="animate-spin" /> : <MessageCircle size={16} />}
             </button>
           </div>
         );
@@ -521,6 +625,7 @@ export default function NotasFiscaisPage() {
     </div>
   );
 }
+
 
 
 
