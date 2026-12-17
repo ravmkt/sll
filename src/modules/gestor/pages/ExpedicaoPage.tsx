@@ -630,12 +630,29 @@ export default function ExpedicaoPage() {
           }
           const { data: srcOrders } = await sb
             .from('orders')
-            .select('id')
+            .select('id, order_status_id, fulfillment_status, shipping_service, payment_status')
             .eq('store_id', storeId)
-            .eq('order_status_id', statusFromId)
             .not('paid_at', 'is', null)
             .is('canceled_at', null);
-          targetIds = Array.from(new Set((srcOrders ?? []).map((x: { id: string }) => String(x.id))));
+          targetIds = Array.from(
+            new Set(
+              (srcOrders ?? [])
+                .filter((x: any) => {
+                  const rs = String(x.fulfillment_status || 'pending');
+                  const resolved = resolveOrderStatus(
+                    {
+                      order_status_id: x.order_status_id ?? null,
+                      shipping_service: x.shipping_service,
+                      payment_status: x.payment_status,
+                    },
+                    orderStatuses,
+                    rs,
+                  );
+                  return (resolved?.id || x.order_status_id) === statusFromId;
+                })
+                .map((x: { id: string }) => String(x.id)),
+            ),
+          );
         }
 
         if (targetIds.length === 0) {
@@ -1240,6 +1257,7 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
 
 
 
