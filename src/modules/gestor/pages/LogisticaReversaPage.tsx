@@ -119,6 +119,17 @@ const STATUS_META: Record<ReverseStatus, { label: string; badgeCls: string }> = 
   },
 };
 
+function daysUntilExpiry(expiresAt: string | null): number | null {
+  if (!expiresAt) return null;
+  const iso = expiresAt.slice(0, 10);
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(y, m - 1, d);
+  return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
+
 function addDaysISO(days: number): string {
   const d = new Date();
   d.setDate(d.getDate() + Math.max(1, days));
@@ -723,6 +734,59 @@ export default function LogisticaReversaPage() {
     return lines.join('\n');
   };
 
+  const buildInTransitMessage = (rec: ReverseLogisticsRecord) => {
+    const typeShort: Record<ReverseReasonType, string> = {
+      troca: 'troca',
+      devolucao: 'devolução',
+      defeito: 'troca por defeito',
+      avaria: 'troca por avaria',
+      pedido_errado: 'troca',
+      outro: 'troca / devolução',
+    };
+    const tipo = typeShort[rec.reason_type] || 'troca / devolução';
+    const lines = [
+      `Olá, ${rec.customer_name}!`,
+      '',
+      `Recebemos o código de rastreio da sua ${tipo} referente ao pedido *#${rec.order_number}* (Protocolo *${rec.rma_code}*).`,
+    ];
+    if (rec.tracking_code) {
+      lines.push(`Código de rastreio: *${rec.tracking_code}*`);
+    }
+    lines.push(
+      '',
+      'Assim que a encomenda chegar até nós, nossa equipe vai analisar as peças e entrar em contato por aqui para manter você informado(a).',
+    );
+    return lines.join('\n');
+  };
+
+  const buildExpiryReminderMessage = (rec: ReverseLogisticsRecord, daysLeft: number | null) => {
+    const whenText =
+      daysLeft === null
+        ? (rec.expires_at ? `no dia *${fmtDate(rec.expires_at)}*` : 'em breve')
+        : daysLeft < 0
+          ? `*venceu* em ${fmtDate(rec.expires_at)}`
+          : daysLeft === 0
+            ? '*vence hoje*'
+            : daysLeft === 1
+              ? '*vence amanhã*'
+              : `vence em *${daysLeft} dias* (${fmtDate(rec.expires_at)})`;
+
+    const lines = [
+      `Olá, ${rec.customer_name}!`,
+      '',
+      `Passando para lembrar que o seu código de devolução do pedido *#${rec.order_number}* ${whenText}.`,
+    ];
+    if (rec.tracking_code) {
+      lines.push(`Código de postagem: *${rec.tracking_code}* (${rec.service})`);
+    }
+    lines.push(
+      '',
+      'Se você ainda não postou, lembre-se de levar o produto bem embalado com um documento com foto até a agência dos Correios antes do prazo.',
+      'Qualquer dúvida, estamos à disposição por aqui!',
+    );
+    return lines.join('\n');
+  };
+
   const buildCourierMessage = (rec: ReverseLogisticsRecord) => {
     const itemsText =
       rec.items.length > 0
@@ -927,9 +991,18 @@ export default function LogisticaReversaPage() {
                             <span className="rounded-md bg-[color:var(--sll-surface-2)] px-2 py-1 font-mono text-xs font-bold text-[color:var(--sll-text)]">
                               {r.tracking_code}
                             </span>
-                            {r.expires_at && (
-                              <p className="mt-0.5 text-[10px] text-[color:var(--sll-muted)]">Validade: {fmtDate(r.expires_at)}</p>
-                            )}
+                            {r.expires_at && (() => {
+                              const dl = daysUntilExpiry(r.expires_at);
+                              const awaiting = r.status === 'aguardando_postagem' || r.status === 'solicitada';
+                              if (awaiting && dl !== null && dl <= 2) {
+                                return (
+                                  <p className={cn('mt-0.5 text-[10px] font-bold', dl <= 0 ? 'text-rose-600' : 'text-amber-600')}>
+                                    {dl < 0 ? 'Código vencido' : dl === 0 ? 'Vence hoje!' : dl === 1 ? 'Vence amanhã!' : `Vence em ${dl} dias`}
+                                  </p>
+                                );
+                              }
+                              return <p className="mt-0.5 text-[10px] text-[color:var(--sll-muted)]">Validade: {fmtDate(r.expires_at)}</p>;
+                            })()}
                           </div>
                         ) : (
                           <span className="text-xs text-[color:var(--sll-muted)]">Aguardando emissão</span>
@@ -951,12 +1024,35 @@ export default function LogisticaReversaPage() {
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
-                            title="WhatsApp do cliente"
-                            onClick={() => openWhatsAppWith(r.customer_phone, buildClientMessage(r))}
+                            title={r.status === 'em_transito' ? 'WhatsApp: confirmar rastreio recebido' : 'WhatsApp do cliente'}
+                            onClick={() => {
+                              const msg =
+                                r.status === 'em_transito'
+                                  ? buildInTransitMessage(r)
+                                  : buildClientMessage(r);
+                              openWhatsAppWith(r.customer_phone, msg);
+                            }}
                             className="rounded-lg p-1.5 text-emerald-600 hover:bg-emerald-500/10"
                           >
                             <MessageCircle className="h-4 w-4" />
                           </button>
+                          {(r.status === 'aguardando_postagem' || r.status === 'solicitada') &&
+                            r.modality === 'correios_reverso' &&
+                            r.expires_at &&
+                            (() => {
+                              const dl = daysUntilExpiry(r.expires_at);
+                              if (dl === null || dl > 2) return null;
+                              return (
+                                <button
+                                  type="button"
+                                  title="WhatsApp: lembrar cliente do vencimento do código"
+                                  onClick={() => openWhatsAppWith(r.customer_phone, buildExpiryReminderMessage(r, dl))}
+                                  className="rounded-lg p-1.5 text-amber-600 hover:bg-amber-500/10"
+                                >
+                                  <Clock className="h-4 w-4" />
+                                </button>
+                              );
+                            })()}
                           {r.modality === 'coleta' && (
                             <button
                               type="button"
@@ -1603,23 +1699,55 @@ export default function LogisticaReversaPage() {
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const hasInspection =
-                      !!detail.restocked_at ||
-                      detail.status === 'recebida' ||
-                      detail.status === 'concluida' ||
-                      conferItems.some((it) => it.condition !== 'bom_estado');
-                    const msg = hasInspection
-                      ? buildInspectionMessage(detail, conferItems)
-                      : buildClientMessage(detail);
-                    openWhatsAppWith(detail.customer_phone, msg);
-                  }}
-                  className={sllBtnPrimary + ' !py-1.5 !text-xs'}
-                >
-                  <MessageCircle className="mr-1 h-3.5 w-3.5" /> WhatsApp Cliente
-                </button>
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openWhatsAppWith(detail.customer_phone, buildClientMessage(detail))}
+                    className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                    title="Enviar código de postagem e instruções"
+                  >
+                    <MessageCircle className="mr-1 h-3.5 w-3.5 text-emerald-600" /> Código / Instruções
+                  </button>
+                  {detail.modality === 'correios_reverso' &&
+                    detail.expires_at &&
+                    (detail.status === 'aguardando_postagem' || detail.status === 'solicitada') && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openWhatsAppWith(
+                            detail.customer_phone,
+                            buildExpiryReminderMessage(detail, daysUntilExpiry(detail.expires_at)),
+                          )
+                        }
+                        className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                        title="Lembrar cliente que o código vai vencer"
+                      >
+                        <Clock className="mr-1 h-3.5 w-3.5 text-amber-600" /> Lembrar vencimento
+                      </button>
+                    )}
+                  {(detail.status === 'em_transito' || !!detail.tracking_code) &&
+                    detail.status !== 'concluida' &&
+                    detail.status !== 'cancelada' && (
+                      <button
+                        type="button"
+                        onClick={() => openWhatsAppWith(detail.customer_phone, buildInTransitMessage(detail))}
+                        className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                        title="Avisar que recebemos o rastreio e vamos analisar ao chegar"
+                      >
+                        <Truck className="mr-1 h-3.5 w-3.5 text-[color:var(--sll-b-brand)]" /> Rastreio recebido
+                      </button>
+                    )}
+                  {(!!detail.restocked_at || detail.status === 'recebida' || detail.status === 'concluida') && (
+                    <button
+                      type="button"
+                      onClick={() => openWhatsAppWith(detail.customer_phone, buildInspectionMessage(detail, conferItems))}
+                      className={sllBtnPrimary + ' !py-1.5 !text-xs'}
+                      title="Enviar resultado da conferência com ✅ e ❌"
+                    >
+                      <MessageCircle className="mr-1 h-3.5 w-3.5" /> Resultado conferência
+                    </button>
+                  )}
+                </div>
                 {detail.modality === 'coleta' && (
                   <button
                     type="button"
@@ -1804,6 +1932,7 @@ export default function LogisticaReversaPage() {
     </div>
   );
 }
+
 
 
 
