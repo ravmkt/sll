@@ -261,8 +261,29 @@ export default function ProposalModal({ storeId, proposalId, sellers, defaultSel
               <SllField label="Válida até">
                 <input type="date" min={proposalId ? undefined : today()} value={header.valid_until} onChange={(e) => set('valid_until', e.target.value)} className={sllFieldCls} />
               </SllField>
-              <SllField label="Condições de pagamento" className="md:col-span-3">
-                <input value={header.payment_terms} onChange={(e) => set('payment_terms', e.target.value)} placeholder="Ex.: PIX à vista ou 3x sem juros no cartão" className={sllFieldCls} />
+              <SllField label="Forma / condições de pagamento" className="md:col-span-3">
+                <div className="space-y-2">
+                  <input
+                    value={header.payment_terms}
+                    onChange={(e) => set('payment_terms', e.target.value)}
+                    placeholder="Ex.: PIX à vista, Boleto 30 dias ou 3x sem juros no cartão"
+                    className={sllFieldCls}
+                  />
+                  {!readOnly && terms.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {terms.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => set('payment_terms', t)}
+                          className="cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </SllField>
             </div>
           </section>
@@ -362,3 +383,4 @@ export default function ProposalModal({ storeId, proposalId, sellers, defaultSel
     </SllModal>
   );
 }
+

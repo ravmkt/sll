@@ -258,25 +258,61 @@ export async function deleteProposal(id: string): Promise<void> {
 
 const digits = (s: string) => s.replace(/\D/g, '');
 
-/** Mensagem pronta para WhatsApp. */
+function formatProposalLines(p: Proposal, items: ProposalItem[], opts: { bold: boolean; includePhotos: boolean }): string[] {
+  const b = (s: string) => (opts.bold ? `*${s}*` : s);
+  const lines: string[] = [];
+
+  lines.push(`Olá, ${p.customer_name}! Segue a proposta ${b(`#${p.number}`)}:`);
+  lines.push('');
+  lines.push(b('Itens da proposta:'));
+
+  for (const i of items) {
+    const parts = [`Valor unit.: ${brl(i.unit_price)}`];
+    if (i.discount > 0) parts.push(`Desc.: -${brl(i.discount)}`);
+    parts.push(b(`Total: ${brl(i.total)}`));
+
+    lines.push(`• ${b(`${i.qty}x`)} ${i.name}${i.sku ? ` (${i.sku})` : ''}`);
+    lines.push(`  ${parts.join(' | ')}`);
+    if (opts.includePhotos && i.image_url) {
+      lines.push(`  Foto: ${i.image_url}`);
+    }
+  }
+
+  lines.push('');
+  lines.push(`Subtotal: ${brl(p.subtotal)}`);
+  if (p.discount > 0) lines.push(`Desconto geral: -${brl(p.discount)}`);
+  if (p.shipping_cost > 0) lines.push(`Frete: ${brl(p.shipping_cost)}`);
+  lines.push(b(`Total: ${brl(p.total)}`));
+
+  if (p.payment_terms?.trim()) {
+    lines.push('');
+    lines.push(`${b('Forma de pagamento:')} ${p.payment_terms.trim()}`);
+  }
+  if (p.valid_until) {
+    lines.push(`${b('Válida até:')} ${fmtDay(p.valid_until)}`);
+  }
+  if (p.notes?.trim()) {
+    lines.push('');
+    lines.push(b('Observações:'));
+    lines.push(p.notes.trim());
+  }
+
+  return lines;
+}
+
+/** Mensagem pronta e detalhada para WhatsApp. */
 export function whatsappLink(p: Proposal, items: ProposalItem[]): string | null {
   const phone = digits(p.customer_phone || '');
   if (!phone) return null;
-  const lines = items.map((i) => `• ${i.qty}x ${i.name} — ${brl(i.total)}`).join('\n');
-  const text = [
-    `Olá, ${p.customer_name}! Segue a proposta #${p.number}:`,
-    lines,
-    p.shipping_cost ? `Frete: ${brl(p.shipping_cost)}` : '',
-    `*Total: ${brl(p.total)}*`,
-    p.valid_until ? `Válida até ${fmtDay(p.valid_until)}.` : '',
-  ].filter(Boolean).join('\n');
+  const text = formatProposalLines(p, items, { bold: true, includePhotos: true }).join('\n');
   const full = phone.length <= 11 ? `55${phone}` : phone;
   return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
 }
 
+/** E-mail pronto e detalhado da proposta. */
 export function mailtoLink(p: Proposal, items: ProposalItem[]): string | null {
   if (!p.customer_email) return null;
-  const lines = items.map((i) => `${i.qty}x ${i.name} - ${brl(i.total)}`).join('\n');
-  const body = `Olá, ${p.customer_name}!\n\nSegue a proposta #${p.number}:\n\n${lines}\n\nTotal: ${brl(p.total)}${p.valid_until ? `\nVálida até ${fmtDay(p.valid_until)}.` : ''}`;
+  const body = formatProposalLines(p, items, { bold: false, includePhotos: true }).join('\n');
   return `mailto:${p.customer_email}?subject=${encodeURIComponent(`Proposta #${p.number}`)}&body=${encodeURIComponent(body)}`;
 }
+
