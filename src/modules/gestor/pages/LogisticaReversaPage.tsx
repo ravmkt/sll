@@ -30,7 +30,7 @@ import { SllField, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar'
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { useGestorAccess } from '../hooks/useGestorAccess';
-import { ERR_EMOJI, loadReverseTemplates, OK_EMOJI, renderReverseTemplate } from '../utils/reverseMessageTemplates';
+import { ERR_EMOJI, loadReverseTemplates, OK_EMOJI, openWhatsAppMessage, renderReverseTemplate } from '../utils/reverseMessageTemplates';
 import {
   advanceReverseLogistics,
   createReverseLogistics,
@@ -776,10 +776,7 @@ export default function LogisticaReversaPage() {
   };
 
   const openWhatsAppWith = (rawPhone: string | null | undefined, message: string) => {
-    const digits = (rawPhone || '').replace(/\D/g, '');
-    const phone = digits.length >= 10 ? (digits.startsWith('55') ? digits : `55${digits}`) : '';
-    const text = encodeURIComponent(message);
-    window.open(phone ? `https://api.whatsapp.com/send?phone=${phone}&text=${text}` : `https://api.whatsapp.com/send?text=${text}`, '_blank', 'noopener,noreferrer');
+    openWhatsAppMessage(rawPhone, message);
   };
 
   const copyText = async (text: string, successMsg: string) => {

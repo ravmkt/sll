@@ -157,3 +157,18 @@ export function renderReverseTemplate(template: string, vars: Record<string, str
   }
   return out.replace(/\{observacoes\}/g, '').replace(/\n{3,}/g, '\n\n').trim();
 }
+
+export const testPhoneStorageKey = (storeId: string) => `sll.gestor.reverse_test_phone.${storeId}`;
+
+export function openWhatsAppMessage(rawPhone: string | null | undefined, message: string): void {
+  const digits = (rawPhone || '').replace(/\D/g, '');
+  const phone = digits.length >= 10 ? (digits.startsWith('55') ? digits : `55${digits}`) : '';
+  const text = encodeURIComponent(message);
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  const url = isMobile
+    ? (phone ? `https://api.whatsapp.com/send?phone=${phone}&text=${text}` : `https://api.whatsapp.com/send?text=${text}`)
+    : (phone ? `https://web.whatsapp.com/send?phone=${phone}&text=${text}` : `https://web.whatsapp.com/send?text=${text}`);
+
+  window.open(url, '_blank', 'noopener,noreferrer');
+}

@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeftRight, Check, RotateCcw, Save } from 'lucide-react';
+import { ArrowLeftRight, Check, MessageCircle, RotateCcw, Save } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
-import { showSuccess } from '@/utils/toast';
+import { showError, showSuccess } from '@/utils/toast';
 import {
+  ERR_EMOJI,
   getDefaultReverseTemplates,
   loadReverseTemplates,
+  OK_EMOJI,
+  openWhatsAppMessage,
+  renderReverseTemplate,
   REVERSE_MESSAGE_TAGS,
   REVERSE_TEMPLATE_META,
   saveReverseTemplates,
+  testPhoneStorageKey,
   WHATSAPP_QUICK_EMOJIS,
 } from '../utils/reverseMessageTemplates';
 import type { ReverseMessageTemplates, ReverseTemplateKey } from '../utils/reverseMessageTemplates';
@@ -22,6 +27,7 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
   const [templates, setTemplates] = useState<ReverseMessageTemplates>(() => getDefaultReverseTemplates());
   const [savedTemplates, setSavedTemplates] = useState<ReverseMessageTemplates>(() => getDefaultReverseTemplates());
   const [activeKey, setActiveKey] = useState<ReverseTemplateKey>('codigo_instrucoes');
+  const [testPhone, setTestPhone] = useState('');
   const [savedJustNow, setSavedJustNow] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -29,6 +35,11 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
     const loaded = loadReverseTemplates(storeId);
     setTemplates(loaded);
     setSavedTemplates(loaded);
+    try {
+      setTestPhone(localStorage.getItem(testPhoneStorageKey(storeId)) || '');
+    } catch {
+      setTestPhone('');
+    }
   }, [storeId]);
 
   const dirty = JSON.stringify(templates) !== JSON.stringify(savedTemplates);
@@ -36,10 +47,42 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
 
   const handleSave = () => {
     saveReverseTemplates(storeId, templates);
+    try {
+      localStorage.setItem(testPhoneStorageKey(storeId), testPhone.trim());
+    } catch { /* sem storage */ }
     setSavedTemplates({ ...templates });
     setSavedJustNow(true);
     showSuccess('Mensagens de Trocas e Devoluções salvas.');
     setTimeout(() => setSavedJustNow(false), 2500);
+  };
+
+  const handleTestPhoneChange = (val: string) => {
+    setTestPhone(val);
+    try {
+      localStorage.setItem(testPhoneStorageKey(storeId), val.trim());
+    } catch { /* sem storage */ }
+  };
+
+  const handleSendTest = () => {
+    const digits = testPhone.replace(/\D/g, '');
+    if (digits.length < 10) {
+      showError('Informe um número de WhatsApp de teste válido com DDD.');
+      return;
+    }
+    const sample = renderReverseTemplate(templates[activeKey], {
+      nome: 'Cliente Exemplo',
+      pedido: '7069',
+      protocolo: 'RMA-0001',
+      tipo: 'troca',
+      rastreio: 'AA123456789BR',
+      servico: 'PAC Reverso',
+      validade: '27/12/2026',
+      prazo_texto: '*vence amanhã*',
+      produtos: '- 1x Blusa Confort Verde Jade - G (blu-confort-vd-g)\n- 1x Calça Confort Verde Jade - G (cal-confort-vd-g)',
+      resultado_conferencia: `${OK_EMOJI} 1x Blusa Confort Verde Jade - G — Entrega OK (seguirá para troca)\n${ERR_EMOJI} 1x Calça Confort Verde Jade - G — Avariado (manchada)`,
+      resumo_conferencia: 'Vamos manter você informado(a) sobre o envio das peças da sua troca que estão com Entrega OK.\nAs peças marcadas como avariadas não puderam seguir para a troca; qualquer dúvida, estamos à disposição por aqui.',
+    });
+    openWhatsAppMessage(testPhone, sample);
   };
 
   const insertAtCursor = (snippet: string) => {
@@ -82,17 +125,34 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
           </p>
         </div>
 
-        {canEdit && (
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            className={sllFieldCls + ' !h-9 !w-44 text-xs'}
+            placeholder="WhatsApp de teste (DDD+nº)"
+            value={testPhone}
+            onChange={(e) => handleTestPhoneChange(e.target.value)}
+          />
           <button
             type="button"
-            disabled={!dirty && !savedJustNow}
-            onClick={handleSave}
-            className={sllBtnPrimary}
+            onClick={handleSendTest}
+            className={sllBtnGhost + ' !h-9 !text-xs'}
+            title="Enviar esta mensagem com dados de exemplo para o WhatsApp de teste"
           >
-            {savedJustNow ? <Check size={15} /> : <Save size={15} />}
-            {savedJustNow ? 'Salvo' : 'Salvar'}
+            <MessageCircle size={15} className="text-emerald-600" />
+            Enviar teste
           </button>
-        )}
+          {canEdit && (
+            <button
+              type="button"
+              disabled={!dirty && !savedJustNow}
+              onClick={handleSave}
+              className={sllBtnPrimary + ' !h-9'}
+            >
+              {savedJustNow ? <Check size={15} /> : <Save size={15} />}
+              {savedJustNow ? 'Salvo' : 'Salvar'}
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Abas por situação */}
