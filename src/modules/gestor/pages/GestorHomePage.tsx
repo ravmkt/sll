@@ -271,7 +271,7 @@ export default function GestorHomePage() {
       setLowStock(stockRows);
 
       const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
-      const [toShipRes, delayedRes, lostRes, channelsSyncRes, noticesRes, reverseRes] = await Promise.allSettled([
+      const [toShipRes, delayedRes, channelsSyncRes, reverseRes] = await Promise.allSettled([
         sb
           .from('orders')
           .select('id', { count: 'exact', head: true })
@@ -287,18 +287,7 @@ export default function GestorHomePage() {
           .is('canceled_at', null)
           .in('fulfillment_status', ['shipped', 'out_for_delivery'])
           .lt('updated_at', sevenDaysAgo),
-        sb
-          .from('gestor_reverse_logistics')
-          .select('id', { count: 'exact', head: true })
-          .eq('store_id', storeId)
-          .in('reason', ['avaria', 'extravio'])
-          .neq('status', 'concluido'),
         sb.rpc('gestor_channels_sync', { p_store: storeId }),
-        sb
-          .from('dashboard_notices')
-          .select('id, title, message, content, severity, tone')
-          .eq('active', true)
-          .limit(5),
         listReverseLogistics({ storeId, status: 'all' }),
       ]);
 
@@ -306,9 +295,7 @@ export default function GestorHomePage() {
         toShipRes.status === 'fulfilled' && !toShipRes.value.error ? Number(toShipRes.value.count ?? 0) : 0;
       const delayedShipmentsCount =
         delayedRes.status === 'fulfilled' && !delayedRes.value.error ? Number(delayedRes.value.count ?? 0) : 0;
-      const lostOrdersCount =
-        lostRes.status === 'fulfilled' && !lostRes.value.error ? Number(lostRes.value.count ?? 0) : 0;
-
+      let lostOrdersCount = 0;
       const disconnectedChannels: string[] = [];
       if (channelsSyncRes.status === 'fulfilled' && !channelsSyncRes.value.error && channelsSyncRes.value.data) {
         const syncMap = channelsSyncRes.value.data as Record<string, { required?: boolean; installed?: boolean }>;
@@ -320,19 +307,6 @@ export default function GestorHomePage() {
       }
 
       const externalNotices: { id: string; title: string; message: string; severity: 'warning' | 'danger' }[] = [];
-      if (noticesRes.status === 'fulfilled' && !noticesRes.value.error && Array.isArray(noticesRes.value.data)) {
-        for (const n of noticesRes.value.data as any[]) {
-          const textBlob = `${n.title ?? ''} ${n.message ?? ''} ${n.content ?? ''}`.toLowerCase();
-          if (/sefaz|correio|transportadora|instab|indispon|atraso|bling|yampi|gateway/.test(textBlob)) {
-            externalNotices.push({
-              id: String(n.id),
-              title: String(n.title || 'Aviso operacional'),
-              message: String(n.message || n.content || ''),
-              severity: n.severity === 'danger' || n.tone === 'danger' ? 'danger' : 'warning',
-            });
-          }
-        }
-      }
 
       let expiringReturnsCount = 0;
       let expiredReturnsCount = 0;
@@ -340,6 +314,10 @@ export default function GestorHomePage() {
         console.error('[GestorHome][reverseRes]', reverseRes.reason);
       } else if (Array.isArray(reverseRes.value)) {
         for (const r of reverseRes.value) {
+          const isOpen = r.status !== 'concluida' && r.status !== 'cancelada';
+          if (isOpen && (r.reason_type === 'avaria' || (r.reason_type as string) === 'extravio')) {
+            lostOrdersCount++;
+          }
           const awaiting = r.status === 'aguardando_postagem' || r.status === 'solicitada';
           const isLocal = r.modality === 'balcao_pdv' || r.modality === 'coleta';
           if (!awaiting || isLocal || !r.expires_at) continue;
