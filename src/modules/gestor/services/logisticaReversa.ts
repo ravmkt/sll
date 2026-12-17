@@ -474,7 +474,7 @@ export async function searchOrdersForReverse(storeId: string, query: string): Pr
 
 export async function loadStoreCompanyAddress(storeId: string): Promise<ReverseAddress> {
   const { data } = await sb.rpc('gestor_company_get', { p_store: storeId });
-  const c: any = data || {};
+  const c: any = data?.company || data || {};
   return {
     name: String(c.legal_name ?? c.trade_name ?? c.name ?? ''),
     document: String(c.cnpj ?? c.document ?? ''),
@@ -535,5 +535,6 @@ export async function receiveAndRestockReverse(
   if (error) throw new Error(error.message);
   return Number(data ?? 0);
 }
+
 
 
