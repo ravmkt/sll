@@ -289,6 +289,22 @@ export default function ProposalsPage() {
             {sellers.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
         </SllField>
+        <SllField label="Status" className="w-44">
+          <select
+            value={status}
+            onChange={(e) => setStatus(e.target.value as ProposalStatus | 'all')}
+            className={cn(sllFieldCls, 'cursor-pointer')}
+          >
+            <option value="all">Todos</option>
+            {cardKeys
+              .filter((k): k is ProposalStatus => k !== 'all')
+              .map((k) => (
+                <option key={k} value={k}>
+                  {PROPOSAL_STATUS_LABEL[k]}
+                </option>
+              ))}
+          </select>
+        </SllField>
       </SllFilterBar>
 
       <SllTable
@@ -341,4 +357,5 @@ export default function ProposalsPage() {
     </div>
   );
 }
+
 
