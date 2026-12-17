@@ -570,29 +570,89 @@ export default function LogisticaReversaPage() {
   };
 
   const buildClientMessage = (rec: ReverseLogisticsRecord) => {
+    const typeShort: Record<ReverseReasonType, string> = {
+      troca: 'troca',
+      devolucao: 'devolução',
+      defeito: 'troca por defeito',
+      avaria: 'troca por avaria',
+      pedido_errado: 'troca',
+      outro: 'troca / devolução',
+    };
+    const tipo = typeShort[rec.reason_type] || 'troca / devolução';
+
+    const itemsLines =
+      rec.items.length > 0
+        ? rec.items.map((it) => `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''}`).join('\n')
+        : `• ${rec.total_items} item(ns) do pedido #${rec.order_number}`;
+
+    let customObs = '';
+    try {
+      if (storeId) {
+        customObs = (localStorage.getItem(`sll.gestor.reverse_obs.${storeId}`) || '').trim();
+      }
+    } catch { /* sem storage */ }
+
     if (rec.modality === 'coleta') {
-      const carrierInfo = rec.courier_name ? `Portador/Empresa: *${rec.courier_name}*\n` : '';
-      return (
-        `Olá, ${rec.customer_name}! Agendamos a retirada referente à ${REASON_LABELS[rec.reason_type].toLowerCase()} do pedido *#${rec.order_number}* (Protocolo *${rec.rma_code}*).\n` +
-        `Data prevista: *${fmtDate(rec.pickup_date)}* · Turno: *${rec.pickup_window || 'Comercial'}*\n` +
-        carrierInfo +
-        `Por favor, deixe o produto embalado no endereço: ${formatAddrLine(rec.sender_address) || 'cadastrado no pedido'}.`
-      );
+      const lines = [
+        `Olá, ${rec.customer_name}!`,
+        '',
+        `Sua solicitação de ${tipo} do pedido *#${rec.order_number}* foi gerada (Protocolo *${rec.rma_code}*).`,
+        '',
+        '*Produtos que serão devolvidos:*',
+        itemsLines,
+        '',
+        `Data prevista da coleta: *${fmtDate(rec.pickup_date)}* · Turno: *${rec.pickup_window || 'Comercial'}*`,
+        rec.courier_name ? `Portador/Empresa: *${rec.courier_name}*` : '',
+        `Endereço de coleta: ${formatAddrLine(rec.sender_address) || 'cadastrado no pedido'}.`,
+        '',
+        '*Instruções de embalagem:*',
+        'Embale os produtos com cuidado, de preferência na embalagem original ou em caixa/envelope seguro e fechado.',
+      ].filter((l) => l !== undefined);
+      if (customObs) {
+        lines.push('', '*Observações adicionais:*', customObs);
+      }
+      return lines.join('\n');
     }
+
     if (rec.modality === 'balcao_pdv') {
-      return (
-        `Olá, ${rec.customer_name}! Sua ${REASON_LABELS[rec.reason_type].toLowerCase()} do pedido *#${rec.order_number}* foi registrada no balcão (Protocolo *${rec.rma_code}*).`
-      );
+      const lines = [
+        `Olá, ${rec.customer_name}!`,
+        '',
+        `Sua solicitação de ${tipo} do pedido *#${rec.order_number}* foi registrada no balcão (Protocolo *${rec.rma_code}*).`,
+        '',
+        '*Produtos:*',
+        itemsLines,
+      ];
+      if (customObs) {
+        lines.push('', '*Observações adicionais:*', customObs);
+      }
+      return lines.join('\n');
     }
-    const codeLine = rec.tracking_code
-      ? `Código de autorização/postagem: *${rec.tracking_code}*`
-      : `Protocolo da solicitação: *${rec.rma_code}*`;
-    const expLine = rec.expires_at ? `\nValidade para postagem: até *${fmtDate(rec.expires_at)}*` : '';
-    return (
-      `Olá, ${rec.customer_name}! Sua solicitação de ${REASON_LABELS[rec.reason_type].toLowerCase()} do pedido *#${rec.order_number}* foi gerada.\n` +
-      `${codeLine} (${rec.service})${expLine}\n` +
-      `Basta apresentar este código e um documento com foto na agência dos Correios/transportadora com o produto embalado.`
+
+    const lines = [
+      `Olá, ${rec.customer_name}!`,
+      '',
+      `Sua solicitação de ${tipo} do pedido *#${rec.order_number}* foi gerada.`,
+      '',
+      '*Produtos que serão devolvidos:*',
+      itemsLines,
+      '',
+      rec.tracking_code
+        ? `Código de autorização/postagem: *${rec.tracking_code}* (${rec.service})`
+        : `Protocolo da solicitação: *${rec.rma_code}*`,
+    ];
+    if (rec.expires_at) {
+      lines.push(`Validade para postagem: até *${fmtDate(rec.expires_at)}*`);
+    }
+    lines.push(
+      '',
+      '*Instruções de embalagem:*',
+      'Embale os produtos bem protegidos (preferencialmente na embalagem original) e leve com um documento com foto até a agência.',
     );
+    if (customObs) {
+      lines.push('', '*Observações adicionais:*', customObs);
+    }
+    return lines.join('\n');
   };
 
   const buildCourierMessage = (rec: ReverseLogisticsRecord) => {
@@ -1639,5 +1699,6 @@ export default function LogisticaReversaPage() {
     </div>
   );
 }
+
 
 
