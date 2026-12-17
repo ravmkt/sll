@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { getSellerReport, listCommissionMembers, type CommissionMember, type SellerReport } from '../services/pdvComissao';
+import OrderDetailDialog from '../components/OrderDetailDialog';
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
-const inputCls = 'h-9 rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-2 text-sm text-[color:var(--sll-b-input-text)] outline-none focus:border-[color:var(--sll-b-brand)]';
+const inputCls = 'h-9 rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-2.5 text-sm text-[color:var(--sll-b-input-text)] outline-none focus:border-[color:var(--sll-b-brand)]';
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const iso = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
@@ -17,6 +18,9 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
   const [from, setFrom] = useState(iso(new Date(today.getFullYear(), today.getMonth(), 1)));
   const [to, setTo] = useState(iso(today));
   const [seller, setSeller] = useState('');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'valid' | 'canceled'>('all');
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [members, setMembers] = useState<CommissionMember[]>([]);
   const [report, setReport] = useState<SellerReport | null>(null);
   const [loading, setLoading] = useState(true);
@@ -47,15 +51,57 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
     return map;
   }, [members]);
 
-  const t = report?.totals;
-  const cards: { label: string; value: string }[] = t
-    ? [
+  const filteredRows = useMemo(() => {
+    if (!report) return [];
+    const q = search.trim().toLowerCase().replace(/^#/, '');
+    return report.rows.filter((r) => {
+      if (statusFilter === 'valid' && r.canceled) return false;
+      if (statusFilter === 'canceled' && !r.canceled) return false;
+      if (q) {
+        const sellerName = (names[r.seller_id] ?? r.seller_id).toLowerCase();
+        const orderNum = String(r.number);
+        if (!orderNum.includes(q) && !sellerName.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [report, search, statusFilter, names]);
+
+  const hasExtraFilters = search.trim() !== '' || statusFilter !== 'all' || seller !== '';
+
+  const cards = useMemo(() => {
+    if (!report) return [];
+    if (!search.trim() && statusFilter === 'all') {
+      const t = report.totals;
+      return [
         { label: 'Pedidos válidos', value: String(t.orders) },
         { label: 'Vendas (base)', value: brl(t.sales) },
         { label: 'Comissão', value: brl(t.commission) },
         { label: 'Cancelados', value: String(t.canceled) },
-      ]
-    : [];
+      ];
+    }
+    let orders = 0;
+    let sales = 0;
+    let commission = 0;
+    let canceled = 0;
+    for (const r of filteredRows) {
+      if (r.canceled) {
+        canceled += 1;
+        if (report.commission_on_cancel === 'keep') {
+          commission += r.commission;
+        }
+      } else {
+        orders += 1;
+        sales += r.base_value;
+        commission += r.commission;
+      }
+    }
+    return [
+      { label: 'Pedidos válidos', value: String(orders) },
+      { label: 'Vendas (base)', value: brl(sales) },
+      { label: 'Comissão', value: brl(commission) },
+      { label: 'Cancelados', value: String(canceled) },
+    ];
+  }, [report, filteredRows, search, statusFilter]);
 
   return (
     <div className="space-y-4">
@@ -70,12 +116,30 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
 
       <div className="flex flex-wrap items-end gap-3">
         <div>
+          <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]">Buscar</label>
+          <input
+            type="text"
+            className={inputCls + ' w-48'}
+            placeholder="Nº do pedido ou vendedor..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div>
           <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]">De</label>
           <input type="date" className={inputCls} value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
         </div>
         <div>
           <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]">Até</label>
           <input type="date" className={inputCls} value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]">Situação</label>
+          <select className={inputCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | 'valid' | 'canceled')}>
+            <option value="all">Todas</option>
+            <option value="valid">Válido</option>
+            <option value="canceled">Cancelado</option>
+          </select>
         </div>
         {report?.is_manager && (
           <div>
@@ -87,6 +151,15 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
               ))}
             </select>
           </div>
+        )}
+        {hasExtraFilters && (
+          <button
+            type="button"
+            onClick={() => { setSearch(''); setStatusFilter('all'); setSeller(''); }}
+            className="h-9 cursor-pointer rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-3 text-xs font-semibold text-[color:var(--sll-b-tx-600)] transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
+          >
+            Limpar filtros
+          </button>
         )}
       </div>
 
@@ -118,12 +191,21 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
                 </tr>
               </thead>
               <tbody>
-                {report.rows.length === 0 && (
-                  <tr><td colSpan={report.is_manager ? 7 : 6} className="px-3 py-6 text-center text-[color:var(--sll-b-tx-500)]">Nenhuma venda no período.</td></tr>
+                {filteredRows.length === 0 && (
+                  <tr>
+                    <td colSpan={report.is_manager ? 7 : 6} className="px-3 py-6 text-center text-[color:var(--sll-b-tx-500)]">
+                      Nenhuma venda encontrada para os filtros selecionados.
+                    </td>
+                  </tr>
                 )}
-                {report.rows.map((r) => (
-                  <tr key={r.order_id} className="border-b border-[color:var(--sll-b-bd-100)] text-[color:var(--sll-b-tx-800)]">
-                    <td className="px-3 py-2 font-semibold">#{r.number}</td>
+                {filteredRows.map((r) => (
+                  <tr
+                    key={r.order_id}
+                    onClick={() => setSelectedOrderId(r.order_id)}
+                    title="Clique para ver o resumo do pedido"
+                    className="cursor-pointer border-b border-[color:var(--sll-b-bd-100)] text-[color:var(--sll-b-tx-800)] transition-colors hover:bg-[color:var(--sll-b-brand-soft)]/35"
+                  >
+                    <td className="px-3 py-2 font-semibold text-[color:var(--sll-b-brand)]">#{r.number}</td>
                     <td className="px-3 py-2">{new Date(r.created_at).toLocaleDateString('pt-BR')}</td>
                     {report.is_manager && <td className="px-3 py-2">{names[r.seller_id] ?? r.seller_id.slice(0, 8)}</td>}
                     <td className="px-3 py-2">
@@ -131,9 +213,9 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
                         ? <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-600">Cancelado</span>
                         : <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">Válido</span>}
                     </td>
-                    <td className="px-3 py-2 text-right">{brl(r.base_value)}</td>
-                    <td className="px-3 py-2 text-right">{r.pct.toLocaleString('pt-BR')}%</td>
-                    <td className="px-3 py-2 text-right font-semibold">{brl(r.commission)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{brl(r.base_value)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{r.pct.toLocaleString('pt-BR')}%</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{brl(r.commission)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -141,6 +223,13 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
           </div>
         </>
       )}
+
+      <OrderDetailDialog
+        storeId={storeId}
+        orderId={selectedOrderId}
+        onClose={() => setSelectedOrderId(null)}
+        onChanged={() => { void load(); }}
+      />
     </div>
   );
 }
