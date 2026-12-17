@@ -567,132 +567,128 @@ export default function GestorHomePage() {
         </div>
       </div>
 
-      {/* 1. CENTRAL DE ATALHOS RÁPIDOS (4 CARDS) + CENTRAL DE ALERTAS OPERACIONAIS (2 COLUNAS) */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-6">
-        <div className="space-y-2.5 lg:col-span-4">
-          <div className="flex items-center justify-between">
-            <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Acesso rápido</h2>
-            <span className="text-[11px] text-[color:var(--sll-text-muted)]">Operações mais usadas no dia a dia</span>
-          </div>
+      {/* 1. CENTRAL DE ATALHOS RÁPIDOS (LARGURA TOTAL) */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Acesso rápido</h2>
+          <span className="text-[11px] text-[color:var(--sll-text-muted)]">Operações mais usadas no dia a dia</span>
+        </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {quickActions.map((act) => {
-              const Icon = act.icon;
-              const cardCls = act.primary
-                ? 'group flex min-h-[132px] flex-col justify-between rounded-2xl bg-[color:var(--sll-b-brand)] p-4 text-[color:var(--sll-on-primary)] shadow-md transition hover:bg-[color:var(--sll-b-brand-hover)]'
-                : 'group flex min-h-[132px] flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 transition hover:border-[color:var(--sll-b-brand)] hover:shadow-sm';
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {quickActions.map((act) => {
+            const Icon = act.icon;
+            const cardCls = act.primary
+              ? 'group flex min-h-[124px] flex-col justify-between rounded-2xl bg-[color:var(--sll-b-brand)] p-4 text-[color:var(--sll-on-primary)] shadow-md transition hover:bg-[color:var(--sll-b-brand-hover)]'
+              : 'group flex min-h-[124px] flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 transition hover:border-[color:var(--sll-b-brand)] hover:shadow-sm';
 
-              const inner = (
-                <>
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={
-                        act.primary
-                          ? 'flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-[color:var(--sll-on-primary)]'
-                          : 'flex h-10 w-10 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-                      }
-                    >
-                      <Icon size={20} />
-                    </span>
-                    <ArrowUpRight
-                      size={16}
-                      className={
-                        act.primary
-                          ? 'text-white/80 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5'
-                          : 'text-[color:var(--sll-text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[color:var(--sll-b-brand)]'
-                      }
-                    />
-                  </div>
-                  <div className="mt-3">
-                    <p className={act.primary ? 'text-sm font-black text-[color:var(--sll-on-primary)]' : 'text-sm font-black text-[color:var(--sll-text)]'}>
-                      {act.label}
-                    </p>
-                    <p className={act.primary ? 'mt-0.5 text-[11px] text-white/85' : 'mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]'}>
-                      {act.desc}
-                    </p>
-                  </div>
-                </>
-              );
+            const inner = (
+              <>
+                <div className="flex items-center justify-between">
+                  <span
+                    className={
+                      act.primary
+                        ? 'flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-[color:var(--sll-on-primary)]'
+                        : 'flex h-10 w-10 items-center justify-center rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+                    }
+                  >
+                    <Icon size={20} />
+                  </span>
+                  <ArrowUpRight
+                    size={16}
+                    className={
+                      act.primary
+                        ? 'text-white/80 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5'
+                        : 'text-[color:var(--sll-text-muted)] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[color:var(--sll-b-brand)]'
+                    }
+                  />
+                </div>
+                <div className="mt-3">
+                  <p className={act.primary ? 'text-sm font-black text-[color:var(--sll-on-primary)]' : 'text-sm font-black text-[color:var(--sll-text)]'}>
+                    {act.label}
+                  </p>
+                  <p className={act.primary ? 'mt-0.5 text-[11px] text-white/85' : 'mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]'}>
+                    {act.desc}
+                  </p>
+                </div>
+              </>
+            );
 
-              if (act.newTab && act.href) {
-                return (
-                  <a key={act.key} href={act.href} target="_blank" rel="noopener noreferrer" className={cardCls}>
-                    {inner}
-                  </a>
-                );
-              }
+            if (act.newTab && act.href) {
               return (
-                <Link key={act.key} to={act.to!} className={cardCls}>
+                <a key={act.key} href={act.href} target="_blank" rel="noopener noreferrer" className={cardCls}>
                   {inner}
+                </a>
+              );
+            }
+            return (
+              <Link key={act.key} to={act.to!} className={cardCls}>
+                {inner}
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 1.5 CENTRAL DE ALERTAS OPERACIONAIS (LARGURA TOTAL, SEM ROLAGEM) */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Alertas</h2>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
+            <Bell size={12} className="text-[color:var(--sll-b-brand)]" />
+            {alertItems.length > 0 ? `${alertItems.length} aviso(s)` : 'Tudo em dia'}
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="flex items-center justify-center rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] py-6 shadow-xs">
+            <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
+          </div>
+        ) : alertItems.length === 0 ? (
+          <div className="flex items-center gap-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-4 py-3.5 shadow-xs">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+              <CheckCircle2 size={20} />
+            </span>
+            <div>
+              <p className="text-xs font-black text-[color:var(--sll-text)]">Nenhum alerta operacional</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-[color:var(--sll-text-muted)]">
+                Entregas, SEFAZ, Correios e integrações operando sem pendências.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {alertItems.map((al) => {
+              const AlertIcon = al.icon;
+              const toneBadge =
+                al.tone === 'danger'
+                  ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
+                  : al.tone === 'warning'
+                    ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'
+                    : 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]';
+
+              return (
+                <Link
+                  key={al.id}
+                  to={al.to}
+                  className="group flex items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5 shadow-xs transition hover:border-[color:var(--sll-b-brand)] hover:shadow-sm"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneBadge}`}>
+                      <AlertIcon size={17} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold leading-snug text-[color:var(--sll-text)]">{al.title}</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-[color:var(--sll-text-muted)]">{al.detail}</p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-xs font-bold text-[color:var(--sll-b-brand)] group-hover:underline">
+                    {al.cta} →
+                  </span>
                 </Link>
               );
             })}
           </div>
-        </div>
-
-        {/* Coluna Direita (2 cols): Central de Alertas Operacionais & Integrações */}
-        <div className="space-y-2.5 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Alertas</h2>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
-              <Bell size={12} className="text-[color:var(--sll-b-brand)]" />
-              {alertItems.length > 0 ? `${alertItems.length} aviso(s)` : 'Tudo em dia'}
-            </span>
-          </div>
-
-          <div className="flex min-h-[132px] max-h-[156px] flex-col justify-between overflow-y-auto rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5 shadow-xs">
-            {loading ? (
-              <div className="flex h-full items-center justify-center py-6">
-                <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
-              </div>
-            ) : alertItems.length === 0 ? (
-              <div className="flex h-full items-center gap-3 px-1 py-2">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
-                  <CheckCircle2 size={20} />
-                </span>
-                <div>
-                  <p className="text-xs font-black text-[color:var(--sll-text)]">Nenhum alerta operacional</p>
-                  <p className="mt-0.5 text-[11px] leading-snug text-[color:var(--sll-text-muted)]">
-                    Entregas, SEFAZ, Correios e integrações operando sem pendências.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {alertItems.map((al) => {
-                  const AlertIcon = al.icon;
-                  const toneBadge =
-                    al.tone === 'danger'
-                      ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
-                      : al.tone === 'warning'
-                        ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'
-                        : 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]';
-
-                  return (
-                    <Link
-                      key={al.id}
-                      to={al.to}
-                      className="group flex items-center justify-between gap-2.5 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)]/60 px-3 py-2 transition hover:border-[color:var(--sll-b-brand)]"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${toneBadge}`}>
-                          <AlertIcon size={15} />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-[color:var(--sll-text)]">{al.title}</p>
-                          <p className="truncate text-[10px] text-[color:var(--sll-text-muted)]">{al.detail}</p>
-                        </div>
-                      </div>
-                      <span className="shrink-0 text-[11px] font-bold text-[color:var(--sll-b-brand)] group-hover:underline">
-                        {al.cta} →
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+        )}
       </section>
 
       {/* 2. RESUMO OPERACIONAL DO DIA */}
