@@ -1,9 +1,9 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { KeyboardEvent } from 'react';
 import {
   AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Factory, Layers, Mail, MessageCircle, Navigation,
-  PackageCheck, Printer, Send, StickyNote, Truck, X,
+  PackageCheck, Printer, Send, StickyNote, Tag, Truck, X,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
@@ -105,6 +105,30 @@ const carrierOf = (r: Row): string => {
   return shippingLabelOf(r) || r.shipping_provider || r.shipping_service || 'Sem transportadora';
 };
 
+const STAGE_LABEL_MAP: Record<Stage, string> = {
+  all: 'Todos',
+  pending: 'Novos',
+  production: 'Produção',
+  separating: 'Separação',
+  ready: 'Pronto pra envio',
+  shipped: 'Enviado',
+  out_for_delivery: 'Saiu pra entrega',
+  delivered: 'Entregues',
+  completed: 'Finalizados',
+};
+
+const STAGE_BADGE_CLS: Record<Stage, string> = {
+  all: 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+  pending: 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200',
+  production: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  separating: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300',
+  ready: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300',
+  shipped: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  out_for_delivery: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300',
+  delivered: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200',
+  completed: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
+};
+
 const SORTERS: Record<SortKey, (r: Row) => string | number> = {
   num: (r) => Number(r.number) || 0,
   cli: (r) => String(r.customer_name || '').toLowerCase(),
@@ -164,12 +188,14 @@ const waPhone = (raw: string | null | undefined): string => {
 
 const trackingMessage = (r: Row): string => {
   const first = String(r.customer_name || '').trim().split(' ')[0];
+  const stLabel = r.stage ? STAGE_LABEL_MAP[r.stage] : 'Em expedição';
   const lines = [
-    `Olá${first ? ', ' + first : ''}! Seu pedido #${r.number} foi enviado.`,
-    `Transportadora: ${shippingLabelOf(r) || r.shipping_provider || r.shipping_service || '-'}`,
-    `Código de rastreio: ${r.tracking_code ?? ''}`,
+    `Olá${first ? ', ' + first : ''}! Seguem os dados de envio do seu pedido *#${r.number}*:`,
+    `• Status: ${stLabel}`,
+    `• Transportadora: ${shippingLabelOf(r) || r.shipping_provider || r.shipping_service || '-'}`,
   ];
-  if (r.tracking_url) lines.push(`Acompanhe: ${r.tracking_url}`);
+  if (r.tracking_code) lines.push(`• Código de rastreio: ${r.tracking_code}`);
+  if (r.tracking_url) lines.push(`• Acompanhe: ${r.tracking_url}`);
   return lines.join('\n');
 };
 
@@ -559,23 +585,20 @@ export default function ExpedicaoPage() {
         );
       },
     },
+    { key: 'canal', header: sh('Canal', 'canal'), align: 'center', className: 'w-16', render: (r) => <ChannelCell value={r.channel} /> },
     {
-      key: 'itens', header: sh('Itens', 'itens'), align: 'left',
+      key: 'status',
+      header: plain('Status'),
+      align: 'center',
       render: (r) => {
-        const qty = r.items.reduce((s, i) => s + Number(i.qty || 0), 0);
-        const tip = r.items.map((i) => `${i.qty}x ${i.sku || i.name}`).join('\n');
+        const rs = rowStage(r);
         return (
-          <div className="text-xs" title={tip}>
-            <div className="font-bold text-[color:var(--sll-p-text)]">{r.items.length} item(ns) · {qty} un.</div>
-            {r.items.slice(0, 2).map((i, idx) => (
-              <div key={idx} className="text-[color:var(--sll-b-tx-400)]">{i.qty}x {i.sku || i.name}</div>
-            ))}
-            {r.items.length > 2 && <div className="text-[color:var(--sll-b-tx-400)]">+{r.items.length - 2}</div>}
-          </div>
+          <span className={'inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ' + STAGE_BADGE_CLS[rs]}>
+            {STAGE_LABEL_MAP[rs]}
+          </span>
         );
       },
     },
-    { key: 'canal', header: sh('Canal', 'canal'), align: 'center', className: 'w-16', render: (r) => <ChannelCell value={r.channel} /> },
     {
       key: 'envio', header: sh('Frete', 'envio'), align: 'center',
       render: (r) => {
@@ -602,25 +625,53 @@ export default function ExpedicaoPage() {
     },
     { key: 'total', header: sh('Total', 'total'), align: 'center', render: (r) => <span className="font-mono font-bold">{brl(r.total)}</span> },
     {
-      key: 'acoes', header: plain('Ações'), align: 'center', className: 'w-48',
+      key: 'acoes', header: plain('Ações'), align: 'center', className: 'w-52',
       render: (r) => {
         const isShip = r.kind === 'shipping';
-        const rs = rowStage(r); const editing = rs === 'shipped' || rs === 'out_for_delivery';
+        const rs = rowStage(r);
+        const editing = rs === 'shipped' || rs === 'out_for_delivery';
+        const phone = waPhone(r.customer_phone);
         return (
           <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
-            <button type="button" title="Imprimir" aria-label="Imprimir" onClick={() => openPrint([r.id])} className={act}><Printer size={16} /></button>
-            {canEdit && isShip && DISPATCH_STAGES.includes(rs) && (
-              <button type="button" title={editing ? 'Editar envio' : 'Despachar / editar envio'} aria-label="Editar envio" onClick={() => setDispatchRow(r)} className={act}><Truck size={16} /></button>
-            )}
-            {isShip && (
+            <button
+              type="button"
+              title="Imprimir"
+              aria-label="Imprimir"
+              onClick={() => openPrint([r.id])}
+              className={act}
+            >
+              <Printer size={16} />
+            </button>
+            <button
+              type="button"
+              title={phone ? `Enviar dados do envio por WhatsApp (${r.customer_phone})` : 'Enviar dados do envio por WhatsApp'}
+              aria-label="Enviar dados do envio por WhatsApp"
+              onClick={() => setSendRow({ ...r, stage: rs })}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-emerald-600 transition-colors hover:bg-emerald-500/10 dark:text-emerald-400"
+            >
+              <MessageCircle size={16} />
+            </button>
+            {canEdit && isShip && (
               <button
                 type="button"
-                title={r.tracking_code ? 'Enviar rastreio ao cliente' : 'Sem código de rastreio'}
-                aria-label="Enviar rastreio"
-                disabled={!r.tracking_code}
-                onClick={() => setSendRow(r)}
+                title="Emitir etiqueta"
+                aria-label="Emitir etiqueta"
+                onClick={() => setDispatchRow(r)}
                 className={act}
-              ><Send size={16} /></button>
+              >
+                <Tag size={16} />
+              </button>
+            )}
+            {canEdit && isShip && DISPATCH_STAGES.includes(rs) && (
+              <button
+                type="button"
+                title={editing ? 'Editar envio' : 'Despachar / editar envio'}
+                aria-label="Editar envio"
+                onClick={() => setDispatchRow(r)}
+                className={act}
+              >
+                <Truck size={16} />
+              </button>
             )}
             {quickAdvance(r)}
           </div>
@@ -641,9 +692,32 @@ export default function ExpedicaoPage() {
             Pedidos pagos e não cancelados. Atalhos: <b>/</b> busca · <b>Enter</b> com o número do pedido abre o despacho · <b>Esc</b> limpa a seleção.
           </p>
         </div>
-        <button type="button" disabled={visible.length === 0} onClick={() => openPrint()} className={sllBtnGhost}>
-          <Printer size={16} /> Imprimir{selected.size ? ` (${selected.size})` : ''}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => {
+                const picked = visible.find((r) => selected.has(r.id) && r.kind === 'shipping');
+                if (picked) {
+                  setDispatchRow(picked);
+                  return;
+                }
+                const firstShip = visible.find((r) => r.kind === 'shipping');
+                if (!firstShip) {
+                  showError('Nenhum pedido de envio disponível nesta página para emitir etiqueta.');
+                  return;
+                }
+                setDispatchRow(firstShip);
+              }}
+              className={sllBtnPrimary}
+            >
+              <Tag size={16} /> Emitir etiqueta
+            </button>
+          )}
+          <button type="button" disabled={visible.length === 0} onClick={() => openPrint()} className={sllBtnGhost}>
+            <Printer size={16} /> Imprimir{selected.size ? ` (${selected.size})` : ''}
+          </button>
+        </div>
       </div>
 
             {alertaParam && (
@@ -820,3 +894,4 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
