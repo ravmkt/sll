@@ -13,7 +13,6 @@ import {
   PackageCheck,
   Plug,
   Plus,
-  RefreshCw,
   RotateCcw,
   Search,
   ShieldOff,
@@ -631,10 +630,7 @@ export default function LogisticaReversaPage() {
         subtitle="Registre trocas presenciais no balcão, coletas locais por motoboy e postagens reversas de pedidos online com retorno automático ao estoque."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <SllButton type="button" variant="secondary" onClick={() => void reload()}>
-              <RefreshCw className={cn('mr-1.5 h-4 w-4', loading && 'animate-spin')} />
-              Atualizar
-            </SllButton>
+
             {canEdit && (
               <SllButton type="button" onClick={() => void openCreateModal()}>
                 <Plus className="mr-1.5 h-4 w-4" />
@@ -877,12 +873,12 @@ export default function LogisticaReversaPage() {
       >
         {step === 1 ? (
           <div className="space-y-4">
-            <SllField label="Pesquisar pedido de venda (nº do pedido)">
+            <SllField label="Pesquisar pedido (número, CPF ou nome do cliente)">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400" />
                 <input
                   className={sllFieldCls + ' pl-9'}
-                  placeholder="Digite o número do pedido (ex.: 7091)..."
+                  placeholder="Digite o nº do pedido, CPF ou nome do cliente..."
                   value={orderSearch}
                   onChange={(e) => void handleSearchOrders(e.target.value)}
                 />
@@ -984,23 +980,28 @@ export default function LogisticaReversaPage() {
                             {it.sku && <p className="font-mono text-[10px] text-[color:var(--sll-muted)]">{it.sku}</p>}
                           </div>
                         </label>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11px] text-[color:var(--sll-muted)]">Qtd (máx. {it.maxQty}):</span>
-                          <input
-                            type="number"
-                            min={1}
-                            max={it.maxQty}
-                            disabled={!it.checked}
-                            value={it.qty}
-                            onChange={(e) =>
-                              setSelectedItems((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx ? { ...row, qty: Math.min(it.maxQty, Math.max(1, Number(e.target.value) || 1)) } : row
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="rounded-md bg-[color:var(--sll-surface-2)] px-2 py-1 text-[11px] font-semibold text-[color:var(--sll-text)]">
+                            Comprou: {it.maxQty} un.
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-[color:var(--sll-muted)]">Trocar/devolver:</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={it.maxQty}
+                              disabled={!it.checked}
+                              value={it.qty}
+                              onChange={(e) =>
+                                setSelectedItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, qty: Math.min(it.maxQty, Math.max(1, Number(e.target.value) || 1)) } : row
+                                  )
                                 )
-                              )
-                            }
-                            className={sllFieldCls + ' !w-20 text-right font-mono'}
-                          />
+                              }
+                              className={sllFieldCls + ' !w-20 text-center font-mono'}
+                            />
+                          </div>
                           <span className="w-24 text-right font-semibold">{brl(it.qty * it.unit_price)}</span>
                         </div>
                       </div>
@@ -1622,3 +1623,4 @@ export default function LogisticaReversaPage() {
     </div>
   );
 }
+

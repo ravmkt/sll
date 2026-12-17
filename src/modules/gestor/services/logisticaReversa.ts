@@ -241,20 +241,89 @@ export async function listReverseLogistics(params: {
 
 export async function searchOrdersForReverse(storeId: string, query: string): Promise<OrderCandidate[]> {
   const q = query.trim();
-  let req = sb
-    .from('orders')
-    .select('*')
-    .eq('store_id', storeId)
-    .order('created_at', { ascending: false })
-    .limit(30);
+  const cleanQ = q.replace(/^#/, '').replace(/[%,()]/g, ' ').trim();
+  const digits = q.replace(/\D/g, '');
+  let rows: any[] = [];
 
-  if (q) {
-    req = req.or(`number.ilike.%${q}%,external_id.ilike.%${q}%`);
+  if (!cleanQ) {
+    const { data: orders, error } = await sb
+      .from('orders')
+      .select('*')
+      .eq('store_id', storeId)
+      .order('created_at', { ascending: false })
+      .limit(30);
+    if (error) throw new Error(error.message);
+    rows = orders || [];
+  } else {
+    const byId = new Map<string, any>();
+    const addRows = (list: any[] | null | undefined) => {
+      for (const o of list || []) {
+        if (o?.id && !byId.has(String(o.id))) byId.set(String(o.id), o);
+      }
+    };
+
+    // 1) Busca clientes por nome ou CPF/CNPJ (com ou sem máscara)
+    const custFilters: string[] = [`name.ilike.%${cleanQ}%`];
+    if (digits.length >= 3) {
+      custFilters.push(`document.ilike.%${digits}%`);
+    }
+    const { data: matchedCusts } = await sb
+      .from('customers')
+      .select('id')
+      .eq('store_id', storeId)
+      .or(custFilters.join(','))
+      .limit(50);
+
+    const matchedCustIds = (matchedCusts || []).map((c: any) => String(c.id));
+
+    const queries: Promise<any>[] = [];
+
+    // 2) Busca pedidos por número / external_id
+    if (/^\d+$/.test(digits) && digits === cleanQ) {
+      queries.push(
+        sb
+          .from('orders')
+          .select('*')
+          .eq('store_id', storeId)
+          .or(`number.eq.${digits},external_id.ilike.%${cleanQ}%`)
+          .order('created_at', { ascending: false })
+          .limit(30),
+      );
+    } else {
+      queries.push(
+        sb
+          .from('orders')
+          .select('*')
+          .eq('store_id', storeId)
+          .ilike('external_id', `%${cleanQ}%`)
+          .order('created_at', { ascending: false })
+          .limit(30),
+      );
+    }
+
+    // 3) Busca pedidos dos clientes encontrados
+    if (matchedCustIds.length > 0) {
+      queries.push(
+        sb
+          .from('orders')
+          .select('*')
+          .eq('store_id', storeId)
+          .in('customer_id', matchedCustIds)
+          .order('created_at', { ascending: false })
+          .limit(30),
+      );
+    }
+
+    const results = await Promise.all(queries);
+    for (const r of results) {
+      if (!r?.error) addRows(r?.data);
+    }
+
+    rows = Array.from(byId.values())
+      .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+      .slice(0, 30);
   }
 
-  const { data: orders, error } = await req;
-  if (error) throw new Error(error.message);
-  const rows: any[] = orders || [];
   if (rows.length === 0) return [];
 
   const orderIds = rows.map((o) => o.id);
@@ -393,3 +462,4 @@ export async function receiveAndRestockReverse(
   if (error) throw new Error(error.message);
   return Number(data ?? 0);
 }
+
