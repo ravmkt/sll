@@ -101,7 +101,7 @@ export default function ChannelMethodsPanel({ storeId, channel, readOnly, onChan
           )}
         </div>
       ) : (
-        <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+        <p className="text-xs text-black dark:text-white">
           Os meios partem de Configurações › Meios de pagamento. Aqui você ajusta só este canal.
         </p>
       )}
@@ -114,7 +114,7 @@ export default function ChannelMethodsPanel({ storeId, channel, readOnly, onChan
                 onChange={(e) => patchMethod(m.method, { enabled: e.target.checked })} />
               <span className={m.enabled ? 'font-semibold' : 'text-[color:var(--sll-b-tx-400)]'}>{METHOD_LABEL[m.method]}</span>
             </label>
-            <label className="flex items-center gap-1.5 text-xs text-[color:var(--sll-b-tx-400)]">
+            <label className="flex items-center gap-1.5 text-xs text-black dark:text-white">
               Desconto
               <input type="number" min={0} max={100} step={0.5}
                 className={sllFieldCls + ' w-20 text-right'}

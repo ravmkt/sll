@@ -165,7 +165,7 @@ export default function ChannelPixCard({ storeId, channel, canEdit, pixEnabled =
         </div>
       )}
 
-      <p className="text-xs text-[color:var(--sll-b-tx-400)]">Cartão e boleto continuam usando o gateway do canal, independentemente do Pix.</p>
+      <p className="text-xs text-black dark:text-white">Cartão e boleto continuam usando o gateway do canal, independentemente do Pix.</p>
 
       {editable && (
         <button type="button" className={sllBtnPrimary} disabled={busy} onClick={() => void save()}>

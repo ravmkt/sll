@@ -176,7 +176,7 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
         : !data || !pay ? <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /></div>
         : (
           <div className="space-y-3">
-            <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+            <p className="text-xs text-black dark:text-white">
               {gateway
                 ? `Escolha como o Pix de ${label} é cobrado: pelo gateway (${gwName}), pela chave geral da loja ou por uma chave só deste canal.`
                 : 'Este canal não tem gateway ativo. Use a chave geral da loja ou uma chave só deste canal.'}
@@ -237,7 +237,7 @@ export default function ChannelPaymentsModal({ storeId, channel, label, readOnly
               </SllField>
             )}
 
-            <p className="text-xs text-[color:var(--sll-b-tx-400)]">Cartão e boleto continuam usando o gateway do canal, independentemente do Pix.</p>
+            <p className="text-xs text-black dark:text-white">Cartão e boleto continuam usando o gateway do canal, independentemente do Pix.</p>
           </div>
         )
       )}
