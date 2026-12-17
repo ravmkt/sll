@@ -954,9 +954,7 @@ export default function ExpedicaoPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 lg:flex-nowrap">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight">Expedição</h1>
-          <p className="text-sm text-[color:var(--sll-b-tx-400)]">
-            Pedidos pagos e não cancelados. Atalhos: <b>/</b> busca · <b>Enter</b> com o número do pedido abre o despacho · <b>Esc</b> limpa a seleção.
-          </p>
+
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap sm:flex-nowrap">
           {canEdit && (
@@ -964,9 +962,13 @@ export default function ExpedicaoPage() {
               type="button"
               disabled={busy}
               onClick={() => openStatusModal(selected.size > 0 ? 'selected' : 'by_stage')}
-              className={sllBtnGhost}
+              className={`${sllBtnGhost} min-w-[11.75rem] justify-center`}
             >
-              <RefreshCw size={16} /> Alterar status{selected.size > 0 ? <span className="tabular-nums"> ({selected.size})</span> : null}
+              <RefreshCw size={16} className="shrink-0" />
+              <span>Alterar status</span>
+              <span className={`inline-block min-w-[2.25rem] text-left tabular-nums ${selected.size > 0 ? '' : 'invisible'}`}>
+                ({selected.size})
+              </span>
             </button>
           )}
           {canEdit && (
@@ -990,8 +992,17 @@ export default function ExpedicaoPage() {
               <Tag size={16} /> Emitir etiqueta
             </button>
           )}
-          <button type="button" disabled={visible.length === 0} onClick={() => openPrint()} className={sllBtnGhost}>
-            <Printer size={16} /> Imprimir{selected.size > 0 ? <span className="tabular-nums"> ({selected.size})</span> : null}
+          <button
+            type="button"
+            disabled={visible.length === 0}
+            onClick={() => openPrint()}
+            className={`${sllBtnGhost} min-w-[9.75rem] justify-center`}
+          >
+            <Printer size={16} className="shrink-0" />
+            <span>Imprimir</span>
+            <span className={`inline-block min-w-[2.25rem] text-left tabular-nums ${selected.size > 0 ? '' : 'invisible'}`}>
+              ({selected.size})
+            </span>
           </button>
         </div>
       </div>
@@ -1257,6 +1268,7 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
 
 
 
