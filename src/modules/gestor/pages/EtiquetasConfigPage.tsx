@@ -350,38 +350,76 @@ export default function EtiquetasConfigPage() {
     return `${el.prefix}${val}`;
   };
 
+  const buildBarcodeSvgHtml = (value: string) => {
+    const clean = (value || '7898901234567').trim();
+    const rects: string[] = [];
+    let cursor = 2;
+    for (let i = 0; i < Math.max(clean.length * 3, 28); i++) {
+      const code = clean.charCodeAt(i % clean.length) + i * 17;
+      const bw = code % 3 === 0 ? 2.2 : code % 2 === 0 ? 1.4 : 0.9;
+      const gap = code % 4 === 0 ? 2.0 : 1.1;
+      rects.push(`<rect x="${cursor}" y="0" width="${bw}" height="32" fill="#000" />`);
+      cursor += bw + gap;
+    }
+    const totalW = Math.max(cursor + 2, 60);
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} 32" preserveAspectRatio="none" style="width:100%;flex:1;min-height:0;display:block;">${rects.join('')}</svg>`;
+  };
+
+  const buildQrSvgHtml = () => {
+    const cells = [
+      [1,1,1,1,1,0,1,0,1,1,1,1,1],
+      [1,0,0,0,1,0,0,1,1,0,0,0,1],
+      [1,0,1,0,1,0,1,0,1,0,1,0,1],
+      [1,0,0,0,1,0,1,1,1,0,0,0,1],
+      [1,1,1,1,1,0,1,0,1,1,1,1,1],
+      [0,0,0,0,0,0,1,0,0,0,0,0,0],
+      [1,0,1,1,0,1,1,1,0,1,1,0,1],
+      [0,1,0,0,1,0,0,1,1,0,0,1,0],
+      [1,1,1,1,1,0,1,0,1,0,1,1,0],
+      [1,0,0,0,1,0,0,1,0,1,0,0,1],
+      [1,0,1,0,1,0,1,1,1,0,1,0,1],
+      [1,0,0,0,1,0,1,0,0,1,0,1,0],
+      [1,1,1,1,1,0,1,1,0,1,1,0,1],
+    ];
+    const rects = cells.flatMap((row, r) =>
+      row.map((on, c) => (on ? `<rect x="${c}" y="${r}" width="1" height="1" fill="#000" />` : '')),
+    ).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 13 13" style="width:100%;height:100%;object-fit:contain;display:block;">${rects}</svg>`;
+  };
+
   const printTest = () => {
     if (!editing) return;
     const w = window.open('', '_blank');
     if (!w) { showError('Libere os pop-ups para imprimir o teste.'); return; }
     const esc = (s: string) => s.replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m] || m));
     const blocksHtml = editing.elements.map((el) => {
-      const style = `position:absolute;left:${el.x}mm;top:${el.y}mm;width:${el.w}mm;height:${el.h}mm;overflow:hidden;box-sizing:border-box;`;
+      const style = `position:absolute;left:${el.x}mm;top:${el.y}mm;width:${el.w}mm;height:${el.h}mm;box-sizing:border-box;`;
       if (el.kind === 'divider') {
         return `<div style="${style}border-top:1px solid #000;"></div>`;
       }
       if (el.kind === 'logo') {
         return company.logo
-          ? `<div style="${style}display:flex;align-items:center;justify-content:center;"><img src="${esc(company.logo)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>`
-          : `<div style="${style}border:1px dashed #666;display:flex;align-items:center;justify-content:center;font-size:7pt;font-weight:bold;">${esc(company.name || 'LOGO')}</div>`;
+          ? `<div style="${style}display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${esc(company.logo)}" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" /></div>`
+          : `<div style="${style}border:1px dashed #666;display:flex;align-items:center;justify-content:center;font-size:7pt;font-weight:bold;text-align:center;">${esc(company.name || 'LOGO')}</div>`;
       }
       if (el.kind === 'image') {
         return el.imageUrl
-          ? `<div style="${style}display:flex;align-items:center;justify-content:center;"><img src="${esc(el.imageUrl)}" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>`
+          ? `<div style="${style}display:flex;align-items:center;justify-content:center;overflow:hidden;"><img src="${esc(el.imageUrl)}" style="max-width:100%;max-height:100%;object-fit:contain;display:block;" /></div>`
           : `<div style="${style}border:1px dashed #666;display:flex;align-items:center;justify-content:center;font-size:7pt;">IMAGEM</div>`;
       }
       const txt = resolveSample(el);
-      if (el.kind === 'barcode' || el.kind === 'qrcode') {
-        return `<div style="${style}display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid #111;padding:0.5mm;"><div style="flex:1;width:100%;background:repeating-linear-gradient(90deg,#000 0,#000 1.2px,#fff 1.2px,#fff 2.5px);"></div>${el.showText ? `<div style="font-family:monospace;font-size:${Math.max(5.5, el.fontSize)}pt;margin-top:0.5mm;">${esc(txt)}</div>` : ''}</div>`;
+      if (el.kind === 'barcode') {
+        return `<div style="${style}display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;">${buildBarcodeSvgHtml(txt)}${el.showText ? `<div style="font-family:monospace;font-size:${Math.max(5.5, el.fontSize)}pt;line-height:1.1;margin-top:0.4mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${esc(txt)}</div>` : ''}</div>`;
       }
-      return `<div style="${style}font-size:${el.fontSize}pt;font-weight:${el.bold ? '700' : '400'};text-align:${el.align};line-height:1.15;word-break:break-word;">${esc(txt)}</div>`;
+      if (el.kind === 'qrcode') {
+        return `<div style="${style}display:flex;align-items:center;justify-content:center;overflow:hidden;">${buildQrSvgHtml()}</div>`;
+      }
+      return `<div style="${style}font-size:${el.fontSize}pt;font-weight:${el.bold ? '700' : '400'};text-align:${el.align};line-height:1.15;word-break:break-word;overflow-wrap:anywhere;">${esc(txt)}</div>`;
     }).join('');
 
     w.document.open();
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${editing.width_mm}mm ${editing.height_mm}mm;margin:0}body{margin:0;font-family:Arial,sans-serif;color:#000}</style></head><body><div style="position:relative;width:${editing.width_mm}mm;height:${editing.height_mm}mm;overflow:hidden;">${blocksHtml}</div></body></html>`);
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${editing.width_mm}mm ${editing.height_mm}mm;margin:0}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{margin:0;padding:0;width:${editing.width_mm}mm;height:${editing.height_mm}mm;font-family:Arial,sans-serif;color:#000;background:#fff}</style></head><body><div style="position:relative;width:${editing.width_mm}mm;height:${editing.height_mm}mm;background:#fff;">${blocksHtml}</div><script>(function(){var imgs=Array.prototype.slice.call(document.images);function go(){setTimeout(function(){window.focus();window.print();},120);}if(!imgs.length){go();return;}var left=imgs.length;imgs.forEach(function(img){if(img.complete){if(--left===0)go();}else{img.onload=img.onerror=function(){if(--left===0)go();};}});setTimeout(go,2000);})();</script></body></html>`);
     w.document.close();
-    w.focus();
-    w.print();
   };
 
   const filtered = useMemo(() => {
