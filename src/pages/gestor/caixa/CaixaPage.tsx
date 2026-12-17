@@ -470,9 +470,38 @@ export default function CaixaPage() {
                 className={sllFieldCls}
               >
                 <option value="all">Todos os canais</option>
-                <option value="pdv">Apenas PDVs</option>
-                <option value="ecommerce">Apenas E-commerce</option>
-                <option value="marketplace">Apenas Marketplaces</option>
+                <optgroup label="Por tipo">
+                  <option value="pdv">Todos os PDVs</option>
+                  <option value="ecommerce">Todos os E-commerces</option>
+                  <option value="marketplace">Todos os Marketplaces</option>
+                </optgroup>
+                {(snapshot?.availableChannels ?? []).some((c) => c.group === 'pdv') && (
+                  <optgroup label="PDVs individuais">
+                    {(snapshot?.availableChannels ?? [])
+                      .filter((c) => c.group === 'pdv')
+                      .map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
+                      ))}
+                  </optgroup>
+                )}
+                {(snapshot?.availableChannels ?? []).some((c) => c.group === 'ecommerce') && (
+                  <optgroup label="E-commerces individuais">
+                    {(snapshot?.availableChannels ?? [])
+                      .filter((c) => c.group === 'ecommerce')
+                      .map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
+                      ))}
+                  </optgroup>
+                )}
+                {(snapshot?.availableChannels ?? []).some((c) => c.group === 'marketplace') && (
+                  <optgroup label="Marketplaces individuais">
+                    {(snapshot?.availableChannels ?? [])
+                      .filter((c) => c.group === 'marketplace')
+                      .map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
+                      ))}
+                  </optgroup>
+                )}
               </select>
             </SllField>
 

@@ -74,6 +74,7 @@ export interface OmnichannelCashSnapshot {
   openDrawersCount: number;
   totalDrawerDifference: number;
   byChannel: ChannelSummaryRow[];
+  availableChannels: Array<{ value: string; label: string; group: ChannelGroup }>;
   byPayment: PaymentSummaryRow[];
   pdvSessions: PdvDrawerSession[];
   pdvMovements: PdvDrawerMovement[];
@@ -236,8 +237,15 @@ export async function loadOmnichannelCashSnapshot(params: {
   if (ordersRes.error) throw new Error(ordersRes.error.message);
 
   const registeredLabels = new Map<string, string>();
+  const availableChannelMap = new Map<string, { value: string; label: string; group: ChannelGroup }>();
   for (const ch of channelsRes.data || []) {
-    if (ch?.channel) registeredLabels.set(String(ch.channel), String(ch.label || ch.channel));
+    if (ch?.channel) {
+      const key = String(ch.channel);
+      const lbl = String(ch.label || ch.channel);
+      registeredLabels.set(key, lbl);
+      const meta = classifyChannel(key, null, registeredLabels);
+      availableChannelMap.set(key, { value: key, label: meta.label, group: meta.group });
+    }
   }
 
   const rawSessions: any[] = sessionsRes.error ? [] : (sessionsRes.data || []);
@@ -270,6 +278,9 @@ export async function loadOmnichannelCashSnapshot(params: {
 
     const rawChannel = String(row.channel || (row.cash_session_id ? 'pdv' : 'ecommerce'));
     const meta = classifyChannel(rawChannel, row.source_module ? String(row.source_module) : null, registeredLabels);
+    if (!availableChannelMap.has(rawChannel)) {
+      availableChannelMap.set(rawChannel, { value: rawChannel, label: meta.label, group: meta.group });
+    }
     const pay = normalizePayment(row.payment_method);
 
     if (channelFilter !== 'all' && channelFilter !== meta.group && channelFilter !== rawChannel) {
@@ -392,6 +403,7 @@ export async function loadOmnichannelCashSnapshot(params: {
     openDrawersCount: openSessions.length,
     totalDrawerDifference,
     byChannel: Array.from(channelMap.values()).sort((a, b) => b.grossAmount - a.grossAmount),
+    availableChannels: Array.from(availableChannelMap.values()).sort((a, b) => a.label.localeCompare(b.label, 'pt-BR')),
     byPayment: Array.from(paymentMap.values()).sort((a, b) => (b.totalAmount + b.pendingAmount) - (a.totalAmount + a.pendingAmount)),
     pdvSessions,
     pdvMovements,
