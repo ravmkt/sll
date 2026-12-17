@@ -158,7 +158,7 @@ export default function NotasFiscaisPage() {
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
 
-  const [phonesByNota, setPhonesByNota] = useState>(new Map());
+  const [phonesByNota, setPhonesByNota] = useState<Map<string, string>>(new Map());
   const [printingId, setPrintingId] = useState<string | null>(null);
   const [whatsModal, setWhatsModal] = useState<{ nota: NfNota; phone: string; text: string } | null>(null);
   const [savingPhone, setSavingPhone] = useState(false);
@@ -521,5 +521,6 @@ export default function NotasFiscaisPage() {
     </div>
   );
 }
+
 
 
