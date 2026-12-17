@@ -88,19 +88,22 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
   const insertAtCursor = (snippet: string) => {
     if (!canEdit) return;
     const el = textareaRef.current;
+    const prevScrollTop = el?.scrollTop ?? 0;
+    const start = el?.selectionStart ?? null;
+    const end = el?.selectionEnd ?? null;
+
     setTemplates((prev) => {
       const current = prev[activeKey];
-      if (!el) {
+      if (!el || start === null || end === null) {
         const sep = current.endsWith(' ') || current.endsWith('\n') || !current ? '' : ' ';
         return { ...prev, [activeKey]: current + sep + snippet };
       }
-      const start = el.selectionStart ?? current.length;
-      const end = el.selectionEnd ?? current.length;
       const next = current.slice(0, start) + snippet + current.slice(end);
+      const pos = start + snippet.length;
       requestAnimationFrame(() => {
-        el.focus();
-        const pos = start + snippet.length;
+        el.focus({ preventScroll: true });
         el.setSelectionRange(pos, pos);
+        el.scrollTop = prevScrollTop;
       });
       return { ...prev, [activeKey]: next };
     });
