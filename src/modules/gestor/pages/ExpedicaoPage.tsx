@@ -951,14 +951,14 @@ export default function ExpedicaoPage() {
 
   return (
     <div className={'space-y-4 ' + (selected.size > 0 ? 'pb-20' : '')}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 lg:flex-nowrap">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight">Expedição</h1>
           <p className="text-sm text-[color:var(--sll-b-tx-400)]">
             Pedidos pagos e não cancelados. Atalhos: <b>/</b> busca · <b>Enter</b> com o número do pedido abre o despacho · <b>Esc</b> limpa a seleção.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap sm:flex-nowrap">
           {canEdit && (
             <button
               type="button"
@@ -966,7 +966,7 @@ export default function ExpedicaoPage() {
               onClick={() => openStatusModal(selected.size > 0 ? 'selected' : 'by_stage')}
               className={sllBtnGhost}
             >
-              <RefreshCw size={16} /> Alterar status{selected.size > 0 ? ` (${selected.size})` : ''}
+              <RefreshCw size={16} /> Alterar status{selected.size > 0 ? <span className="tabular-nums"> ({selected.size})</span> : null}
             </button>
           )}
           {canEdit && (
@@ -991,7 +991,7 @@ export default function ExpedicaoPage() {
             </button>
           )}
           <button type="button" disabled={visible.length === 0} onClick={() => openPrint()} className={sllBtnGhost}>
-            <Printer size={16} /> Imprimir{selected.size ? ` (${selected.size})` : ''}
+            <Printer size={16} /> Imprimir{selected.size > 0 ? <span className="tabular-nums"> ({selected.size})</span> : null}
           </button>
         </div>
       </div>
@@ -1257,6 +1257,7 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
 
 
 
