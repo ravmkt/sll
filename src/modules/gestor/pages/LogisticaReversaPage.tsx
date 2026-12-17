@@ -30,6 +30,7 @@ import { SllField, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar'
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { useGestorAccess } from '../hooks/useGestorAccess';
+import { ERR_EMOJI, loadReverseTemplates, OK_EMOJI, renderReverseTemplate } from '../utils/reverseMessageTemplates';
 import {
   advanceReverseLogistics,
   createReverseLogistics,
@@ -613,8 +614,8 @@ export default function LogisticaReversaPage() {
 
     const itemsLines =
       rec.items.length > 0
-        ? rec.items.map((it) => `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''}`).join('\n')
-        : `• ${rec.total_items} item(ns) do pedido #${rec.order_number}`;
+        ? rec.items.map((it) => `- ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''}`).join('\n')
+        : `- ${rec.total_items} item(ns) do pedido #${rec.order_number}`;
 
     let customObs = '';
     try {
@@ -622,6 +623,8 @@ export default function LogisticaReversaPage() {
         customObs = (localStorage.getItem(`sll.gestor.reverse_obs.${storeId}`) || '').trim();
       }
     } catch { /* sem storage */ }
+
+    const obsBlock = customObs ? `\n*Observações adicionais*:\n${customObs}` : '';
 
     if (rec.modality === 'coleta') {
       const lines = [
@@ -632,16 +635,14 @@ export default function LogisticaReversaPage() {
         '*Produtos que serão devolvidos*:',
         itemsLines,
         '',
-        `Data prevista da coleta: *${fmtDate(rec.pickup_date)}* · Turno: *${rec.pickup_window || 'Comercial'}*`,
+        `Data prevista da coleta: *${fmtDate(rec.pickup_date)}* | Turno: *${rec.pickup_window || 'Comercial'}*`,
         rec.courier_name ? `Portador/Empresa: *${rec.courier_name}*` : '',
         `Endereço de coleta: ${formatAddrLine(rec.sender_address) || 'cadastrado no pedido'}.`,
         '',
         '*Instruções de embalagem*:',
         'Embale os produtos com cuidado, de preferência na embalagem original ou em caixa/envelope seguro e fechado.',
       ].filter((l) => l !== undefined);
-      if (customObs) {
-        lines.push('', '*Observações adicionais*:', customObs);
-      }
+      if (customObs) lines.push('', '*Observações adicionais*:', customObs);
       return lines.join('\n');
     }
 
@@ -654,36 +655,22 @@ export default function LogisticaReversaPage() {
         '*Produtos*:',
         itemsLines,
       ];
-      if (customObs) {
-        lines.push('', '*Observações adicionais*:', customObs);
-      }
+      if (customObs) lines.push('', '*Observações adicionais*:', customObs);
       return lines.join('\n');
     }
 
-    const lines = [
-      `Olá, ${rec.customer_name}!`,
-      '',
-      `Sua solicitação de ${tipo} do pedido *#${rec.order_number}* foi gerada.`,
-      '',
-      '*Produtos que serão devolvidos*:',
-      itemsLines,
-      '',
-      rec.tracking_code
-        ? `Código de autorização/postagem: *${rec.tracking_code}* (${rec.service})`
-        : `Protocolo da solicitação: *${rec.rma_code}*`,
-    ];
-    if (rec.expires_at) {
-      lines.push(`Validade para postagem: até *${fmtDate(rec.expires_at)}*`);
-    }
-    lines.push(
-      '',
-      '*Instruções de embalagem*:',
-      'Embale os produtos bem protegidos (preferencialmente na embalagem original) e leve com um documento com foto até a agência.',
-    );
-    if (customObs) {
-      lines.push('', '*Observações adicionais*:', customObs);
-    }
-    return lines.join('\n');
+    const tpls = loadReverseTemplates(storeId);
+    return renderReverseTemplate(tpls.codigo_instrucoes, {
+      nome: rec.customer_name,
+      pedido: rec.order_number,
+      protocolo: rec.rma_code,
+      tipo,
+      rastreio: rec.tracking_code || rec.rma_code,
+      servico: rec.service || 'Postagem Reversa',
+      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'em breve',
+      produtos: itemsLines,
+      observacoes: obsBlock,
+    });
   };
 
   const buildInspectionMessage = (
@@ -692,46 +679,45 @@ export default function LogisticaReversaPage() {
   ) => {
     const isDevolucao = rec.reason_type === 'devolucao';
     const okAction = isDevolucao ? 'devolução' : 'troca';
-
     const accepted = items.filter((it) => it.condition === 'bom_estado');
     const rejected = items.filter((it) => it.condition !== 'bom_estado');
 
-    const lines: string[] = [
-      `Olá, ${rec.customer_name}!`,
-      '',
-      `Concluímos a conferência da sua solicitação *${rec.rma_code}* (Pedido *#${rec.order_number}*).`,
-      '',
-      '*Resultado da conferência*:',
-      ...items.map((it) => {
-        if (it.condition === 'bom_estado') {
-          return `${String.fromCodePoint(0x2705)} ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Entrega OK (seguirá para ${okAction})`;
-        }
-        const obsTxt = (it.obs || '').trim();
-        return `${String.fromCodePoint(0x274C)} ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Avariado${obsTxt ? ` (${obsTxt})` : ''}`;
-      }),
-      '',
-    ];
+    const resultLines = items.map((it) => {
+      if (it.condition === 'bom_estado') {
+        return `${OK_EMOJI} ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Entrega OK (seguirá para ${okAction})`;
+      }
+      const obsTxt = (it.obs || '').trim();
+      return `${ERR_EMOJI} ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Avariado${obsTxt ? ` (${obsTxt})` : ''}`;
+    }).join('\n');
 
+    let summaryText = 'Vamos manter você informado(a) sobre o andamento da sua solicitação.';
     if (accepted.length > 0 && rejected.length === 0) {
-      lines.push(
-        isDevolucao
-          ? 'Todas as peças foram conferidas e estão OK. Vamos manter você informado(a) sobre os próximos passos da sua devolução.'
-          : 'Todas as peças foram conferidas e estão OK. Vamos manter você informado(a) sobre o envio das peças da sua troca.',
-      );
+      summaryText = isDevolucao
+        ? 'Todas as peças foram conferidas e estão OK. Vamos manter você informado(a) sobre os próximos passos da sua devolução.'
+        : 'Todas as peças foram conferidas e estão OK. Vamos manter você informado(a) sobre o envio das peças da sua troca.';
     } else if (accepted.length > 0 && rejected.length > 0) {
-      lines.push(
-        isDevolucao
+      summaryText =
+        (isDevolucao
           ? 'Vamos manter você informado(a) sobre o andamento da devolução das peças com Entrega OK.'
-          : 'Vamos manter você informado(a) sobre o envio das peças da sua troca que estão com Entrega OK.',
-      );
-      lines.push('As peças marcadas como avariadas não puderam seguir para a ' + okAction + '; qualquer dúvida, estamos à disposição por aqui.');
+          : 'Vamos manter você informado(a) sobre o envio das peças da sua troca que estão com Entrega OK.') +
+        `\nAs peças marcadas como avariadas não puderam seguir para a ${okAction}; qualquer dúvida, estamos à disposição por aqui.`;
     } else if (rejected.length > 0) {
-      lines.push('As peças acima apresentaram avaria na conferência e não puderam seguir para a ' + okAction + '. Qualquer dúvida, estamos à disposição por aqui.');
-    } else {
-      lines.push('Vamos manter você informado(a) sobre o andamento da sua solicitação.');
+      summaryText = `As peças acima apresentaram avaria na conferência e não puderam seguir para a ${okAction}. Qualquer dúvida, estamos à disposição por aqui.`;
     }
 
-    return lines.join('\n');
+    const tpls = loadReverseTemplates(storeId);
+    return renderReverseTemplate(tpls.resultado_conferencia, {
+      nome: rec.customer_name,
+      pedido: rec.order_number,
+      protocolo: rec.rma_code,
+      tipo: okAction,
+      rastreio: rec.tracking_code || rec.rma_code,
+      servico: rec.service || 'Postagem Reversa',
+      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'em breve',
+      produtos: items.map((it) => `- ${it.qty}x ${it.name}`).join('\n'),
+      resultado_conferencia: resultLines,
+      resumo_conferencia: summaryText,
+    });
   };
 
   const buildInTransitMessage = (rec: ReverseLogisticsRecord) => {
@@ -744,19 +730,17 @@ export default function LogisticaReversaPage() {
       outro: 'troca / devolução',
     };
     const tipo = typeShort[rec.reason_type] || 'troca / devolução';
-    const lines = [
-      `Olá, ${rec.customer_name}!`,
-      '',
-      `Recebemos o código de rastreio da sua ${tipo} referente ao pedido *#${rec.order_number}* (Protocolo *${rec.rma_code}*).`,
-    ];
-    if (rec.tracking_code) {
-      lines.push(`Código de rastreio: *${rec.tracking_code}*`);
-    }
-    lines.push(
-      '',
-      'Assim que a encomenda chegar até nós, nossa equipe vai analisar as peças e entrar em contato por aqui para manter você informado(a).',
-    );
-    return lines.join('\n');
+    const tpls = loadReverseTemplates(storeId);
+    return renderReverseTemplate(tpls.rastreio_recebido, {
+      nome: rec.customer_name,
+      pedido: rec.order_number,
+      protocolo: rec.rma_code,
+      tipo,
+      rastreio: rec.tracking_code || rec.rma_code,
+      servico: rec.service || 'Postagem Reversa',
+      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'em breve',
+      produtos: rec.items.map((it) => `- ${it.qty}x ${it.name}`).join('\n'),
+    });
   };
 
   const buildExpiryReminderMessage = (rec: ReverseLogisticsRecord, daysLeft: number | null) => {
@@ -771,20 +755,18 @@ export default function LogisticaReversaPage() {
               ? '*vence amanhã*'
               : `vence em *${daysLeft} dias* (${fmtDate(rec.expires_at)})`;
 
-    const lines = [
-      `Olá, ${rec.customer_name}!`,
-      '',
-      `Passando para lembrar que o seu código de devolução do pedido *#${rec.order_number}* ${whenText}.`,
-    ];
-    if (rec.tracking_code) {
-      lines.push(`Código de postagem: *${rec.tracking_code}* (${rec.service})`);
-    }
-    lines.push(
-      '',
-      'Se você ainda não postou, lembre-se de levar o produto bem embalado com um documento com foto até a agência dos Correios antes do prazo.',
-      'Qualquer dúvida, estamos à disposição por aqui!',
-    );
-    return lines.join('\n');
+    const tpls = loadReverseTemplates(storeId);
+    return renderReverseTemplate(tpls.lembrete_vencimento, {
+      nome: rec.customer_name,
+      pedido: rec.order_number,
+      protocolo: rec.rma_code,
+      tipo: rec.reason_type === 'devolucao' ? 'devolução' : 'troca',
+      rastreio: rec.tracking_code || rec.rma_code,
+      servico: rec.service || 'Postagem Reversa',
+      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'em breve',
+      prazo_texto: whenText,
+      produtos: rec.items.map((it) => `- ${it.qty}x ${it.name}`).join('\n'),
+    });
   };
 
   const buildCourierMessage = (rec: ReverseLogisticsRecord) => {

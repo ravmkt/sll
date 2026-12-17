@@ -1,44 +1,76 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeftRight, Check, Save } from 'lucide-react';
+import { ArrowLeftRight, Check, RotateCcw, Save } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
-import { sllBtnPrimary } from '@/components/sll/SllModal';
+import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showSuccess } from '@/utils/toast';
+import {
+  getDefaultReverseTemplates,
+  loadReverseTemplates,
+  obsStorageKey,
+  REVERSE_MESSAGE_TAGS,
+  REVERSE_TEMPLATE_META,
+  saveReverseTemplates,
+} from '../utils/reverseMessageTemplates';
+import type { ReverseMessageTemplates, ReverseTemplateKey } from '../utils/reverseMessageTemplates';
 
 type Props = { storeId: string; canEdit: boolean };
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
-const storageKey = (storeId: string) => `sll.gestor.reverse_obs.${storeId}`;
 
 export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
   const [obs, setObs] = useState('');
   const [savedObs, setSavedObs] = useState('');
+  const [templates, setTemplates] = useState<ReverseMessageTemplates>(() => getDefaultReverseTemplates());
+  const [savedTemplates, setSavedTemplates] = useState<ReverseMessageTemplates>(() => getDefaultReverseTemplates());
+  const [activeKey, setActiveKey] = useState<ReverseTemplateKey>('codigo_instrucoes');
   const [savedJustNow, setSavedJustNow] = useState(false);
 
   useEffect(() => {
     try {
-      const val = localStorage.getItem(storageKey(storeId)) || '';
+      const val = localStorage.getItem(obsStorageKey(storeId)) || '';
       setObs(val);
       setSavedObs(val);
     } catch {
       setObs('');
       setSavedObs('');
     }
+    const loaded = loadReverseTemplates(storeId);
+    setTemplates(loaded);
+    setSavedTemplates(loaded);
   }, [storeId]);
 
-  const dirty = obs !== savedObs;
+  const dirty = obs !== savedObs || JSON.stringify(templates) !== JSON.stringify(savedTemplates);
+  const activeMeta = REVERSE_TEMPLATE_META.find((m) => m.key === activeKey) ?? REVERSE_TEMPLATE_META[0];
 
   const handleSave = () => {
+    const cleanObs = obs.trim();
     try {
-      localStorage.setItem(storageKey(storeId), obs.trim());
+      localStorage.setItem(obsStorageKey(storeId), cleanObs);
     } catch {
       /* sem storage */
     }
-    const clean = obs.trim();
-    setObs(clean);
-    setSavedObs(clean);
+    saveReverseTemplates(storeId, templates);
+    setObs(cleanObs);
+    setSavedObs(cleanObs);
+    setSavedTemplates({ ...templates });
     setSavedJustNow(true);
-    showSuccess('Instruções de Trocas e Devoluções salvas.');
+    showSuccess('Mensagens e instruções de Trocas e Devoluções salvas.');
     setTimeout(() => setSavedJustNow(false), 2500);
+  };
+
+  const insertTag = (tag: string) => {
+    if (!canEdit) return;
+    setTemplates((prev) => ({
+      ...prev,
+      [activeKey]: prev[activeKey] + (prev[activeKey].endsWith(' ') || prev[activeKey].endsWith('\n') || !prev[activeKey] ? '' : ' ') + tag,
+    }));
+  };
+
+  const restoreDefault = () => {
+    if (!canEdit) return;
+    const defaults = getDefaultReverseTemplates();
+    setTemplates((prev) => ({ ...prev, [activeKey]: defaults[activeKey] }));
   };
 
   return (
@@ -50,7 +82,7 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
             <h3 className="sll-card-title">Trocas e Devoluções (Frete Reverso)</h3>
           </div>
           <p className="sll-caption mt-1">
-            Defina as instruções e observações adicionais que serão incluídas automaticamente na mensagem enviada ao cliente pelo WhatsApp.
+            Personalize as mensagens enviadas ao cliente pelo WhatsApp em cada etapa e defina observações adicionais.
           </p>
         </div>
 
@@ -67,21 +99,84 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
         )}
       </div>
 
-      <div className="mt-3 space-y-1.5">
+      {/* Abas por situação */}
+      <div className="mt-4 flex flex-wrap gap-2">
+        {REVERSE_TEMPLATE_META.map((m) => {
+          const active = activeKey === m.key;
+          return (
+            <button
+              key={m.key}
+              type="button"
+              onClick={() => setActiveKey(m.key)}
+              className={cn(
+                'cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
+                active
+                  ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+                  : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] text-[color:var(--sll-b-tx-200)] hover:border-[color:var(--sll-b-brand)]'
+              )}
+            >
+              {m.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-3 space-y-2 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-[color:var(--sll-b-tx-300)]">{activeMeta.description}</p>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={restoreDefault}
+              className={sllBtnGhost + ' !py-1 !text-xs'}
+            >
+              <RotateCcw size={13} /> Restaurar padrão
+            </button>
+          )}
+        </div>
+
+        <textarea
+          rows={7}
+          disabled={!canEdit}
+          className={sllFieldCls + ' !h-auto py-2 font-mono text-xs leading-relaxed'}
+          value={templates[activeKey]}
+          onChange={(e) => setTemplates((prev) => ({ ...prev, [activeKey]: e.target.value }))}
+        />
+
+        <div className="space-y-1.5 pt-1">
+          <p className="text-[11px] font-semibold text-[color:var(--sll-b-tx-300)]">
+            Tags dinâmicas (clique para inserir na mensagem):
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {REVERSE_MESSAGE_TAGS.map((t) => (
+              <button
+                key={t.tag}
+                type="button"
+                disabled={!canEdit}
+                onClick={() => insertTag(t.tag)}
+                title={t.label}
+                className="cursor-pointer rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2 py-0.5 text-[11px] font-mono text-[color:var(--sll-b-brand)] transition hover:border-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {t.tag} <span className="font-sans text-[10px] text-[color:var(--sll-b-tx-400)]">({t.label})</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Observações adicionais */}
+      <div className="mt-4 space-y-1.5">
         <label className="sll-caption block font-medium text-[color:var(--sll-b-tx-200)]">
-          Observações adicionais e instruções para o cliente
+          Observações adicionais ({'{observacoes}'})
         </label>
         <textarea
-          rows={4}
+          rows={3}
           disabled={!canEdit}
           className={sllFieldCls + ' !h-auto py-2'}
-          placeholder="Ex.: O produto deve estar sem uso, com etiqueta fixada e acompanhado da nota fiscal ou declaração de conteúdo. Prazo de análise: até 3 dias úteis após o recebimento."
+          placeholder="Ex.: O produto deve estar sem uso, com etiqueta fixada e acompanhado da nota fiscal ou declaração de conteúdo."
           value={obs}
           onChange={(e) => setObs(e.target.value)}
         />
-        <p className="text-[11px] text-[color:var(--sll-b-tx-400)]">
-          Se deixar em branco, a mensagem enviará apenas os dados do pedido, os produtos a devolver e a instrução padrão de embalagem.
-        </p>
       </div>
     </section>
   );
