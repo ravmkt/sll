@@ -655,6 +655,43 @@ export default function LogisticaReversaPage() {
     return lines.join('\n');
   };
 
+  const buildInspectionMessage = (
+    rec: ReverseLogisticsRecord,
+    items: Array<{ id: string; name: string; sku: string | null; qty: number; condition: 'bom_estado' | 'avariado' | 'defeito'; restock: boolean }>,
+  ) => {
+    const condLabel: Record<'bom_estado' | 'avariado' | 'defeito', string> = {
+      bom_estado: 'Aprovada (OK)',
+      defeito: 'Com defeito (não aceita)',
+      avariado: 'Avariada (não aceita)',
+    };
+
+    const accepted = items.filter((it) => it.condition === 'bom_estado');
+    const rejected = items.filter((it) => it.condition !== 'bom_estado');
+
+    const lines: string[] = [
+      `Olá, ${rec.customer_name}!`,
+      '',
+      `Concluímos a conferência da sua solicitação *${rec.rma_code}* (Pedido *#${rec.order_number}*).`,
+      '',
+      '*Resultado da conferência*:',
+      ...items.map((it) => `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — ${condLabel[it.condition]}`),
+      '',
+    ];
+
+    if (accepted.length > 0 && rejected.length === 0) {
+      lines.push('Todas as peças foram aprovadas na conferência! Vamos manter você informado(a) sobre o envio das peças da sua troca.');
+    } else if (accepted.length > 0 && rejected.length > 0) {
+      lines.push('Vamos manter você informado(a) sobre o envio das peças que foram aceitas na troca.');
+      lines.push('As peças marcadas com defeito ou avaria não puderam ser aceitas; qualquer dúvida, estamos à disposição por aqui.');
+    } else if (rejected.length > 0) {
+      lines.push('As peças acima apresentaram defeito ou avaria na conferência e não puderam ser aceitas na troca. Qualquer dúvida, estamos à disposição por aqui.');
+    } else {
+      lines.push('Vamos manter você informado(a) sobre o andamento da sua solicitação.');
+    }
+
+    return lines.join('\n');
+  };
+
   const buildCourierMessage = (rec: ReverseLogisticsRecord) => {
     const itemsText =
       rec.items.length > 0
@@ -1537,7 +1574,17 @@ export default function LogisticaReversaPage() {
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => openWhatsAppWith(detail.customer_phone, buildClientMessage(detail))}
+                  onClick={() => {
+                    const hasInspection =
+                      !!detail.restocked_at ||
+                      detail.status === 'recebida' ||
+                      detail.status === 'concluida' ||
+                      conferItems.some((it) => it.condition !== 'bom_estado');
+                    const msg = hasInspection
+                      ? buildInspectionMessage(detail, conferItems)
+                      : buildClientMessage(detail);
+                    openWhatsAppWith(detail.customer_phone, msg);
+                  }}
                   className={sllBtnPrimary + ' !py-1.5 !text-xs'}
                 >
                   <MessageCircle className="mr-1 h-3.5 w-3.5" /> WhatsApp Cliente
@@ -1699,6 +1746,7 @@ export default function LogisticaReversaPage() {
     </div>
   );
 }
+
 
 
 
