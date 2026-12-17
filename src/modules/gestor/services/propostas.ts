@@ -238,6 +238,12 @@ export async function convertProposal(id: string): Promise<string> {
   return data as string;
 }
 
+/** Reverte a conversao: remove o pedido (se nao houver NF ativa) e volta a proposta para rascunho. */
+export async function revertProposalConversion(id: string): Promise<void> {
+  const { error } = await sb.rpc('gestor_proposal_revert_conversion', { p_id: id });
+  if (error) throw new Error(msg(error));
+}
+
 /** Copia a proposta como novo rascunho, sem validade. Retorna o id novo. */
 export async function duplicateProposal(storeId: string, id: string): Promise<string> {
   const { proposal: p, items } = await getProposal(id);
@@ -322,5 +328,6 @@ export function mailtoLink(p: Proposal, items: ProposalItem[]): string | null {
   const body = formatProposalLines(p, items, { bold: false, includePhotos: true }).join('\n');
   return `mailto:${p.customer_email}?subject=${encodeURIComponent(`Proposta #${p.number}`)}&body=${encodeURIComponent(body)}`;
 }
+
 
 

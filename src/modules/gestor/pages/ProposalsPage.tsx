@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Copy, Eye, Mail, MessageCircle, Pencil, Plus, ShoppingCart, Trash2, Printer } from 'lucide-react';
+import { Check, Copy, Eye, RotateCcw, MessageCircle, Pencil, Plus, ShoppingCart, Trash2, Printer } from 'lucide-react';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllFilterBar, SllField, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllPeriodFilter, PERIOD_ALL, periodRange } from '@/components/sll/SllPeriodFilter';
@@ -15,8 +15,8 @@ import ProposalModal from '../components/ProposalModal';
 import type { SellerOption } from '../components/ProposalModal';
 import {
   PROPOSAL_STATUSES, PROPOSAL_STATUS_CLS, PROPOSAL_STATUS_LABEL, brl, canConvertProposal,
-  canDeleteProposal, canEditProposal, convertProposal, deleteProposal, duplicateProposal, expireProposals, fmtDay,
-  getProposal, listProposals, mailtoLink, setProposalStatus, whatsappLink,
+  canDeleteProposal, canEditProposal, convertProposal, revertProposalConversion, deleteProposal, duplicateProposal, expireProposals, fmtDay,
+  getProposal, listProposals, setProposalStatus, whatsappLink,
 } from '../services/propostas';
 import type { Proposal, ProposalStatus } from '../services/propostas';
 
@@ -36,7 +36,7 @@ async function resolveStore(): Promise<{ storeId: string; uid: string } | null> 
   return mem?.[0] ? { storeId: mem[0].store_id, uid } : null;
 }
 
-type Confirm = { kind: 'delete' | 'convert'; p: Proposal } | null;
+type Confirm = { kind: 'delete' | 'convert' | 'revert'; p: Proposal } | null;
 type Sort = { key: string; dir: 'asc' | 'desc' };
 
 const iconBtn = 'cursor-pointer rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-[color:var(--sll-b-brand)] dark:hover:bg-slate-700';
@@ -148,15 +148,6 @@ export default function ProposalsPage() {
     } catch (e) { showError(msg(e)); }
   };
 
-  const openMail = async (p: Proposal) => {
-    try {
-      const { proposal, items } = await getProposal(p.id);
-      const url = mailtoLink(proposal, items);
-      if (!url) { showError('Cliente sem e-mail cadastrado.'); return; }
-      window.location.href = url;
-    } catch (e) { showError(msg(e)); }
-  };
-
   const doConfirm = async () => {
     if (!confirm) return;
     const { kind, p } = confirm;
@@ -167,11 +158,16 @@ export default function ProposalsPage() {
         showSuccess('Proposta excluída.');
         setConfirm(null);
         await load();
+      } else if (kind === 'revert') {
+        await revertProposalConversion(p.id);
+        showSuccess('Conversão revertida. A proposta voltou para Rascunho.');
+        setConfirm(null);
+        await load();
       } else {
         if (p.status === 'draft') {
           await setProposalStatus(p.id, 'sent');
           await setProposalStatus(p.id, 'approved');
-        } else if (p.status === 'sent') {
+        } else if (p.status === 'sent' || p.status === 'revised') {
           await setProposalStatus(p.id, 'approved');
         }
         await convertProposal(p.id);
@@ -203,11 +199,22 @@ export default function ProposalsPage() {
               {editable ? <Pencil size={15} /> : <Eye size={15} />}
             </button>
             <button type="button" title="Enviar por WhatsApp" onClick={() => void openWhats(p)} className={iconBtn}><MessageCircle size={15} /></button>
-            <button type="button" title="Enviar por e-mail" onClick={() => void openMail(p)} className={iconBtn}><Mail size={15} /></button>
             <button type="button" title="Imprimir proposta" onClick={() => void openProposalPrint(p.store_id, p.id)} className={iconBtn}><Printer size={15} /></button>
             {perms.create && (
               <button type="button" title="Duplicar" disabled={busy} onClick={() => ctx && void act(async () => { const id = await duplicateProposal(ctx.storeId, p.id); setModal({ id }); }, 'Proposta duplicada como rascunho.')} className={iconBtn}>
                 <Copy size={15} />
+              </button>
+            )}
+            {perms.edit && p.status === 'converted' && (
+              <button
+                type="button"
+                title="Reverter conversão em pedido"
+                aria-label="Reverter conversão em pedido"
+                disabled={busy}
+                onClick={() => setConfirm({ kind: 'revert', p })}
+                className={cn(iconBtn, 'hover:text-amber-600')}
+              >
+                <RotateCcw size={15} />
               </button>
             )}
             {perms.edit && canConvertProposal(p.status) && (
@@ -335,14 +342,14 @@ export default function ProposalsPage() {
       {confirm && (
         <SllModal
           open size="md" onOpenChange={(o) => { if (!o && !busy) setConfirm(null); }}
-          title={confirm.kind === 'delete' ? 'Excluir proposta' : 'Converter em pedido'}
+          title={confirm.kind === 'delete' ? 'Excluir proposta' : confirm.kind === 'revert' ? 'Reverter conversão' : 'Converter em pedido'}
           footer={
             <>
               <button type="button" className={sllBtnGhost} disabled={busy} onClick={() => setConfirm(null)}>Cancelar</button>
               {confirm.kind === 'delete' ? (
                 <button type="button" disabled={busy} onClick={() => void doConfirm()} className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-60">Excluir</button>
               ) : (
-                <button type="button" disabled={busy} onClick={() => void doConfirm()} className={sllBtnPrimary}>Converter</button>
+                <button type="button" disabled={busy} onClick={() => void doConfirm()} className={sllBtnPrimary}>{confirm.kind === 'revert' ? 'Reverter para proposta' : 'Converter'}</button>
               )}
             </>
           }
@@ -350,12 +357,15 @@ export default function ProposalsPage() {
           <p className="text-sm">
             {confirm.kind === 'delete'
               ? <>Excluir a proposta <b>#{confirm.p.number}</b> de <b>{confirm.p.customer_name}</b>? Essa ação não pode ser desfeita.</>
-              : <>Criar um pedido de <b>{brl(confirm.p.total)}</b> para <b>{confirm.p.customer_name}</b> a partir da proposta <b>#{confirm.p.number}</b>? O estoque não é alterado.</>}
+              : confirm.kind === 'revert'
+                ? <>Reverter a proposta <b>#{confirm.p.number}</b> de <b>{confirm.p.customer_name}</b>? O pedido gerado será removido e a proposta voltará para <b>Rascunho</b> para edição.</>
+                : <>Criar um pedido de <b>{brl(confirm.p.total)}</b> para <b>{confirm.p.customer_name}</b> a partir da proposta <b>#{confirm.p.number}</b>? O estoque não é alterado.</>}
           </p>
         </SllModal>
       )}
     </div>
   );
 }
+
 
 
