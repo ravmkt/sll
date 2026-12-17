@@ -24,6 +24,9 @@ import { carrierProps } from '../services/carrierStyle';
 import { getShippingCatalog } from '../services/fretesCatalogo';
 import type { PrintDoc, PrintPaper } from '../services/expedicaoPrint';
 import { useGestorAccess } from '../hooks/useGestorAccess';
+import OrderStatusTag, { resolveOrderStatus } from '../components/OrderStatusTag';
+import { listOrderStatuses, setOrdersStatus } from '../services/orderStatuses';
+import type { OrderStatus } from '../services/orderStatuses';
 
 const sb: any = supabase;
 
@@ -250,6 +253,9 @@ export default function ExpedicaoPage() {
   const [statusModal, setStatusModal] = useState<{ mode: 'single' | 'selected' | 'by_stage'; row?: Row } | null>(null);
   const [statusFrom, setStatusFrom] = useState<Stage>('ready');
   const [statusTo, setStatusTo] = useState<AdvanceStatus>('delivered');
+  const [orderStatuses, setOrderStatuses] = useState<OrderStatus[]>([]);
+  const [statusIdByOrder, setStatusIdByOrder] = useState<Map<string, string | null>>(new Map());
+  const [selectedStatusId, setSelectedStatusId] = useState('');
 
   const searchBox = useRef<HTMLDivElement>(null);
   const scanRef = useRef<string | null>(null);
@@ -349,6 +355,44 @@ export default function ExpedicaoPage() {
   }, [storeId, stage, query, page, carrier, range.from, range.to, alertaParam]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
+
+  // Status oficiais configurados em Configurações > Status de pedido
+  useEffect(() => {
+    if (!storeId) return;
+    let alive = true;
+    listOrderStatuses(storeId, true, 'sale')
+      .then((list) => {
+        if (alive) setOrderStatuses(list.filter((s) => !s.is_cancel));
+      })
+      .catch(() => {
+        if (alive) setOrderStatuses([]);
+      });
+    return () => { alive = false; };
+  }, [storeId]);
+
+  // Busca order_status_id real dos pedidos exibidos na página
+  useEffect(() => {
+    if (!storeId || rows.length === 0) {
+      setStatusIdByOrder(new Map());
+      return;
+    }
+    let alive = true;
+    const ids = rows.map((r) => r.id);
+    sb.from('orders')
+      .select('id, order_status_id')
+      .eq('store_id', storeId)
+      .in('id', ids)
+      .then(({ data }: { data?: { id: string; order_status_id: string | null }[] }) => {
+        if (!alive) return;
+        const m = new Map<string, string | null>();
+        for (const r of data ?? []) m.set(String(r.id), r.order_status_id ?? null);
+        setStatusIdByOrder(m);
+      })
+      .catch(() => {
+        if (alive) setStatusIdByOrder(new Map());
+      });
+    return () => { alive = false; };
+  }, [storeId, rows]);
 
   // contadores quase em tempo real: a cada 60 s e ao voltar para a aba
   useEffect(() => {
@@ -458,63 +502,72 @@ export default function ExpedicaoPage() {
     const baseStage = row ? rowStage(row) : (stage === 'all' ? 'pending' : stage);
     setStatusFrom(baseStage === 'all' || baseStage === 'completed' ? 'ready' : baseStage);
     const defaultNext: AdvanceStatus =
-      baseStage === 'pending' ? 'separating'
+      baseStage === 'pending' ? 'production'
         : baseStage === 'production' ? 'separating'
           : baseStage === 'separating' ? 'ready'
             : baseStage === 'ready' && canFinalize ? 'out_for_delivery'
-              : canFinalize ? 'delivered' : 'ready';
+              : canFinalize ? 'delivered' : 'production';
     setStatusTo(defaultNext);
+    if (row) {
+      const resolved = resolveOrderStatus(
+        { order_status_id: statusIdByOrder.get(row.id) ?? null, shipping_service: row.shipping_service },
+        orderStatuses,
+        rowStage(row),
+      );
+      setSelectedStatusId(resolved?.id ?? '');
+    } else {
+      setSelectedStatusId('');
+    }
     setStatusModal({ mode, row });
   }
 
   async function submitStatusModal() {
     if (!statusModal || !storeId) return;
-    if (FINAL_ONLY.includes(statusTo) && !canFinalize) {
-      showError('Somente o dono e os administradores marcam esta etapa.');
+
+    // Quando há status oficiais configurados e um foi selecionado, usa setOrdersStatus (inclui voltar para Em produção)
+    if (orderStatuses.length > 0 && selectedStatusId) {
+      const picked = orderStatuses.find((s) => s.id === selectedStatusId);
+      setBusy(true);
+      try {
+        let targetIds: string[] = [];
+        if (statusModal.mode === 'single' && statusModal.row) {
+          targetIds = [statusModal.row.id];
+        } else if (statusModal.mode === 'selected') {
+          targetIds = [...selected];
+        } else {
+          for (let p = 0; p < 40; p++) {
+            const res = await listExpedicao(storeId, statusFrom, query, p, { from: range.from, to: range.to, carrier });
+            const chunk = (res.rows ?? []).map((x) => x.id);
+            targetIds.push(...chunk);
+            if (chunk.length < EXP_PAGE_SIZE || targetIds.length >= res.total) break;
+          }
+          targetIds = Array.from(new Set(targetIds));
+        }
+
+        if (targetIds.length === 0) {
+          showError('Nenhum pedido encontrado para alterar.');
+          return;
+        }
+
+        const r = await setOrdersStatus(storeId, targetIds, selectedStatusId);
+        if (r.updated > 0) {
+          showSuccess(`${r.updated} pedido(s) alterado(s) para "${picked?.name ?? ''}".`);
+        }
+        if (r.failed.length > 0) {
+          const f = r.failed[0];
+          showError(`${r.failed.length} pedido(s) não alterado(s). Pedido #${f.number}: ${f.reason}`);
+        }
+        setStatusModal(null);
+        await reload();
+      } catch (e) {
+        showError((e as Error).message);
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
-    if (statusModal.mode === 'single' && statusModal.row) {
-      await advance(statusTo, [statusModal.row.id]);
-      setStatusModal(null);
-      return;
-    }
-
-    if (statusModal.mode === 'selected') {
-      await advance(statusTo, [...selected]);
-      setStatusModal(null);
-      return;
-    }
-
-    // mode === 'by_stage': busca todos os pedidos no status escolhido e move para statusTo
-    setBusy(true);
-    try {
-      const ids: string[] = [];
-      for (let p = 0; p < 40; p++) {
-        const res = await listExpedicao(storeId, statusFrom, query, p, { from: range.from, to: range.to, carrier });
-        const chunk = (res.rows ?? []).map((x) => x.id);
-        ids.push(...chunk);
-        if (chunk.length < EXP_PAGE_SIZE || ids.length >= res.total) break;
-      }
-      if (ids.length === 0) {
-        showError(`Nenhum pedido encontrado em "${STAGE_LABEL_MAP[statusFrom]}".`);
-        return;
-      }
-      const uniqueIds = Array.from(new Set(ids));
-      const n = await advanceOrders(uniqueIds, statusTo);
-      const skipped = uniqueIds.length - n;
-      if (n === 0) {
-        showError('Nenhum pedido pôde ser movido para esta etapa.');
-      } else {
-        showSuccess(`${n} pedido(s) movido(s) de "${STAGE_LABEL_MAP[statusFrom]}" para "${STAGE_LABEL_MAP[statusTo]}".${skipped > 0 ? ` ${skipped} ignorado(s).` : ''}`);
-      }
-      setStatusModal(null);
-      await reload();
-    } catch (e) {
-      showError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    showError('Selecione um status para aplicar.');
   }
 
   function openPrint(ids?: string[]) {
@@ -671,6 +724,14 @@ export default function ExpedicaoPage() {
       align: 'center',
       render: (r) => {
         const rs = rowStage(r);
+        const st = resolveOrderStatus(
+          { order_status_id: statusIdByOrder.get(r.id) ?? null, shipping_service: r.shipping_service },
+          orderStatuses,
+          rs,
+        );
+        if (st) {
+          return <OrderStatusTag name={st.name} tone={st.tone} colorHex={st.color_hex} />;
+        }
         return (
           <span className={'inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold ' + STAGE_BADGE_CLS[rs]}>
             {STAGE_LABEL_MAP[rs]}
@@ -1057,19 +1118,28 @@ export default function ExpedicaoPage() {
               </>
             )}
 
-            <SllField label="Novo status">
-              <select
-                value={statusTo}
-                onChange={(e) => setStatusTo(e.target.value as AdvanceStatus)}
-                className={sllFieldCls + ' cursor-pointer'}
-              >
-                {STAGE_TO_ADVANCE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </SllField>
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-[color:var(--sll-text-muted)]">Novo status</div>
+              {orderStatuses.length > 0 ? (
+                <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+                  {orderStatuses.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSelectedStatusId(s.id)}
+                      className={optionCls(selectedStatusId === s.id) + ' !py-2.5'}
+                    >
+                      <OrderStatusTag name={s.name} tone={s.tone} colorHex={s.color_hex} />
+                      {selectedStatusId === s.id && (
+                        <span className="text-xs font-bold text-[color:var(--sll-b-brand)]">Selecionado</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-[color:var(--sll-b-tx-400)]">Nenhum status ativo encontrado.</p>
+              )}
+            </div>
 
             <p className="text-xs text-[color:var(--sll-b-tx-400)]">
               Pedidos que não permitirem a transição (por tipo de entrega ou rastreio automático) serão ignorados automaticamente.
@@ -1082,5 +1152,6 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
 
 
