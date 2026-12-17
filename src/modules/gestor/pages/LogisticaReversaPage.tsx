@@ -704,10 +704,10 @@ export default function LogisticaReversaPage() {
       '*Resultado da conferência*:',
       ...items.map((it) => {
         if (it.condition === 'bom_estado') {
-          return `\u2705 ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Entrega OK (seguirá para ${okAction})`;
+          return `${String.fromCodePoint(0x2705)} ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Entrega OK (seguirá para ${okAction})`;
         }
         const obsTxt = (it.obs || '').trim();
-        return `\u274C ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Avariado${obsTxt ? ` (${obsTxt})` : ''}`;
+        return `${String.fromCodePoint(0x274C)} ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Avariado${obsTxt ? ` (${obsTxt})` : ''}`;
       }),
       '',
     ];
