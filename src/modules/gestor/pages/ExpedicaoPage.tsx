@@ -350,7 +350,11 @@ export default function ExpedicaoPage() {
         return;
       }
 
-            const effectiveStage: Stage = statusFilter !== 'all' ? 'all' : stage;
+            const selectedStatusObj = statusFilter !== 'all' ? orderStatuses.find((o) => o.id === statusFilter) : undefined;
+      const effectiveStage: Stage =
+        statusFilter !== 'all'
+          ? (selectedStatusObj?.base_stage === 'completed' ? 'completed' : 'all')
+          : stage;
       let r = await listExpedicao(storeId, effectiveStage, query, statusFilter !== 'all' ? 0 : page, { from: range.from, to: range.to, carrier });
       let list = r.rows as Row[];
 
@@ -359,7 +363,7 @@ export default function ExpedicaoPage() {
         if (r.total > EXP_PAGE_SIZE) {
           const maxPages = Math.min(20, Math.ceil(r.total / EXP_PAGE_SIZE));
           for (let p = 1; p < maxPages; p++) {
-            const nextRes = await listExpedicao(storeId, 'all', query, p, { from: range.from, to: range.to, carrier });
+            const nextRes = await listExpedicao(storeId, effectiveStage, query, p, { from: range.from, to: range.to, carrier });
             allRows.push(...(nextRes.rows as Row[]));
           }
         }
@@ -1236,6 +1240,7 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
 
 
 
