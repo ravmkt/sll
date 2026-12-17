@@ -269,6 +269,9 @@ export default function ExpedicaoPage() {
   const [orderStatuses, setOrderStatuses] = useState<OrderStatus[]>([]);
   const [statusIdByOrder, setStatusIdByOrder] = useState<Map<string, string | null>>(new Map());
   const [selectedStatusId, setSelectedStatusId] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusCounts, setStatusCounts] = useState<Record<string, number>>({});
+  const [statusFromId, setStatusFromId] = useState('');
 
   const searchBox = useRef<HTMLDivElement>(null);
   const scanRef = useRef<string | null>(null);
@@ -347,8 +350,44 @@ export default function ExpedicaoPage() {
         return;
       }
 
-      const r = await listExpedicao(storeId, stage, query, page, { from: range.from, to: range.to, carrier });
-      const list = r.rows as Row[];
+            const effectiveStage: Stage = statusFilter !== 'all' ? 'all' : stage;
+      let r = await listExpedicao(storeId, effectiveStage, query, statusFilter !== 'all' ? 0 : page, { from: range.from, to: range.to, carrier });
+      let list = r.rows as Row[];
+
+      if (statusFilter !== 'all') {
+        const allRows: Row[] = [...list];
+        if (r.total > EXP_PAGE_SIZE) {
+          const maxPages = Math.min(20, Math.ceil(r.total / EXP_PAGE_SIZE));
+          for (let p = 1; p < maxPages; p++) {
+            const nextRes = await listExpedicao(storeId, 'all', query, p, { from: range.from, to: range.to, carrier });
+            allRows.push(...(nextRes.rows as Row[]));
+          }
+        }
+        const ids = allRows.map((x) => x.id);
+        const idToStatus = new Map<string, string | null>();
+        for (let i = 0; i < ids.length; i += 200) {
+          const slice = ids.slice(i, i + 200);
+          const { data: ordData } = await sb
+            .from('orders')
+            .select('id, order_status_id')
+            .eq('store_id', storeId)
+            .in('id', slice);
+          for (const od of ordData ?? []) idToStatus.set(String(od.id), od.order_status_id ?? null);
+        }
+        const filteredByStatus = allRows.filter((x) => {
+          const oid = idToStatus.get(x.id) ?? null;
+          if (oid === statusFilter) return true;
+          const resolved = resolveOrderStatus(
+            { order_status_id: oid, shipping_service: x.shipping_service },
+            orderStatuses,
+            x.stage ?? 'pending',
+          );
+          return resolved?.id === statusFilter;
+        });
+        const start = page * EXP_PAGE_SIZE;
+        list = filteredByStatus.slice(start, start + EXP_PAGE_SIZE);
+        r = { ...r, total: filteredByStatus.length, rows: list };
+      }
       setRows(list);
       setTotal(r.total);
       setCounts(r.counts || {}); setCarrierList(r.carriers ?? []);
@@ -365,9 +404,40 @@ export default function ExpedicaoPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [storeId, stage, query, page, carrier, range.from, range.to, alertaParam]);
+  }, [storeId, stage, statusFilter, orderStatuses, query, page, carrier, range.from, range.to, alertaParam]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
+
+  // Contagem real por order_status_id para o filtro de Status
+  const loadStatusCounts = useCallback(async () => {
+    if (!storeId) return;
+    try {
+      const { data } = await sb
+        .from('orders')
+        .select('order_status_id, fulfillment_status, shipping_service, payment_status')
+        .eq('store_id', storeId)
+        .not('paid_at', 'is', null)
+        .is('canceled_at', null);
+      const map: Record<string, number> = { all: (data ?? []).length };
+      for (const r of data ?? []) {
+        const rs = (r.fulfillment_status || 'pending') as string;
+        const resolved = resolveOrderStatus(
+          { order_status_id: r.order_status_id ?? null, shipping_service: r.shipping_service, payment_status: r.payment_status },
+          orderStatuses,
+          rs,
+        );
+        const key = resolved?.id || r.order_status_id;
+        if (key) map[key] = (map[key] ?? 0) + 1;
+      }
+      setStatusCounts(map);
+    } catch {
+      /* mantém contagem anterior */
+    }
+  }, [storeId, orderStatuses]);
+
+  useEffect(() => {
+    if (orderStatuses.length > 0) void loadStatusCounts();
+  }, [orderStatuses, loadStatusCounts, rows]);
 
   // Status oficiais configurados em Configurações > Status de pedido
   useEffect(() => {
@@ -530,6 +600,7 @@ export default function ExpedicaoPage() {
       setSelectedStatusId(resolved?.id ?? '');
     } else {
       setSelectedStatusId('');
+      setStatusFromId(statusFilter !== 'all' ? statusFilter : (orderStatuses[0]?.id ?? ''));
     }
     setStatusModal({ mode, row });
   }
@@ -548,13 +619,19 @@ export default function ExpedicaoPage() {
         } else if (statusModal.mode === 'selected') {
           targetIds = [...selected];
         } else {
-          for (let p = 0; p < 40; p++) {
-            const res = await listExpedicao(storeId, statusFrom, query, p, { from: range.from, to: range.to, carrier });
-            const chunk = (res.rows ?? []).map((x) => x.id);
-            targetIds.push(...chunk);
-            if (chunk.length < EXP_PAGE_SIZE || targetIds.length >= res.total) break;
+          if (!statusFromId) {
+            showError('Selecione o status de origem.');
+            setBusy(false);
+            return;
           }
-          targetIds = Array.from(new Set(targetIds));
+          const { data: srcOrders } = await sb
+            .from('orders')
+            .select('id')
+            .eq('store_id', storeId)
+            .eq('order_status_id', statusFromId)
+            .not('paid_at', 'is', null)
+            .is('canceled_at', null);
+          targetIds = Array.from(new Set((srcOrders ?? []).map((x: { id: string }) => String(x.id))));
         }
 
         if (targetIds.length === 0) {
@@ -918,53 +995,32 @@ export default function ExpedicaoPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
-        {stageItems.map((s) => {
-          const on = !alertaParam && stage === s.key;
-          return (
-            <button
-              key={s.key}
-              type="button"
-              style={statusPillStyle(s.status, on)}
-              className={pillCls(on)}
-              onClick={() => {
-                if (alertaParam) {
-                  const next = new URLSearchParams(searchParams);
-                  next.delete('alerta');
-                  setSearchParams(next, { replace: true });
-                }
-                setStage(s.key);
-                setPage(0);
-              }}
-            >
-              {s.label} <span className={countCls(on)}>{s.count}</span>
-            </button>
-          );
-        })}
-      </div>
 
       <SllFilterBar>
         <div ref={searchBox} onKeyDown={onSearchKey} className="contents">
           <SllSearch value={search} onChange={setSearch} placeholder="Pedido, cliente, SKU ou rastreio (bipe e dê Enter)" />
         </div>
         <SllPeriodFilter value={period} onChange={(v) => { setPeriod(v); setPage(0); }} />
-        <SllField label="Status" className="w-48">
+        <SllField label="Status" className="w-56">
           <select
-            value={stage}
+            value={statusFilter}
             onChange={(e) => {
+              const v = e.target.value;
               if (alertaParam) {
                 const next = new URLSearchParams(searchParams);
                 next.delete('alerta');
                 setSearchParams(next, { replace: true });
               }
-              setStage(e.target.value as Stage);
+              setStatusFilter(v);
+              setStage('all');
               setPage(0);
             }}
             className={sllFieldCls + ' cursor-pointer'}
           >
-            {stageItems.map((s) => (
-              <option key={s.key} value={s.key}>
-                {s.label} ({s.count})
+            <option value="all">Todos ({statusCounts.all ?? counts.all ?? 0})</option>
+            {orderStatuses.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({statusCounts[s.id] ?? 0})
               </option>
             ))}
           </select>
@@ -1131,13 +1187,14 @@ export default function ExpedicaoPage() {
                 </p>
                 <SllField label="Mover pedidos que estão em">
                   <select
-                    value={statusFrom}
-                    onChange={(e) => setStatusFrom(e.target.value as Stage)}
+                    value={statusFromId}
+                    onChange={(e) => setStatusFromId(e.target.value)}
                     className={sllFieldCls + ' cursor-pointer'}
                   >
-                    {STAGES.filter((s) => s.key !== 'all' && s.key !== 'completed').map((s) => (
-                      <option key={s.key} value={s.key}>
-                        {statusDisplayName(s.key, orderStatuses)} ({counts[s.key] ?? 0})
+                    <option value="">Selecione o status de origem...</option>
+                    {orderStatuses.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({statusCounts[s.id] ?? 0})
                       </option>
                     ))}
                   </select>
@@ -1179,6 +1236,7 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
 
 
 
