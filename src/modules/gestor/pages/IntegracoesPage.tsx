@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity, CheckCircle2, CreditCard, Globe, Loader2, MessageCircle,
-  Plus, Settings2, ShoppingBag, Store, Trash2,
+  Plus, QrCode, Settings2, ShoppingBag, Smartphone, Store, Trash2,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
@@ -27,6 +27,44 @@ type CategoriaTab = 'plataformas' | 'marketplaces' | 'gateways' | 'whatsapp';
 type InstallInfo = { required: boolean; installed: boolean; method: string | null };
 
 const MARKETPLACE_KEYS = new Set(['mercadolivre', 'mercado_livre', 'shopee', 'tiktok', 'amazon', 'magalu', 'shein']);
+
+const MARKETPLACE_CATALOG: { key: string; label: string }[] = [
+  { key: 'mercadolivre', label: 'Mercado Livre' },
+  { key: 'shopee', label: 'Shopee' },
+  { key: 'amazon', label: 'Amazon' },
+  { key: 'tiktok', label: 'TikTok Shop' },
+  { key: 'magalu', label: 'Magalu' },
+  { key: 'shein', label: 'Shein' },
+];
+
+type WaProviderKey = 'qrcode' | 'evolution' | 'zapi' | 'meta';
+
+const WHATSAPP_PROVIDERS: { key: WaProviderKey; label: string; subtitle: string; badge: string }[] = [
+  {
+    key: 'qrcode',
+    label: 'QR Code',
+    subtitle: 'Conecte o WhatsApp Web da loja escaneando o QR Code.',
+    badge: 'Rápido',
+  },
+  {
+    key: 'evolution',
+    label: 'Evolution API',
+    subtitle: 'Integração via instância própria da Evolution API.',
+    badge: 'API',
+  },
+  {
+    key: 'zapi',
+    label: 'Z-API',
+    subtitle: 'Conexão gerenciada via instância e token da Z-API.',
+    badge: 'API',
+  },
+  {
+    key: 'meta',
+    label: 'API Oficial da Meta',
+    subtitle: 'WhatsApp Business Cloud API oficial da Meta.',
+    badge: 'Oficial',
+  },
+];
 
 const PLATFORM_CATALOG: { key: string; label: string; native?: boolean }[] = [
   { key: 'yampi', label: 'Yampi', native: true },
@@ -79,7 +117,7 @@ export default function IntegracoesPage() {
   const [installFor, setInstallFor] = useState<string | null>(null);
   const [deleteFor, setDeleteFor] = useState<string | null>(null);
 
-  const [waProvider, setWaProvider] = useState<'meta' | 'zapi' | 'evolution'>('evolution');
+  const [waProvider, setWaProvider] = useState<WaProviderKey>('qrcode');
   const [waNumber, setWaNumber] = useState('');
   const [waToken, setWaToken] = useState('');
   const [waInstanceUrl, setWaInstanceUrl] = useState('');
@@ -172,8 +210,12 @@ export default function IntegracoesPage() {
   const handleSaveWhatsApp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!storeId) return;
-    if (!waNumber.trim() || !waToken.trim()) {
+    if (waProvider !== 'qrcode' && (!waNumber.trim() || !waToken.trim())) {
       showError('Informe o número do WhatsApp e o token/chave de integração.');
+      return;
+    }
+    if (waProvider === 'qrcode' && !waNumber.trim()) {
+      showError('Informe o número do WhatsApp da loja.');
       return;
     }
     setWaSaving(true);
@@ -461,22 +503,37 @@ export default function IntegracoesPage() {
           <div className="flex justify-center py-16">
             <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
           </div>
-        ) : marketplaces.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-8 text-center">
-            <ShoppingBag className="mx-auto mb-2 h-8 w-8 text-[color:var(--sll-text-muted)]" />
-            <p className="text-sm font-bold text-[color:var(--sll-text)]">Nenhum marketplace conectado</p>
-            <p className="mt-1 text-xs text-[color:var(--sll-text-muted)]">
-              Adicione Mercado Livre, Shopee, TikTok Shop ou Amazon para centralizar pedidos e regras de estoque.
-            </p>
-            {cfg?.can_edit && (
-              <button type="button" onClick={() => setAddOpen(true)} className={sllBtnPrimary + ' mt-4'}>
-                <Plus size={15} /> Adicionar marketplace
-              </button>
-            )}
-          </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {marketplaces.map((ch) => renderChannelCard(ch, 'Marketplace'))}
+            {MARKETPLACE_CATALOG.map((item) => (
+              <div
+                key={item.key}
+                className={cn(cardCls, 'cursor-not-allowed opacity-70 grayscale select-none')}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <ChannelLogo channel={item.key} label={item.label} size={36} className="grayscale" />
+                      <div>
+                        <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">{item.label}</h3>
+                        <p className="text-xs text-[color:var(--sll-text-muted)]">Marketplace</p>
+                      </div>
+                    </div>
+                    <span className={mutedChip}>Em breve</span>
+                  </div>
+
+                  <div className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] px-3 py-2 text-xs text-[color:var(--sll-text-muted)]">
+                    Integração com <strong>{item.label}</strong> em desenvolvimento.
+                  </div>
+                </div>
+
+                <div className="flex items-center border-t border-[color:var(--sll-border)] pt-3">
+                  <span className={sllBtnGhost + ' w-full justify-center pointer-events-none'}>
+                    Em breve
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
         )
       )}
@@ -510,22 +567,54 @@ export default function IntegracoesPage() {
             )}
           </div>
 
-          <form onSubmit={handleSaveWhatsApp} className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="sll-label">Provedor de integração</label>
-              <select
-                disabled={!canEdit}
-                value={waProvider}
-                onChange={(e) => setWaProvider(e.target.value as 'meta' | 'zapi' | 'evolution')}
-                className="h-10 w-full rounded-xl border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm text-[color:var(--sll-b-input-text)] outline-none focus:border-[color:var(--sll-b-brand)]"
-              >
-                <option value="evolution">Evolution API</option>
-                <option value="zapi">Z-API</option>
-                <option value="meta">API Oficial da Meta (WhatsApp Business)</option>
-              </select>
-            </div>
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {WHATSAPP_PROVIDERS.map((prov) => {
+              const selected = waProvider === prov.key;
+              return (
+                <button
+                  key={prov.key}
+                  type="button"
+                  onClick={() => setWaProvider(prov.key)}
+                  className={cn(
+                    'flex cursor-pointer flex-col justify-between gap-3 rounded-2xl border p-4 text-left transition',
+                    selected
+                      ? 'border-2 border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] shadow-sm'
+                      : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] hover:border-[color:var(--sll-b-brand)]',
+                  )}
+                >
+                  <div className="flex w-full items-start justify-between gap-2">
+                    <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/80 text-[color:var(--sll-b-brand)] shadow-sm dark:bg-slate-800">
+                      {prov.key === 'qrcode' ? <QrCode size={18} /> : <Smartphone size={18} />}
+                    </span>
+                    <span className={selected ? okChip : mutedChip}>
+                      {selected ? 'Selecionado' : prov.badge}
+                    </span>
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">{prov.label}</h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[color:var(--sll-text-muted)]">{prov.subtitle}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-            <div>
+          <form onSubmit={handleSaveWhatsApp} className="grid gap-4 border-t border-[color:var(--sll-border)] pt-5 sm:grid-cols-2">
+            {waProvider === 'qrcode' ? (
+              <div className="sm:col-span-2 flex flex-col items-center gap-4 rounded-2xl border border-dashed border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-6 text-center sm:flex-row sm:text-left">
+                <div className="flex h-32 w-32 shrink-0 items-center justify-center rounded-xl border border-[color:var(--sll-border)] bg-white p-3 shadow-sm">
+                  <QrCode className="h-24 w-24 text-slate-800" />
+                </div>
+                <div className="flex-1 space-y-2">
+                  <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">Conectar via QR Code</h3>
+                  <p className="text-xs text-[color:var(--sll-text-muted)]">
+                    Informe o número do WhatsApp da loja abaixo e clique em <strong>Salvar conexão WhatsApp</strong> para vincular a sessão. Assim que o servidor de pareamento estiver ativo, o código será exibido aqui para leitura no celular (WhatsApp › Aparelhos conectados).
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            <div className={waProvider === 'qrcode' ? 'sm:col-span-2' : ''}>
               <label className="sll-label">Número conectado (com DDI + DDD)</label>
               <input
                 type="text"
@@ -537,30 +626,34 @@ export default function IntegracoesPage() {
               />
             </div>
 
-            <div>
-              <label className="sll-label">URL da Instância / Endpoint (opcional para Meta)</label>
-              <input
-                type="url"
-                disabled={!canEdit}
-                placeholder="https://api.seuprovedor.com.br/instance/..."
-                value={waInstanceUrl}
-                onChange={(e) => setWaInstanceUrl(e.target.value)}
-                className="h-10 w-full rounded-xl border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm text-[color:var(--sll-b-input-text)] outline-none focus:border-[color:var(--sll-b-brand)]"
-              />
-            </div>
+            {waProvider !== 'qrcode' && (
+              <>
+                <div>
+                  <label className="sll-label">URL da Instância / Endpoint (opcional para Meta)</label>
+                  <input
+                    type="url"
+                    disabled={!canEdit}
+                    placeholder="https://api.seuprovedor.com.br/instance/..."
+                    value={waInstanceUrl}
+                    onChange={(e) => setWaInstanceUrl(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm text-[color:var(--sll-b-input-text)] outline-none focus:border-[color:var(--sll-b-brand)]"
+                  />
+                </div>
 
-            <div>
-              <label className="sll-label">Token / Chave de API *</label>
-              <input
-                type="password"
-                autoComplete="off"
-                disabled={!canEdit}
-                placeholder="Cole o token de acesso do provedor"
-                value={waToken}
-                onChange={(e) => setWaToken(e.target.value)}
-                className="h-10 w-full rounded-xl border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm text-[color:var(--sll-b-input-text)] outline-none focus:border-[color:var(--sll-b-brand)]"
-              />
-            </div>
+                <div className="sm:col-span-2">
+                  <label className="sll-label">Token / Chave de API *</label>
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    disabled={!canEdit}
+                    placeholder="Cole o token de acesso do provedor"
+                    value={waToken}
+                    onChange={(e) => setWaToken(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm text-[color:var(--sll-b-input-text)] outline-none focus:border-[color:var(--sll-b-brand)]"
+                  />
+                </div>
+              </>
+            )}
 
             <div className="sm:col-span-2">
               <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[color:var(--sll-text)]">
