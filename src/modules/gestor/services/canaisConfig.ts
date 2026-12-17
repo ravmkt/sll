@@ -18,7 +18,7 @@ export interface ChannelsConfig {
 
 export const CHANNEL_LABEL: Record<string, string> = {
   yampi: 'Yampi',
-  pdv: 'PDV (loja física)',
+  pdv: 'PDV',
   nuvemshop: 'Nuvemshop',
   mercadolivre: 'Mercado Livre',
   tiktok: 'TikTok Shop',

@@ -47,7 +47,7 @@ function ChannelCell({ value }: { value: string | null }) {
       <span className="inline-flex items-center justify-center">
         <ChannelFavicon
           channel="pdv"
-          labelOverride={suffix ? `PDV · ${suffix}` : 'PDV (Loja física)'}
+          labelOverride={suffix ? `PDV · ${suffix}` : 'PDV'}
           size={20}
         />
       </span>

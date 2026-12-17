@@ -40,7 +40,7 @@ const MARKETPLACE: Opt[] = [
 ];
 
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'physical', label: 'PDV (loja física)' },
+  { id: 'physical', label: 'PDV' },
   { id: 'ecommerce', label: 'E-commerce' },
   { id: 'marketplace', label: 'Marketplace' },
 ];

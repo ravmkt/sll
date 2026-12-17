@@ -29,7 +29,7 @@ const FAVICONS: Record<string, FaviconEntry> = {
   irroba: { src: '/assets/platforms/fav-irroba.png', domain: 'irroba.com.br', label: 'Irroba', color: '#2563eb', letter: 'I' },
   bling: { src: '/assets/platforms/fav-bling.png', domain: 'bling.com.br', label: 'Bling', color: '#16a34a', letter: 'B' },
   olist: { src: '/assets/platforms/fav-olist.png', domain: 'olist.com', label: 'Olist', color: '#2563eb', letter: 'O' },
-  pdv: { src: '/assets/platforms/fav-pdv.png', label: 'PDV (Loja física)', color: '#0094eb', letter: 'P' },
+  pdv: { src: '/assets/platforms/fav-pdv.png', label: 'PDV', color: '#0094eb', letter: 'P' },
   sll: { src: '/assets/sll-hub-logo-favico.png', label: 'SLL Hub', color: '#0094eb', letter: 'S' },
 };
 
