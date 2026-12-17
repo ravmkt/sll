@@ -384,7 +384,7 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
                   .join('')
               : '<tr><td colspan="5" class="muted">Sem itens detalhados.</td></tr>';
 
-          const quebra = idx < selectedRows.length - 1 ? ' page-break' : '';
+          const quebra = '';
           return `
     <section class="order-card${quebra}">
       <div class="header">
@@ -429,8 +429,8 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
   <title>Resumo de Pedidos (${selectedRows.length})</title>
   <style>
     body { font-family: Arial, sans-serif; color: #111827; padding: 24px; margin: 0; }
-    .order-card { margin-bottom: 24px; }
-    .page-break { page-break-after: always; break-after: page; }
+    .order-card { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px dashed #cbd5e1; break-inside: avoid; page-break-inside: avoid; }
+    .order-card:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
     .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111827; padding-bottom: 10px; margin-bottom: 14px; }
     h1 { font-size: 18px; margin: 0 0 3px 0; }
     .meta { font-size: 12px; color: #4b5563; }
@@ -681,7 +681,7 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
             >
               <span className="flex items-center gap-2 text-sm font-bold text-[color:var(--sll-text)]">
                 {printing && <Loader2 size={14} className="animate-spin" />}
-                Resumo do pedido (um por página)
+                Resumo do pedido (um embaixo do outro)
               </span>
               <span className="mt-0.5 text-xs text-[color:var(--sll-text-muted)]">
                 Exibe cliente, itens, valores, percentual e comissão de cada pedido selecionado.
