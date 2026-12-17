@@ -9,6 +9,7 @@ import {
   FolderPlus,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   Trash2,
 } from 'lucide-react';
@@ -142,7 +143,6 @@ const resolverStatusChave = (
   const s = (st || '').toLowerCase().trim();
   if (s === 'pago' || s === 'liquidado') return 'pago';
   if (s === 'cancelada' || s === 'cancelado') return 'cancelado';
-  if (s === 'pendente' || s === 'aberto' || s === 'em aberto') return 'aberto';
   if (s === 'atrasada' || s === 'vencido') return 'vencido';
   if (vencIso && vencIso.slice(0, 10) < hojeIso()) return 'vencido';
   return 'aberto';
@@ -209,7 +209,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const [busca, setBusca] = useState('');
   const [periodo, setPeriodo] = useState<PeriodValue>(PERIOD_ALL);
   const [statusFiltro, setStatusFiltro] = useState<'' | StatusChave>('');
-  const [somenteProximos7Dias, setSomenteProximos7Dias] = useState(false);
+  const [somenteProximos15Dias, setSomenteProximos15Dias] = useState(false);
 
   const [sortCol, setSortCol] = useState<SortCol>('vencimento');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
@@ -223,8 +223,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
 /* SLL_FINANCEIRO_DINAMICO_PAGAR_RECEBER_V4 */
   /* SLL_FIX_ROTULOS_RECEBER_V5 */
   const isPagar = tipo === 'pagar';
-  const labelPessoa = isPagar ? '{labelPessoa}' : 'Cliente';
-  const labelNovaConta = isPagar ? '{labelNovaConta}' : 'Nova conta a receber';
+  const labelPessoa = isPagar ? 'Fornecedor' : 'Cliente';
+  const labelNovaConta = isPagar ? 'Nova conta a pagar' : 'Nova conta a receber';
   const labelContexto = isPagar ? 'contas a pagar' : 'contas a receber';
   const titulo = isPagar ? 'Contas a Pagar' : 'Contas a Receber';
 
@@ -329,15 +329,21 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     void carregar();
   }, [carregar]);
 
-  // Alerta de contas que vencem nos próximos 7 dias (hoje até +7 dias, não pagas e não canceladas)
-  const alerta7Dias = useMemo(() => {
+  // Alertas de contas vencidas e contas a vencer nos próximos 15 dias
+  const alertaVencidas = useMemo(() => {
+    const itens = lans.filter((l) => resolverStatusChave(l.situacao, l.data_vencimento) === 'vencido');
+    const total = itens.reduce((acc, item) => acc + (Number(item.valor_documento) || 0), 0);
+    return { qtd: itens.length, total };
+  }, [lans]);
+
+  const alerta15Dias = useMemo(() => {
     const hoje = hojeIso();
-    const limite7d = addDiasIso(hoje, 7);
+    const limite15d = addDiasIso(hoje, 15);
     const itens = lans.filter((l) => {
       const st = resolverStatusChave(l.situacao, l.data_vencimento);
-      if (st === 'pago' || st === 'cancelado') return false;
+      if (st === 'pago' || st === 'cancelado' || st === 'vencido') return false;
       const venc = (l.data_vencimento || '').slice(0, 10);
-      return Boolean(venc) && venc >= hoje && venc <= limite7d;
+      return Boolean(venc) && venc >= hoje && venc <= limite15d;
     });
     const total = itens.reduce((acc, item) => acc + (Number(item.valor_documento) || 0), 0);
     return { qtd: itens.length, total };
@@ -356,15 +362,15 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     const range = periodRange(periodo);
     const q = busca.trim().toLowerCase();
     const hoje = hojeIso();
-    const limite7d = addDiasIso(hoje, 7);
+    const limite15d = addDiasIso(hoje, 15);
 
     const lista = lans.filter((l) => {
       const chaveSt = resolverStatusChave(l.situacao, l.data_vencimento);
 
-      if (somenteProximos7Dias) {
-        if (chaveSt === 'pago' || chaveSt === 'cancelado') return false;
+      if (somenteProximos15Dias) {
+        if (chaveSt === 'pago' || chaveSt === 'cancelado' || chaveSt === 'vencido') return false;
         const venc = (l.data_vencimento || '').slice(0, 10);
-        if (!venc || venc < hoje || venc > limite7d) return false;
+        if (!venc || venc < hoje || venc > limite15d) return false;
       }
 
       if (statusFiltro && chaveSt !== statusFiltro) {
@@ -415,7 +421,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         ) * fator
       );
     });
-  }, [lans, statusFiltro, somenteProximos7Dias, periodo, busca, sortCol, sortDir]);
+  }, [lans, statusFiltro, somenteProximos15Dias, periodo, busca, sortCol, sortDir]);
 
   const totais = useMemo(() => {
     let aberto = 0;
@@ -657,6 +663,88 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     showSuccess('Categoria excluída.');
   };
 
+  const imprimirLancamento = (item: Lan) => {
+    const win = window.open('', '_blank', 'width=760,height=640');
+    if (!win) {
+      showError('Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.');
+      return;
+    }
+    const chaveSt = resolverStatusChave(item.situacao, item.data_vencimento);
+    const esc = (v: string | null | undefined) =>
+      String(v ?? '-')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(titulo)} - ${esc(item.numero_documento || item.pessoa_nome || 'Lançamento')}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #111827; padding: 32px; margin: 0; }
+    .header { border-bottom: 2px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: baseline; }
+    h1 { font-size: 20px; margin: 0; }
+    .meta { font-size: 12px; color: #6b7280; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .box { border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 12px; }
+    .label { font-size: 11px; text-transform: uppercase; color: #6b7280; margin-bottom: 4px; }
+    .value { font-size: 14px; font-weight: 600; }
+    .full { grid-column: 1 / -1; }
+    .total { font-size: 22px; font-weight: 700; }
+    @media print { body { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1>${esc(titulo)}</h1>
+      <div class="meta">Impresso em ${new Date().toLocaleString('pt-BR')}</div>
+    </div>
+    <div class="value">${esc(statusRotulo(chaveSt))}</div>
+  </div>
+  <div class="grid">
+    <div class="box full">
+      <div class="label">${esc(labelPessoa)}</div>
+      <div class="value">${esc(item.pessoa_nome)}</div>
+    </div>
+    <div class="box">
+      <div class="label">CPF / CNPJ</div>
+      <div class="value">${esc(item.pessoa_doc)}</div>
+    </div>
+    <div class="box">
+      <div class="label">Documento</div>
+      <div class="value">${esc(item.numero_documento)}</div>
+    </div>
+    <div class="box">
+      <div class="label">Vencimento</div>
+      <div class="value">${esc(brDate(item.data_vencimento))}</div>
+    </div>
+    <div class="box">
+      <div class="label">Liquidação</div>
+      <div class="value">${esc(brDate(item.data_liquidacao))}</div>
+    </div>
+    <div class="box">
+      <div class="label">Categoria</div>
+      <div class="value">${esc(item.categoria)}</div>
+    </div>
+    <div class="box">
+      <div class="label">Conta / Forma</div>
+      <div class="value">${esc(item.conta_financeira)}</div>
+    </div>
+    <div class="box full">
+      <div class="label">Valor do documento</div>
+      <div class="total">${esc(brl(item.valor_documento))}</div>
+    </div>
+    ${item.historico ? `<div class="box full"><div class="label">Histórico / Observações</div><div class="value">${esc(item.historico)}</div></div>` : ''}
+  </div>
+  <script>window.onload = function(){ window.print(); };</script>
+</body>
+</html>`;
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
   const renderSortIcon = (col: SortCol) => {
     if (sortCol !== col) return <ArrowUpDown size={13} className="opacity-45" />;
     return sortDir === 'asc' ? <ArrowUp size={13} /> : <ArrowDown size={13} />;
@@ -688,7 +776,40 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         }
       />
 
-      {alerta7Dias.qtd > 0 && (
+      {alertaVencidas.qtd > 0 && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm"
+          style={{
+            borderColor: 'rgba(239, 68, 68, 0.45)',
+            backgroundColor: 'rgba(239, 68, 68, 0.12)',
+          }}
+        >
+          <div className="flex items-center gap-3">
+            <AlertTriangle size={20} className="shrink-0 text-red-700 dark:text-red-400" />
+            <div className="text-sm">
+              <strong className="font-bold text-red-900 dark:text-red-200">
+                Atenção: {alertaVencidas.qtd} conta(s) vencida(s) e não paga(s)
+              </strong>
+              <span className="ml-2 font-semibold tabular-nums text-red-800 dark:text-red-300">
+                ({brl(alertaVencidas.total)})
+              </span>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSomenteProximos15Dias(false);
+              setStatusFiltro((prev) => (prev === 'vencido' ? '' : 'vencido'));
+            }}
+            className={sllBtnGhost}
+          >
+            {statusFiltro === 'vencido' ? 'Mostrar todas' : 'Filtrar vencidas'}
+          </button>
+        </div>
+      )}
+
+      {alerta15Dias.qtd > 0 && (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm"
           style={{
@@ -700,20 +821,23 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             <AlertTriangle size={20} className="shrink-0 text-amber-700 dark:text-amber-400" />
             <div className="text-sm">
               <strong className="font-bold text-amber-900 dark:text-amber-200">
-                Atenção: {alerta7Dias.qtd} conta(s) vencem nos próximos 7 dias
+                Atenção: {alerta15Dias.qtd} conta(s) vencem nos próximos 15 dias
               </strong>
               <span className="ml-2 font-semibold tabular-nums text-amber-800 dark:text-amber-300">
-                ({brl(alerta7Dias.total)})
+                ({brl(alerta15Dias.total)})
               </span>
             </div>
           </div>
 
           <button
             type="button"
-            onClick={() => setSomenteProximos7Dias((prev) => !prev)}
+            onClick={() => {
+              setStatusFiltro('');
+              setSomenteProximos15Dias((prev) => !prev);
+            }}
             className={sllBtnGhost}
           >
-            {somenteProximos7Dias ? 'Mostrar todas' : 'Filtrar próximos 7 dias'}
+            {somenteProximos15Dias ? 'Mostrar todas' : 'Filtrar próximos 15 dias'}
           </button>
         </div>
       )}
@@ -884,6 +1008,14 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                         </button>
                         <button
                           type="button"
+                          title="Imprimir"
+                          onClick={() => imprimirLancamento(item)}
+                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--sll-b-card-bd)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
+                        >
+                          <Printer size={14} />
+                        </button>
+                        <button
+                          type="button"
                           title="Editar"
                           onClick={() => abrirEdicao(item)}
                           className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[color:var(--sll-b-card-bd)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
@@ -933,7 +1065,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         onOpenChange={(open) => {
           if (!saving) setFormOpen(open);
         }}
-        title={form.id ? 'Editar conta a pagar' : '{labelNovaConta}'}
+        title={form.id ? (isPagar ? 'Editar conta a pagar' : 'Editar conta a receber') : labelNovaConta}
         size="md"
         footer={
           <>
