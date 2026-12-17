@@ -598,18 +598,18 @@ export default function LogisticaReversaPage() {
         '',
         `Sua solicitação de ${tipo} do pedido *#${rec.order_number}* foi gerada (Protocolo *${rec.rma_code}*).`,
         '',
-        '*Produtos que serão devolvidos:*',
+        '*Produtos que serão devolvidos*:',
         itemsLines,
         '',
         `Data prevista da coleta: *${fmtDate(rec.pickup_date)}* · Turno: *${rec.pickup_window || 'Comercial'}*`,
         rec.courier_name ? `Portador/Empresa: *${rec.courier_name}*` : '',
         `Endereço de coleta: ${formatAddrLine(rec.sender_address) || 'cadastrado no pedido'}.`,
         '',
-        '*Instruções de embalagem:*',
+        '*Instruções de embalagem*:',
         'Embale os produtos com cuidado, de preferência na embalagem original ou em caixa/envelope seguro e fechado.',
       ].filter((l) => l !== undefined);
       if (customObs) {
-        lines.push('', '*Observações adicionais:*', customObs);
+        lines.push('', '*Observações adicionais*:', customObs);
       }
       return lines.join('\n');
     }
@@ -620,11 +620,11 @@ export default function LogisticaReversaPage() {
         '',
         `Sua solicitação de ${tipo} do pedido *#${rec.order_number}* foi registrada no balcão (Protocolo *${rec.rma_code}*).`,
         '',
-        '*Produtos:*',
+        '*Produtos*:',
         itemsLines,
       ];
       if (customObs) {
-        lines.push('', '*Observações adicionais:*', customObs);
+        lines.push('', '*Observações adicionais*:', customObs);
       }
       return lines.join('\n');
     }
@@ -634,7 +634,7 @@ export default function LogisticaReversaPage() {
       '',
       `Sua solicitação de ${tipo} do pedido *#${rec.order_number}* foi gerada.`,
       '',
-      '*Produtos que serão devolvidos:*',
+      '*Produtos que serão devolvidos*:',
       itemsLines,
       '',
       rec.tracking_code
@@ -646,11 +646,11 @@ export default function LogisticaReversaPage() {
     }
     lines.push(
       '',
-      '*Instruções de embalagem:*',
+      '*Instruções de embalagem*:',
       'Embale os produtos bem protegidos (preferencialmente na embalagem original) e leve com um documento com foto até a agência.',
     );
     if (customObs) {
-      lines.push('', '*Observações adicionais:*', customObs);
+      lines.push('', '*Observações adicionais*:', customObs);
     }
     return lines.join('\n');
   };
@@ -672,7 +672,7 @@ export default function LogisticaReversaPage() {
   };
 
   const openWhatsAppWith = (rawPhone: string | null | undefined, message: string) => {
-    const digits = (rawPhone || '').replace(/D/g, '');
+    const digits = (rawPhone || '').replace(/\D/g, '');
     const phone = digits.length >= 10 ? (digits.startsWith('55') ? digits : `55${digits}`) : '';
     const text = encodeURIComponent(message);
     window.open(phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
@@ -1699,6 +1699,7 @@ export default function LogisticaReversaPage() {
     </div>
   );
 }
+
 
 
 
