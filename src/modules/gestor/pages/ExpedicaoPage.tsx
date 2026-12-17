@@ -132,6 +132,19 @@ const STAGE_BADGE_CLS: Record<Stage, string> = {
   completed: 'bg-violet-50 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300',
 };
 
+const statusDisplayName = (s: Stage, list: OrderStatus[]): string => {
+  if (s === 'all') return 'Todos';
+  const hit = list.find((o) => !o.is_cancel && o.base_stage === s);
+  return hit ? hit.name : STAGE_LABEL_MAP[s];
+};
+
+const statusPillStyle = (st: OrderStatus | undefined, active: boolean): React.CSSProperties | undefined => {
+  if (!st || !st.color_hex) return undefined;
+  return active
+    ? { backgroundColor: st.color_hex, borderColor: st.color_hex, color: '#ffffff' }
+    : { borderColor: st.color_hex, color: st.color_hex };
+};
+
 const SORTERS: Record<SortKey, (r: Row) => string | number> = {
   num: (r) => Number(r.number) || 0,
   cli: (r) => String(r.customer_name || '').toLowerCase(),
@@ -825,6 +838,19 @@ export default function ExpedicaoPage() {
   const bulk = (BULK_ACTIONS[stage] ?? []).filter((b) => canFinalize || !FINAL_ONLY.includes(b.to));
   const visibleStages = STAGES.filter((s) => s.key !== 'completed' || (counts.completed ?? 0) > 0 || stage === 'completed');
 
+  const stageItems = useMemo(() => {
+    const base = visibleStages.map((s) => {
+      const matched = s.key === 'all' ? undefined : orderStatuses.find((o) => !o.is_cancel && o.base_stage === s.key);
+      return {
+        key: s.key,
+        label: s.key === 'all' ? 'Todos' : (matched?.name ?? s.label),
+        status: matched,
+        count: counts[s.key] ?? 0,
+      };
+    });
+    return base;
+  }, [visibleStages, orderStatuses, counts]);
+
   return (
     <div className={'space-y-4 ' + (selected.size > 0 ? 'pb-20' : '')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -893,12 +919,13 @@ export default function ExpedicaoPage() {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {visibleStages.map((s) => {
+        {stageItems.map((s) => {
           const on = !alertaParam && stage === s.key;
           return (
             <button
               key={s.key}
               type="button"
+              style={statusPillStyle(s.status, on)}
               className={pillCls(on)}
               onClick={() => {
                 if (alertaParam) {
@@ -910,7 +937,7 @@ export default function ExpedicaoPage() {
                 setPage(0);
               }}
             >
-              {s.label} <span className={countCls(on)}>{counts[s.key] ?? 0}</span>
+              {s.label} <span className={countCls(on)}>{s.count}</span>
             </button>
           );
         })}
@@ -935,9 +962,9 @@ export default function ExpedicaoPage() {
             }}
             className={sllFieldCls + ' cursor-pointer'}
           >
-            {visibleStages.map((s) => (
+            {stageItems.map((s) => (
               <option key={s.key} value={s.key}>
-                {s.label} ({counts[s.key] ?? 0})
+                {s.label} ({s.count})
               </option>
             ))}
           </select>
@@ -1110,7 +1137,7 @@ export default function ExpedicaoPage() {
                   >
                     {STAGES.filter((s) => s.key !== 'all' && s.key !== 'completed').map((s) => (
                       <option key={s.key} value={s.key}>
-                        {s.label} ({counts[s.key] ?? 0})
+                        {statusDisplayName(s.key, orderStatuses)} ({counts[s.key] ?? 0})
                       </option>
                     ))}
                   </select>
@@ -1152,6 +1179,7 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
 
 
 
