@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Printer } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { SllPageHeader } from '@/components/sll/SllPageHeader';
+import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError } from '@/utils/toast';
 import { getSellerReport, listCommissionMembers, type CommissionMember, type SellerReport, type SellerReportRow } from '../services/pdvComissao';
@@ -9,7 +11,6 @@ import OrderDetailDialog from '../components/OrderDetailDialog';
 const sb: any = supabase;
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
-const inputCls = 'h-9 rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-2.5 text-sm text-[color:var(--sll-b-input-text)] outline-none focus:border-[color:var(--sll-b-brand)]';
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const iso = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const esc = (v: unknown) =>
@@ -466,164 +467,180 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="text-lg font-bold text-[color:var(--sll-b-tx-900)]">Relatório de comissão</h2>
-        {report && (
-          <p className="text-xs text-[color:var(--sll-b-tx-500)]">
-            Base: {BASE_LABEL[report.commission_base] ?? report.commission_base} · Cancelados: {report.commission_on_cancel === 'keep' ? 'comissão mantida' : 'comissão estornada'}
-          </p>
-        )}
-      </div>
+  const subtitle = report
+    ? `Base: ${BASE_LABEL[report.commission_base] ?? report.commission_base} · Cancelados: ${report.commission_on_cancel === 'keep' ? 'comissão mantida' : 'comissão estornada'}`
+    : 'Acompanhe vendas válidas, cancelamentos e comissões por vendedor.';
 
-      <div className="flex flex-wrap items-end gap-3">
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]">Buscar</label>
-          <input
-            type="text"
-            className={inputCls + ' w-48'}
-            placeholder="Nº do pedido ou vendedor..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+  return (
+    <div className="space-y-5">
+      <SllPageHeader
+        title="Comissões"
+        subtitle={subtitle}
+        actions={
+          selectedRows.length > 0 ? (
+            <button type="button" onClick={() => setPrintModalOpen(true)} className={sllBtnPrimary}>
+              <Printer size={15} />
+              Imprimir ({selectedRows.length})
+            </button>
+          ) : undefined
+        }
+      />
+
+      {error && <div className={cardCls + ' text-sm text-rose-600'}>{error}</div>}
+
+      {report && !error && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {cards.map((c) => (
+            <div key={c.label} className={cardCls}>
+              <p className="text-xs text-[color:var(--sll-text-muted)]">{c.label}</p>
+              <p className="mt-1 text-xl font-bold tabular-nums">{c.value}</p>
+            </div>
+          ))}
         </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]">De</label>
-          <input type="date" className={inputCls} value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]">Até</label>
-          <input type="date" className={inputCls} value={to} min={from} onChange={(e) => setTo(e.target.value)} />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]">Situação</label>
-          <select className={inputCls} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | 'valid' | 'canceled')}>
+      )}
+
+      <SllFilterBar>
+        <SllSearch
+          value={search}
+          onChange={setSearch}
+          placeholder="Nº do pedido ou vendedor..."
+        />
+
+        <SllField label="De">
+          <input type="date" className={sllFieldCls} value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+        </SllField>
+
+        <SllField label="Até">
+          <input type="date" className={sllFieldCls} value={to} min={from} onChange={(e) => setTo(e.target.value)} />
+        </SllField>
+
+        <SllField label="Situação">
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'valid' | 'canceled')}
+            className={sllFieldCls}
+          >
             <option value="all">Todas</option>
             <option value="valid">Válido</option>
             <option value="canceled">Cancelado</option>
           </select>
-        </div>
+        </SllField>
+
         {report?.is_manager && (
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-600)]">Vendedor</label>
-            <select className={inputCls} value={seller} onChange={(e) => setSeller(e.target.value)}>
+          <SllField label="Vendedor">
+            <select
+              value={seller}
+              onChange={(e) => setSeller(e.target.value)}
+              className={sllFieldCls}
+            >
               <option value="">Todos</option>
               {members.filter((m) => m.user_id).map((m) => (
                 <option key={m.id} value={m.user_id as string}>{m.name}</option>
               ))}
             </select>
-          </div>
+          </SllField>
         )}
+
         {hasExtraFilters && (
           <button
             type="button"
             onClick={() => { setSearch(''); setStatusFilter('all'); setSeller(''); }}
-            className="h-9 cursor-pointer rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-3 text-xs font-semibold text-[color:var(--sll-b-tx-600)] transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
+            className={sllBtnGhost + ' self-end'}
           >
             Limpar filtros
           </button>
         )}
-      </div>
+      </SllFilterBar>
 
-      {error && <div className={cardCls + ' text-sm text-rose-600'}>{error}</div>}
-      {loading && !error && <p className="text-sm text-[color:var(--sll-b-tx-500)]">Carregando...</p>}
-
-      {report && !error && (
-        <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {cards.map((c) => (
-              <div key={c.label} className={cardCls}>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-b-tx-500)]">{c.label}</p>
-                <p className="mt-1 text-xl font-bold text-[color:var(--sll-b-tx-900)]">{c.value}</p>
-              </div>
-            ))}
+      {selectedRows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-brand)]/40 bg-[color:var(--sll-b-brand-soft)] px-4 py-3">
+          <span className="text-sm font-semibold text-[color:var(--sll-text)]">
+            {selectedRows.length} pedido(s) selecionado(s)
+          </span>
+          <div className="flex items-center gap-2">
+            <button type="button" onClick={() => setSelectedIds([])} className={sllBtnGhost}>
+              Limpar seleção
+            </button>
+            <button type="button" onClick={() => setPrintModalOpen(true)} className={sllBtnPrimary}>
+              <Printer size={15} />
+              Imprimir ({selectedRows.length})
+            </button>
           </div>
+        </div>
+      )}
 
-          {selectedRows.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-brand)]/40 bg-[color:var(--sll-b-brand-soft)] px-4 py-3">
-              <span className="text-sm font-semibold text-[color:var(--sll-text)]">
-                {selectedRows.length} pedido(s) selecionado(s)
-              </span>
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setSelectedIds([])} className={sllBtnGhost}>
-                  Limpar seleção
-                </button>
-                <button type="button" onClick={() => setPrintModalOpen(true)} className={sllBtnPrimary}>
-                  <Printer size={15} />
-                  Imprimir ({selectedRows.length})
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className={cardCls + ' overflow-x-auto p-0'}>
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-50)] text-xs text-[color:var(--sll-b-tx-500)]">
-                  <th className="w-10 px-3 py-2">
+      <div className="overflow-x-auto rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] shadow-sm">
+        <table className="w-full border-collapse text-left text-sm">
+          <thead>
+            <tr className="border-b border-[color:var(--sll-b-card-bd)] text-xs uppercase tracking-wider text-[color:var(--sll-text-muted)]">
+              <th className="w-10 px-4 py-3">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAll}
+                  aria-label="Selecionar todos os pedidos visíveis"
+                  className="h-4 w-4 cursor-pointer rounded border-[color:var(--sll-b-card-bd)] accent-[color:var(--sll-b-brand)]"
+                />
+              </th>
+              <th className="px-4 py-3 font-bold">Pedido</th>
+              <th className="px-4 py-3 font-bold">Data</th>
+              {report?.is_manager && <th className="px-4 py-3 font-bold">Vendedor</th>}
+              <th className="px-4 py-3 font-bold">Situação</th>
+              <th className="px-4 py-3 text-right font-bold">Base</th>
+              <th className="px-4 py-3 text-right font-bold">%</th>
+              <th className="px-4 py-3 text-right font-bold">Comissão</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && !error ? (
+              <tr>
+                <td colSpan={report?.is_manager ? 8 : 7} className="px-4 py-10 text-center text-sm text-[color:var(--sll-text-muted)]">
+                  Carregando comissões...
+                </td>
+              </tr>
+            ) : filteredRows.length === 0 ? (
+              <tr>
+                <td colSpan={report?.is_manager ? 8 : 7} className="px-4 py-10 text-center text-sm text-[color:var(--sll-text-muted)]">
+                  Nenhuma venda encontrada para os filtros selecionados.
+                </td>
+              </tr>
+            ) : (
+              filteredRows.map((r) => (
+                <tr
+                  key={r.order_id}
+                  onClick={() => setSelectedOrderId(r.order_id)}
+                  title="Clique para ver o resumo do pedido"
+                  className="cursor-pointer border-b border-[color:var(--sll-b-card-bd)] last:border-b-0 hover:bg-[color:var(--sll-b-brand-soft)]/30"
+                >
+                  <td
+                    className="w-10 px-4 py-3"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <input
                       type="checkbox"
-                      checked={allVisibleSelected}
-                      onChange={toggleSelectAll}
-                      aria-label="Selecionar todos os pedidos visíveis"
+                      checked={selectedIds.includes(r.order_id)}
+                      onChange={() => toggleSelectOne(r.order_id)}
+                      aria-label={`Selecionar pedido #${r.number}`}
                       className="h-4 w-4 cursor-pointer rounded border-[color:var(--sll-b-card-bd)] accent-[color:var(--sll-b-brand)]"
                     />
-                  </th>
-                  <th className="px-3 py-2 font-semibold">Pedido</th>
-                  <th className="px-3 py-2 font-semibold">Data</th>
-                  {report.is_manager && <th className="px-3 py-2 font-semibold">Vendedor</th>}
-                  <th className="px-3 py-2 font-semibold">Situação</th>
-                  <th className="px-3 py-2 text-right font-semibold">Base</th>
-                  <th className="px-3 py-2 text-right font-semibold">%</th>
-                  <th className="px-3 py-2 text-right font-semibold">Comissão</th>
+                  </td>
+                  <td className="px-4 py-3 font-semibold text-[color:var(--sll-b-brand)] whitespace-nowrap">#{r.number}</td>
+                  <td className="px-4 py-3 whitespace-nowrap tabular-nums">{new Date(r.created_at).toLocaleDateString('pt-BR')}</td>
+                  {report?.is_manager && <td className="px-4 py-3 font-medium">{sellerNameOf(r.seller_id)}</td>}
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {r.canceled
+                      ? <span className="inline-flex rounded-full border border-rose-500/40 bg-rose-500/15 px-2.5 py-0.5 text-xs font-semibold text-rose-700">Cancelado</span>
+                      : <span className="inline-flex rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">Válido</span>}
+                  </td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{brl(r.base_value)}</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{r.pct.toLocaleString('pt-BR')}%</td>
+                  <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">{brl(r.commission)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {filteredRows.length === 0 && (
-                  <tr>
-                    <td colSpan={report.is_manager ? 8 : 7} className="px-3 py-6 text-center text-[color:var(--sll-b-tx-500)]">
-                      Nenhuma venda encontrada para os filtros selecionados.
-                    </td>
-                  </tr>
-                )}
-                {filteredRows.map((r) => (
-                  <tr
-                    key={r.order_id}
-                    onClick={() => setSelectedOrderId(r.order_id)}
-                    title="Clique para ver o resumo do pedido"
-                    className="cursor-pointer border-b border-[color:var(--sll-b-bd-100)] text-[color:var(--sll-b-tx-800)] transition-colors hover:bg-[color:var(--sll-b-brand-soft)]/35"
-                  >
-                    <td
-                      className="w-10 px-3 py-2"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedIds.includes(r.order_id)}
-                        onChange={() => toggleSelectOne(r.order_id)}
-                        aria-label={`Selecionar pedido #${r.number}`}
-                        className="h-4 w-4 cursor-pointer rounded border-[color:var(--sll-b-card-bd)] accent-[color:var(--sll-b-brand)]"
-                      />
-                    </td>
-                    <td className="px-3 py-2 font-semibold text-[color:var(--sll-b-brand)]">#{r.number}</td>
-                    <td className="px-3 py-2">{new Date(r.created_at).toLocaleDateString('pt-BR')}</td>
-                    {report.is_manager && <td className="px-3 py-2">{sellerNameOf(r.seller_id)}</td>}
-                    <td className="px-3 py-2">
-                      {r.canceled
-                        ? <span className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-semibold text-rose-600">Cancelado</span>
-                        : <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600">Válido</span>}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{brl(r.base_value)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{r.pct.toLocaleString('pt-BR')}%</td>
-                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{brl(r.commission)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
 
       <SllModal
         open={printModalOpen}
