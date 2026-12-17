@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle, AlertTriangle, ArrowUpRight, Bell, CheckCircle2, Clock, Eye, EyeOff,
+  AlertCircle, AlertTriangle, ArrowUpRight, Bell, CheckCircle2, ChevronLeft, ChevronRight, Clock, Eye, EyeOff,
   FileText, Loader2, PackageX, Plug, RefreshCw, ServerCrash, ShieldAlert, ShoppingCart,
   Store, TrendingUp, Truck,
 } from 'lucide-react';
@@ -526,6 +526,34 @@ export default function GestorHomePage() {
     return items;
   }, [opAlerts, overview.nf_today, overview.cert_status]);
 
+  const alertsTrackRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollPrev, setCanScrollPrev] = useState(false);
+  const [canScrollNext, setCanScrollNext] = useState(false);
+
+  const updateAlertScroll = useCallback(() => {
+    const el = alertsTrackRef.current;
+    if (!el) {
+      setCanScrollPrev(false);
+      setCanScrollNext(false);
+      return;
+    }
+    setCanScrollPrev(el.scrollLeft > 4);
+    setCanScrollNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    updateAlertScroll();
+    window.addEventListener('resize', updateAlertScroll);
+    return () => window.removeEventListener('resize', updateAlertScroll);
+  }, [alertItems.length, loading, updateAlertScroll]);
+
+  const scrollAlerts = (dir: -1 | 1) => {
+    const el = alertsTrackRef.current;
+    if (!el) return;
+    const step = Math.max(280, Math.round(el.clientWidth * 0.72));
+    el.scrollBy({ left: dir * step, behavior: 'smooth' });
+  };
+
   const maxSkuQty = useMemo(
     () => Math.max(1, ...overview.top_skus.map((s) => Number(s.qty || 0))),
     [overview.top_skus],
@@ -629,14 +657,39 @@ export default function GestorHomePage() {
         </div>
       </section>
 
-      {/* 1.5 CENTRAL DE ALERTAS OPERACIONAIS (LARGURA TOTAL, SEM ROLAGEM) */}
+      {/* 1.5 CENTRAL DE ALERTAS OPERACIONAIS (CARROSSEL HORIZONTAL COM PEEK) */}
       <section className="space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Alertas</h2>
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
-            <Bell size={12} className="text-[color:var(--sll-b-brand)]" />
-            {alertItems.length > 0 ? `${alertItems.length} aviso(s)` : 'Tudo em dia'}
-          </span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Alertas</h2>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
+              <Bell size={12} className="text-[color:var(--sll-b-brand)]" />
+              {alertItems.length > 0 ? `${alertItems.length} aviso(s)` : 'Tudo em dia'}
+            </span>
+          </div>
+
+          {!loading && (canScrollPrev || canScrollNext) && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => scrollAlerts(-1)}
+                disabled={!canScrollPrev}
+                aria-label="Alertas anteriores"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] text-[color:var(--sll-text)] transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollAlerts(1)}
+                disabled={!canScrollNext}
+                aria-label="Próximos alertas"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] text-[color:var(--sll-text)] transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -656,37 +709,59 @@ export default function GestorHomePage() {
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {alertItems.map((al) => {
-              const AlertIcon = al.icon;
-              const toneBadge =
-                al.tone === 'danger'
-                  ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
-                  : al.tone === 'warning'
-                    ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'
-                    : 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]';
+          <div className="relative">
+            <div
+              ref={alertsTrackRef}
+              onScroll={updateAlertScroll}
+              className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {alertItems.map((al) => {
+                const AlertIcon = al.icon;
+                const toneBadge =
+                  al.tone === 'danger'
+                    ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
+                    : al.tone === 'warning'
+                      ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'
+                      : 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]';
 
-              return (
-                <Link
-                  key={al.id}
-                  to={al.to}
-                  className="group flex items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5 shadow-xs transition hover:border-[color:var(--sll-b-brand)] hover:shadow-sm"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneBadge}`}>
-                      <AlertIcon size={17} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold leading-snug text-[color:var(--sll-text)]">{al.title}</p>
-                      <p className="mt-0.5 text-[11px] leading-snug text-[color:var(--sll-text-muted)]">{al.detail}</p>
+                const widthCls =
+                  alertItems.length === 1
+                    ? 'w-full'
+                    : alertItems.length === 2
+                      ? 'w-[86%] sm:w-[calc(50%-0.375rem)]'
+                      : alertItems.length === 3
+                        ? 'w-[86%] md:w-[46%] xl:w-[calc(33.333%-0.5rem)]'
+                        : 'w-[84%] md:w-[45%] xl:w-[30.5%]';
+
+                return (
+                  <Link
+                    key={al.id}
+                    to={al.to}
+                    className={`group flex shrink-0 snap-start items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5 shadow-xs transition hover:border-[color:var(--sll-b-brand)] hover:shadow-sm ${widthCls}`}
+                  >
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneBadge}`}>
+                        <AlertIcon size={17} />
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold leading-snug text-[color:var(--sll-text)]">{al.title}</p>
+                        <p className="mt-0.5 text-[11px] leading-snug text-[color:var(--sll-text-muted)]">{al.detail}</p>
+                      </div>
                     </div>
-                  </div>
-                  <span className="shrink-0 text-xs font-bold text-[color:var(--sll-b-brand)] group-hover:underline">
-                    {al.cta} →
-                  </span>
-                </Link>
-              );
-            })}
+                    <span className="shrink-0 text-xs font-bold text-[color:var(--sll-b-brand)] group-hover:underline">
+                      {al.cta} →
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {canScrollNext && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-r-2xl bg-gradient-to-l from-[color:var(--sll-b-bg-0)]/90 to-transparent"
+              />
+            )}
           </div>
         )}
       </section>
