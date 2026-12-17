@@ -219,6 +219,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const [detalhe, setDetalhe] = useState<Lan | null>(null);
   const [alterarStatusItem, setAlterarStatusItem] = useState<Lan | null>(null);
   const [novoStatusEscolha, setNovoStatusEscolha] = useState<string>('pago');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [printModalOpen, setPrintModalOpen] = useState(false);
 
 /* SLL_FINANCEIRO_DINAMICO_PAGAR_RECEBER_V4 */
   /* SLL_FIX_ROTULOS_RECEBER_V5 */
@@ -663,6 +665,153 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     showSuccess('Categoria excluída.');
   };
 
+  const visibleIds = useMemo(
+    () => filtradosEOrdenados.map((item) => item.id),
+    [filtradosEOrdenados]
+  );
+
+  const selectedItems = useMemo(
+    () => filtradosEOrdenados.filter((item) => selectedIds.includes(item.id)),
+    [filtradosEOrdenados, selectedIds]
+  );
+
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const imprimirLote = (itens: Lan[], modo: 'consolidado' | 'por-pagina') => {
+    if (itens.length === 0) return;
+    const win = window.open('', '_blank', 'width=840,height=700');
+    if (!win) {
+      showError('Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.');
+      return;
+    }
+
+    const esc = (v: string | null | undefined) =>
+      String(v ?? '-')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const totalGeral = itens.reduce((acc, it) => acc + (Number(it.valor_documento) || 0), 0);
+
+    const renderBloco = (item: Lan, idx: number) => {
+      const chaveSt = resolverStatusChave(item.situacao, item.data_vencimento);
+      const quebra =
+        modo === 'por-pagina' && idx < itens.length - 1 ? ' page-break' : '';
+      return `
+  <section class="card${quebra}">
+    <div class="header">
+      <div>
+        <h1>${esc(titulo)}</h1>
+        <div class="meta">Item ${idx + 1} de ${itens.length} · Impresso em ${new Date().toLocaleString('pt-BR')}</div>
+      </div>
+      <div class="status">${esc(statusRotulo(chaveSt))}</div>
+    </div>
+    <div class="grid">
+      <div class="box full">
+        <div class="label">${esc(labelPessoa)}</div>
+        <div class="value">${esc(item.pessoa_nome)}</div>
+      </div>
+      <div class="box">
+        <div class="label">CPF / CNPJ</div>
+        <div class="value">${esc(item.pessoa_doc)}</div>
+      </div>
+      <div class="box">
+        <div class="label">Documento</div>
+        <div class="value">${esc(item.numero_documento)}</div>
+      </div>
+      <div class="box">
+        <div class="label">Vencimento</div>
+        <div class="value">${esc(brDate(item.data_vencimento))}</div>
+      </div>
+      <div class="box">
+        <div class="label">Liquidação</div>
+        <div class="value">${esc(brDate(item.data_liquidacao))}</div>
+      </div>
+      <div class="box">
+        <div class="label">Categoria</div>
+        <div class="value">${esc(item.categoria)}</div>
+      </div>
+      <div class="box">
+        <div class="label">Conta / Forma</div>
+        <div class="value">${esc(item.conta_financeira)}</div>
+      </div>
+      <div class="box full">
+        <div class="label">Valor do documento</div>
+        <div class="total">${esc(brl(item.valor_documento))}</div>
+      </div>
+      ${item.historico ? `<div class="box full"><div class="label">Histórico / Observações</div><div class="value">${esc(item.historico)}</div></div>` : ''}
+    </div>
+  </section>`;
+    };
+
+    const resumoTopo =
+      modo === 'consolidado' && itens.length > 1
+        ? `<div class="resumo"><strong>${esc(titulo)} — Consolidado</strong><span>${itens.length} conta(s) · Total: ${esc(brl(totalGeral))}</span></div>`
+        : '';
+
+    const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>${esc(titulo)} (${itens.length})</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #111827; padding: 24px; margin: 0; }
+    .resumo { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111827; padding-bottom: 10px; margin-bottom: 18px; font-size: 14px; }
+    .card { margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px dashed #cbd5e1; }
+    .card:last-child { border-bottom: none; }
+    .page-break { page-break-after: always; break-after: page; border-bottom: none; }
+    .header { border-bottom: 1px solid #e5e7eb; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: baseline; }
+    h1 { font-size: 18px; margin: 0; }
+    .meta { font-size: 11px; color: #6b7280; margin-top: 2px; }
+    .status { font-size: 13px; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .box { border: 1px solid #e5e7eb; border-radius: 8px; padding: 8px 10px; }
+    .label { font-size: 10px; text-transform: uppercase; color: #6b7280; margin-bottom: 3px; }
+    .value { font-size: 13px; font-weight: 600; }
+    .full { grid-column: 1 / -1; }
+    .total { font-size: 18px; font-weight: 700; }
+    @media print {
+      body { padding: 12px; }
+      .card { break-inside: avoid; page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  ${resumoTopo}
+  ${itens.map(renderBloco).join('\n')}
+  <script>window.onload = function(){ window.print(); };</script>
+</body>
+</html>`;
+
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  };
+
+  const acionarImprimirSelecionados = () => {
+    if (selectedItems.length === 0) return;
+    if (selectedItems.length === 1) {
+      imprimirLote(selectedItems, 'por-pagina');
+      return;
+    }
+    setPrintModalOpen(true);
+  };
+
   const imprimirLancamento = (item: Lan) => {
     const win = window.open('', '_blank', 'width=760,height=640');
     if (!win) {
@@ -886,10 +1035,44 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         </SllField>
       </SllFilterBar>
 
+      {selectedItems.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-brand)]/40 bg-[color:var(--sll-b-brand-soft)] px-4 py-3">
+          <span className="text-sm font-semibold text-[color:var(--sll-text)]">
+            {selectedItems.length} conta(s) selecionada(s)
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className={sllBtnGhost}
+            >
+              Limpar seleção
+            </button>
+            <button
+              type="button"
+              onClick={acionarImprimirSelecionados}
+              className={sllBtnPrimary}
+            >
+              <Printer size={15} />
+              Imprimir ({selectedItems.length})
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] shadow-sm">
         <table className="w-full border-collapse text-left text-sm">
           <thead>
             <tr className="border-b border-[color:var(--sll-b-card-bd)] text-xs uppercase tracking-wider text-[color:var(--sll-text-muted)]">
+              <th className="w-10 px-4 py-3">
+                <input
+                  type="checkbox"
+                  checked={allVisibleSelected}
+                  onChange={toggleSelectAll}
+                  aria-label="Selecionar todas as contas visíveis"
+                  className="h-4 w-4 cursor-pointer rounded border-[color:var(--sll-b-card-bd)] accent-[color:var(--sll-b-brand)]"
+                />
+              </th>
               <th className="px-4 py-3">
                 <button
                   type="button"
@@ -950,13 +1133,13 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-sm text-[color:var(--sll-text-muted)]">
+                <td colSpan={8} className="px-4 py-10 text-center text-sm text-[color:var(--sll-text-muted)]">
                   Carregando lançamentos...
                 </td>
               </tr>
             ) : filtradosEOrdenados.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-sm text-[color:var(--sll-text-muted)]">
+                <td colSpan={8} className="px-4 py-10 text-center text-sm text-[color:var(--sll-text-muted)]">
                   Nenhum lançamento encontrado para os filtros selecionados.
                 </td>
               </tr>
@@ -969,6 +1152,15 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                     key={item.id}
                     className="border-b border-[color:var(--sll-b-card-bd)] last:border-b-0 hover:bg-[color:var(--sll-b-brand-soft)]/30"
                   >
+                    <td className="w-10 px-4 py-3">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(item.id)}
+                        onChange={() => toggleSelectOne(item.id)}
+                        aria-label={`Selecionar ${item.pessoa_nome || 'conta'}`}
+                        className="h-4 w-4 cursor-pointer rounded border-[color:var(--sll-b-card-bd)] accent-[color:var(--sll-b-brand)]"
+                      />
+                    </td>
                     <td className="px-4 py-3 whitespace-nowrap tabular-nums">
                       {brDate(item.data_vencimento)}
                     </td>
@@ -1459,6 +1651,58 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             )}
           </div>
         )}
+      </SllModal>
+
+      {/* Modal Modo de Impressão em Lote */}
+      <SllModal
+        open={printModalOpen}
+        onOpenChange={setPrintModalOpen}
+        title="Como deseja imprimir as contas?"
+        size="sm"
+        footer={
+          <button type="button" onClick={() => setPrintModalOpen(false)} className={sllBtnGhost}>
+            Cancelar
+          </button>
+        }
+      >
+        <div className="space-y-3">
+          <p className="text-sm text-[color:var(--sll-text-muted)]">
+            Você selecionou <strong>{selectedItems.length} conta(s)</strong>. Escolha o formato de impressão:
+          </p>
+          <div className="grid gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                setPrintModalOpen(false);
+                imprimirLote(selectedItems, 'consolidado');
+              }}
+              className="flex cursor-pointer flex-col items-start rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5 text-left transition hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]/40"
+            >
+              <span className="text-sm font-bold text-[color:var(--sll-text)]">
+                Consolidado (um embaixo do outro)
+              </span>
+              <span className="mt-0.5 text-xs text-[color:var(--sll-text-muted)]">
+                Reúne todas as contas selecionadas em sequência com total geral no topo.
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPrintModalOpen(false);
+                imprimirLote(selectedItems, 'por-pagina');
+              }}
+              className="flex cursor-pointer flex-col items-start rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5 text-left transition hover:border-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-soft)]/40"
+            >
+              <span className="text-sm font-bold text-[color:var(--sll-text)]">
+                Um por página
+              </span>
+              <span className="mt-0.5 text-xs text-[color:var(--sll-text-muted)]">
+                Gera uma ficha separada em cada folha para arquivamento individual.
+              </span>
+            </button>
+          </div>
+        </div>
       </SllModal>
     </div>
   );
