@@ -48,6 +48,7 @@ export default function BackupConfigPage() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
   const [testingCloud, setTestingCloud] = useState(false);
 
@@ -80,6 +81,7 @@ export default function BackupConfigPage() {
       ]);
       const { store_id: _ignored, ...rest } = cfg;
       setForm(rest);
+      setDirty(false);
       setHistory(hist);
       if (hist.length > 0) setSelectedHistoryId(hist[0].id);
     } catch (e) {
@@ -151,6 +153,7 @@ export default function BackupConfigPage() {
     setSaving(true);
     try {
       await saveBackupSettings(storeId, form);
+      setDirty(false);
       showSuccess('Configurações de backup salvas com sucesso.');
     } catch (e) {
       showError((e as Error).message);
@@ -240,17 +243,9 @@ export default function BackupConfigPage() {
       },
     };
     setForm(nextForm);
+    setDirty(true);
     setDestModal(null);
-
-    setSaving(true);
-    try {
-      await saveBackupSettings(storeId, nextForm);
-      showSuccess(`Destino ${destModal.name} salvo e ativado!`);
-    } catch (e) {
-      showError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
+    showSuccess(`Destino ${destModal.name} alterado. Clique em "Salvar configurações" para gravar.`);
   };
 
   const handlePickRestoreFile = async (file?: File) => {
@@ -330,10 +325,17 @@ export default function BackupConfigPage() {
         subtitle="Proteja os dados do seu Gestor com backups automáticos agendados, salvamento em HD externo/servidor local ou nuvem."
         actions={
           canEdit ? (
-            <button type="button" disabled={saving} onClick={() => void handleSave()} className={sllBtnPrimary}>
-              {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-              Salvar configurações
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {dirty && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-800 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200">
+                  <AlertTriangle size={12} /> Alterações não salvas
+                </span>
+              )}
+              <button type="button" disabled={saving} onClick={() => void handleSave()} className={sllBtnPrimary}>
+                {saving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+                Salvar configurações
+              </button>
+            </div>
           ) : undefined
         }
       />
@@ -354,7 +356,7 @@ export default function BackupConfigPage() {
           <button
             type="button"
             disabled={!canEdit}
-            onClick={() => setForm((f) => ({ ...f, enabled: !f.enabled }))}
+            onClick={() => { setForm((f) => ({ ...f, enabled: !f.enabled })); setDirty(true); }}
             className={cn(
               'inline-flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 text-sm font-bold transition',
               form.enabled
@@ -385,7 +387,7 @@ export default function BackupConfigPage() {
               disabled={!canEdit || !form.enabled}
               className={sllFieldCls}
               value={form.frequency}
-              onChange={(e) => setForm((f) => ({ ...f, frequency: e.target.value as BackupFrequency }))}
+              onChange={(e) => { setForm((f) => ({ ...f, frequency: e.target.value as BackupFrequency })); setDirty(true); }}
             >
               <option value="diario">Diário (Todos os dias)</option>
               <option value="semanal">Semanal (1× por semana)</option>
@@ -399,7 +401,7 @@ export default function BackupConfigPage() {
                 disabled={!canEdit || !form.enabled}
                 className={sllFieldCls}
                 value={form.weekday}
-                onChange={(e) => setForm((f) => ({ ...f, weekday: Number(e.target.value) }))}
+                onChange={(e) => { setForm((f) => ({ ...f, weekday: Number(e.target.value) })); setDirty(true); }}
               >
                 {WEEKDAYS.map((w) => (
                   <option key={w.value} value={w.value}>{w.label}</option>
@@ -414,7 +416,7 @@ export default function BackupConfigPage() {
                 disabled={!canEdit || !form.enabled}
                 className={sllFieldCls}
                 value={form.monthday}
-                onChange={(e) => setForm((f) => ({ ...f, monthday: Number(e.target.value) }))}
+                onChange={(e) => { setForm((f) => ({ ...f, monthday: Number(e.target.value) })); setDirty(true); }}
               >
                 {MONTHDAYS.map((d) => (
                   <option key={d.value} value={d.value}>{d.label}</option>
@@ -435,7 +437,7 @@ export default function BackupConfigPage() {
               disabled={!canEdit || !form.enabled}
               className={sllFieldCls + ' font-mono'}
               value={form.schedule_time}
-              onChange={(e) => setForm((f) => ({ ...f, schedule_time: e.target.value }))}
+              onChange={(e) => { setForm((f) => ({ ...f, schedule_time: e.target.value })); setDirty(true); }}
             />
           </SllField>
 
@@ -444,7 +446,7 @@ export default function BackupConfigPage() {
               disabled={!canEdit || !form.enabled}
               className={sllFieldCls}
               value={form.retention_count}
-              onChange={(e) => setForm((f) => ({ ...f, retention_count: Number(e.target.value) }))}
+              onChange={(e) => { setForm((f) => ({ ...f, retention_count: Number(e.target.value) })); setDirty(true); }}
             >
               <option value={5}>Últimos 5 backups</option>
               <option value={10}>Últimos 10 backups</option>
@@ -464,10 +466,13 @@ export default function BackupConfigPage() {
                   type="button"
                   disabled={!canEdit}
                   onClick={() =>
-                    setForm((f) => ({
-                      ...f,
-                      included_modules: { ...f.included_modules, [m.key]: !checked },
-                    }))
+                    {
+                      setForm((f) => ({
+                        ...f,
+                        included_modules: { ...f.included_modules, [m.key]: !checked },
+                      }));
+                      setDirty(true);
+                    }
                   }
                   className={cn(
                     'inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition',
@@ -663,7 +668,7 @@ export default function BackupConfigPage() {
               {canEdit && (
                 <button type="button" className={sllBtnPrimary} disabled={saving || testingCloud} onClick={() => void saveDestinationModal()}>
                   {saving && <Loader2 size={15} className="animate-spin" />}
-                  Salvar e ativar
+                  Aplicar alteração
                 </button>
               )}
             </>
@@ -823,11 +828,16 @@ export default function BackupConfigPage() {
           }
         >
           <div className="space-y-4">
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900 dark:border-amber-800/50 dark:bg-amber-950/20 dark:text-amber-200">
-              <AlertTriangle size={17} className="mt-0.5 shrink-0 text-amber-600" />
-              <p>
-                A restauração atualiza os registros existentes com os valores salvos na data do backup selecionado e recria itens que tenham sido excluídos.
-              </p>
+            <div className="flex items-start gap-3 rounded-2xl border-2 border-rose-500 bg-rose-50 p-4 text-rose-950 shadow-sm dark:border-rose-600 dark:bg-rose-950/40 dark:text-rose-100">
+              <AlertTriangle size={24} className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
+              <div className="space-y-1 text-sm">
+                <p className="font-extrabold uppercase tracking-wide text-rose-700 dark:text-rose-300">
+                  Atenção: faça um backup manual antes de restaurar!
+                </p>
+                <p className="text-xs leading-relaxed">
+                  Ao confirmar a restauração, <strong>suas informações voltarão para a data do backup selecionado</strong>. Qualquer alteração feita depois dessa data poderá ser sobrescrita pelos dados antigos. Recomendamos gerar um <strong>backup manual agora</strong> antes de prosseguir.
+                </p>
+              </div>
             </div>
 
             <div className="flex gap-2">
