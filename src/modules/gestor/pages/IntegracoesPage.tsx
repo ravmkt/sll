@@ -28,6 +28,19 @@ type InstallInfo = { required: boolean; installed: boolean; method: string | nul
 
 const MARKETPLACE_KEYS = new Set(['mercadolivre', 'mercado_livre', 'shopee', 'tiktok', 'amazon', 'magalu', 'shein']);
 
+const PLATFORM_CATALOG: { key: string; label: string; native?: boolean }[] = [
+  { key: 'yampi', label: 'Yampi', native: true },
+  { key: 'nuvemshop', label: 'Nuvemshop' },
+  { key: 'shopify', label: 'Shopify' },
+  { key: 'woocommerce', label: 'WooCommerce' },
+  { key: 'tray', label: 'Tray' },
+  { key: 'vtex', label: 'VTEX' },
+  { key: 'bagy', label: 'Bagy' },
+  { key: 'cartpanda', label: 'CartPanda' },
+  { key: 'irroba', label: 'Irroba' },
+  { key: 'lojaintegrada', label: 'Loja Integrada' },
+];
+
 const isMarketplaceChannel = (c: ChannelRow) =>
   c.kind === 'marketplace' || MARKETPLACE_KEYS.has(c.channel.toLowerCase());
 
@@ -322,22 +335,122 @@ export default function IntegracoesPage() {
           <div className="flex justify-center py-16">
             <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
           </div>
-        ) : platforms.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-8 text-center">
-            <Store className="mx-auto mb-2 h-8 w-8 text-[color:var(--sll-text-muted)]" />
-            <p className="text-sm font-bold text-[color:var(--sll-text)]">Nenhuma plataforma conectada</p>
-            <p className="mt-1 text-xs text-[color:var(--sll-text-muted)]">
-              Conecte sua loja virtual (Yampi, Nuvemshop, Shopify) para sincronizar pedidos e estoque.
-            </p>
-            {cfg?.can_edit && (
-              <button type="button" onClick={() => setAddOpen(true)} className={sllBtnPrimary + ' mt-4'}>
-                <Plus size={15} /> Conectar plataforma
-              </button>
-            )}
-          </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {platforms.map((ch) => renderChannelCard(ch, 'Plataforma de E-commerce'))}
+            {PLATFORM_CATALOG.map((item) => {
+              const ch = platforms.find((c) => c.channel.toLowerCase() === item.key);
+              const info = ch ? inst[ch.channel] : undefined;
+              const whName = ch
+                ? (cfg?.warehouses.find((w) => w.id === ch.warehouse_id)?.name ?? 'Depósito padrão')
+                : null;
+              const busy = ch ? busyChannel === ch.channel : false;
+
+              return (
+                <div
+                  key={item.key}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setInstallFor(ch?.channel ?? item.key)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setInstallFor(ch?.channel ?? item.key);
+                    }
+                  }}
+                  className={cn(cardCls, 'cursor-pointer transition hover:border-[color:var(--sll-b-brand)]')}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <ChannelLogo channel={item.key} label={ch ? channelTitle(ch) : item.label} kind={ch?.kind} size={36} />
+                        <div>
+                          <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">
+                            {ch ? channelTitle(ch) : item.label}
+                          </h3>
+                          <p className="text-xs text-[color:var(--sll-text-muted)]">
+                            {item.native ? 'Integração nativa' : 'Integração via GTM'}
+                          </p>
+                        </div>
+                      </div>
+                      {ch?.active ? (
+                        <span className={okChip}><CheckCircle2 size={12} /> Ativo</span>
+                      ) : info?.required && !info.installed ? (
+                        <span className={warnChip}>Pendente</span>
+                      ) : (
+                        <span className={mutedChip}>{ch ? 'Inativo' : (item.native ? 'Nativa' : 'Via GTM')}</span>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] px-3 py-2 text-xs text-[color:var(--sll-text-muted)]">
+                      {whName ? (
+                        <>Depósito vinculado: <strong className="text-[color:var(--sll-text)]">{whName}</strong></>
+                      ) : item.native ? (
+                        <>Clique para conectar sua conta <strong>{item.label}</strong> diretamente.</>
+                      ) : (
+                        <>Clique para abrir as instruções de instalação no <strong>Google Tag Manager</strong>.</>
+                      )}
+                    </div>
+                  </div>
+
+                  {ch ? (
+                    <div
+                      className="flex flex-wrap items-center gap-2 border-t border-[color:var(--sll-border)] pt-3"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Link
+                        to={`/dashboard/modules/gestor/canais?canal=${encodeURIComponent(ch.channel)}`}
+                        className={sllBtnPrimary + ' flex-1 justify-center'}
+                      >
+                        <Settings2 size={14} /> Configurar
+                      </Link>
+
+                      {info?.required && cfg?.can_edit && (
+                        <button
+                          type="button"
+                          onClick={() => setInstallFor(ch.channel)}
+                          title="Saúde da conexão"
+                          className={sllBtnGhost + ' !px-2.5'}
+                        >
+                          <Activity size={15} />
+                        </button>
+                      )}
+
+                      {cfg?.can_edit && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void toggleChannel(ch)}
+                          className={sllBtnGhost}
+                        >
+                          {busy ? <Loader2 size={14} className="animate-spin" /> : ch.active ? 'Desativar' : 'Ativar'}
+                        </button>
+                      )}
+
+                      {cfg?.can_edit && ch.channel !== 'pdv' && (
+                        <button
+                          type="button"
+                          onClick={() => setDeleteFor(ch.channel)}
+                          title="Excluir integração"
+                          className={sllBtnGhost + ' !px-2.5 !text-[color:var(--sll-danger)]'}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex items-center border-t border-[color:var(--sll-border)] pt-3">
+                      <span className={sllBtnPrimary + ' w-full justify-center'}>
+                        {item.native ? 'Conectar Yampi' : 'Integrar via GTM'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {platforms
+              .filter((ch) => !PLATFORM_CATALOG.some((p) => p.key === ch.channel.toLowerCase()))
+              .map((ch) => renderChannelCard(ch, 'Plataforma de E-commerce'))}
           </div>
         )
       )}
@@ -490,7 +603,8 @@ export default function IntegracoesPage() {
           channel={installFor}
           label={(() => {
             const c = cfg.channels.find((x) => x.channel === installFor);
-            return c ? channelTitle(c) : installFor;
+            if (c) return channelTitle(c);
+            return PLATFORM_CATALOG.find((x) => x.key === installFor)?.label ?? installFor;
           })()}
           onChanged={loadChannels}
           canEdit={cfg.can_edit}
