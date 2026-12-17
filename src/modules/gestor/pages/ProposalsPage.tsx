@@ -164,6 +164,12 @@ export default function ProposalsPage() {
         setConfirm(null);
         await load();
       } else {
+        if (p.status === 'draft') {
+          await setProposalStatus(p.id, 'sent');
+          await setProposalStatus(p.id, 'approved');
+        } else if (p.status === 'sent') {
+          await setProposalStatus(p.id, 'approved');
+        }
         await convertProposal(p.id);
         showSuccess('Pedido criado a partir da proposta.');
         setConfirm(null);
@@ -202,7 +208,7 @@ export default function ProposalsPage() {
               </button>
             )}
             {perms.edit && canConvertProposal(p.status) && (
-              <button type="button" title="Converter em pedido" onClick={() => setConfirm({ kind: 'convert', p })} className={iconBtn}><ShoppingCart size={15} /></button>
+              <button type="button" title="Transformar em pedido de venda" onClick={() => setConfirm({ kind: 'convert', p })} className={iconBtn}><ShoppingCart size={15} /></button>
             )}
             {perms.edit && trans.length > 0 && (
               <select
@@ -277,7 +283,19 @@ export default function ProposalsPage() {
       {modal && ctx && (
         <ProposalModal
           storeId={ctx.storeId} proposalId={modal.id} sellers={sellers} defaultSellerId={ctx.uid}
-          onClose={() => setModal(null)} onSaved={() => void load()}
+          onClose={() => setModal(null)}
+          onSaved={() => void load()}
+          onConvert={
+            perms.edit && modal.id
+              ? () => {
+                  const found = rows.find((r) => r.id === modal.id);
+                  if (found) {
+                    setModal(null);
+                    setConfirm({ kind: 'convert', p: found });
+                  }
+                }
+              : undefined
+          }
         />
       )}
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Plus, Search, Trash2, Package } from 'lucide-react';
+import { Loader2, Plus, Search, ShoppingCart, Trash2, Package } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { supabase } from '@/lib/supabase';
@@ -63,9 +63,10 @@ type Props = {
   defaultSellerId?: string | null;
   onClose: () => void;
   onSaved: (id: string) => void;
+  onConvert?: () => void;
 };
 
-export default function ProposalModal({ storeId, proposalId, sellers, defaultSellerId = null, onClose, onSaved }: Props) {
+export default function ProposalModal({ storeId, proposalId, sellers, defaultSellerId = null, onClose, onSaved, onConvert }: Props) {
   const [header, setHeader] = useState<ProposalHeaderForm>(() => emptyHeader(defaultSellerId));
   const [rows, setRows] = useState<Row[]>([]);
   const [status, setStatus] = useState<ProposalStatus>('draft');
@@ -194,6 +195,16 @@ export default function ProposalModal({ storeId, proposalId, sellers, defaultSel
       footer={
         <>
           <button type="button" className={sllBtnGhost} disabled={busy} onClick={onClose}>{readOnly ? 'Fechar' : 'Cancelar'}</button>
+          {proposalId && onConvert && (status === 'draft' || status === 'sent' || status === 'approved') && (
+            <button
+              type="button"
+              className={sllBtnGhost}
+              disabled={busy || loading}
+              onClick={onConvert}
+            >
+              <ShoppingCart size={15} /> Transformar em pedido
+            </button>
+          )}
           {!readOnly && (
             <button type="button" className={sllBtnPrimary} disabled={busy || loading} onClick={() => void save()}>
               {busy && <Loader2 size={15} className="animate-spin" />}Salvar proposta

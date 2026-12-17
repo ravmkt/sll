@@ -40,7 +40,7 @@ export const PROPOSAL_TRANSITIONS: Record<ProposalStatus, { to: ProposalStatus; 
 };
 
 export const canEditProposal = (s: ProposalStatus) => s === 'draft' || s === 'sent' || s === 'expired';
-export const canConvertProposal = (s: ProposalStatus) => s === 'approved';
+export const canConvertProposal = (s: ProposalStatus) => s === 'draft' || s === 'sent' || s === 'approved';
 export const canDeleteProposal = (s: ProposalStatus) => s === 'draft';
 
 export interface Proposal {
