@@ -158,6 +158,14 @@ function resolvePeriodRange(period: string, startDate?: string, endDate?: string
     d.setDate(d.getDate() - 29);
     return { startIso: d.toISOString(), label: 'Últimos 30 dias' };
   }
+  if (period === '90d') {
+    const d = new Date(startOfToday);
+    d.setDate(d.getDate() - 89);
+    return { startIso: d.toISOString(), label: 'Últimos 90 dias' };
+  }
+  if (period === 'tudo') {
+    return { startIso: new Date(0).toISOString(), label: 'Todo o período' };
+  }
   if (period === 'mes') {
     const d = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
     return { startIso: d.toISOString(), label: 'Mês atual' };
