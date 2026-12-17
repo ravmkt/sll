@@ -807,7 +807,7 @@ export default function LogisticaReversaPage() {
     const digits = (rawPhone || '').replace(/\D/g, '');
     const phone = digits.length >= 10 ? (digits.startsWith('55') ? digits : `55${digits}`) : '';
     const text = encodeURIComponent(message);
-    window.open(phone ? `https://wa.me/${phone}?text=${text}` : `https://wa.me/?text=${text}`, '_blank', 'noopener,noreferrer');
+    window.open(phone ? `https://api.whatsapp.com/send?phone=${phone}&text=${text}` : `https://api.whatsapp.com/send?text=${text}`, '_blank', 'noopener,noreferrer');
   };
 
   const copyText = async (text: string, successMsg: string) => {
