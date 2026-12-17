@@ -336,10 +336,13 @@ export default function GestorHomePage() {
 
       let expiringReturnsCount = 0;
       let expiredReturnsCount = 0;
-      if (reverseRes.status === 'fulfilled' && Array.isArray(reverseRes.value)) {
+      if (reverseRes.status === 'rejected') {
+        console.error('[GestorHome][reverseRes]', reverseRes.reason);
+      } else if (Array.isArray(reverseRes.value)) {
         for (const r of reverseRes.value) {
           const awaiting = r.status === 'aguardando_postagem' || r.status === 'solicitada';
-          if (!awaiting || r.modality !== 'correios_reverso' || !r.expires_at) continue;
+          const isLocal = r.modality === 'balcao_pdv' || r.modality === 'coleta';
+          if (!awaiting || isLocal || !r.expires_at) continue;
           const dl = daysUntilExpiry(r.expires_at);
           if (dl === null) continue;
           if (dl < 0) expiredReturnsCount++;
