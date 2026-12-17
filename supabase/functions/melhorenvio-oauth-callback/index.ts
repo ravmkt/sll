@@ -3,7 +3,7 @@ import { verifyState } from "../_shared/oauth-state.ts";
 import { currentEnv, redirectUri, requestToken, saveTokens } from "../_shared/melhorenvio.ts";
 
 const APP_URL = Deno.env.get("APP_URL") ?? "https://app.sllhub.com.br";
-const RETURN_PATH = Deno.env.get("ME_RETURN_PATH") ?? "/dashboard/modules/gestor/logistica";
+const RETURN_PATH = Deno.env.get("ME_RETURN_PATH") ?? "/dashboard/modules/gestor/config-logistica";
 
 const back = (params: Record<string, string>) => {
   const url = new URL(RETURN_PATH, APP_URL);
