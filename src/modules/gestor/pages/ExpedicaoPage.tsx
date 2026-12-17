@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { KeyboardEvent } from 'react';
 import {
   AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Factory, Layers, Mail, MessageCircle, Navigation,
-  PackageCheck, Printer, Send, StickyNote, Tag, Truck, X,
+  PackageCheck, Printer, RefreshCw, Send, StickyNote, Tag, Truck, X,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
@@ -247,6 +247,9 @@ export default function ExpedicaoPage() {
   const [viaWhats, setViaWhats] = useState(true);
   const [viaEmail, setViaEmail] = useState(false);
   const [sendMsg, setSendMsg] = useState('');
+  const [statusModal, setStatusModal] = useState<{ mode: 'single' | 'selected' | 'by_stage'; row?: Row } | null>(null);
+  const [statusFrom, setStatusFrom] = useState<Stage>('ready');
+  const [statusTo, setStatusTo] = useState<AdvanceStatus>('delivered');
 
   const searchBox = useRef<HTMLDivElement>(null);
   const scanRef = useRef<string | null>(null);
@@ -430,6 +433,82 @@ export default function ExpedicaoPage() {
       const skipped = ids.length - n;
       if (n === 0) showError('Nenhum pedido selecionado pode ir para esta etapa.');
       else showSuccess(`${n} pedido(s) atualizado(s).${skipped > 0 ? ` ${skipped} ignorado(s): a etapa não vale para o tipo ou depende do rastreio.` : ''}`);
+      await reload();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const STAGE_TO_ADVANCE_OPTIONS: { value: AdvanceStatus; label: string }[] = [
+    { value: 'pending', label: 'Novos' },
+    { value: 'production', label: 'Produção' },
+    { value: 'separating', label: 'Separação' },
+    { value: 'ready', label: 'Pronto pra envio' },
+    ...(canFinalize
+      ? [
+          { value: 'out_for_delivery' as AdvanceStatus, label: 'Saiu pra entrega' },
+          { value: 'delivered' as AdvanceStatus, label: 'Entregues' },
+        ]
+      : []),
+  ];
+
+  function openStatusModal(mode: 'single' | 'selected' | 'by_stage', row?: Row) {
+    const baseStage = row ? rowStage(row) : (stage === 'all' ? 'pending' : stage);
+    setStatusFrom(baseStage === 'all' || baseStage === 'completed' ? 'ready' : baseStage);
+    const defaultNext: AdvanceStatus =
+      baseStage === 'pending' ? 'separating'
+        : baseStage === 'production' ? 'separating'
+          : baseStage === 'separating' ? 'ready'
+            : baseStage === 'ready' && canFinalize ? 'out_for_delivery'
+              : canFinalize ? 'delivered' : 'ready';
+    setStatusTo(defaultNext);
+    setStatusModal({ mode, row });
+  }
+
+  async function submitStatusModal() {
+    if (!statusModal || !storeId) return;
+    if (FINAL_ONLY.includes(statusTo) && !canFinalize) {
+      showError('Somente o dono e os administradores marcam esta etapa.');
+      return;
+    }
+
+    if (statusModal.mode === 'single' && statusModal.row) {
+      await advance(statusTo, [statusModal.row.id]);
+      setStatusModal(null);
+      return;
+    }
+
+    if (statusModal.mode === 'selected') {
+      await advance(statusTo, [...selected]);
+      setStatusModal(null);
+      return;
+    }
+
+    // mode === 'by_stage': busca todos os pedidos no status escolhido e move para statusTo
+    setBusy(true);
+    try {
+      const ids: string[] = [];
+      for (let p = 0; p < 40; p++) {
+        const res = await listExpedicao(storeId, statusFrom, query, p, { from: range.from, to: range.to, carrier });
+        const chunk = (res.rows ?? []).map((x) => x.id);
+        ids.push(...chunk);
+        if (chunk.length < EXP_PAGE_SIZE || ids.length >= res.total) break;
+      }
+      if (ids.length === 0) {
+        showError(`Nenhum pedido encontrado em "${STAGE_LABEL_MAP[statusFrom]}".`);
+        return;
+      }
+      const uniqueIds = Array.from(new Set(ids));
+      const n = await advanceOrders(uniqueIds, statusTo);
+      const skipped = uniqueIds.length - n;
+      if (n === 0) {
+        showError('Nenhum pedido pôde ser movido para esta etapa.');
+      } else {
+        showSuccess(`${n} pedido(s) movido(s) de "${STAGE_LABEL_MAP[statusFrom]}" para "${STAGE_LABEL_MAP[statusTo]}".${skipped > 0 ? ` ${skipped} ignorado(s).` : ''}`);
+      }
+      setStatusModal(null);
       await reload();
     } catch (e) {
       showError((e as Error).message);
@@ -654,7 +733,7 @@ export default function ExpedicaoPage() {
             {canEdit && isShip && (
               <button
                 type="button"
-                title="Emitir etiqueta"
+                title="Emitir etiqueta / editar envio"
                 aria-label="Emitir etiqueta"
                 onClick={() => setDispatchRow(r)}
                 className={act}
@@ -662,15 +741,17 @@ export default function ExpedicaoPage() {
                 <Tag size={16} />
               </button>
             )}
-            {canEdit && isShip && DISPATCH_STAGES.includes(rs) && (
+
+            {canEdit && (
               <button
                 type="button"
-                title={editing ? 'Editar envio' : 'Despachar / editar envio'}
-                aria-label="Editar envio"
-                onClick={() => setDispatchRow(r)}
+                title="Alterar status"
+                aria-label="Alterar status"
+                disabled={busy}
+                onClick={() => openStatusModal('single', r)}
                 className={act}
               >
-                <Truck size={16} />
+                <RefreshCw size={16} />
               </button>
             )}
             {quickAdvance(r)}
@@ -693,6 +774,16 @@ export default function ExpedicaoPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {canEdit && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => openStatusModal(selected.size > 0 ? 'selected' : 'by_stage')}
+              className={sllBtnGhost}
+            >
+              <RefreshCw size={16} /> Alterar status{selected.size > 0 ? ` (${selected.size})` : ''}
+            </button>
+          )}
           {canEdit && (
             <button
               type="button"
@@ -768,7 +859,29 @@ export default function ExpedicaoPage() {
         <div ref={searchBox} onKeyDown={onSearchKey} className="contents">
           <SllSearch value={search} onChange={setSearch} placeholder="Pedido, cliente, SKU ou rastreio (bipe e dê Enter)" />
         </div>
-        <SllPeriodFilter value={period} onChange={(v) => { setPeriod(v); setPage(0); }} /> <SllField label="Frete / transportadora" className="w-56">
+        <SllPeriodFilter value={period} onChange={(v) => { setPeriod(v); setPage(0); }} />
+        <SllField label="Status" className="w-48">
+          <select
+            value={stage}
+            onChange={(e) => {
+              if (alertaParam) {
+                const next = new URLSearchParams(searchParams);
+                next.delete('alerta');
+                setSearchParams(next, { replace: true });
+              }
+              setStage(e.target.value as Stage);
+              setPage(0);
+            }}
+            className={sllFieldCls + ' cursor-pointer'}
+          >
+            {visibleStages.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label} ({counts[s.key] ?? 0})
+              </option>
+            ))}
+          </select>
+        </SllField>
+        <SllField label="Frete / transportadora" className="w-56">
           <select value={carrier} onChange={(e) => { setCarrier(e.target.value); setPage(0); }} className={sllFieldCls + ' cursor-pointer'}>
             <option value="">Todos</option>
             {carriers.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -791,6 +904,7 @@ export default function ExpedicaoPage() {
         <div className="fixed bottom-4 left-1/2 z-40 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-0)] px-4 py-2 shadow-lg">
           <span className="text-sm"><b>{selected.size}</b> selecionado(s)</span>
           <button type="button" onClick={() => openPrint()} className={sllBtnGhost}><Printer size={16} /> Imprimir</button>
+          {canEdit && (<button type="button" disabled={busy} onClick={() => openStatusModal('selected')} className={sllBtnGhost}><RefreshCw size={16} /> Alterar status</button>)}
           {canEdit && bulk.map((b, i) => (
             <button key={b.label} type="button" disabled={busy} onClick={() => void advance(b.to)} className={i === 0 ? sllBtnPrimary : sllBtnGhost}>
               {b.label}
@@ -890,8 +1004,83 @@ export default function ExpedicaoPage() {
         )}
       </SllModal>
 
+      <SllModal
+        open={!!statusModal}
+        onOpenChange={(o) => { if (!o && !busy) setStatusModal(null); }}
+        title={
+          statusModal?.mode === 'single'
+            ? `Alterar status · pedido #${statusModal.row?.number ?? ''}`
+            : statusModal?.mode === 'selected'
+              ? `Alterar status de ${selected.size} selecionado(s)`
+              : 'Alterar status em lote'
+        }
+        size="md"
+        footer={(
+          <>
+            <button type="button" disabled={busy} onClick={() => setStatusModal(null)} className={sllBtnGhost}>Cancelar</button>
+            <button type="button" disabled={busy} onClick={() => void submitStatusModal()} className={sllBtnPrimary}>
+              <RefreshCw size={16} className={busy ? 'animate-spin' : ''} /> Aplicar status
+            </button>
+          </>
+        )}
+      >
+        {statusModal && (
+          <div className="space-y-4">
+            {statusModal.mode === 'single' && statusModal.row && (
+              <p className="text-sm">
+                Pedido <b>#{statusModal.row.number}</b> · Cliente: <b>{statusModal.row.customer_name || '-'}</b>
+              </p>
+            )}
+            {statusModal.mode === 'selected' && (
+              <p className="text-sm">
+                Os <b>{selected.size}</b> pedido(s) selecionado(s) serão movidos para o status escolhido abaixo.
+              </p>
+            )}
+            {statusModal.mode === 'by_stage' && (
+              <>
+                <p className="text-sm text-[color:var(--sll-b-tx-400)]">
+                  Nenhum pedido marcado. Escolha o status de origem para mover todos os pedidos dele para o novo status:
+                </p>
+                <SllField label="Mover pedidos que estão em">
+                  <select
+                    value={statusFrom}
+                    onChange={(e) => setStatusFrom(e.target.value as Stage)}
+                    className={sllFieldCls + ' cursor-pointer'}
+                  >
+                    {STAGES.filter((s) => s.key !== 'all' && s.key !== 'completed').map((s) => (
+                      <option key={s.key} value={s.key}>
+                        {s.label} ({counts[s.key] ?? 0})
+                      </option>
+                    ))}
+                  </select>
+                </SllField>
+              </>
+            )}
+
+            <SllField label="Novo status">
+              <select
+                value={statusTo}
+                onChange={(e) => setStatusTo(e.target.value as AdvanceStatus)}
+                className={sllFieldCls + ' cursor-pointer'}
+              >
+                {STAGE_TO_ADVANCE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </SllField>
+
+            <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+              Pedidos que não permitirem a transição (por tipo de entrega ou rastreio automático) serão ignorados automaticamente.
+            </p>
+          </div>
+        )}
+      </SllModal>
+
       <DispatchDialog row={dispatchRow} onClose={() => setDispatchRow(null)} onDone={() => void reload()} />
     </div>
   );
 }
+
 
