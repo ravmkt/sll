@@ -863,6 +863,18 @@ export default function LogisticaReversaPage() {
               placeholder="Buscar por nº pedido, protocolo RMA, código de postagem ou cliente..."
             />
           </div>
+          <SllField label="Situação" className="w-56">
+            <select
+              className={sllFieldCls + ' cursor-pointer'}
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="all">Todas as situações</option>
+              {Object.entries(STATUS_META).map(([key, meta]) => (
+                <option key={key} value={key}>{meta.label}</option>
+              ))}
+            </select>
+          </SllField>
           <SllField label="De" className="w-40">
             <input type="date" className={sllFieldCls} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
           </SllField>
