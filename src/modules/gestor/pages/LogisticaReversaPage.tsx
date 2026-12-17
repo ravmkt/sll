@@ -229,7 +229,7 @@ export default function LogisticaReversaPage() {
   const [newTrackingInput, setNewTrackingInput] = useState('');
   const [noteInput, setNoteInput] = useState('');
   const [conferItems, setConferItems] = useState<
-    Array<{ id: string; name: string; sku: string | null; qty: number; condition: 'bom_estado' | 'avariado' | 'defeito'; restock: boolean }>
+    Array<{ id: string; name: string; sku: string | null; qty: number; condition: 'bom_estado' | 'avariado' | 'defeito'; restock: boolean; obs?: string }>
   >([]);
   const [busyAction, setBusyAction] = useState(false);
 
@@ -523,14 +523,19 @@ export default function LogisticaReversaPage() {
     setDetail(rec);
     setNewTrackingInput(rec.tracking_code || '');
     setNoteInput('');
+    let savedObs: Record<string, string> = {};
+    try {
+      savedObs = JSON.parse(localStorage.getItem(`sll.gestor.reverse_item_obs.${rec.id}`) || '{}') || {};
+    } catch { /* sem storage */ }
     setConferItems(
       rec.items.map((it) => ({
         id: it.id,
         name: it.name,
         sku: it.sku,
         qty: it.qty,
-        condition: it.condition,
+        condition: it.condition === 'defeito' ? 'avariado' : it.condition,
         restock: it.restock,
+        obs: savedObs[it.id] || '',
       }))
     );
   };
@@ -554,7 +559,22 @@ export default function LogisticaReversaPage() {
     if (!storeId || !detail) return;
     setBusyAction(true);
     try {
-      const count = await receiveAndRestockReverse(storeId, detail.id, conferItems, noteInput);
+      const obsMap: Record<string, string> = {};
+      const obsNotes: string[] = [];
+      for (const it of conferItems) {
+        const txt = (it.obs || '').trim();
+        if (it.condition === 'avariado' && txt) {
+          obsMap[it.id] = txt;
+          obsNotes.push(`${it.name}: ${txt}`);
+        }
+      }
+      try {
+        localStorage.setItem(`sll.gestor.reverse_item_obs.${detail.id}`, JSON.stringify(obsMap));
+      } catch { /* sem storage */ }
+      const mergedNote = [noteInput.trim(), obsNotes.length ? `Avarias: ${obsNotes.join(' | ')}` : '']
+        .filter(Boolean)
+        .join(' · ');
+      const count = await receiveAndRestockReverse(storeId, detail.id, conferItems, mergedNote);
       showSuccess(
         count > 0
           ? `Concluída! ${count} item(ns) retornaram automaticamente ao estoque.`
@@ -657,13 +677,10 @@ export default function LogisticaReversaPage() {
 
   const buildInspectionMessage = (
     rec: ReverseLogisticsRecord,
-    items: Array<{ id: string; name: string; sku: string | null; qty: number; condition: 'bom_estado' | 'avariado' | 'defeito'; restock: boolean }>,
+    items: Array<{ id: string; name: string; sku: string | null; qty: number; condition: 'bom_estado' | 'avariado' | 'defeito'; restock: boolean; obs?: string }>,
   ) => {
-    const condLabel: Record<'bom_estado' | 'avariado' | 'defeito', string> = {
-      bom_estado: 'Aprovada (OK)',
-      defeito: 'Com defeito (não aceita)',
-      avariado: 'Avariada (não aceita)',
-    };
+    const isDevolucao = rec.reason_type === 'devolucao';
+    const okAction = isDevolucao ? 'devolução' : 'troca';
 
     const accepted = items.filter((it) => it.condition === 'bom_estado');
     const rejected = items.filter((it) => it.condition !== 'bom_estado');
@@ -674,17 +691,31 @@ export default function LogisticaReversaPage() {
       `Concluímos a conferência da sua solicitação *${rec.rma_code}* (Pedido *#${rec.order_number}*).`,
       '',
       '*Resultado da conferência*:',
-      ...items.map((it) => `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — ${condLabel[it.condition]}`),
+      ...items.map((it) => {
+        if (it.condition === 'bom_estado') {
+          return `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Entrega OK (seguirá para ${okAction})`;
+        }
+        const obsTxt = (it.obs || '').trim();
+        return `• ${it.qty}x ${it.name}${it.sku ? ` (${it.sku})` : ''} — Avariado${obsTxt ? ` (${obsTxt})` : ''}`;
+      }),
       '',
     ];
 
     if (accepted.length > 0 && rejected.length === 0) {
-      lines.push('Todas as peças foram aprovadas na conferência! Vamos manter você informado(a) sobre o envio das peças da sua troca.');
+      lines.push(
+        isDevolucao
+          ? 'Todas as peças foram conferidas e estão OK. Vamos manter você informado(a) sobre os próximos passos da sua devolução.'
+          : 'Todas as peças foram conferidas e estão OK. Vamos manter você informado(a) sobre o envio das peças da sua troca.',
+      );
     } else if (accepted.length > 0 && rejected.length > 0) {
-      lines.push('Vamos manter você informado(a) sobre o envio das peças que foram aceitas na troca.');
-      lines.push('As peças marcadas com defeito ou avaria não puderam ser aceitas; qualquer dúvida, estamos à disposição por aqui.');
+      lines.push(
+        isDevolucao
+          ? 'Vamos manter você informado(a) sobre o andamento da devolução das peças com Entrega OK.'
+          : 'Vamos manter você informado(a) sobre o envio das peças da sua troca que estão com Entrega OK.',
+      );
+      lines.push('As peças marcadas como avariadas não puderam seguir para a ' + okAction + '; qualquer dúvida, estamos à disposição por aqui.');
     } else if (rejected.length > 0) {
-      lines.push('As peças acima apresentaram defeito ou avaria na conferência e não puderam ser aceitas na troca. Qualquer dúvida, estamos à disposição por aqui.');
+      lines.push('As peças acima apresentaram avaria na conferência e não puderam seguir para a ' + okAction + '. Qualquer dúvida, estamos à disposição por aqui.');
     } else {
       lines.push('Vamos manter você informado(a) sobre o andamento da sua solicitação.');
     }
@@ -1675,35 +1706,62 @@ export default function LogisticaReversaPage() {
 
               <div className="divide-y divide-[color:var(--sll-border)]">
                 {conferItems.map((it, idx) => (
-                  <div key={it.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
-                    <div>
-                      <p className="font-semibold text-[color:var(--sll-text)]">{it.qty}x {it.name}</p>
-                      {it.sku && <p className="font-mono text-[10px] text-[color:var(--sll-muted)]">{it.sku}</p>}
+                  <div key={it.id} className="space-y-2 py-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-[color:var(--sll-text)]">{it.qty}x {it.name}</p>
+                        {it.sku && <p className="font-mono text-[10px] text-[color:var(--sll-muted)]">{it.sku}</p>}
+                      </div>
+
+                      {!detail.restocked_at && canEdit ? (
+                        <div className="flex items-center gap-2">
+                          <select
+                            className={sllFieldCls + ' !h-8 !py-0 !text-xs'}
+                            value={it.condition === 'defeito' ? 'avariado' : it.condition}
+                            onChange={(e) => {
+                              const cond = e.target.value as 'bom_estado' | 'avariado';
+                              setConferItems((prev) =>
+                                prev.map((row, i) =>
+                                  i === idx
+                                    ? {
+                                        ...row,
+                                        condition: cond,
+                                        restock: cond === 'bom_estado',
+                                        obs: cond === 'avariado' ? row.obs || '' : '',
+                                      }
+                                    : row
+                                )
+                              );
+                            }}
+                          >
+                            <option value="bom_estado">Entrega OK (Volta ao estoque)</option>
+                            <option value="avariado">Avariado (Não volta)</option>
+                          </select>
+                        </div>
+                      ) : (
+                        <div className="text-right">
+                          <span className="text-xs text-[color:var(--sll-muted)]">
+                            {it.condition === 'bom_estado' ? 'Entrega OK (Volta ao estoque)' : 'Avariado (Não volta)'}
+                          </span>
+                          {it.condition !== 'bom_estado' && it.obs && (
+                            <p className="mt-0.5 text-[11px] text-[color:var(--sll-muted)]">Obs.: {it.obs}</p>
+                          )}
+                        </div>
+                      )}
                     </div>
 
-                    {!detail.restocked_at && canEdit ? (
-                      <div className="flex items-center gap-2">
-                        <select
-                          className={sllFieldCls + ' !h-8 !py-0 !text-xs'}
-                          value={it.condition}
-                          onChange={(e) => {
-                            const cond = e.target.value as 'bom_estado' | 'avariado' | 'defeito';
-                            setConferItems((prev) =>
-                              prev.map((row, i) =>
-                                i === idx ? { ...row, condition: cond, restock: cond === 'bom_estado' } : row
-                              )
-                            );
-                          }}
-                        >
-                          <option value="bom_estado">Entrega OK (Volta ao estoque)</option>
-                          <option value="defeito">Com defeito (Não volta)</option>
-                          <option value="avariado">Avariado (Não volta)</option>
-                        </select>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-[color:var(--sll-muted)]">
-                        {it.condition === 'bom_estado' ? 'Entrega OK (Estornado)' : it.condition}
-                      </span>
+                    {!detail.restocked_at && canEdit && it.condition !== 'bom_estado' && (
+                      <input
+                        className={sllFieldCls + ' !h-8 text-xs'}
+                        placeholder="Observação da avaria (ex.: peça manchada, suja, rasgada, sem etiqueta...)"
+                        value={it.obs || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setConferItems((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, obs: val } : row))
+                          );
+                        }}
+                      />
                     )}
                   </div>
                 ))}
@@ -1746,6 +1804,7 @@ export default function LogisticaReversaPage() {
     </div>
   );
 }
+
 
 
 
