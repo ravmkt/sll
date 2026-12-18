@@ -111,7 +111,7 @@ export default function RelatoriosPage() {
     setSearchParams(next, { replace: true });
   };
 
-  const [period, setPeriod] = useState<PeriodValue>({ preset: '30d', from: '', to: '' } as PeriodValue);
+  const [period, setPeriod] = useState<PeriodValue>({ preset: '30', from: '', to: '' });
   const [channel, setChannel] = useState('');
   const [stateUf, setStateUf] = useState('');
   const [payment, setPayment] = useState('');
