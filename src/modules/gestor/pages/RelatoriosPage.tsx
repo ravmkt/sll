@@ -23,6 +23,7 @@ import {
 } from '../services/relatorios';
 import { BaseBadge } from '../components/BaseBadge';
 import { DicaDoNoahCard, type NoahTip } from '../components/DicaDoNoahCard';
+import { buildNoahInsights, isTipDismissed, type DismissEntry } from '../services/noahInsights';
 
 type TabKey =
   | 'geral'
@@ -164,7 +165,7 @@ export default function RelatoriosPage() {
 
   // Dicas do Noah dispensadas por loja
   const dismissKey = `sll_noah_dismissed_${storeId || 'default'}`;
-  const [dismissedTips, setDismissedTips] = useState<Record<string, 'done' | 'later'>>({});
+  const [dismissedTips, setDismissedTips] = useState<Record<string, DismissEntry>>({});
   useEffect(() => {
     try {
       const raw = localStorage.getItem(dismissKey);
@@ -174,11 +175,14 @@ export default function RelatoriosPage() {
     }
   }, [dismissKey]);
 
-  const dismissTip = (id: string, reason: 'done' | 'later') => {
-    const next = { ...dismissedTips, [id]: reason };
+  const dismissTip = (tip: NoahTip, reason: 'done' | 'later') => {
+    const next: Record<string, DismissEntry> = {
+      ...dismissedTips,
+      [tip.id]: { reason, dismissedAt: Date.now(), valueSnapshot: tip.valueSnapshot },
+    };
     setDismissedTips(next);
     try { localStorage.setItem(dismissKey, JSON.stringify(next)); } catch { /* ignora */ }
-    showSuccess(reason === 'done' ? 'Boa! Dica marcada como feita.' : 'Dica ocultada por enquanto.');
+    showSuccess(reason === 'done' ? 'Boa! Dica marcada como feita (silenciada por 30d).' : 'Dica ocultada por 30d (volta se mudar > 20%).');
   };
 
   const resetDismissed = () => {
@@ -486,231 +490,28 @@ export default function RelatoriosPage() {
     }));
   }, [data.daily_series]);
 
-  // === DICAS DO NOAH EM TODAS AS ABAS ===
-  const tipsByTab = useMemo(() => {
-    const fretes: NoahTip[] = [];
-    if (k.orders_with_shipping >= 10 && k.avg_shipping != null) {
-      const sMin = Math.ceil((k.avg_ticket * 1.15) / 10) * 10;
-      fretes.push({
-        id: 'frete-piso',
-        kind: 'oportunidade',
-        title: `Frete grátis acima de ${brl(sMin)}`,
-        summary: `Frete médio de ${brl(k.avg_shipping)} (${pct(k.shipping_pct)} da receita). Definir piso em ${brl(sMin)} incentiva aumento de ticket.`,
-        metrics: [`Ticket ${brl(k.avg_ticket)}`, `Frete ${brl(k.avg_shipping)}`],
-        formula: 'piso sugerido = arredondar_10(ticket_médio × 1,15)',
-        baseLabel: periodBase,
-        n: k.orders_with_shipping,
-        coveragePct: k.shipping_coverage_pct,
+  // === DICAS DO NOAH (CATÁLOGO DE 33 REGRAS) ===
+  const tipsByTab = useMemo(
+    () =>
+      buildNoahInsights({
+        data,
         includeLegacy,
-        impactScore: 85,
-        ctaLabel: 'Ver Fretes',
-        onAction: () => setTab('fretes'),
-      });
-    }
-    const worstRegion = data.by_region.filter((r) => r.label !== 'Não informado' && r.orders >= 5).sort((a, b) => b.shipping_pct - a.shipping_pct)[0];
-    if (worstRegion && worstRegion.shipping_pct >= 8) {
-      fretes.push({
-        id: `frete-reg-${worstRegion.label}`,
-        kind: 'atencao',
-        title: `Região ${worstRegion.label} pesa ${pct(worstRegion.shipping_pct)} da receita`,
-        summary: `${brl(worstRegion.shipping_total)} de frete em ${brl(worstRegion.revenue)} de vendas. Revise tabela regional ou piso.`,
-        metrics: [`${worstRegion.orders} ped.`, `${brl(worstRegion.avg_shipping ?? 0)} médio`],
-        formula: 'peso_frete = frete_total_região / receita_região',
-        baseLabel: periodBase,
-        n: worstRegion.orders,
-        coveragePct: k.uf_coverage_pct,
-        includeLegacy,
-        impactScore: 78,
-      });
-    }
-    if (sub.labeled_orders === 0) {
-      fretes.push({
-        id: 'frete-sem-etiqueta',
-        kind: 'atencao',
-        title: 'Subsídio real ainda indisponível',
-        summary: 'Nenhuma etiqueta de envio gerada no período. Subsídio só é calculado quando há custo real de etiqueta.',
-        formula: 'subsídio = soma(custo_real_etiqueta − frete_cobrado)',
-        baseLabel: 'Etiquetas geradas',
-        n: 0,
-        coveragePct: 0,
-        includeLegacy,
-        impactScore: 40,
-      });
-    } else if (sub.subsidy_total != null && sub.subsidy_total > 0) {
-      fretes.push({
-        id: 'frete-subsidio',
-        kind: 'problema',
-        title: `Subsídio real de ${brl(sub.subsidy_total)}`,
-        summary: `Custo das etiquetas (${brl(sub.real_label_cost ?? 0)}) superou o frete cobrado (${brl(sub.charged_on_labeled ?? 0)}).`,
-        metrics: [`${sub.labeled_orders} etiq.`],
-        formula: 'subsídio = custo_real_etiqueta − frete_cobrado',
-        baseLabel: 'Etiquetas geradas',
-        n: sub.labeled_orders,
-        coveragePct: k.orders_count > 0 ? (sub.labeled_orders / k.orders_count) * 100 : 0,
-        includeLegacy,
-        impactScore: 88,
-      });
-    }
+        periodDays: k.period_days || 30,
+        taxRatePct,
+        fixedCostMonth,
+        leadTimeDays,
+        paymentPieData,
+        sellerSummary,
+        rfvSummary,
+        hasPlaceholderStock,
+        goTab: setTab,
+        goProdSub: setProdSub,
+        goCompras: () => navigate('/dashboard/modules/gestor/compras'),
+      }),
+    [data, includeLegacy, k.period_days, taxRatePct, fixedCostMonth, leadTimeDays, paymentPieData, sellerSummary, rfvSummary, hasPlaceholderStock, navigate],
+  );
 
-    const pagamentos: NoahTip[] = [];
-    const pix = paymentPieData.find((p) => p.method === 'PIX');
-    if (pix && pix.total > 0) {
-      pagamentos.push({
-        id: 'pag-pix',
-        kind: 'oportunidade',
-        title: `PIX representa ${pct(pix.pct)} da receita`,
-        summary: `Ticket médio no PIX de ${brl(pix.avg_ticket)} em ${pix.orders} pedido(s). Incentivar PIX preserva margem de taxas.`,
-        metrics: [`${pix.orders} ped.`, brl(pix.total)],
-        formula: '% PIX = receita_PIX / soma_formas_pagamento',
-        baseLabel: periodBase,
-        n: k.orders_count,
-        coveragePct: 100,
-        includeLegacy,
-        impactScore: 70,
-      });
-    }
-    if (bf.pending > 0) {
-      pagamentos.push({
-        id: 'pag-boleto-aberto',
-        kind: 'atencao',
-        title: `${bf.pending} boleto(s) em aberto (${brl(bf.pending_amount)})`,
-        summary: 'Enviar lembrete antes do vencimento aumenta a conversão de boleto pago.',
-        formula: 'emitido = pago + vencido + cancelado + em_aberto',
-        baseLabel: periodBase,
-        n: bf.issued,
-        includeLegacy,
-        impactScore: 72,
-      });
-    }
-
-    const descontos: NoahTip[] = [{
-      id: 'desc-comparacao',
-      kind: disc.with_discount_ticket > disc.without_discount_ticket ? 'conquista' : 'atencao',
-      title: disc.with_discount_orders > 0
-        ? `Desconto médio de ${pct(disc.avg_discount_pct)} (${brl(disc.total_discount)})`
-        : 'Nenhum desconto aplicado no período',
-      summary: disc.with_discount_orders > 0
-        ? `Ticket c/ desconto (${brl(disc.with_discount_ticket)}) vs s/ desconto (${brl(disc.without_discount_ticket)}).`
-        : 'Todas as vendas saíram no preço cheio — boa saúde de margem.',
-      metrics: disc.with_discount_orders > 0 ? [`${disc.with_discount_orders} c/ desc.`, `${disc.without_discount_orders} s/ desc.`] : undefined,
-      formula: '% médio = soma(desconto) / soma(total + desconto) nos pedidos com desconto',
-      baseLabel: periodBase,
-      n: k.orders_count,
-      includeLegacy,
-      impactScore: 60,
-    }];
-
-    const financeiro: NoahTip[] = [];
-    if (fin.overdue_receivable > 0) {
-      financeiro.push({
-        id: 'fin-inadimplencia',
-        kind: 'problema',
-        title: `Inadimplência de ${brl(fin.overdue_receivable)}`,
-        summary: `${fin.overdue_receivable_count} título(s) vencido(s) a receber. Priorize a faixa de maior atraso no aging.`,
-        formula: 'soma(valor_documento − valor_pago) com vencimento < hoje e aberto',
-        baseLabel: 'Contas a receber (cadastro)',
-        n: fin.overdue_receivable_count,
-        impactScore: 95,
-        ctaLabel: 'Ver Financeiro',
-        onAction: () => setTab('financeiro'),
-      });
-    } else {
-      financeiro.push({
-        id: 'fin-em-dia',
-        kind: 'conquista',
-        title: 'Contas a receber sem atraso',
-        summary: 'Nenhum título em aberto vencido na base financeira atual.',
-        formula: 'contagem de títulos receber com vencimento < hoje e em aberto = 0',
-        baseLabel: 'Contas a receber (cadastro)',
-        n: 0,
-        impactScore: 30,
-      });
-    }
-
-    const clientes: NoahTip[] = [{
-      id: 'cli-rfv-risco',
-      kind: (rfvSummary.find((s) => s.segment === 'Em Risco')?.count ?? 0) > 0 ? 'atencao' : 'oportunidade',
-      title: `Base RFV: ${rfvTotalCustomers} cliente(s) · LTV ${brl(cm.ltv_avg)}`,
-      summary: rfvHasLegacy
-        ? 'Atenção: há clientes com pedidos do histórico migrado compondo a recência.'
-        : 'Clique em qualquer bloco do treemap para filtrar o segmento e acionar no WhatsApp.',
-      metrics: [`Rec. 30d: ${cm.repurchase_30_count}/${cm.repurchase_base}`, `Rec. 90d: ${cm.repurchase_90_count}/${cm.repurchase_base}`],
-      formula: 'recompra_Xd = clientes com 2º pedido em ≤ X dias / total da base analisada',
-      baseLabel: 'Histórico 12m+',
-      n: rfvTotalCustomers,
-      includeLegacy,
-      impactScore: 76,
-    }];
-
-    const produtos: NoahTip[] = [];
-    if (k.no_cost_lines > 0) {
-      produtos.push({
-        id: 'prod-sem-custo',
-        kind: 'atencao',
-        title: `${k.no_cost_lines} item(ns) vendido(s) sem custo cadastrado`,
-        summary: 'Esses itens aparecem como "sem custo cadastrado" na Curva ABC para não inflar a margem para 100%.',
-        formula: 'custo_efetivo = coalesce(item.cost_price, var.cost_price, prod.cost_price)',
-        baseLabel: periodBase,
-        n: k.no_cost_lines,
-        includeLegacy,
-        impactScore: 84,
-      });
-    }
-    if (data.dead_stock.length > 0) {
-      const val = data.dead_stock.reduce((a, b) => a + Number(b.stock_value || 0), 0);
-      produtos.push({
-        id: 'prod-encalhado',
-        kind: hasPlaceholderStock ? 'atencao' : 'problema',
-        title: `${data.dead_stock.length} SKU(s) encalhado(s) (60d+)`,
-        summary: hasPlaceholderStock
-          ? `${brl(val)} parados — verifique se há saldo-placeholder de cadastro/teste.`
-          : `${brl(val)} parados em estoque sem venda há mais de 60 dias.`,
-        formula: 'produtos com estoque > 0 e última venda nula ou > 60 dias',
-        baseLabel: 'Cadastro de estoque',
-        n: data.dead_stock.length,
-        impactScore: 82,
-        ctaLabel: 'Ver Produtos',
-        onAction: () => { setTab('produtos'); setProdSub('encalhados'); },
-      });
-    }
-
-    const vendedores: NoahTip[] = [{
-      id: 'vend-top',
-      kind: sellerSummary.length > 0 ? 'conquista' : 'atencao',
-      title: sellerSummary[0] ? `Líder do período: ${sellerSummary[0].name}` : 'Sem vendedor atribuído no período',
-      summary: sellerSummary[0]
-        ? `${sellerSummary[0].orders} pedido(s) e ${brl(sellerSummary[0].revenue)} em vendas. UF coberta em ${pct(k.uf_coverage_pct)}.`
-        : 'Atribua vendedores nos pedidos do PDV/ERP para acompanhar ranking.',
-      formula: 'soma(total) agrupado por seller_id nos pedidos válidos',
-      baseLabel: periodBase,
-      n: k.orders_count,
-      coveragePct: k.uf_coverage_pct,
-      includeLegacy,
-      impactScore: 55,
-    }];
-
-    const decisao: NoahTip[] = [{
-      id: 'dec-breakeven',
-      kind: dre.ebit >= 0 ? 'conquista' : 'problema',
-      title: dre.breakeven ? `Ponto de equilíbrio: ${brl(dre.breakeven)}/mês` : 'Margem insuficiente para ponto de equilíbrio',
-      summary: dre.breakeven
-        ? `Projeção mensal de ${brl(dre.monthRunRate)} (${pct(dre.breakevenPct)} da meta de equilíbrio).`
-        : 'Revise custos fixos, impostos ou preço médio dos produtos.',
-      formula: 'PE = custo_fixo_mensal / %_margem_contribuição',
-      baseLabel: `${periodBase} + premissas`,
-      n: k.orders_count,
-      includeLegacy,
-      impactScore: 90,
-    }];
-
-    const geral = [...financeiro, ...produtos, ...fretes, ...decisao, ...pagamentos]
-      .sort((a, b) => (b.impactScore ?? 0) - (a.impactScore ?? 0))
-      .slice(0, 5);
-
-    return { geral, fretes, pagamentos, descontos, financeiro, clientes, produtos, vendedores, decisao };
-  }, [k, data, sub, bf, disc, fin, cm, rfvSummary, rfvTotalCustomers, rfvHasLegacy, paymentPieData, sellerSummary, dre, periodBase, includeLegacy, hasPlaceholderStock]);
-
-  const visibleTips = (list: NoahTip[]) => list.filter((t) => !dismissedTips[t.id]);
+  const visibleTips = (list: NoahTip[]) => list.filter((t) => !isTipDismissed(t, dismissedTips));
 
   const exportExcel = () => {
     const wb = XLSX.utils.book_new();
@@ -1616,3 +1417,4 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+

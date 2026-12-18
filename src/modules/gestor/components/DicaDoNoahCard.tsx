@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Clock, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BaseBadge } from './BaseBadge';
 
@@ -7,6 +7,8 @@ export type NoahTipKind = 'oportunidade' | 'atencao' | 'problema' | 'conquista';
 
 export interface NoahTip {
   id: string;
+  ruleNumber: number;
+  tab: 'geral' | 'fretes' | 'pagamentos' | 'descontos' | 'financeiro' | 'clientes' | 'produtos' | 'vendedores' | 'decisao';
   kind: NoahTipKind;
   title: string;
   summary: string;
@@ -16,7 +18,14 @@ export interface NoahTip {
   n?: number;
   coveragePct?: number | null;
   includeLegacy?: boolean;
-  impactScore?: number;
+  /** Impacto estimado em R$/mês (usado na ordenação) */
+  impactMonthly: number;
+  /** Confiança de 0 a 1 (usado na ordenação: impacto * confiança) */
+  confidence: number;
+  /** Valor numérico principal para reexibir automaticamente se mudar > 20% */
+  valueSnapshot?: number;
+  /** Quando a amostra mínima ainda não foi atingida */
+  collecting?: boolean;
   ctaLabel?: string;
   onAction?: () => void;
 }
@@ -27,10 +36,10 @@ const KIND_META: Record<
 > = {
   oportunidade: {
     label: 'Oportunidade',
-    wrap: 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/50',
-    pill: 'bg-[color:var(--sll-b-brand)] text-white',
+    wrap: 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-800/60 dark:bg-emerald-950/30',
+    pill: 'bg-emerald-600 text-white',
     img: '/assets/noah-a1.png',
-    cta: 'text-[color:var(--sll-b-brand)] hover:underline',
+    cta: 'text-emerald-700 dark:text-emerald-300 hover:underline',
   },
   atencao: {
     label: 'Atenção',
@@ -48,10 +57,10 @@ const KIND_META: Record<
   },
   conquista: {
     label: 'Conquista',
-    wrap: 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-800/60 dark:bg-emerald-950/30',
-    pill: 'bg-emerald-600 text-white',
+    wrap: 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/55',
+    pill: 'bg-[color:var(--sll-b-brand)] text-white',
     img: '/assets/noah-a2.png',
-    cta: 'text-emerald-700 dark:text-emerald-300 hover:underline',
+    cta: 'text-[color:var(--sll-b-brand)] hover:underline',
   },
 };
 
@@ -61,14 +70,21 @@ export function DicaDoNoahCard({
   compact = false,
 }: {
   tip: NoahTip;
-  onDismiss?: (id: string, reason: 'done' | 'later') => void;
+  onDismiss?: (tip: NoahTip, reason: 'done' | 'later') => void;
   compact?: boolean;
 }) {
   const [showWhy, setShowWhy] = useState(false);
   const meta = KIND_META[tip.kind];
 
   return (
-    <div className={cn('relative flex flex-col justify-between rounded-2xl border p-3.5 transition', meta.wrap)}>
+    <div
+      className={cn(
+        'relative flex flex-col justify-between rounded-2xl border p-3.5 transition',
+        tip.collecting
+          ? 'border-dashed border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)]/60 opacity-90'
+          : meta.wrap,
+      )}
+    >
       <div className="flex items-start gap-2.5">
         <img
           src={meta.img}
@@ -76,16 +92,23 @@ export function DicaDoNoahCard({
           className={cn(
             'shrink-0 object-contain drop-shadow-sm',
             compact ? 'h-10 w-10' : 'h-12 w-12',
+            tip.collecting && 'grayscale-[40%] opacity-80',
           )}
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[10px] font-extrabold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
-              Dica do Noah
+              Dica do Noah #{tip.ruleNumber}
             </span>
-            <span className={cn('rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase', meta.pill)}>
-              {meta.label}
-            </span>
+            {tip.collecting ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                <Clock size={9} /> Coletando dados
+              </span>
+            ) : (
+              <span className={cn('rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase', meta.pill)}>
+                {meta.label}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-xs font-extrabold leading-snug text-[color:var(--sll-text)]">
             {tip.title}
@@ -114,6 +137,7 @@ export function DicaDoNoahCard({
           n={tip.n}
           coveragePct={tip.coveragePct}
           includeLegacy={tip.includeLegacy}
+          tone={tip.includeLegacy ? 'warn' : 'neutral'}
         />
 
         <div className="flex items-center gap-2">
@@ -122,9 +146,9 @@ export function DicaDoNoahCard({
             onClick={() => setShowWhy((v) => !v)}
             className="inline-flex cursor-pointer items-center gap-0.5 text-[10px] font-semibold text-[color:var(--sll-text-muted)] hover:text-[color:var(--sll-text)]"
           >
-            Por que? {showWhy ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+            Por que estou vendo isso? {showWhy ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
           </button>
-          {tip.ctaLabel && tip.onAction && (
+          {tip.ctaLabel && tip.onAction && !tip.collecting && (
             <button
               type="button"
               onClick={tip.onAction}
@@ -138,22 +162,27 @@ export function DicaDoNoahCard({
 
       {showWhy && (
         <div className="mt-2 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 py-1.5 text-[10px] text-[color:var(--sll-text-muted)]">
-          <strong className="text-[color:var(--sll-text)]">Fórmula / regra:</strong> {tip.formula}
+          <strong className="text-[color:var(--sll-text)]">Fórmula / regra #{tip.ruleNumber}:</strong> {tip.formula}
+          {!tip.collecting && tip.impactMonthly > 0 && (
+            <span className="ml-2 font-semibold text-[color:var(--sll-text)]">
+              · Prioridade: R$ {Math.round(tip.impactMonthly).toLocaleString('pt-BR')}/mês × {Math.round(tip.confidence * 100)}% conf.
+            </span>
+          )}
         </div>
       )}
 
-      {onDismiss && (
+      {onDismiss && !tip.collecting && (
         <div className="mt-2 flex items-center justify-end gap-2 text-[10px]">
           <button
             type="button"
-            onClick={() => onDismiss(tip.id, 'done')}
+            onClick={() => onDismiss(tip, 'done')}
             className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-emerald-700 hover:bg-emerald-100/70 dark:text-emerald-300 dark:hover:bg-emerald-950/50"
           >
             <Check size={10} /> Já fiz
           </button>
           <button
             type="button"
-            onClick={() => onDismiss(tip.id, 'later')}
+            onClick={() => onDismiss(tip, 'later')}
             className="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-b-bg-1)]"
           >
             <X size={10} /> Não agora
