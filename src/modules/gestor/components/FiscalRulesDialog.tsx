@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, Pencil, Plus, Wand2 } from 'lucide-react';
+import { Check, Loader2, Pencil, Plus, Search, Sparkles, Wand2, X } from 'lucide-react';
 import { Modal, inputCls, primaryBtn } from '@/components/products/Modal';
 import { showError, showSuccess } from '@/utils/toast';
 import { cn } from '@/lib/utils';
@@ -9,6 +9,7 @@ import {
   ApplyResult, CategoryFiscalRow, FiscalForm, FiscalProfile,
   applyFiscalRules, listCategoryFiscal, listFiscalProfiles, saveFiscalProfile, setCategoryFiscal,
 } from '../services/fiscalRegras';
+import { searchNcmAndCest, type NcmSuggestion } from '@/shared/products/ncmLookup';
 
 const EMPTY: FiscalForm = { name: '', ncm: '', cest: '', cfop: '', description: '', active: true };
 const digits = (s: string, n: number) => s.replace(/\D/g, '').slice(0, n);
@@ -26,6 +27,12 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
   const [form, setForm] = useState<FiscalForm | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [result, setResult] = useState<ApplyResult | null>(null);
+  const [finderOpen, setFinderOpen] = useState(false);
+  const [ncmQuery, setNcmQuery] = useState('');
+  const [ncmLoading, setNcmLoading] = useState(false);
+  const [ncmErr, setNcmErr] = useState<string | null>(null);
+  const [ncmResults, setNcmResults] = useState<NcmSuggestion[]>([]);
+  const [ncmSearched, setNcmSearched] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -63,9 +70,51 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
     finally { setBusy(null); }
   }
 
+  const fmtCest = (c: string) => c.replace(/^(\d{2})(\d{3})(\d{2})$/, '$1.$2.$3');
+
   function openForm(p?: FiscalProfile) {
     setEditId(p?.id ?? null);
     setForm(p ? { name: p.name, ncm: p.ncm, cest: p.cest ?? '', cfop: p.cfop ?? '', description: p.description ?? '', active: p.active } : { ...EMPTY });
+    setFinderOpen(false);
+    setNcmQuery(p?.name ?? '');
+    setNcmResults([]);
+    setNcmErr(null);
+    setNcmSearched(false);
+  }
+
+  async function runNcmSearch(termOverride?: string) {
+    const q = (termOverride ?? ncmQuery).trim();
+    if (q.length < 2) {
+      setNcmErr('Digite ao menos 2 letras ou números (ex.: jaleco, blusa, calça, 6206).');
+      return;
+    }
+    setNcmLoading(true);
+    setNcmErr(null);
+    setNcmSearched(true);
+    try {
+      const list = await searchNcmAndCest(q);
+      setNcmResults(list);
+    } catch (e) {
+      setNcmErr((e as Error).message || 'Erro ao consultar NCM.');
+      setNcmResults([]);
+    } finally {
+      setNcmLoading(false);
+    }
+  }
+
+  function applyNcmSuggestion(item: NcmSuggestion) {
+    if (!form) return;
+    setForm({
+      ...form,
+      ncm: item.code,
+      cest: item.cest ?? form.cest,
+    });
+    showSuccess(
+      item.cest
+        ? `NCM ${fmtNcm(item.code)} e CEST ${fmtCest(item.cest)} preenchidos.`
+        : `NCM ${fmtNcm(item.code)} preenchido.`,
+    );
+    setFinderOpen(false);
   }
 
   async function saveForm() {
@@ -163,6 +212,108 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
 
                 {form && (
                   <div className="space-y-3 rounded-xl border border-[color:var(--sll-b-brand-border)] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-slate-50/70 px-3 py-2.5 dark:bg-slate-800/40">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-800 dark:text-white">Buscar NCM e CEST pelo nome</p>
+                        <p className="text-[11px] text-slate-500">Pesquise o tipo de produto na tabela oficial e preencha os códigos automaticamente.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !finderOpen;
+                          setFinderOpen(next);
+                          if (next && !ncmSearched) {
+                            const init = (ncmQuery || form.name).trim();
+                            if (init.length >= 2) {
+                              setNcmQuery(init);
+                              void runNcmSearch(init);
+                            }
+                          }
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-3 py-1.5 text-xs font-bold text-[color:var(--sll-b-brand)] transition hover:bg-[color:var(--sll-b-brand)] hover:text-white"
+                      >
+                        <Sparkles size={13} />
+                        {finderOpen ? 'Fechar busca' : 'Consultar NCM / CEST'}
+                      </button>
+                    </div>
+
+                    {finderOpen && (
+                      <div className="space-y-2.5 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                        <div className="flex flex-wrap gap-2">
+                          <div className="relative min-w-[12rem] flex-1">
+                            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                            <input
+                              className={inputCls + ' !pl-9 !pr-8 !text-xs'}
+                              value={ncmQuery}
+                              placeholder="Ex.: jaleco, scrub, blusa, calça, bolsa, 6206..."
+                              onChange={(e) => setNcmQuery(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  void runNcmSearch();
+                                }
+                              }}
+                            />
+                            {ncmQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setNcmQuery('')}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-slate-400 hover:text-slate-600"
+                              >
+                                <X size={13} />
+                              </button>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={ncmLoading}
+                            onClick={() => void runNcmSearch()}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[color:var(--sll-b-brand)] px-3.5 py-2 text-xs font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)] disabled:opacity-50"
+                          >
+                            {ncmLoading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
+                            Buscar
+                          </button>
+                        </div>
+
+                        {ncmErr && <p className="text-xs font-medium text-rose-600">{ncmErr}</p>}
+
+                        {!ncmLoading && ncmResults.length > 0 && (
+                          <div className="sll-scroll max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
+                            {ncmResults.map((item) => (
+                              <div key={item.code} className="flex items-center justify-between gap-2 p-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="rounded-md bg-[color:var(--sll-b-brand-soft)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[color:var(--sll-b-brand)]">
+                                      NCM {fmtNcm(item.code)}
+                                    </span>
+                                    {item.cest && (
+                                      <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                        CEST {fmtCest(item.cest)}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-[11px] text-slate-700 dark:text-slate-200">{item.description}</p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => applyNcmSuggestion(item)}
+                                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-[color:var(--sll-b-brand)] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)]"
+                                >
+                                  <Check size={12} /> Usar
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {!ncmLoading && ncmSearched && !ncmErr && ncmResults.length === 0 && (
+                          <p className="py-3 text-center text-xs text-slate-400">
+                            Nenhum NCM encontrado para "{ncmQuery}". Tente um termo mais genérico (ex.: "camisa", "calça", "bolsa").
+                          </p>
+                        )}
+                      </div>
+                    )}
+
                     <div className="grid gap-3 sm:grid-cols-4">
                       <label className="block text-xs font-bold sm:col-span-4">Nome da regra *
                         <input className={inputCls + ' mt-1 font-normal'} value={form.name} placeholder="Ex.: Vestuário feminino" onChange={(e) => setForm({ ...form, name: e.target.value })} />
