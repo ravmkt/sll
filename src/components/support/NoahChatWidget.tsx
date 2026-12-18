@@ -130,6 +130,7 @@ export default function NoahChatWidget() {
   if (HIDDEN_ON.some((p) => pathname === p || pathname.startsWith(p + '/'))) return null;
 
   const inVidlytics = pathname.startsWith('/dashboard/modules/vidlytics');
+  const inReports = pathname.startsWith('/dashboard/modules/gestor/relatorios');
   const aiOff = !!cfg && cfg.ai_enabled === false;
   const waMode = aiOff || limitHit;
   const whatsapp = cfg?.whatsapp_number ? waUrl(cfg, store?.name, storeId ?? store?.id) : buildSupportUrl(store?.name, storeId ?? store?.id);
@@ -184,7 +185,7 @@ export default function NoahChatWidget() {
   };
 
   return (
-    <div className="fixed bottom-20 right-6 z-50 flex flex-col items-end gap-3">
+    <div className={`fixed z-50 flex flex-col items-end gap-3 ${inReports && !open ? 'bottom-4 right-4 opacity-85 hover:opacity-100' : 'bottom-20 right-6'}`}>
       <div
         role="dialog"
         aria-label="Chat com o Noah"
@@ -282,14 +283,14 @@ export default function NoahChatWidget() {
         onClick={() => { if (cfg && cfg.ai_enabled === false) { window.open(whatsapp, '_blank', 'noopener,noreferrer'); return; } setOpen((v) => !v); }}
         aria-label={open ? 'Fechar chat com o Noah' : 'Abrir chat com o Noah'}
         aria-expanded={open}
-        className="group relative flex h-[90px] w-[90px] items-center justify-center rounded-full transition-all duration-200 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+        className={`group relative flex items-center justify-center rounded-full transition-all duration-200 hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--sll-b-brand)] ${inReports && !open ? 'h-12 w-12 bg-[color:var(--sll-b-bg-0)] border border-[color:var(--sll-b-card-bd)] shadow-md' : 'h-[90px] w-[90px]'}`}
       >
         {!open && (
           <span role="tooltip" className="pointer-events-none absolute right-full mr-3 whitespace-nowrap rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white opacity-0 shadow-lg transition-opacity duration-200 group-hover:opacity-100">
             Fale com o Noah
           </span>
         )}
-        <Avatar size={90} className="drop-shadow-lg" />
+        <Avatar size={inReports && !open ? 40 : 90} className="drop-shadow-lg" />
         <span className={`absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white text-white ${waMode ? 'bg-[#25D366]' : 'bg-[color:var(--sll-b-brand)]'}`}>
           {waMode ? <WaIcon /> : open ? <X className="h-3 w-3" /> : <MessageCircle className="h-3 w-3" />}
         </span>

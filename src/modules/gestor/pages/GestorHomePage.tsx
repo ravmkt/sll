@@ -44,6 +44,7 @@ interface DashboardOverview {
     orders_count: number;
     avg_ticket: number;
   };
+  legacy_bridge?: { include_legacy: boolean; native_orders: number; native_revenue: number; legacy_orders: number; legacy_revenue: number; total_orders_all: number; total_revenue_all: number; interest_total: number };
   series: { date: string; revenue: number; orders: number; ticket: number }[];
   top_skus: { sku: string; name: string; qty: number; total: number }[];
   cert_status: 'missing' | 'expired' | 'expiring' | 'valid';
@@ -213,6 +214,7 @@ export default function GestorHomePage() {
   const { storeId, loading: lojaLoading } = useLoja();
 
   const [days, setDays] = useState(30 as PeriodDays);
+  const [includeLegacy, setIncludeLegacy] = useState(false);
   const [overview, setOverview] = useState(EMPTY_OVERVIEW as DashboardOverview);
   const [lowStock, setLowStock] = useState([] as LowStockRow[]);
   const [opAlerts, setOpAlerts] = useState<{
@@ -253,7 +255,7 @@ export default function GestorHomePage() {
     else setLoading(true);
     try {
       const [ovRes, stockRows] = await Promise.all([
-        sb.rpc('gestor_dashboard_overview', { p_store: storeId, p_days: days }),
+        sb.rpc('gestor_dashboard_overview', { p_store: storeId, p_days: days, p_include_legacy: includeLegacy }),
         can('estoque', 'ver') ? listLowStock(storeId).catch(() => [] as LowStockRow[]) : Promise.resolve([] as LowStockRow[]),
       ]);
       if (ovRes.error) throw new Error(ovRes.error.message);
@@ -263,6 +265,7 @@ export default function GestorHomePage() {
         nf_today: { ...EMPTY_OVERVIEW.nf_today, ...(d.nf_today ?? {}) },
         fin_today: { ...EMPTY_OVERVIEW.fin_today, ...(d.fin_today ?? {}) },
         period_kpis: { ...EMPTY_OVERVIEW.period_kpis, ...(d.period_kpis ?? {}) },
+        legacy_bridge: d.legacy_bridge,
         series: Array.isArray(d.series) ? d.series : [],
         top_skus: Array.isArray(d.top_skus) ? d.top_skus : [],
         cert_status: d.cert_status ?? 'missing',
@@ -344,7 +347,7 @@ export default function GestorHomePage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [storeId, days, can]);
+  }, [storeId, days, includeLegacy, can]);
 
   useEffect(() => {
     if (!lojaLoading) void loadData();
@@ -889,7 +892,13 @@ export default function GestorHomePage() {
       {/* 3. GRÁFICOS DE DESEMPENHO (LINHA) E TOP 5 SKUS */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Desempenho e produtos mais vendidos</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Desempenho e produtos mais vendidos</h2>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 py-1 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
+              <input type="checkbox" checked={includeLegacy} onChange={(e) => setIncludeLegacy(e.target.checked)} className="h-3.5 w-3.5 cursor-pointer accent-[color:var(--sll-b-brand)]" />
+              Incluir migrado (Bling)
+            </label>
+          </div>
           <div className="flex items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
             {PERIOD_OPTIONS.map((opt) => (
               <button
@@ -908,6 +917,17 @@ export default function GestorHomePage() {
           </div>
         </div>
 
+        {overview.legacy_bridge && overview.legacy_bridge.legacy_orders > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-[11px] text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
+            <span>
+              <strong>Ponte {days}D (mesma regra de Relatórios):</strong>{' '}
+              Sem migrado: <strong>{money(overview.legacy_bridge.native_revenue)}</strong> ({overview.legacy_bridge.native_orders} ped.) ·{' '}
+              Migrado: <strong>{money(overview.legacy_bridge.legacy_revenue)}</strong> ({overview.legacy_bridge.legacy_orders.toLocaleString('pt-BR')} ped.) ·{' '}
+              Total geral: <strong>{money(overview.legacy_bridge.total_revenue_all)}</strong> ({overview.legacy_bridge.total_orders_all.toLocaleString('pt-BR')} ped.)
+            </span>
+            <Link to="/dashboard/modules/gestor/relatorios" className="font-bold underline">Abrir Relatórios →</Link>
+          </div>
+        )}
         <div className="grid gap-4 lg:grid-cols-2">
           {/* Valor Faturado */}
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
@@ -1064,6 +1084,7 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
 
 

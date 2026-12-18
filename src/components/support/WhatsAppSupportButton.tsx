@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useLoja } from '@/contexts/LojaContext';
 import { buildSupportUrl } from '@/config/support';
 
-const HIDDEN_ON = ['/admin-master', '/dashboard/onboarding', '/auth'];
+const HIDDEN_ON = ['/admin-master', '/dashboard/onboarding', '/auth', '/dashboard/modules/gestor/relatorios'];
 
 function WhatsAppIcon() {
   return (
