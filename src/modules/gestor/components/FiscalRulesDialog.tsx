@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ExternalLink, Loader2, Pencil, Plus, Search, Sparkles, Wand2, X } from 'lucide-react';
+import { Check, ExternalLink, HelpCircle, Loader2, Pencil, Plus, Search, Sparkles, Wand2, X } from 'lucide-react';
 import { Modal, inputCls, primaryBtn } from '@/components/products/Modal';
 import { showError, showSuccess } from '@/utils/toast';
 import { cn } from '@/lib/utils';
@@ -33,6 +33,7 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
   const [ncmErr, setNcmErr] = useState<string | null>(null);
   const [ncmResults, setNcmResults] = useState<NcmSuggestion[]>([]);
   const [ncmSearched, setNcmSearched] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -334,26 +335,35 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
                         <input className={inputCls + ' mt-1 font-normal'} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
                       </label>
                     </div>
-                    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
-                      <span>Não encontrou aqui? Consulte direto nos órgãos oficiais:</span>
-                      <a
-                        href="https://portalunico.siscomex.gov.br/classif/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-0.5 font-bold text-[color:var(--sll-b-brand)] hover:underline"
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                        <span>Não encontrou aqui? Consulte direto:</span>
+                        <a
+                          href="https://portalunico.siscomex.gov.br/classif/#/sumario?perfil=publico"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 font-bold text-[color:var(--sll-b-brand)] hover:underline"
+                        >
+                          NCM (Siscomex) <ExternalLink size={11} />
+                        </a>
+                        <span>·</span>
+                        <a
+                          href="https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 font-bold text-[color:var(--sll-b-brand)] hover:underline"
+                        >
+                          CEST (CONFAZ 142/18) <ExternalLink size={11} />
+                        </a>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setHelpOpen(true)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-1 text-[11px] font-bold text-[color:var(--sll-b-brand)] transition hover:bg-[color:var(--sll-b-brand)] hover:text-white"
                       >
-                        NCM (Portal Único Siscomex / Receita Federal) <ExternalLink size={11} />
-                      </a>
-                      <span>·</span>
-                      <a
-                        href="https://www.confaz.fazenda.gov.br"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-0.5 font-bold text-[color:var(--sll-b-brand)] hover:underline"
-                      >
-                        CEST (CONFAZ — Convênio ICMS 142/2018) <ExternalLink size={11} />
-                      </a>
-                    </p>
+                        <HelpCircle size={12} /> Como buscar?
+                      </button>
+                    </div>
                     <div className="flex justify-end gap-2">
                       <button type="button" disabled={busy !== null} onClick={() => setForm(null)} className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold dark:border-slate-700">Cancelar</button>
                       <button type="button" disabled={busy !== null} onClick={() => void saveForm()} className={primaryBtn + ' disabled:opacity-50'}>
@@ -385,6 +395,83 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
         )}
 
       </div>
+
+      {helpOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setHelpOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <HelpCircle size={18} className="text-[color:var(--sll-b-brand)]" />
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  Como buscar NCM e CEST nos órgãos oficiais
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHelpOpen(false)}
+                aria-label="Fechar"
+                className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="sll-scroll max-h-[70vh] space-y-4 overflow-y-auto p-5 text-xs text-slate-700 dark:text-slate-200">
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/40">
+                <p className="font-extrabold text-slate-900 dark:text-white">1. Como encontrar o NCM (8 dígitos)</p>
+                <ol className="list-decimal space-y-1 pl-4 text-slate-600 dark:text-slate-300">
+                  <li>Abra a consulta pública do Classif (Siscomex) pelo botão abaixo.</li>
+                  <li>No campo de pesquisa, digite uma palavra simples do produto (ex.: <b>camisa</b>, <b>calça</b>, <b>bolsa</b>) ou os primeiros dígitos do código.</li>
+                  <li>Navegue na árvore até o código final de <b>8 dígitos</b> que melhor descreve o item.</li>
+                  <li>Copie apenas os números e cole no campo <b>NCM</b> aqui na regra.</li>
+                </ol>
+                <a
+                  href="https://portalunico.siscomex.gov.br/classif/#/sumario?perfil=publico"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 font-bold text-[color:var(--sll-b-brand)] hover:underline"
+                >
+                  Abrir consulta pública NCM (Siscomex) <ExternalLink size={12} />
+                </a>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/40">
+                <p className="font-extrabold text-slate-900 dark:text-white">2. Como encontrar o CEST (7 dígitos)</p>
+                <ol className="list-decimal space-y-1 pl-4 text-slate-600 dark:text-slate-300">
+                  <li>Abra a página oficial do <b>Convênio ICMS 142/2018</b> (CONFAZ).</li>
+                  <li>Pressione <b>Ctrl + F</b> no teclado e digite os <b>4 primeiros dígitos do NCM</b> (ex.: <b>6206</b>) ou o NCM completo.</li>
+                  <li>Confira se a descrição do item na tabela bate com o seu produto e copie o código de <b>7 dígitos</b>.</li>
+                  <li>Nem todo produto tem CEST: ele só é obrigatório para itens listados nesse convênio. Na dúvida, valide com seu contador.</li>
+                </ol>
+                <a
+                  href="https://www.confaz.fazenda.gov.br/legislacao/convenios/2018/CV142_18"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 font-bold text-[color:var(--sll-b-brand)] hover:underline"
+                >
+                  Abrir Convênio ICMS 142/2018 (CONFAZ) <ExternalLink size={12} />
+                </a>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setHelpOpen(false)}
+                  className="cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-4 py-2 text-xs font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)]"
+                >
+                  Entendi
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }
