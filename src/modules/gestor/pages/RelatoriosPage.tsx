@@ -1388,7 +1388,7 @@ export default function RelatoriosPage() {
                           );
                         }}
                       />
-                      <Bar dataKey="total" name="Valor" fill="var(--sll-b-brand)" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="total" name="Valor" fill="var(--sll-accent)" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -2481,6 +2481,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
