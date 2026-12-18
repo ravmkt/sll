@@ -1734,7 +1734,7 @@ export default function RelatoriosPage() {
               {storeId && (
                 <div className={cardCls}>
                   <h3 className="mb-3 font-bold text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Comissões dos Vendedores</h3>
-                  <CommissionReportPage storeId={storeId} />
+                  <CommissionReportPage storeId={storeId} embedded />
                 </div>
               )}
             </div>
@@ -1910,6 +1910,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 

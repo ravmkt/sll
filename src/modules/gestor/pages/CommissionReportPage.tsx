@@ -33,7 +33,7 @@ interface OrderExtra {
   items: { name: string; qty: number; unit_price: number; discount: number }[];
 }
 
-export default function CommissionReportPage({ storeId }: { storeId: string }) {
+export default function CommissionReportPage({ storeId, embedded = false }: { storeId: string; embedded?: boolean }) {
   const today = new Date();
   const [from, setFrom] = useState(iso(new Date(today.getFullYear(), today.getMonth(), 1)));
   const [to, setTo] = useState(iso(today));
@@ -96,6 +96,7 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
     () => filteredRows.filter((r) => selectedIds.includes(r.order_id)),
     [filteredRows, selectedIds]
   );
+  const rowsToPrint = rowsToPrint.length > 0 ? selectedRows : filteredRows;
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
 
@@ -217,10 +218,10 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
   };
 
   const imprimirListagem = async () => {
-    if (selectedRows.length === 0) return;
+    if (rowsToPrint.length === 0) return;
     setPrinting(true);
     try {
-      const extras = await fetchOrderExtras(selectedRows);
+      const extras = await fetchOrderExtras(rowsToPrint);
       const win = window.open('', '_blank', 'width=960,height=720');
       if (!win) {
         showError('Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.');
@@ -228,7 +229,7 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
       }
 
       const bySeller = new Map<string, SellerReportRow[]>();
-      for (const r of selectedRows) {
+      for (const r of rowsToPrint) {
         const key = r.seller_id || 'sem-vendedor';
         const list = bySeller.get(key) ?? [];
         list.push(r);
@@ -300,7 +301,7 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
       let grandBase = 0;
       let grandTotal = 0;
       let grandCom = 0;
-      for (const r of selectedRows) {
+      for (const r of rowsToPrint) {
         const ex = extras.get(r.order_id);
         grandBase += r.base_value;
         grandTotal += ex ? ex.total : r.base_value;
@@ -309,14 +310,14 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
 
       const grandFooter =
         bySeller.size > 1
-          ? `<div class="grand-total"><strong>Total Geral (${selectedRows.length} pedidos)</strong><span>Base: ${esc(brl(grandBase))} · Pedidos: ${esc(brl(grandTotal))} · Comissão: ${esc(brl(grandCom))}</span></div>`
+          ? `<div class="grand-total"><strong>Total Geral (${rowsToPrint.length} pedidos)</strong><span>Base: ${esc(brl(grandBase))} · Pedidos: ${esc(brl(grandTotal))} · Comissão: ${esc(brl(grandCom))}</span></div>`
           : '';
 
       const html = `<!doctype html>
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Listagem de Comissões (${selectedRows.length})</title>
+  <title>Listagem de Comissões (${rowsToPrint.length})</title>
   <style>
     body { font-family: Arial, sans-serif; color: #111827; padding: 24px; margin: 0; }
     .top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #111827; padding-bottom: 8px; margin-bottom: 18px; }
@@ -359,17 +360,17 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
   };
 
   const imprimirResumosPedidos = async () => {
-    if (selectedRows.length === 0) return;
+    if (rowsToPrint.length === 0) return;
     setPrinting(true);
     try {
-      const extras = await fetchOrderExtras(selectedRows);
+      const extras = await fetchOrderExtras(rowsToPrint);
       const win = window.open('', '_blank', 'width=860,height=720');
       if (!win) {
         showError('Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.');
         return;
       }
 
-      const cardsHtml = selectedRows
+      const cardsHtml = rowsToPrint
         .map((r, idx) => {
           const ex = extras.get(r.order_id);
           const sName = sellerNameOf(r.seller_id);
@@ -426,7 +427,7 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Resumo de Pedidos (${selectedRows.length})</title>
+  <title>Resumo de Pedidos (${rowsToPrint.length})</title>
   <style>
     body { font-family: Arial, sans-serif; color: #111827; padding: 24px; margin: 0; }
     .order-card { margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px dashed #cbd5e1; break-inside: avoid; page-break-inside: avoid; }
@@ -473,18 +474,36 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
 
   return (
     <div className="space-y-5">
-      <SllPageHeader
-        title="Comissões"
-        subtitle={subtitle}
-        actions={
-          selectedRows.length > 0 ? (
-            <button type="button" onClick={() => setPrintModalOpen(true)} className={sllBtnPrimary}>
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-[color:var(--sll-text-muted)]">{subtitle}</p>
+          <button
+            type="button"
+            disabled={rowsToPrint.length === 0}
+            onClick={() => setPrintModalOpen(true)}
+            className={sllBtnPrimary + ' disabled:opacity-50'}
+          >
+            <Printer size={15} />
+            {selectedRows.length > 0 ? `Imprimir selecionados (${selectedRows.length})` : `Imprimir (${filteredRows.length})`}
+          </button>
+        </div>
+      ) : (
+        <SllPageHeader
+          title="Comissões"
+          subtitle={subtitle}
+          actions={
+            <button
+              type="button"
+              disabled={rowsToPrint.length === 0}
+              onClick={() => setPrintModalOpen(true)}
+              className={sllBtnPrimary + ' disabled:opacity-50'}
+            >
               <Printer size={15} />
-              Imprimir ({selectedRows.length})
+              {selectedRows.length > 0 ? `Imprimir selecionados (${selectedRows.length})` : `Imprimir (${filteredRows.length})`}
             </button>
-          ) : undefined
-        }
-      />
+          }
+        />
+      )}
 
       {error && <div className={cardCls + ' text-sm text-rose-600'}>{error}</div>}
 
@@ -552,10 +571,10 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
         )}
       </SllFilterBar>
 
-      {selectedRows.length > 0 && (
+      {rowsToPrint.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-brand)]/40 bg-[color:var(--sll-b-brand-soft)] px-4 py-3">
           <span className="text-sm font-semibold text-[color:var(--sll-text)]">
-            {selectedRows.length} pedido(s) selecionado(s)
+            {rowsToPrint.length} pedido(s) selecionado(s)
           </span>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => setSelectedIds([])} className={sllBtnGhost}>
@@ -563,7 +582,7 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
             </button>
             <button type="button" onClick={() => setPrintModalOpen(true)} className={sllBtnPrimary}>
               <Printer size={15} />
-              Imprimir ({selectedRows.length})
+              Imprimir ({rowsToPrint.length})
             </button>
           </div>
         </div>
@@ -655,7 +674,7 @@ export default function CommissionReportPage({ storeId }: { storeId: string }) {
       >
         <div className="space-y-3">
           <p className="text-sm text-[color:var(--sll-text-muted)]">
-            Você selecionou <strong>{selectedRows.length} pedido(s)</strong>. Escolha o formato de impressão:
+            {selectedRows.length > 0 ? <>Você selecionou <strong>{rowsToPrint.length} pedido(s)</strong>.</> : <>Serão impressos todos os <strong>{rowsToPrint.length} pedido(s)</strong> filtrados.</>} Escolha o formato de impressão:
           </p>
           <div className="grid gap-2.5">
             <button
