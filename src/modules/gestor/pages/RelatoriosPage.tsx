@@ -123,19 +123,6 @@ const waUrl = (c: RfvCustomer): string | null => {
   return `https://wa.me/${full}?text=${encodeURIComponent(rfvMeta(c.segment).waMsg((c.name || '').trim().split(' ')[0] || 'cliente'))}`;
 };
 
-const TAB_PLAIN_INTRO: Record<TabKey, { title: string; summary: string }> = {
-  geral: { title: 'Resumo da loja', summary: 'Mostra quanto entrou, quantas vendas aconteceram e quanto sobrou de verdade no período.' },
-  decisao: { title: 'Onde agir primeiro', summary: 'Junta resultado, ponto de equilíbrio, caixa e sugestão de compra para decidir o próximo passo.' },
-  fretes: { title: 'Quanto custa entregar', summary: 'Compara o frete cobrado do cliente com o que sai do caixa por região e transportadora.' },
-  pagamentos: { title: 'Como o cliente paga', summary: 'Mostra onde o dinheiro entra mais rápido e quanto você paga de taxa no cartão e parcelas.' },
-  descontos: { title: 'Desconto vale a pena?', summary: 'Compara pedidos com desconto contra preço cheio para ver se eles realmente aumentam o valor da venda.' },
-  financeiro: { title: 'Contas e atrasos', summary: 'Separa o que está para entrar e sair e mostra o tempo de atraso dos títulos vencidos.' },
-  clientes: { title: 'Quem volta a comprar', summary: 'Agrupa clientes por tempo sem comprar, frequência e gasto para saber quem premiar ou resgatar.' },
-  produtos: { title: 'O que gira e o que trava', summary: 'Destaca os itens que mais vendem, os que estão acabando e os que estão parados no estoque.' },
-  vendedores: { title: 'Desempenho e comissões', summary: 'Acompanhe a evolução de vendas por vendedor e as comissões do período.' },
-  uf: { title: 'Onde vende mais', summary: 'Mostra os estados (UF) com maior volume de pedidos e receita.' },
-  dicas: { title: 'Central de ações do Noah', summary: 'Lista todas as oportunidades e alertas ordenados pelo maior impacto estimado em R$/mês.' },
-};
 const VALID_TABS: TabKey[] = [
   'geral', 'fretes', 'pagamentos', 'descontos', 'financeiro', 'clientes', 'produtos', 'vendedores', 'uf', 'decisao', 'dicas',
 ];
@@ -810,11 +797,6 @@ export default function RelatoriosPage() {
             </button>
           );
         })}
-      </div>
-
-            <div className="flex items-center gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-3 py-1.5 text-xs">
-        <span className="shrink-0 font-bold text-[color:var(--sll-b-brand)]">{TAB_PLAIN_INTRO[tab].title}:</span>
-        <span className="text-[color:var(--sll-text-muted)]">{TAB_PLAIN_INTRO[tab].summary}</span>
       </div>
 
       {loading ? (
@@ -1775,6 +1757,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
