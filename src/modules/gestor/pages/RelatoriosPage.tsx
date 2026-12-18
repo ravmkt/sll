@@ -21,7 +21,7 @@ import { listCommissionMembers, type CommissionMember } from '../services/pdvCom
 import { getTaxSettings, listCostBudgets } from '../services/custosMetas';
 import CommissionReportPage from './CommissionReportPage';
 import {
-  EMPTY_REPORTS_360, getReports360, getStatePaymentsMap, type StatePaymentSummary, syncRfvTags, type GeoShippingRow, type Reports360Data, type RfvCustomer,
+  EMPTY_REPORTS_360, getReports360, getGeoPaymentsBundle, normalizeCityKey, type GeoPaymentsBundle, type StatePaymentSummary, syncRfvTags, type GeoShippingRow, type Reports360Data, type RfvCustomer,
 } from '../services/relatorios';
 import { BaseBadge } from '../components/BaseBadge';
 import { DicaDoNoahCard, type NoahTip, type NoahTipKind } from '../components/DicaDoNoahCard';
@@ -270,7 +270,9 @@ export default function RelatoriosPage() {
 
   const [members, setMembers] = useState<CommissionMember[]>([]);
   const [data, setData] = useState<Reports360Data>(EMPTY_REPORTS_360);
-  const [statePayments, setStatePayments] = useState<Record<string, StatePaymentSummary>>({});
+  const [geoPayments, setGeoPayments] = useState<GeoPaymentsBundle>({ geral: null, by_region: {}, by_state: {}, by_city: {} });
+  const [ufTabView, setUfTabView] = useState<'geral' | 'regiao' | 'estado' | 'cidade'>('estado');
+  const [ufSearch, setUfSearch] = useState('');
   const [loading, setLoading] = useState(true);
 
   const range = useMemo(() => periodRange(period), [period]);
@@ -287,14 +289,14 @@ export default function RelatoriosPage() {
         listCommissionMembers(storeId).catch(() => [] as CommissionMember[]),
         listCostBudgets(storeId).catch(() => []),
         getTaxSettings(storeId).catch(() => null),
-        getStatePaymentsMap(storeId, {
+        getGeoPaymentsBundle(storeId, {
           from: range.from ?? null, to: range.to ?? null,
           channel, state: stateUf, payment, seller, includeLegacy,
-        }).catch(() => ({} as Record<string, StatePaymentSummary>)),
+        }).catch(() => ({ geral: null, by_region: {}, by_state: {}, by_city: {} } as GeoPaymentsBundle)),
       ]);
       setData(rep);
       setMembers(mem);
-      setStatePayments(stPay);
+      setGeoPayments(stPay);
       const activeCosts = costsList.filter((c) => c.ativo).reduce((a, b) => a + b.valor_previsto, 0);
       if (activeCosts > 0 || (taxCfg && taxCfg.aliquota_imposto_pct > 0)) {
         if (activeCosts > 0) setFixedCostMonth(activeCosts);
@@ -1756,31 +1758,114 @@ export default function RelatoriosPage() {
               RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo',
               SE: 'Sergipe', TO: 'Tocantins',
             };
-            const validStates = data.by_state.filter((s) => s.label && s.label !== 'NI');
-            const leader = validStates[0];
-            const totalUfRev = data.by_state.reduce((a, b) => a + Number(b.revenue || 0), 0);
-            const totalUfOrders = data.by_state.reduce((a, b) => a + Number(b.orders || 0), 0);
-            const totalUfShip = data.by_state.reduce((a, b) => a + Number(b.shipping_total || 0), 0);
-            const ufChartRows = data.by_state.slice(0, 12).map((s) => ({
-              ...s,
-              shortLabel: s.label === 'NI' ? 'N/I' : s.label,
-              avgShipNum: Number(s.avg_shipping ?? 0),
-            }));
-            const ufExportRows = data.by_state.map((st) => {
-              const pay = statePayments[st.label];
-              const share = totalUfRev > 0 ? (Number(st.revenue || 0) / totalUfRev) * 100 : 0;
+
+            const totalAllRev = data.by_state.reduce((a, b) => a + Number(b.revenue || 0), 0);
+            const totalAllOrders = data.by_state.reduce((a, b) => a + Number(b.orders || 0), 0);
+            const totalAllShip = data.by_state.reduce((a, b) => a + Number(b.shipping_total || 0), 0);
+            const totalOrdersWithShip = data.by_state.reduce((a, b) => a + Number(b.orders_with_shipping || 0), 0);
+
+            const geralConsolidatedRow = {
+              key: 'GERAL',
+              displayName: 'Geral — Todos os locais (Tudo junto)',
+              shortLabel: 'Geral',
+              orders: totalAllOrders,
+              orders_with_shipping: totalOrdersWithShip,
+              revenue: totalAllRev,
+              shipping_total: totalAllShip,
+              avg_shipping: totalOrdersWithShip > 0 ? totalAllShip / totalOrdersWithShip : k.avg_shipping,
+              shipping_pct: totalAllRev > 0 ? (totalAllShip / totalAllRev) * 100 : 0,
+              avg_ticket: totalAllOrders > 0 ? totalAllRev / totalAllOrders : 0,
+              payment: geoPayments.geral,
+              isUnknown: false,
+            };
+
+            const rawSource =
+              ufTabView === 'regiao'
+                ? data.by_region
+                : ufTabView === 'cidade'
+                  ? data.by_city
+                  : data.by_state;
+
+            const mappedRows =
+              ufTabView === 'geral'
+                ? [geralConsolidatedRow]
+                : rawSource.map((item) => {
+                    const isNI = !item.label || item.label === 'NI' || item.label.toLowerCase() === 'não informado';
+                    let displayName = item.label;
+                    let payment: StatePaymentSummary | null = null;
+
+                    if (ufTabView === 'estado') {
+                      displayName = isNI ? 'Não informado' : `${item.label} — ${ufNames[item.label] || item.label}`;
+                      payment = geoPayments.by_state[item.label] ?? null;
+                    } else if (ufTabView === 'regiao') {
+                      displayName = isNI ? 'Não informado' : item.label;
+                      payment = geoPayments.by_region[isNI ? 'Não informado' : item.label] ?? null;
+                    } else {
+                      displayName = isNI ? 'Não informado' : item.label;
+                      const cKey = isNI ? 'nao informado' : normalizeCityKey(item.label);
+                      payment = geoPayments.by_city[cKey] ?? null;
+                    }
+
+                    return {
+                      key: `${ufTabView}-${item.label}`,
+                      displayName,
+                      shortLabel: isNI ? 'N/I' : item.label.length > 14 ? `${item.label.slice(0, 13)}…` : item.label,
+                      orders: Number(item.orders || 0),
+                      orders_with_shipping: Number(item.orders_with_shipping || 0),
+                      revenue: Number(item.revenue || 0),
+                      shipping_total: Number(item.shipping_total || 0),
+                      avg_shipping: item.avg_shipping != null ? Number(item.avg_shipping) : null,
+                      shipping_pct: Number(item.shipping_pct || 0),
+                      avg_ticket: Number(item.avg_ticket || 0),
+                      payment,
+                      isUnknown: isNI,
+                    };
+                  });
+
+            const qNorm = ufSearch.trim().toLowerCase();
+            const tableRows = qNorm
+              ? mappedRows.filter((r) => r.displayName.toLowerCase().includes(qNorm))
+              : mappedRows;
+
+            const knownList = tableRows.filter((r) => !r.isUnknown);
+            const leader = knownList[0];
+
+            const viewLabels: Record<'geral' | 'regiao' | 'estado' | 'cidade', { title: string; unit: string; plural: string }> = {
+              geral: { title: 'Geral (Tudo junto)', unit: 'Consolidado', plural: 'Visão consolidada' },
+              regiao: { title: 'Região', unit: 'Região', plural: 'Regiões atendidas' },
+              estado: { title: 'Estado (UF)', unit: 'Estado (UF)', plural: 'Estados atendidos' },
+              cidade: { title: 'Cidade', unit: 'Cidade', plural: 'Cidades atendidas' },
+            };
+            const curMeta = viewLabels[ufTabView];
+
+            // Na visão Geral, os gráficos comparam as Regiões para manter leitura visual rica
+            const chartSourceRows =
+              ufTabView === 'geral'
+                ? data.by_region.slice(0, 12).map((r) => ({
+                    shortLabel: !r.label || r.label === 'NI' || r.label === 'Não informado' ? 'N/I' : r.label,
+                    revenue: Number(r.revenue || 0),
+                    avgShipNum: Number(r.avg_shipping ?? 0),
+                  }))
+                : tableRows.slice(0, 12).map((r) => ({
+                    shortLabel: r.shortLabel,
+                    revenue: r.revenue,
+                    avgShipNum: Number(r.avg_shipping ?? 0),
+                  }));
+
+            const ufExportRows = tableRows.map((r) => {
+              const share = totalAllRev > 0 ? (r.revenue / totalAllRev) * 100 : 0;
               return {
-                UF: st.label === 'NI' ? 'Não informado' : st.label,
-                Estado: st.label === 'NI' ? 'Não informado' : (ufNames[st.label] || st.label),
-                Pedidos: st.orders,
+                Agrupamento: curMeta.title,
+                Local: r.displayName,
+                Pedidos: r.orders,
                 Participacao_Receita_Pct: Number(share.toFixed(1)),
-                Receita_Total: Number(st.revenue || 0),
-                Ticket_Medio: Number(st.avg_ticket || 0),
-                Frete_Total: Number(st.shipping_total || 0),
-                Frete_Medio: st.avg_shipping != null ? Number(st.avg_shipping) : 0,
-                Frete_Sobre_Receita_Pct: Number(st.shipping_pct || 0),
-                Pagamento_Principal: pay?.top_method || '—',
-                Distribuicao_Pagamentos: pay?.breakdown || '—',
+                Receita_Total: r.revenue,
+                Ticket_Medio: r.avg_ticket,
+                Frete_Total: r.shipping_total,
+                Frete_Medio: r.avg_shipping ?? 0,
+                Frete_Sobre_Receita_Pct: r.shipping_pct,
+                Pagamento_Principal: r.payment?.top_method || '—',
+                Distribuicao_Pagamentos: r.payment?.breakdown || '—',
               };
             });
 
@@ -1788,26 +1873,74 @@ export default function RelatoriosPage() {
               <div className="space-y-4">
                 {renderTipsStrip(tipsByTab.vendedores, 'grid-cols-1')}
 
+                {/* Barra de filtro de agrupamento geográfico */}
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-xs font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
+                      Agrupar por:
+                    </span>
+                    {(
+                      [
+                        { id: 'geral', label: 'Geral (Tudo junto)' },
+                        { id: 'regiao', label: 'Região' },
+                        { id: 'estado', label: 'Estado (UF)' },
+                        { id: 'cidade', label: 'Cidade' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setUfTabView(opt.id);
+                          setUfSearch('');
+                        }}
+                        className={cn(
+                          'cursor-pointer rounded-xl px-3 py-1.5 text-xs font-bold transition',
+                          ufTabView === opt.id
+                            ? 'bg-[color:var(--sll-b-brand)] text-white shadow-sm'
+                            : 'border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] text-[color:var(--sll-text)] hover:border-[color:var(--sll-b-brand)]',
+                        )}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {ufTabView !== 'geral' && (
+                    <input
+                      type="text"
+                      value={ufSearch}
+                      onChange={(e) => setUfSearch(e.target.value)}
+                      placeholder={`Buscar ${curMeta.unit.toLowerCase()}...`}
+                      className={sllFieldCls + ' !w-56 !py-1.5 !text-xs'}
+                    />
+                  )}
+                </div>
+
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                   <div className={cardCls}>
                     <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
-                      <span>Estados atendidos — UF</span>
-                      <KpiHint text="Quantidade de estados distintos com pedidos válidos no período e o estado líder em faturamento." />
+                      <span>{ufTabView === 'geral' ? 'Visão — consolidado' : `${curMeta.plural}`}</span>
+                      <KpiHint text="Quantidade de localidades distintas com pedidos válidos neste agrupamento e a localidade líder em receita." />
                     </p>
-                    <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{validStates.length}</p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">
+                      {ufTabView === 'geral' ? '100%' : knownList.length}
+                    </p>
                     <p className="mt-1 text-[11px] text-[color:var(--sll-text-muted)]">
-                      {leader && totalUfRev > 0
-                        ? `Líder: ${leader.label} (${pct((Number(leader.revenue) / totalUfRev) * 100)} da receita)`
-                        : 'Sem UF identificada'}
+                      {ufTabView === 'geral'
+                        ? `${data.by_region.filter((r) => r.label !== 'Não informado' && r.label !== 'NI').length} regiões · ${data.by_state.filter((s) => s.label !== 'NI').length} UFs · ${data.by_city.filter((c) => c.label !== 'Não informado' && c.label !== 'NI').length} cidades`
+                        : leader && totalAllRev > 0
+                          ? `Líder: ${leader.displayName} (${pct((leader.revenue / totalAllRev) * 100)})`
+                          : 'Sem localidade identificada'}
                     </p>
                   </div>
 
                   <div className={cardCls}>
                     <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
-                      <span>Pedidos por estado — total</span>
-                      <KpiHint text="Total de pedidos válidos no recorte e percentual que possui UF preenchida no endereço." />
+                      <span>Pedidos — total</span>
+                      <KpiHint text="Total de pedidos válidos no recorte e cobertura de endereço identificado." />
                     </p>
-                    <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{totalUfOrders}</p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{totalAllOrders}</p>
                     <div className="mt-1.5">
                       <BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} includeLegacy={includeLegacy} />
                     </div>
@@ -1819,19 +1952,19 @@ export default function RelatoriosPage() {
                       <KpiHint text="Receita total dividida pela quantidade de pedidos válidos no período." />
                     </p>
                     <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">
-                      {brl(totalUfOrders > 0 ? totalUfRev / totalUfOrders : 0)}
+                      {brl(totalAllOrders > 0 ? totalAllRev / totalAllOrders : 0)}
                     </p>
-                    <p className="mt-1 text-[11px] text-[color:var(--sll-text-muted)]">Receita: {brl(totalUfRev)}</p>
+                    <p className="mt-1 text-[11px] text-[color:var(--sll-text-muted)]">Receita: {brl(totalAllRev)}</p>
                   </div>
 
                   <div className={cardCls}>
                     <p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
                       <span>Frete cobrado — envio</span>
-                      <KpiHint text="Soma do frete cobrado nos pedidos por estado e peso médio sobre a receita." />
+                      <KpiHint text="Soma do frete cobrado nos pedidos e peso médio sobre a receita total." />
                     </p>
-                    <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(totalUfShip)}</p>
+                    <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(totalAllShip)}</p>
                     <p className="mt-1 text-[11px] text-[color:var(--sll-text-muted)]">
-                      Médio: {k.avg_shipping != null ? brl(k.avg_shipping) : '—'} · {totalUfRev > 0 ? pct((totalUfShip / totalUfRev) * 100) : '0%'} da rec.
+                      Médio: {k.avg_shipping != null ? brl(k.avg_shipping) : '—'} · {totalAllRev > 0 ? pct((totalAllShip / totalAllRev) * 100) : '0%'} da rec.
                     </p>
                   </div>
                 </div>
@@ -1840,13 +1973,13 @@ export default function RelatoriosPage() {
                   <div className={cardCls}>
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">
-                        Receita por Estado (Top UFs)
+                        {ufTabView === 'geral' ? 'Receita por Região (Visão Geral)' : `Receita por ${curMeta.unit} (Top 12)`}
                       </h3>
-                      <KpiHint text="Compara o faturamento total gerado em cada estado no período selecionado." />
+                      <KpiHint text="Compara o faturamento total gerado em cada localidade no período selecionado." />
                     </div>
                     <div className="h-64">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={ufChartRows}>
+                        <BarChart data={chartSourceRows}>
                           <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                           <XAxis dataKey="shortLabel" tick={{ fontSize: 11 }} />
                           <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
@@ -1860,13 +1993,13 @@ export default function RelatoriosPage() {
                   <div className={cardCls}>
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">
-                        Frete Médio por Estado (Top UFs)
+                        {ufTabView === 'geral' ? 'Frete Médio por Região (Visão Geral)' : `Frete Médio por ${curMeta.unit} (Top 12)`}
                       </h3>
-                      <KpiHint text="Mostra o valor médio de frete pago pelo cliente em cada estado para identificar regiões mais caras." />
+                      <KpiHint text="Mostra o valor médio de frete pago pelo cliente em cada localidade." />
                     </div>
                     <div className="h-64">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={ufChartRows}>
+                        <BarChart data={chartSourceRows}>
                           <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                           <XAxis dataKey="shortLabel" tick={{ fontSize: 11 }} />
                           <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
@@ -1882,10 +2015,10 @@ export default function RelatoriosPage() {
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">
-                        Detalhamento Completo por Estado (UF)
+                        Detalhamento Completo — {curMeta.title}
                       </h3>
                       <p className="text-[11px] text-[color:var(--sll-text-muted)]">
-                        Pedidos, receita, ticket médio, frete e forma de pagamento mais usada em cada estado.
+                        Pedidos, receita, ticket médio, frete e forma de pagamento mais usada neste recorte.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 print:hidden">
@@ -1894,12 +2027,12 @@ export default function RelatoriosPage() {
                         type="button"
                         onClick={() => {
                           exportTableExcel(
-                            `vendas-por-uf-${period.preset}`,
-                            'Vendas_por_UF',
+                            `vendas-${ufTabView}-${period.preset}`,
+                            `Vendas_${ufTabView}`,
                             ufExportRows,
-                            { ...scopeBase, aba: 'UF', tabela: 'Detalhamento por Estado', totalRegistros: ufExportRows.length },
+                            { ...scopeBase, aba: `UF — ${curMeta.title}`, tabela: `Detalhamento por ${curMeta.unit}`, totalRegistros: ufExportRows.length },
                           );
-                          showSuccess('Relatório por UF exportado em Excel.');
+                          showSuccess(`Relatório (${curMeta.title}) exportado em Excel.`);
                         }}
                         className={sllBtnGhost + ' !px-2.5 !py-1 !text-[11px]'}
                       >
@@ -1910,8 +2043,8 @@ export default function RelatoriosPage() {
                         onClick={() =>
                           printElementPdf(
                             'card-uf-detalhamento',
-                            'Detalhamento por Estado (UF)',
-                            formatScopeLine({ ...scopeBase, aba: 'UF', tabela: 'Vendas e Frete por UF', totalRegistros: ufExportRows.length }),
+                            `Detalhamento Geográfico — ${curMeta.title}`,
+                            formatScopeLine({ ...scopeBase, aba: `UF — ${curMeta.title}`, tabela: `Vendas e Frete por ${curMeta.unit}`, totalRegistros: ufExportRows.length }),
                           )
                         }
                         className={sllBtnGhost + ' !px-2.5 !py-1 !text-[11px]'}
@@ -1925,7 +2058,7 @@ export default function RelatoriosPage() {
                     <table className="w-full min-w-[860px] text-xs">
                       <thead>
                         <tr className="border-b border-[color:var(--sll-b-card-bd)] text-left text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">
-                          <th className="py-2 pr-3">Estado (UF)</th>
+                          <th className="py-2 pr-3">{curMeta.unit}</th>
                           <th className="py-2 text-right">Pedidos</th>
                           <th className="py-2 text-right">% Rec.</th>
                           <th className="py-2 text-right">Receita Total</th>
@@ -1937,38 +2070,35 @@ export default function RelatoriosPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[color:var(--sll-b-card-bd)]/60">
-                        {data.by_state.length === 0 ? (
+                        {tableRows.length === 0 ? (
                           <tr>
                             <td colSpan={9} className="py-6 text-center text-[color:var(--sll-text-muted)]">
-                              Nenhum pedido encontrado no período selecionado.
+                              Nenhum registro encontrado para este filtro.
                             </td>
                           </tr>
                         ) : (
-                          data.by_state.map((st) => {
-                            const pay = statePayments[st.label];
-                            const share = totalUfRev > 0 ? (Number(st.revenue || 0) / totalUfRev) * 100 : 0;
+                          tableRows.map((row) => {
+                            const share = totalAllRev > 0 ? (row.revenue / totalAllRev) * 100 : 0;
                             return (
-                              <tr key={st.label} className="hover:bg-[color:var(--sll-b-brand-soft)]/25">
+                              <tr key={row.key} className="hover:bg-[color:var(--sll-b-brand-soft)]/25">
                                 <td className="py-2.5 pr-3">
-                                  <span className="font-bold text-[color:var(--sll-text)]">
-                                    {st.label === 'NI' ? 'Não informado' : `${st.label} — ${ufNames[st.label] || st.label}`}
-                                  </span>
+                                  <span className="font-bold text-[color:var(--sll-text)]">{row.displayName}</span>
                                 </td>
-                                <td className="py-2.5 text-right tabular-nums">{st.orders}</td>
+                                <td className="py-2.5 text-right tabular-nums">{row.orders}</td>
                                 <td className="py-2.5 text-right tabular-nums text-[color:var(--sll-text-muted)]">{pct(share)}</td>
-                                <td className="py-2.5 text-right font-bold tabular-nums">{brl(st.revenue)}</td>
-                                <td className="py-2.5 text-right tabular-nums">{brl(st.avg_ticket)}</td>
-                                <td className="py-2.5 text-right tabular-nums">{brl(st.shipping_total)}</td>
+                                <td className="py-2.5 text-right font-bold tabular-nums">{brl(row.revenue)}</td>
+                                <td className="py-2.5 text-right tabular-nums">{brl(row.avg_ticket)}</td>
+                                <td className="py-2.5 text-right tabular-nums">{brl(row.shipping_total)}</td>
                                 <td className="py-2.5 text-right tabular-nums">
-                                  {st.avg_shipping != null ? brl(st.avg_shipping) : '—'}
+                                  {row.avg_shipping != null ? brl(row.avg_shipping) : '—'}
                                 </td>
-                                <td className="py-2.5 text-right font-semibold tabular-nums">{pct(st.shipping_pct)}</td>
+                                <td className="py-2.5 text-right font-semibold tabular-nums">{pct(row.shipping_pct)}</td>
                                 <td className="py-2.5 pl-4">
-                                  {pay ? (
+                                  {row.payment ? (
                                     <div>
-                                      <span className="font-semibold text-[color:var(--sll-text)]">{pay.top_method}</span>
-                                      {pay.breakdown !== pay.top_method && (
-                                        <p className="text-[10px] text-[color:var(--sll-text-muted)]">{pay.breakdown}</p>
+                                      <span className="font-semibold text-[color:var(--sll-text)]">{row.payment.top_method}</span>
+                                      {row.payment.breakdown !== row.payment.top_method && (
+                                        <p className="text-[10px] text-[color:var(--sll-text-muted)]">{row.payment.breakdown}</p>
                                       )}
                                     </div>
                                   ) : (
@@ -2131,6 +2261,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 

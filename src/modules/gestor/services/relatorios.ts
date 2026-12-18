@@ -288,6 +288,13 @@ export interface StatePaymentSummary {
   breakdown: string;
 }
 
+export interface GeoPaymentsBundle {
+  geral: StatePaymentSummary | null;
+  by_region: Record<string, StatePaymentSummary>;
+  by_state: Record<string, StatePaymentSummary>;
+  by_city: Record<string, StatePaymentSummary>;
+}
+
 const METHOD_LABELS: Record<string, string> = {
   pix: 'Pix',
   credit_card: 'Cartão Crédito',
@@ -301,16 +308,53 @@ const METHOD_LABELS: Record<string, string> = {
   cash: 'Dinheiro',
 };
 
+const UF_TO_REGION: Record<string, string> = {
+  AC: 'Norte', AP: 'Norte', AM: 'Norte', PA: 'Norte', RO: 'Norte', RR: 'Norte', TO: 'Norte',
+  AL: 'Nordeste', BA: 'Nordeste', CE: 'Nordeste', MA: 'Nordeste', PB: 'Nordeste',
+  PE: 'Nordeste', PI: 'Nordeste', RN: 'Nordeste', SE: 'Nordeste',
+  DF: 'Centro-Oeste', GO: 'Centro-Oeste', MT: 'Centro-Oeste', MS: 'Centro-Oeste',
+  ES: 'Sudeste', MG: 'Sudeste', RJ: 'Sudeste', SP: 'Sudeste',
+  PR: 'Sul', RS: 'Sul', SC: 'Sul',
+};
+
 function normPayLabel(raw: unknown): string {
   const key = String(raw ?? '').trim().toLowerCase();
   if (!key) return '';
   return METHOD_LABELS[key] ?? key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
 }
 
-export async function getStatePaymentsMap(
+export function normalizeCityKey(raw: unknown): string {
+  return String(raw ?? '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s*[-/]\s*[a-z]{2}$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function summarizeCounts(map?: Map<string, number>): StatePaymentSummary | null {
+  if (!map || map.size === 0) return null;
+  const sorted = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  const total = sorted.reduce((acc, [, c]) => acc + c, 0);
+  if (total === 0) return null;
+  const topPct = Math.round((sorted[0][1] / total) * 100);
+  return {
+    top_method: `${sorted[0][0]} (${topPct}%)`,
+    breakdown: sorted
+      .slice(0, 3)
+      .map(([lbl, c]) => `${lbl} ${Math.round((c / total) * 100)}%`)
+      .join(' · '),
+  };
+}
+
+export async function getGeoPaymentsBundle(
   storeId: string,
   f: ReportsFilters,
-): Promise<Record<string, StatePaymentSummary>> {
+): Promise<GeoPaymentsBundle> {
+  const empty: GeoPaymentsBundle = { geral: null, by_region: {}, by_state: {}, by_city: {} };
+
   let q = sb
     .from('orders')
     .select('id, shipping_address, channel, canceled_at, status, created_at, seller_id')
@@ -322,7 +366,7 @@ export async function getStatePaymentsMap(
   if (f.seller) q = q.eq('seller_id', f.seller);
 
   const { data: ordersData, error: oErr } = await q;
-  if (oErr || !ordersData) return {};
+  if (oErr || !ordersData) return empty;
 
   const validOrders = (ordersData as any[]).filter((o) => {
     if (o.canceled_at) return false;
@@ -333,21 +377,32 @@ export async function getStatePaymentsMap(
     return true;
   });
 
-  if (validOrders.length === 0) return {};
+  if (validOrders.length === 0) return empty;
 
-  const orderUf = new Map<string, string>();
+  const orderGeo = new Map<string, { uf: string; region: string; cityKey: string }>();
   for (const o of validOrders) {
     const rawUf = String(o.shipping_address?.state || o.shipping_address?.uf || '')
       .trim()
       .toUpperCase();
     const uf = /^[A-Z]{2}$/.test(rawUf) ? rawUf : 'NI';
-    orderUf.set(String(o.id), uf);
+    const region = UF_TO_REGION[uf] || 'Não informado';
+    const rawCity = o.shipping_address?.city || o.shipping_address?.cidade || '';
+    const cityKey = normalizeCityKey(rawCity) || 'nao informado';
+    orderGeo.set(String(o.id), { uf, region, cityKey });
   }
 
-  const orderIds = Array.from(orderUf.keys());
-  const countsByUf = new Map<string, Map<string, number>>();
+  const orderIds = Array.from(orderGeo.keys());
+  const geralCounts = new Map<string, number>();
+  const regionCounts = new Map<string, Map<string, number>>();
+  const stateCounts = new Map<string, Map<string, number>>();
+  const cityCounts = new Map<string, Map<string, number>>();
 
-  // Busca em lotes de 500 para evitar URL longa no PostgREST
+  const inc = (root: Map<string, Map<string, number>>, key: string, label: string) => {
+    const m = root.get(key) ?? new Map<string, number>();
+    m.set(label, (m.get(label) ?? 0) + 1);
+    root.set(key, m);
+  };
+
   for (let i = 0; i < orderIds.length; i += 500) {
     const slice = orderIds.slice(i, i + 500);
     const { data: charges } = await sb
@@ -359,30 +414,54 @@ export async function getStatePaymentsMap(
     for (const ch of charges ?? []) {
       const cst = String(ch.status || '').toLowerCase();
       if (cst === 'canceled' || cst === 'cancelled' || cst === 'failed') continue;
-      const uf = orderUf.get(String(ch.order_id));
+      const geo = orderGeo.get(String(ch.order_id));
       const label = normPayLabel(ch.method);
-      if (!uf || !label) continue;
-      if (f.payment && label.toLowerCase() !== f.payment.toLowerCase() && String(ch.method || '').toLowerCase() !== f.payment.toLowerCase()) continue;
-      const m = countsByUf.get(uf) ?? new Map<string, number>();
-      m.set(label, (m.get(label) ?? 0) + 1);
-      countsByUf.set(uf, m);
+      if (!geo || !label) continue;
+      if (
+        f.payment &&
+        label.toLowerCase() !== f.payment.toLowerCase() &&
+        String(ch.method || '').toLowerCase() !== f.payment.toLowerCase()
+      ) {
+        continue;
+      }
+      geralCounts.set(label, (geralCounts.get(label) ?? 0) + 1);
+      inc(regionCounts, geo.region, label);
+      inc(stateCounts, geo.uf, label);
+      inc(cityCounts, geo.cityKey, label);
     }
   }
 
-  const out: Record<string, StatePaymentSummary> = {};
-  for (const [uf, map] of countsByUf.entries()) {
-    const sorted = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-    const total = sorted.reduce((acc, [, c]) => acc + c, 0);
-    if (total === 0) continue;
-    const topPct = Math.round((sorted[0][1] / total) * 100);
-    out[uf] = {
-      top_method: `${sorted[0][0]} (${topPct}%)`,
-      breakdown: sorted
-        .slice(0, 3)
-        .map(([lbl, c]) => `${lbl} ${Math.round((c / total) * 100)}%`)
-        .join(' · '),
-    };
+  const by_region: Record<string, StatePaymentSummary> = {};
+  for (const [k, m] of regionCounts.entries()) {
+    const s = summarizeCounts(m);
+    if (s) by_region[k] = s;
   }
-  return out;
+
+  const by_state: Record<string, StatePaymentSummary> = {};
+  for (const [k, m] of stateCounts.entries()) {
+    const s = summarizeCounts(m);
+    if (s) by_state[k] = s;
+  }
+
+  const by_city: Record<string, StatePaymentSummary> = {};
+  for (const [k, m] of cityCounts.entries()) {
+    const s = summarizeCounts(m);
+    if (s) by_city[k] = s;
+  }
+
+  return {
+    geral: summarizeCounts(geralCounts),
+    by_region,
+    by_state,
+    by_city,
+  };
+}
+
+export async function getStatePaymentsMap(
+  storeId: string,
+  f: ReportsFilters,
+): Promise<Record<string, StatePaymentSummary>> {
+  const bundle = await getGeoPaymentsBundle(storeId, f);
+  return bundle.by_state;
 }
 
