@@ -428,11 +428,17 @@ export default function NotasFiscaisConfigPage() {
           className={cn(
             'flex items-start gap-3 rounded-2xl border p-3.5',
             environment === 'producao'
-              ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/60'
+              ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-800/50 dark:bg-emerald-950/20'
               : 'border-slate-200 bg-[color:var(--sll-b-bg-0)] dark:border-slate-700',
           )}
         >
-          <Sparkles size={20} className="mt-0.5 shrink-0 text-[color:var(--sll-b-brand)]" />
+          <Sparkles
+            size={20}
+            className={cn(
+              'mt-0.5 shrink-0',
+              environment === 'producao' ? 'text-emerald-600' : 'text-[color:var(--sll-b-brand)]',
+            )}
+          />
           <div className="min-w-0 flex-1">
             <span className="text-xs font-extrabold text-slate-800 dark:text-white">Ambiente SEFAZ</span>
             <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-600 dark:text-slate-300">
