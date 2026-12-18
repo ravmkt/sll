@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowRight, CheckCircle2, FileUp, Loader2, Package, Receipt, RefreshCcw,
+  AlertTriangle, ArrowRight, CheckCircle2, FileUp, Loader2, Package, Receipt,
   ShoppingCart, Table2, Truck, Users, X } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
@@ -12,6 +12,7 @@ import {
 import { importFornecedores, readSupplierCsv } from '../services/migracaoFornecedores';
 import { CAMPOS_PEDIDOS, buildPedidosGroups, detectarMapeamentoPedidos, importPedidos } from '../services/migracaoPedidos';
 import { importNFs, readNFsCsv } from '../services/migracaoNFs';
+import { xmlParaLinhaNF } from '../services/migracaoBackupCompleto';
 import type { LinhaMigracao, ModoConflitoSku, PlataformaMigracao, ResumoImportacao } from '../services/migracaoImport';
 import type { ParsedSupplier, SupplierImportResult } from '../services/migracaoFornecedores';
 import type { ParsedPedidoGroup, PedidoImportResult } from '../services/migracaoPedidos';
@@ -48,7 +49,7 @@ const HELP_UPLOAD: Record<Tab, string> = {
   clientes: 'Bling: Cadastros → Clientes → Exportar · Tiny: Clientes → Exportar (CSV)',
   fornecedores: 'Bling: Cadastros → Fornecedores → Exportar · Tiny: Fornecedores → Exportar (CSV)',
   pedidos: 'Bling: Vendas → Pedidos de venda → Exportar (CSV) · Tiny: Vendas → Exportar (CSV)',
-  nfs: 'Bling: Notas Fiscais → Exportar (CSV) · Tiny: NFs → Exportar (CSV)',
+  nfs: 'Bling: Notas Fiscais → Exportar (CSV) · Tiny: NFs → Exportar (CSV) · Ou selecione um ou mais arquivos XML de NF-e',
 };
 
 const CAMPOS_PRODUTOS: { key: string; label: string }[] = [
@@ -85,12 +86,6 @@ const NOME_PLATAFORMA: Record<PlataformaMigracao, string> = {
   generica: 'Formato genérico',
 };
 
-const PROXIMAS_FASES = [
-  { titulo: 'Contas a Pagar/Receber', desc: 'Financeiro em aberto e realizado do sistema de origem.' },
-  { titulo: 'Configurações da Empresa', desc: 'CNPJ, IE, certificado e dados fiscais em formulário guiado.' },
-  { titulo: 'Estoque Inicial', desc: 'Saldos por SKU derivados da importação de produtos.' },
-  { titulo: 'Migração via API', desc: 'Importação direta pelas APIs oficiais do Bling/Tiny (sem CSV).' },
-];
 
 export default function MigracaoPage() {
   const { storeId } = useLoja();
@@ -139,12 +134,44 @@ export default function MigracaoPage() {
     resetFlow();
   };
 
-  const handleFile = async (file?: File) => {
+  const handleFile = async (files: File[]) => {
     if (fileRef.current) fileRef.current.value = '';
-    if (!file) return;
+    if (!files || files.length === 0) return;
     try {
-      const text = await file.text();
       resetFlow();
+      const xmlFiles = files.filter((f) => f.name.toLowerCase().endsWith('.xml'));
+      if (tipo === 'nfs' && xmlFiles.length > 0) {
+        const csvFiles = files.filter((f) => !f.name.toLowerCase().endsWith('.xml'));
+        const rowsOut: ParsedNF[] = [];
+        let plat: PlataformaMigracao = 'generica';
+        const xmlLines: string[] = [];
+        for (const xf of xmlFiles) {
+          const line = xmlParaLinhaNF(await xf.text());
+          if (line) xmlLines.push(line);
+        }
+        if (xmlLines.length > 0) {
+          const xmlCsv = 'numero,serie,situacao,data emissao,destinatario,cpf cnpj,email,valor total,chave de acesso,protocolo\n' + xmlLines.join('\n');
+          rowsOut.push(...readNFsCsv(xmlCsv, 'generica'));
+        }
+        for (const cf of csvFiles) {
+          const txt = await cf.text();
+          const det = detectarMapeamento(parseCsv(txt).colunas, 'produtos');
+          plat = det.plataforma;
+          rowsOut.push(...readNFsCsv(txt, det.plataforma));
+        }
+        if (rowsOut.length === 0) {
+          showError('Nenhum XML ou CSV de NF-e legível foi encontrado.');
+          return;
+        }
+        setFileName(files.length === 1 ? files[0].name : `${files.length} arquivo(s) selecionado(s)`);
+        setPlataforma(plat);
+        setNFRows(rowsOut);
+        setProgress({ done: 0, total: rowsOut.length });
+        return;
+      }
+
+      const file = files[0];
+      const text = await file.text();
       setFileName(file.name);
       if (tipo === 'fornecedores') {
         const rows = readSupplierCsv(text);
@@ -366,15 +393,16 @@ export default function MigracaoPage() {
         >
           <FileUp size={32} className="mb-3 text-[color:var(--sll-b-brand)]" />
           <p className="text-sm font-extrabold text-slate-800 dark:text-white">
-            {fileName || 'Clique para escolher o arquivo CSV exportado do Bling ou Tiny'}
+            {fileName || 'Clique para escolher o arquivo CSV'}
           </p>
           <p className="mt-1 text-xs text-slate-500">{HELP_UPLOAD[tipo]}</p>
           <input
             ref={fileRef}
             type="file"
-            accept=".csv,.txt,text/csv"
+            multiple={tipo === 'nfs'}
+            accept={tipo === 'nfs' ? '.csv,.txt,.xml,text/csv,text/xml,application/xml' : '.csv,.txt,text/csv'}
             className="hidden"
-            onChange={(e) => void handleFile(e.target.files?.[0])}
+            onChange={(e) => void handleFile(Array.from(e.target.files ?? []))}
           />
         </div>
       </section>
@@ -531,24 +559,6 @@ export default function MigracaoPage() {
         </section>
       )}
 
-      {/* Proximas fases */}
-      <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
-        <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-800 dark:text-white">
-          <RefreshCcw size={17} className="text-[color:var(--sll-b-brand)]" />
-          Próximas fases do Centro de Migração
-        </h2>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {PROXIMAS_FASES.map((f) => (
-            <div key={f.titulo} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
-              <p className="text-sm font-extrabold text-slate-800 dark:text-white">{f.titulo}</p>
-              <p className="mt-1 text-xs text-slate-500">{f.desc}</p>
-              <span className="mt-2 inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                Em breve
-              </span>
-            </div>
-          ))}
-        </div>
-      </section>
 
       {/* MODAL CENTRALIZADO DE PROGRESSO E RESULTADO DA IMPORTAÇÃO */}
       {modalOpen && (
