@@ -712,7 +712,7 @@ export default function MigracaoPage() {
               </button>
             </div>
 
-            <div className="max-h-[70vh] space-y-3 overflow-y-auto p-6">
+            <div className="sll-scroll max-h-[70vh] space-y-3 overflow-y-auto p-6">
               {TUTORIAIS_ERP[tutorialErp].passos.map((passo) => (
                 <div
                   key={passo.titulo}
@@ -847,7 +847,7 @@ export default function MigracaoPage() {
                   </div>
 
                   {bgTask.resumo.erros.length > 0 && (
-                    <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50/80 p-3 dark:border-amber-900/50 dark:bg-amber-950/30">
+                    <div className="sll-scroll max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50/80 p-3 dark:border-amber-900/50 dark:bg-amber-950/30">
                       <p className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
                         <AlertTriangle size={14} />
                         Observações ({bgTask.resumo.erros.length})
