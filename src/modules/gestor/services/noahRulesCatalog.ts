@@ -14,6 +14,12 @@ export interface NoahRuleContext {
   sellerSummary: { name: string; orders: number; revenue: number }[];
   rfvSummary: { segment: string; count: number; monetary: number; pctCli: number; pctRev: number; ltv: number }[];
   hasPlaceholderStock: boolean;
+  budgetOverruns3m?: {
+    categoria: string;
+    months: string[];
+    totalOver: number;
+    bills: { id: string; pessoa_nome: string; data_vencimento: string; valor_previsto: number; valor_pago: number; diff: number }[];
+  }[];
   goTab: (tab: NoahTab) => void;
   goProdSub: (sub: 'abc' | 'encalhados' | 'ruptura' | 'negativos' | 'estoque_neg') => void;
   goCompras: () => void;
@@ -30,6 +36,9 @@ export interface NoahRuleHit {
   impactMonthly: number;
   confidence: number;
   valueSnapshot?: number;
+  suspectData?: boolean;
+  suspectReason?: string;
+  suppressImpact?: boolean;
   kindOverride?: NoahTipKind;
   onAction?: () => void;
 }
@@ -1127,6 +1136,37 @@ export const NOAH_RULES_CATALOG: NoahRuleDefinition[] = [
         confidence: 1,
         valueSnapshot: k.legacy_in_range,
         onAction: () => ctx.goTab('geral'),
+      };
+    },
+  },
+  {
+    key: 'fin_orcamento_estouro_3m',
+    ruleNumber: 34,
+    domain: 'Financeiro',
+    tab: 'financeiro',
+    kind: 'problema',
+    enabled: true,
+    minSample: 3,
+    minSampleUnit: 'titulos',
+    thresholds: {},
+    formula: 'realizado_categoria > orcamento_mensal em 3 meses consecutivos',
+    ctaLabel: 'Abrir Custos e Orçamento',
+    evaluate: (ctx, rule) => {
+      const list = ctx.budgetOverruns3m ?? [];
+      if (list.length === 0) return null;
+      const worst = [...list].sort((a, b) => b.totalOver - a.totalOver)[0];
+      if (!worst || worst.months.length < 3) return null;
+      return {
+        id: `r34-${worst.categoria.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        title: `Categoria "${worst.categoria}" estourou 3 meses seguidos (+${brl(worst.totalOver)})`,
+        summary: `Meses acima do orçamento: ${worst.months.join(', ')} (${worst.bills.length} conta(s) a pagar no período).`,
+        metrics: [`+${brl(worst.totalOver)} acum.`, `${worst.bills.length} conta(s)`],
+        baseLabel: 'Previsto × Realizado (3m)',
+        n: Math.max(rule.minSample, worst.bills.length),
+        impactMonthly: worst.totalOver / 3,
+        confidence: 0.94,
+        valueSnapshot: worst.totalOver,
+        onAction: () => ctx.goTab('financeiro'),
       };
     },
   },

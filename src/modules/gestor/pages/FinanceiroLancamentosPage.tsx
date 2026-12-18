@@ -23,6 +23,7 @@ import type { PeriodValue } from '@/components/sll/SllPeriodFilter';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { ConfirmDangerModal } from '@/components/common/AppModal';
 import { showError, showSuccess } from '@/utils/toast';
+import { deleteFinCategory, listFinCategories, upsertFinCategory, type FinCategoryRecord, type FinCostType } from '../services/budgetVariance';
 
 const sb: any = supabase;
 
@@ -97,7 +98,12 @@ interface Lan {
   data_vencimento: string | null;
   data_liquidacao: string | null;
   valor_documento: number | null;
+  valor_previsto?: number | null;
   valor_pago: number | null;
+  diferenca_valor?: number | null;
+  recorrencia_tipo?: string | null;
+  recorrencia_parcela?: number | null;
+  recorrencia_total?: number | null;
   situacao: string | null;
   numero_documento: string | null;
   categoria: string | null;
@@ -118,6 +124,8 @@ interface FormState {
   situacao: string;
   conta_financeira: string;
   historico: string;
+  recorrencia_tipo: string;
+  recorrencia_qtd: string;
   anexo: AnexoMeta | null;
 }
 
@@ -133,6 +141,8 @@ const formVazio = (catPadrao = 'Operacional'): FormState => ({
   situacao: 'pendente',
   conta_financeira: 'Pix',
   historico: '',
+  recorrencia_tipo: 'unica',
+  recorrencia_qtd: '1',
   anexo: null,
 });
 
@@ -220,6 +230,10 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const [detalhe, setDetalhe] = useState<Lan | null>(null);
   const [alterarStatusItem, setAlterarStatusItem] = useState<Lan | null>(null);
   const [novoStatusEscolha, setNovoStatusEscolha] = useState<string>('pago');
+  const [valorPagoBaixa, setValorPagoBaixa] = useState<string>('0,00');
+  const [dbCategories, setDbCategories] = useState<FinCategoryRecord[]>([]);
+  const [novaCatTipo, setNovaCatTipo] = useState<FinCostType>('fixo');
+  const [novaCatOrcamento, setNovaCatOrcamento] = useState<string>('0,00');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [printModalOpen, setPrintModalOpen] = useState(false);
 
@@ -291,7 +305,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       const { data, error } = await sb
         .from('gestor_fin_lancamentos')
         .select(
-          'id, external_id, pessoa_nome, pessoa_doc, data_emissao, data_vencimento, data_liquidacao, valor_documento, valor_pago, situacao, numero_documento, categoria, conta_financeira, historico'
+          'id, external_id, pessoa_nome, pessoa_doc, data_emissao, data_vencimento, data_liquidacao, valor_documento, valor_previsto, valor_pago, diferenca_valor, situacao, numero_documento, categoria, conta_financeira, historico, recorrencia_tipo, recorrencia_parcela, recorrencia_total'
         )
         .eq('store_id', storeId)
         .eq('tipo', tipo)
@@ -313,6 +327,11 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
           }));
         });
 
+        const catRows = await listFinCategories(storeId, tipo);
+        setDbCategories(catRows);
+        if (catRows.length > 0) {
+          setCategorias((prev) => Array.from(new Set([...prev, ...catRows.map((c) => c.nome)])));
+        }
         const catsBanco = listaBanco
           .map((x) => (x.categoria || '').trim())
           .filter(Boolean);
@@ -466,6 +485,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       situacao: item.situacao || 'pendente',
       conta_financeira: item.conta_financeira || 'Pix',
       historico: item.historico || '',
+      recorrencia_tipo: item.recorrencia_tipo || 'unica',
+      recorrencia_qtd: String(item.recorrencia_total || 1),
       anexo: item.anexo ?? null,
     });
     setFormOpen(true);
@@ -516,6 +537,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       numero_documento: form.numero_documento.trim() || null,
       categoria: catLimpa,
       valor_documento: valorNum,
+      valor_previsto: valorNum,
       valor_pago: isPago ? valorNum : null,
       data_vencimento: form.data_vencimento || hojeIso(),
       data_liquidacao: isPago ? form.data_liquidacao || hojeIso() : null,
@@ -538,18 +560,42 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         );
         showSuccess('Lançamento atualizado.');
       } else {
-        payload.external_id = `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        payload.data_emissao = hojeIso();
-        const { data: inserido, error } = await sb
+        const qtdParcelas =
+          form.recorrencia_tipo !== 'unica'
+            ? Math.min(36, Math.max(1, parseInt(form.recorrencia_qtd || '1', 10) || 1))
+            : 1;
+        const grupoId = qtdParcelas > 1 ? crypto.randomUUID() : null;
+        const baseDate = new Date((form.data_vencimento || hojeIso()) + 'T12:00:00');
+        const rowsToInsert = Array.from({ length: qtdParcelas }, (_, idx) => {
+          const d = new Date(baseDate);
+          if (idx > 0) {
+            if (form.recorrencia_tipo === 'mensal') d.setMonth(d.getMonth() + idx);
+            else if (form.recorrencia_tipo === 'quinzenal') d.setDate(d.getDate() + idx * 15);
+            else if (form.recorrencia_tipo === 'anual') d.setFullYear(d.getFullYear() + idx);
+          }
+          const vencIso = d.toISOString().slice(0, 10);
+          return {
+            ...payload,
+            external_id: `manual-${Date.now()}-${idx + 1}-${Math.random().toString(36).slice(2, 6)}`,
+            data_emissao: hojeIso(),
+            data_vencimento: vencIso,
+            valor_previsto: valorNum,
+            diferenca_valor: isPago ? 0 : null,
+            recorrencia_tipo: form.recorrencia_tipo,
+            recorrencia_parcela: qtdParcelas > 1 ? idx + 1 : null,
+            recorrencia_total: qtdParcelas > 1 ? qtdParcelas : null,
+            recorrencia_grupo_id: grupoId,
+          };
+        });
+        const { data: inseridos, error } = await sb
           .from('gestor_fin_lancamentos')
-          .insert(payload)
-          .select('*')
-          .single();
+          .insert(rowsToInsert)
+          .select('*');
         if (error) throw error;
-        if (inserido && form.anexo) {
-          setLans((prev) => [{ ...(inserido as Lan), anexo: form.anexo }, ...prev]);
+        if (inseridos && inseridos[0] && form.anexo) {
+          setLans((prev) => [{ ...(inseridos[0] as Lan), anexo: form.anexo }, ...prev]);
         }
-        showSuccess('Nova conta lançada.');
+        showSuccess(qtdParcelas > 1 ? `${qtdParcelas} parcelas recorrentes lançadas.` : 'Nova conta lançada.');
       }
       setFormOpen(false);
       await carregar();
@@ -565,13 +611,17 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     if (!storeId || !alterarStatusItem) return;
     setSaving(true);
     const isPago = novoStatusEscolha === 'pago';
-    const val = Number(alterarStatusItem.valor_documento) || 0;
+    const valPrevisto = Number(alterarStatusItem.valor_previsto ?? alterarStatusItem.valor_documento) || 0;
+    const valPago = parseMoneyBr(valorPagoBaixa) > 0 ? parseMoneyBr(valorPagoBaixa) : valPrevisto;
+    const dif = isPago ? Number((valPago - valPrevisto).toFixed(2)) : null;
     try {
       const { error } = await sb
         .from('gestor_fin_lancamentos')
         .update({
           situacao: novoStatusEscolha,
-          valor_pago: isPago ? val : null,
+          valor_previsto: valPrevisto,
+          valor_pago: isPago ? valPago : null,
+          diferenca_valor: dif,
           data_liquidacao: isPago ? hojeIso() : null,
         })
         .eq('id', alterarStatusItem.id)
@@ -616,6 +666,9 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     }
 
     salvarCategoriasStorage([...categorias, limpa]);
+    if (storeId) {
+      void upsertFinCategory(storeId, { tipo, nome: limpa, cost_type: novaCatTipo, monthly_budget: parseMoneyBr(novaCatOrcamento) }).then(() => listFinCategories(storeId, tipo).then(setDbCategories)).catch(() => undefined);
+    }
     setForm((prev) => ({ ...prev, categoria: limpa }));
     setNovaCategoriaNome('');
     showSuccess(`Categoria "${limpa}" criada.`);
@@ -1218,7 +1271,21 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums">
-                      {brl(item.valor_documento)}
+                      <div>{brl(item.valor_previsto ?? item.valor_documento)}</div>
+                      {item.valor_pago != null && item.valor_pago > 0 && Math.abs((item.valor_pago) - Number(item.valor_previsto ?? item.valor_documento ?? 0)) > 0.009 && (
+                        <div className="mt-0.5 text-[10px] font-semibold">
+                          <span className="text-[color:var(--sll-text-muted)]">Pago: {brl(item.valor_pago)} </span>
+                          <span className={item.valor_pago - Number(item.valor_previsto ?? item.valor_documento ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600'}>
+                            ({item.valor_pago - Number(item.valor_previsto ?? item.valor_documento ?? 0) > 0 ? '+' : ''}
+                            {brl(item.valor_pago - Number(item.valor_previsto ?? item.valor_documento ?? 0))})
+                          </span>
+                        </div>
+                      )}
+                      {item.recorrencia_total && item.recorrencia_total > 1 && (
+                        <div className="mt-0.5 text-[10px] text-[color:var(--sll-text-muted)]">
+                          Parcela {item.recorrencia_parcela}/{item.recorrencia_total}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
@@ -1251,6 +1318,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                           title="Alterar status"
                           onClick={() => {
                             setAlterarStatusItem(item);
+                            const baseV = Number(item.valor_pago ?? item.valor_previsto ?? item.valor_documento ?? 0);
+                            setValorPagoBaixa(baseV.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
                             setNovoStatusEscolha(
                               chaveSt === 'pago'
                                 ? 'pendente'
@@ -1430,6 +1499,36 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             )}
           </div>
 
+          {!form.id && (
+            <>
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Recorrência</label>
+                <select
+                  value={form.recorrencia_tipo}
+                  onChange={(e) => setForm((f) => ({ ...f, recorrencia_tipo: e.target.value }))}
+                  className={sllFieldCls}
+                >
+                  <option value="unica">Única</option>
+                  <option value="mensal">Mensal</option>
+                  <option value="quinzenal">Quinzenal</option>
+                  <option value="anual">Anual</option>
+                </select>
+              </div>
+              {form.recorrencia_tipo !== 'unica' && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold">Repetir (vezes)</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={36}
+                    value={form.recorrencia_qtd}
+                    onChange={(e) => setForm((f) => ({ ...f, recorrencia_qtd: e.target.value }))}
+                    className={sllFieldCls + ' tabular-nums'}
+                  />
+                </div>
+              )}
+            </>
+          )}
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-semibold">Histórico / Observações</label>
             <input
@@ -1480,6 +1579,28 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                 <option value="cancelada">Cancelado</option>
               </select>
             </div>
+            {novoStatusEscolha === 'pago' && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold">Valor pago (R$) — pode diferir do previsto</label>
+                <input
+                  type="text"
+                  value={valorPagoBaixa}
+                  onChange={(e) => setValorPagoBaixa(e.target.value)}
+                  className={sllFieldCls + ' tabular-nums'}
+                />
+                {(() => {
+                  const prev = Number(alterarStatusItem.valor_previsto ?? alterarStatusItem.valor_documento) || 0;
+                  const pago = parseMoneyBr(valorPagoBaixa);
+                  const diff = pago - prev;
+                  if (Math.abs(diff) < 0.01) return null;
+                  return (
+                    <p className={diff > 0 ? 'mt-1 text-[11px] font-bold text-rose-600' : 'mt-1 text-[11px] font-bold text-emerald-600'}>
+                      Diferença vs previsto ({brl(prev)}): {diff > 0 ? `+${brl(diff)}` : brl(diff)}
+                    </p>
+                  );
+                })()}
+              </div>
+            )}
           </form>
         )}
       </SllModal>
@@ -1504,21 +1625,42 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         }
       >
         <div className="space-y-4">
-          <form onSubmit={criarCategoria} className="flex items-end gap-2">
-            <div className="flex-1">
+          <form onSubmit={criarCategoria} className="grid gap-2 sm:grid-cols-12 sm:items-end">
+            <div className="sm:col-span-5">
               <label className="mb-1 block text-xs font-semibold">Nova categoria</label>
               <input
                 type="text"
                 required
                 value={novaCategoriaNome}
                 onChange={(e) => setNovaCategoriaNome(e.target.value)}
-                placeholder="Ex.: Embalagens, Energia, Contador..."
+                placeholder="Ex.: Embalagens, Energia..."
                 className={sllFieldCls}
               />
             </div>
-            <button type="submit" className={sllBtnPrimary}>
-              Adicionar
-            </button>
+            <div className="sm:col-span-3">
+              <label className="mb-1 block text-xs font-semibold">Tipo</label>
+              <select value={novaCatTipo} onChange={(e) => setNovaCatTipo(e.target.value as FinCostType)} className={sllFieldCls}>
+                <option value="fixo">Fixo</option>
+                <option value="variavel">Variável</option>
+                <option value="imposto">Imposto</option>
+                <option value="outro">Outro</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold">Orçam./mês</label>
+              <input
+                type="text"
+                value={novaCatOrcamento}
+                onChange={(e) => setNovaCatOrcamento(e.target.value)}
+                placeholder="0,00"
+                className={sllFieldCls + ' tabular-nums'}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <button type="submit" className={sllBtnPrimary + ' w-full justify-center'}>
+                Adicionar
+              </button>
+            </div>
           </form>
 
           <div>

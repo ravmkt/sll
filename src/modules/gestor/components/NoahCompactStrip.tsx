@@ -82,6 +82,11 @@ export function NoahCompactStrip({
                   <span className={cn('rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none', st.badge)}>
                     {st.label}
                   </span>
+                  {tip.suspectData && (
+                    <span className="rounded bg-rose-100 px-1 text-[9px] font-bold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                      Suspeito
+                    </span>
+                  )}
                   {tip.includeLegacy && (
                     <span className="rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
                       Migr.
@@ -92,7 +97,7 @@ export function NoahCompactStrip({
                   {tip.title}
                 </p>
                 <p className="truncate text-[10px] text-[color:var(--sll-text-muted)]">
-                  {tip.impactMonthly > 0
+                  {!tip.suppressImpact && tip.impactMonthly > 0
                     ? `Impacto ~R$ ${Math.round(tip.impactMonthly).toLocaleString('pt-BR')}/mês`
                     : tip.summary}
                 </p>

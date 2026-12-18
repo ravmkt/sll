@@ -302,6 +302,32 @@ function enrichTip(tip: NoahTip, ctx: NoahRuleContext): NoahTip {
       ];
       break;
 
+    case 34: {
+      const worst = (ctx.budgetOverruns3m ?? []).sort((a, b) => b.totalOver - a.totalOver)[0];
+      plainExplanation = 'Cruzamos o orçamento mensal cadastrado em Custos e Orçamento com as contas a pagar dos últimos 3 meses fechados/atuais.';
+      whyItMatters = worst
+        ? `Esta categoria passou do orçamento em 3 meses seguidos, acumulando ${brl(worst.totalOver)} acima do previsto.`
+        : 'Estouro recorrente por 3 meses indica necessidade de renegociar contratos ou recalibrar o orçamento mensal.';
+      steps = [
+        'Confira a lista de contas a pagar abaixo que causaram o estouro nos 3 meses.',
+        'Identifique se houve aumento pontual (ex.: bandeira tarifária) ou recorrente.',
+        'Atualize o valor previsto em Financeiro > Custos e Orçamento ou renegocie o fornecedor.',
+      ];
+      if (worst) {
+        affectedItems = worst.bills.slice(0, 50).map((b) => ({
+          id: b.id,
+          label: b.pessoa_nome || 'Conta a pagar',
+          meta: `Venc.: ${b.data_vencimento} · Prev.: ${brl(b.valor_previsto)} · Pago: ${brl(b.valor_pago)}`,
+          value: b.diff > 0 ? `+${brl(b.diff)}` : brl(b.diff),
+          editHref: '/dashboard/modules/gestor/contas-a-pagar',
+          editLabel: 'Ver conta',
+        }));
+      }
+      fixRoute = '/dashboard/modules/gestor/custos-e-orcamento';
+      fixLabel = 'Abrir Custos e Orçamento';
+      break;
+    }
+
     default:
       break;
   }
@@ -373,7 +399,47 @@ export function buildNoahInsightsBundle(inp: BuildNoahInput): NoahInsightsResult
       onAction: hit.onAction,
     };
 
+    // === GUARDRAIL DE VERDADE (R4) ===
+    // 1) Nunca transformar saldo acumulado (inadimplência) em impacto "/mês"
+    if (rule.ruleNumber === 25) {
+      baseTip.suppressImpact = true;
+      baseTip.impactMonthly = 0;
+      if (inp.includeLegacy) {
+        baseTip.kind = 'atencao';
+        baseTip.suspectData = true;
+        baseTip.suspectReason = 'Base migrada não conferida — confira títulos legados antes de cobrar.';
+        baseTip.title = `Qualidade de dado: conferir títulos vencidos (${brl(hit.valueSnapshot ?? 0)})`;
+      } else {
+        baseTip.suspectData = false;
+      }
+    }
+    // 2) Encalhados sobre estoque placeholder/suspeito viram dica de qualidade de dado sem "/mês"
+    if (rule.ruleNumber === 15 && inp.hasPlaceholderStock) {
+      baseTip.kind = 'atencao';
+      baseTip.suspectData = true;
+      baseTip.suspectReason = 'Saldo-placeholder detectado (valor em estoque desproporcional ao faturamento).';
+      baseTip.suppressImpact = true;
+      baseTip.impactMonthly = 0;
+      baseTip.title = `Qualidade de dado: conferir ${hit.n} SKU(s) com saldo elevado`;
+    }
+    // 3) Estoque negativo é sempre qualidade de dado (sem impacto "/mês" inventado)
+    if (rule.ruleNumber === 16) {
+      baseTip.suspectData = true;
+      baseTip.suspectReason = 'Saldo negativo exige ajuste físico antes de usar cobertura/ruptura.';
+      baseTip.suppressImpact = true;
+      baseTip.impactMonthly = 0;
+    }
+    // 4) Quando histórico migrado está ativo, nenhuma dica exibe "/mês" como certeza se vier de qualidade/estoque
+    if (inp.includeLegacy && [14, 15, 16, 17, 25].includes(rule.ruleNumber)) {
+      baseTip.suspectData = true;
+      baseTip.suspectReason = baseTip.suspectReason || 'Amostra inclui dados migrados ainda não conferidos.';
+      baseTip.suppressImpact = true;
+    }
+
     const enriched = enrichTip(baseTip, inp);
+    if (enriched.suppressImpact) {
+      enriched.whyItMatters = 'Conferir e sanear estes registros antes de tomar decisão financeira evita alarmes falsos e distorção de caixa/margem.';
+    }
     if (isTipDismissed(enriched, dismissed)) {
       allDismissed.push(enriched);
     } else {

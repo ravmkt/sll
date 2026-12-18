@@ -1,9 +1,18 @@
 import { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Clock, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronUp, Clock, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { BaseBadge } from './BaseBadge';
 
 export type NoahTipKind = 'oportunidade' | 'atencao' | 'problema' | 'conquista';
+
+export interface NoahAffectedItem {
+  id: string;
+  label: string;
+  meta?: string;
+  value?: string;
+  editHref?: string;
+  editLabel?: string;
+}
 
 export interface NoahTip {
   id: string;
@@ -14,10 +23,22 @@ export interface NoahTip {
   summary: string;
   metrics?: string[];
   formula: string;
+  plainExplanation?: string;
+  whyItMatters?: string;
+  steps?: string[];
+  affectedItems?: NoahAffectedItem[];
+  affectedCapNote?: string;
+  fixRoute?: string;
+  fixLabel?: string;
   baseLabel: string;
   n?: number;
   coveragePct?: number | null;
   includeLegacy?: boolean;
+  /** Guardrail de verdade: sinaliza base migrada/placeholder não conferida */
+  suspectData?: boolean;
+  suspectReason?: string;
+  /** Guardrail de verdade: bloqueia exibição de impacto "/mês" sobre saldos acumulados ou suspeitos */
+  suppressImpact?: boolean;
   /** Impacto estimado em R$/mês (usado na ordenação) */
   impactMonthly: number;
   /** Confiança de 0 a 1 (usado na ordenação: impacto * confiança) */
@@ -109,6 +130,11 @@ export function DicaDoNoahCard({
                 {meta.label}
               </span>
             )}
+            {tip.suspectData && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+                <AlertTriangle size={9} /> Qualidade de dado
+              </span>
+            )}
           </div>
           <p className="mt-1 text-xs font-extrabold leading-snug text-[color:var(--sll-text)]">
             {tip.title}
@@ -116,6 +142,11 @@ export function DicaDoNoahCard({
           <p className="mt-0.5 text-[11px] leading-snug text-[color:var(--sll-text-muted)]">
             {tip.summary}
           </p>
+          {tip.suspectData && tip.suspectReason && (
+            <p className="mt-1 text-[10px] font-semibold text-rose-700 dark:text-rose-300">
+              {tip.suspectReason}
+            </p>
+          )}
           {tip.metrics && tip.metrics.length > 0 && (
             <div className="mt-1.5 flex flex-wrap gap-1">
               {tip.metrics.map((m) => (
@@ -137,7 +168,9 @@ export function DicaDoNoahCard({
           n={tip.n}
           coveragePct={tip.coveragePct}
           includeLegacy={tip.includeLegacy}
-          tone={tip.includeLegacy ? 'warn' : 'neutral'}
+          suspectData={tip.suspectData}
+          suspectReason={tip.suspectReason}
+          tone={tip.includeLegacy || tip.suspectData ? 'warn' : 'neutral'}
         />
 
         <div className="flex items-center gap-2">
@@ -163,9 +196,14 @@ export function DicaDoNoahCard({
       {showWhy && (
         <div className="mt-2 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 py-1.5 text-[10px] text-[color:var(--sll-text-muted)]">
           <strong className="text-[color:var(--sll-text)]">Fórmula / regra #{tip.ruleNumber}:</strong> {tip.formula}
-          {!tip.collecting && tip.impactMonthly > 0 && (
+          {!tip.collecting && !tip.suppressImpact && tip.impactMonthly > 0 && (
             <span className="ml-2 font-semibold text-[color:var(--sll-text)]">
               · Prioridade: R$ {Math.round(tip.impactMonthly).toLocaleString('pt-BR')}/mês × {Math.round(tip.confidence * 100)}% conf.
+            </span>
+          )}
+          {tip.suppressImpact && (
+            <span className="ml-2 font-semibold text-amber-700 dark:text-amber-300">
+              · Impacto /mês suprimido até conferência da base.
             </span>
           )}
         </div>

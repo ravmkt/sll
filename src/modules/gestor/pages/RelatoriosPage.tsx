@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { showError, showSuccess } from '@/utils/toast';
 import { listCommissionMembers, type CommissionMember } from '../services/pdvComissao';
 import { getTaxSettings, listCostBudgets } from '../services/custosMetas';
+import { loadBudgetOverruns3m, type BudgetOverrun3m } from '../services/budgetVariance';
 import CommissionReportPage from './CommissionReportPage';
 import {
   EMPTY_REPORTS_360, getReports360, getGeoPaymentsBundle, normalizeCityKey, type GeoPaymentsBundle, type StatePaymentSummary, syncRfvTags, type GeoShippingRow, type Reports360Data, type RfvCustomer,
@@ -28,6 +29,8 @@ import { DicaDoNoahCard, type NoahTip, type NoahTipKind } from '../components/Di
 import { NoahCompactStrip } from '../components/NoahCompactStrip';
 import { NoahTipModal } from '../components/NoahTipModal';
 import { PresentationModal } from '../components/PresentationModal';
+import { PdfExportPreviewModal } from '../components/PdfExportPreviewModal';
+import { generateTabMirrorPdf, type PdfChartBlock, type PdfKpiItem, type PdfTableBlock } from '../services/tabMirrorPdf';
 import { DreAnnualForecastCard } from '../components/DreAnnualForecastCard';
 import { exportTableCsv, exportTableExcel, exportWorkbookWithScope, formatScopeLine, printTabReportPdf, type ExportScopeMeta } from '../services/relatoriosExport';
 import { buildNoahInsightsBundle, loadNoahRuleOverrides, saveNoahRuleOverrides, resolveNoahCatalog, type DismissEntry } from '../services/noahInsights';
@@ -220,6 +223,8 @@ export default function RelatoriosPage() {
   const [rfvHelpOpen, setRfvHelpOpen] = useState(false);
   const [noahCfgOpen, setNoahCfgOpen] = useState(false);
   const [presOpen, setPresOpen] = useState(false);
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
+  const [generatingTabPdf, setGeneratingTabPdf] = useState(false);
   const [selectedTip, setSelectedTip] = useState<NoahTip | null>(null);
   const [dicasArea, setDicasArea] = useState<string>('');
   const [dicasKind, setDicasKind] = useState<string>('');
@@ -270,6 +275,7 @@ export default function RelatoriosPage() {
 
   const [members, setMembers] = useState<CommissionMember[]>([]);
   const [data, setData] = useState<Reports360Data>(EMPTY_REPORTS_360);
+  const [budgetOverruns3m, setBudgetOverruns3m] = useState<BudgetOverrun3m[]>([]);
   const [geoPayments, setGeoPayments] = useState<GeoPaymentsBundle>({ geral: null, by_region: {}, by_state: {}, by_city: {} });
   const [ufTabView, setUfTabView] = useState<'geral' | 'regiao' | 'estado' | 'cidade'>('estado');
   const [ufSearch, setUfSearch] = useState('');
@@ -283,7 +289,7 @@ export default function RelatoriosPage() {
     if (!storeId) { setLoading(false); return; }
     setLoading(true);
     try {
-      const [rep, mem, costsList, taxCfg, stPay] = await Promise.all([
+      const [rep, mem, costsList, taxCfg, overruns3m, stPay] = await Promise.all([
         getReports360(storeId, {
           from: range.from ?? null, to: range.to ?? null,
           channel, state: stateUf, payment, seller, includeLegacy,
@@ -291,6 +297,7 @@ export default function RelatoriosPage() {
         listCommissionMembers(storeId).catch(() => [] as CommissionMember[]),
         listCostBudgets(storeId).catch(() => []),
         getTaxSettings(storeId).catch(() => null),
+        loadBudgetOverruns3m(storeId).catch(() => [] as BudgetOverrun3m[]),
         getGeoPaymentsBundle(storeId, {
           from: range.from ?? null, to: range.to ?? null,
           channel, state: stateUf, payment, seller, includeLegacy,
@@ -299,6 +306,7 @@ export default function RelatoriosPage() {
       setData(rep);
       setMembers(mem);
       setGeoPayments(stPay);
+      setBudgetOverruns3m(overruns3m);
       const activeCosts = costsList.filter((c) => c.ativo).reduce((a, b) => a + b.valor_previsto, 0);
       if (activeCosts > 0 || (taxCfg && taxCfg.aliquota_imposto_pct > 0)) {
         if (activeCosts > 0) setFixedCostMonth(activeCosts);
@@ -620,13 +628,14 @@ export default function RelatoriosPage() {
         sellerSummary,
         rfvSummary,
         hasPlaceholderStock,
+        budgetOverruns3m,
         overrides: ruleOverrides,
         dismissed: dismissedTips,
         goTab: setTab,
         goProdSub: setProdSub,
         goCompras: () => navigate('/dashboard/modules/gestor/compras'),
       }),
-    [data, includeLegacy, k.period_days, taxRatePct, fixedCostMonth, leadTimeDays, paymentPieData, sellerSummary, rfvSummary, hasPlaceholderStock, ruleOverrides, dismissedTips, navigate],
+    [data, includeLegacy, k.period_days, taxRatePct, fixedCostMonth, leadTimeDays, paymentPieData, sellerSummary, rfvSummary, hasPlaceholderStock, budgetOverruns3m, ruleOverrides, dismissedTips, navigate],
   );
 
   const tipsByTab = noahBundle.byTab;
@@ -737,6 +746,285 @@ export default function RelatoriosPage() {
     { key: 'dicas', label: 'Dicas do Noah (' + noahBundle.allActive.length + ')', icon: Sparkles },
   ];
 
+  const buildActiveTabSnapshot = (): {
+    tabLabel: string;
+    kpis: PdfKpiItem[];
+    charts: PdfChartBlock[];
+    tables: PdfTableBlock[];
+    tips: NoahTip[];
+  } => {
+    const tabLabel = tabs.find((t) => t.key === tab)?.label || tab;
+    const tips = tab === 'dicas' ? noahBundle.allActive : (tipsByTab as any)[tab] ?? tipsByTab.geral;
+    const dPct = (cur: number, prev: number) =>
+      k.has_comparison && prev > 0 ? `${cur >= prev ? '+' : ''}${(((cur - prev) / prev) * 100).toFixed(1)}% vs ant.` : undefined;
+
+    if (tab === 'pagamentos') {
+      return {
+        tabLabel,
+        tips,
+        kpis: [
+          { label: 'Boletos Emitidos', value: String(bf.issued), sub: `Conv.: ${pct(boletoConv)}` },
+          { label: 'Pagos / Venc. / Canc.', value: `${bf.paid} / ${bf.expired} / ${bf.canceled}`, sub: `Em aberto: ${bf.pending} (${brl(bf.pending_amount)})` },
+          { label: 'Sem Juros', value: brl(isp.no_interest_total), sub: `${isp.no_interest_count} pag.` },
+          { label: 'Com Juros', value: brl(isp.with_interest_total), sub: `Juros: ${brl(isp.total_interest)}` },
+        ],
+        charts: [
+          {
+            title: 'Formas de Pagamento (Receita)',
+            items: paymentPieData.map((p) => ({ label: p.method, value: Number(p.total || 0), color: '#0284c7' })),
+            formatValue: brl,
+          },
+          {
+            title: 'Parcelamento Cartão (1× a 12×)',
+            items: installmentsFull.rows.map((r) => ({ label: `${r.installments}×`, value: r.total, color: '#f97316' })),
+            formatValue: brl,
+          },
+        ],
+        tables: [
+          {
+            title: 'Formas de Pagamento',
+            columns: [
+              { key: 'Forma', label: 'Forma' },
+              { key: 'Pedidos', label: 'Pedidos', align: 'right' },
+              { key: 'Ticket', label: 'Ticket Médio', align: 'right' },
+              { key: 'Pct', label: '% Receita', align: 'right' },
+              { key: 'Receita', label: 'Receita', align: 'right' },
+            ],
+            rows: paymentPieData.map((p) => ({
+              Forma: p.method,
+              Pedidos: p.orders,
+              Ticket: brl(p.avg_ticket),
+              Pct: pct(p.pct),
+              Receita: brl(p.total),
+            })),
+          },
+          {
+            title: 'Sem Juros × Com Juros',
+            columns: [
+              { key: 'Modalidade', label: 'Modalidade' },
+              { key: 'Pagamentos', label: 'Pagamentos', align: 'right' },
+              { key: 'Total', label: 'Total', align: 'right' },
+              { key: 'Juros', label: 'Juros', align: 'right' },
+            ],
+            rows: [
+              { Modalidade: 'Sem Juros', Pagamentos: isp.no_interest_count, Total: brl(isp.no_interest_total), Juros: brl(0) },
+              { Modalidade: 'Com Juros', Pagamentos: isp.with_interest_count, Total: brl(isp.with_interest_total), Juros: brl(isp.total_interest) },
+            ],
+          },
+          {
+            title: 'Parcelas 1× a 12× (Cartão)',
+            columns: [
+              { key: 'Parcela', label: 'Parcela' },
+              { key: 'Pedidos', label: 'Pedidos', align: 'right' },
+              { key: 'Pct', label: '% Ped.', align: 'right' },
+              { key: 'Bruto', label: 'Valor Bruto', align: 'right' },
+              { key: 'Ticket', label: 'Ticket', align: 'right' },
+              { key: 'Taxas', label: 'Juros/Taxas', align: 'right' },
+              { key: 'Liquido', label: 'Receita Líq.', align: 'right' },
+            ],
+            rows: installmentsFull.rows.map((r) => ({
+              Parcela: `${r.installments}×`,
+              Pedidos: r.orders,
+              Pct: pct(r.pctOrders),
+              Bruto: brl(r.total),
+              Ticket: r.orders > 0 ? brl(r.avgTicket) : '—',
+              Taxas: brl(r.fees + r.interest),
+              Liquido: brl(r.netRevenue),
+            })),
+          },
+          {
+            title: 'Funil de Boletos',
+            columns: [
+              { key: 'Status', label: 'Status' },
+              { key: 'Quantidade', label: 'Qtd.', align: 'right' },
+              { key: 'Observacao', label: 'Observação' },
+            ],
+            rows: [
+              { Status: 'Emitidos', Quantidade: bf.issued, Observacao: `Conversão: ${pct(boletoConv)}` },
+              { Status: 'Pagos', Quantidade: bf.paid, Observacao: 'Liquidados' },
+              { Status: 'Vencidos', Quantidade: bf.expired, Observacao: 'Expirados' },
+              { Status: 'Cancelados', Quantidade: bf.canceled, Observacao: 'Cancelados' },
+              { Status: 'Em aberto', Quantidade: bf.pending, Observacao: brl(bf.pending_amount) },
+            ],
+          },
+        ],
+      };
+    }
+
+    if (tab === 'uf') {
+      const totRev = data.by_state.reduce((a, b) => a + Number(b.revenue || 0), 0);
+      const mapGeo = (list: GeoShippingRow[]) =>
+        list.map((g) => ({
+          Local: g.label === 'NI' ? 'Não informado' : g.label,
+          Pedidos: g.orders,
+          Pct: totRev > 0 ? pct((Number(g.revenue || 0) / totRev) * 100) : '0%',
+          Receita: brl(g.revenue),
+          Ticket: brl(g.avg_ticket),
+          FreteMed: g.avg_shipping != null ? brl(g.avg_shipping) : '—',
+        }));
+      const cols = [
+        { key: 'Local', label: 'Local' },
+        { key: 'Pedidos', label: 'Pedidos', align: 'right' as const },
+        { key: 'Pct', label: '% Rec.', align: 'right' as const },
+        { key: 'Receita', label: 'Receita', align: 'right' as const },
+        { key: 'Ticket', label: 'Ticket Médio', align: 'right' as const },
+        { key: 'FreteMed', label: 'Frete Médio', align: 'right' as const },
+      ];
+      return {
+        tabLabel,
+        tips,
+        kpis: [
+          { label: 'Pedidos Válidos', value: String(k.orders_count), sub: `Cobertura UF: ${pct(k.uf_coverage_pct)}` },
+          { label: 'Receita Total', value: brl(totRev) },
+          { label: 'Ticket Médio', value: brl(k.avg_ticket) },
+          { label: 'Frete Médio', value: k.avg_shipping != null ? brl(k.avg_shipping) : '—', sub: `Total: ${brl(k.shipping_total)}` },
+        ],
+        charts: [
+          { title: 'Receita por Região', items: data.by_region.map((r) => ({ label: r.label, value: Number(r.revenue || 0), color: '#0284c7' })), formatValue: brl },
+          { title: 'Receita por UF', items: data.by_state.slice(0, 12).map((s) => ({ label: s.label === 'NI' ? 'Não inf.' : s.label, value: Number(s.revenue || 0), color: '#10b981' })), formatValue: brl },
+        ],
+        tables: [
+          { title: 'Regiões', columns: cols, rows: mapGeo(data.by_region) },
+          { title: 'Estados (UF)', columns: cols, rows: mapGeo(data.by_state) },
+          { title: 'Cidades', columns: cols, rows: mapGeo(data.by_city) },
+        ],
+      };
+    }
+
+    if (tab === 'produtos') {
+      return {
+        tabLabel,
+        tips,
+        kpis: [
+          { label: 'Valor em Estoque', value: brl(ss.total_stock_value), sub: `${ss.positive_skus} SKUs positivos` },
+          { label: 'Encalhados (60d+)', value: String(data.dead_stock.length) },
+          { label: 'Estoque Negativo', value: String(ss.negative_skus) },
+          { label: 'SKUs Curva ABC', value: String(data.abc_curve.length) },
+        ],
+        charts: [
+          { title: 'Top 10 Produtos por Receita', items: data.abc_curve.slice(0, 10).map((i) => ({ label: i.name, value: i.revenue, color: '#0284c7' })), formatValue: brl },
+        ],
+        tables: [
+          {
+            title: 'Curva ABC Completa',
+            columns: [
+              { key: 'Classe', label: 'Cl.' }, { key: 'SKU', label: 'SKU' }, { key: 'Produto', label: 'Produto' },
+              { key: 'Estoque', label: 'Est.', align: 'right' }, { key: 'Qtd', label: 'Qtd.', align: 'right' },
+              { key: 'Receita', label: 'Receita', align: 'right' }, { key: 'Margem', label: 'Margem', align: 'right' },
+            ],
+            rows: data.abc_curve.map((i) => ({
+              Classe: i.abc_class, SKU: i.sku, Produto: i.name, Estoque: i.stock_qty, Qtd: i.qty,
+              Receita: brl(i.revenue), Margem: i.margin_pct != null ? pct(i.margin_pct) : 'sem custo',
+            })),
+          },
+          {
+            title: 'Encalhados (60d+)',
+            columns: [
+              { key: 'SKU', label: 'SKU' }, { key: 'Produto', label: 'Produto' },
+              { key: 'Estoque', label: 'Est.', align: 'right' }, { key: 'Valor', label: 'Custo Parado', align: 'right' },
+            ],
+            rows: data.dead_stock.map((d) => ({ SKU: d.sku, Produto: d.name, Estoque: d.stock_qty, Valor: brl(d.stock_value) })),
+          },
+        ],
+      };
+    }
+
+    if (tab === 'decisao') {
+      const dreRows = [
+        { Linha: 'Receita Bruta', Valor: brl(dre.grossRevenue) },
+        { Linha: '(-) Descontos', Valor: brl(-dre.discounts) },
+        { Linha: '(=) Receita Líquida', Valor: brl(dre.netRevenue) },
+        { Linha: `(-) Impostos (${pct(taxRatePct)})`, Valor: brl(-dre.taxes) },
+        { Linha: '(-) CMV', Valor: brl(-dre.cmv) },
+        { Linha: '(-) Fretes', Valor: brl(-dre.shipping) },
+        { Linha: '(-) Taxas', Valor: brl(-dre.fees) },
+        { Linha: '(=) Margem de Contribuição', Valor: `${brl(dre.contributionMargin)} (${pct(dre.contributionPct * 100)})` },
+        { Linha: `(-) Despesas Fixas (${k.period_days}d)`, Valor: brl(-dre.opExpenses) },
+        { Linha: '(=) Resultado Operacional', Valor: brl(dre.ebit) },
+        { Linha: 'Ponto de Equilíbrio Mensal', Valor: dre.breakeven ? brl(dre.breakeven) : '—' },
+      ];
+      return {
+        tabLabel,
+        tips,
+        kpis: [
+          { label: 'Receita Líquida', value: brl(dre.netRevenue) },
+          { label: 'Margem de Contribuição', value: pct(dre.contributionPct * 100), sub: brl(dre.contributionMargin) },
+          { label: 'Resultado Operacional', value: brl(dre.ebit) },
+          { label: 'Ponto de Equilíbrio', value: dre.breakeven ? brl(dre.breakeven) : 'Indisponível' },
+        ],
+        charts: [
+          { title: 'Projeção de Fluxo (30/60/90d — Líquido)', items: cashProjection.rows.map((r) => ({ label: r.horizon, value: r.net, color: r.net >= 0 ? '#10b981' : '#ef4444' })), formatValue: brl },
+        ],
+        tables: [
+          { title: 'DRE Gerencial do Período', columns: [{ key: 'Linha', label: 'Linha' }, { key: 'Valor', label: 'Valor', align: 'right' }], rows: dreRows },
+          {
+            title: 'Sugestão de Compra',
+            columns: [
+              { key: 'Produto', label: 'Produto' }, { key: 'Estoque', label: 'Est.', align: 'right' },
+              { key: 'Sugestao', label: 'Sugestão', align: 'right' }, { key: 'CustoEst', label: 'Custo Est.', align: 'right' },
+            ],
+            rows: purchaseSuggestions.map((p) => ({
+              Produto: p.name, Estoque: p.stock_qty, Sugestao: `${p.suggestedQty} un`, CustoEst: p.estCost != null ? brl(p.estCost) : 'sem custo',
+            })),
+          },
+        ],
+      };
+    }
+
+    // Demais abas (Visão Geral, Fretes, Descontos, Financeiro, Clientes, Vendedores, Dicas)
+    return {
+      tabLabel,
+      tips,
+      kpis: [
+        { label: 'Pedidos Válidos', value: k.orders_count.toLocaleString('pt-BR'), delta: dPct(k.orders_count, k.prev_orders_count) },
+        { label: 'Receita', value: brl(k.revenue), delta: dPct(k.revenue, k.prev_revenue) },
+        { label: 'Ticket Médio', value: brl(k.avg_ticket), delta: dPct(k.avg_ticket, k.prev_avg_ticket) },
+        { label: 'Lucro Líquido', value: brl(k.net_profit), delta: dPct(k.net_profit, k.prev_net_profit) },
+      ],
+      charts: [
+        { title: 'Receita por Canal', items: data.channels.map((c) => ({ label: c.channel, value: Number(c.total || 0), color: '#0284c7' })), formatValue: brl },
+      ],
+      tables: [
+        {
+          title: 'Canais de Venda',
+          columns: [
+            { key: 'Canal', label: 'Canal' }, { key: 'Pedidos', label: 'Pedidos', align: 'right' },
+            { key: 'Ticket', label: 'Ticket', align: 'right' }, { key: 'Receita', label: 'Receita', align: 'right' },
+          ],
+          rows: data.channels.map((c) => ({ Canal: c.channel, Pedidos: c.orders, Ticket: brl(c.avg_ticket), Receita: brl(c.total) })),
+        },
+        ...(tab === 'fretes'
+          ? [{
+              title: 'Modalidades / Transportadoras',
+              columns: [{ key: 'Modalidade', label: 'Modalidade' }, { key: 'Envios', label: 'Envios', align: 'right' as const }, { key: 'Pct', label: '% Frete', align: 'right' as const }],
+              rows: data.shipping_by_provider.map((sp) => ({ Modalidade: sp.provider, Envios: sp.orders, Pct: pct(sp.shipping_pct) })),
+            }]
+          : []),
+        ...(tab === 'financeiro'
+          ? [{
+              title: 'Aging Financeiro',
+              columns: [{ key: 'Faixa', label: 'Faixa' }, { key: 'RecQtd', label: 'Rec. Qtd', align: 'right' as const }, { key: 'RecVal', label: 'Rec. R$', align: 'right' as const }, { key: 'PagVal', label: 'Pag. R$', align: 'right' as const }],
+              rows: data.finance.aging.map((a) => ({ Faixa: a.bucket, RecQtd: a.rec_count, RecVal: brl(a.rec_amount), PagVal: brl(a.pay_amount) })),
+            }]
+          : []),
+        ...(tab === 'clientes'
+          ? [{
+              title: 'Segmentos RFV',
+              columns: [{ key: 'Segmento', label: 'Segmento' }, { key: 'Clientes', label: 'Cli.', align: 'right' as const }, { key: 'Receita', label: 'Receita', align: 'right' as const }, { key: 'LTV', label: 'LTV', align: 'right' as const }],
+              rows: rfvSummary.map((s) => ({ Segmento: s.segment, Clientes: s.count, Receita: brl(s.monetary), LTV: brl(s.ltv) })),
+            }]
+          : []),
+        ...(tab === 'vendedores'
+          ? [{
+              title: 'Ranking de Vendedores',
+              columns: [{ key: 'Vendedor', label: 'Vendedor' }, { key: 'Pedidos', label: 'Pedidos', align: 'right' as const }, { key: 'Receita', label: 'Receita', align: 'right' as const }],
+              rows: sellerSummary.map((s) => ({ Vendedor: s.name, Pedidos: s.orders, Receita: brl(s.revenue) })),
+            }]
+          : []),
+      ],
+    };
+  };
+
   const renderTipsStrip = (list: NoahTip[], _cols?: string) => (
     <NoahCompactStrip
       tips={list}
@@ -759,7 +1047,7 @@ export default function RelatoriosPage() {
             <input type="checkbox" checked={includeLegacy} onChange={(e) => setIncludeLegacy(e.target.checked)} className="h-3.5 w-3.5 cursor-pointer accent-[color:var(--sll-b-brand)]" />
             Incluir histórico migrado (Bling)
           </label>
-          <button type="button" onClick={() => setNoahCfgOpen(true)} className={sllBtnGhost}><HelpCircle size={15} /> Regras do Noah ({resolvedRules.filter((r) => r.enabled).length}/33)</button>
+          <button type="button" onClick={() => setNoahCfgOpen(true)} className={sllBtnGhost}><HelpCircle size={15} /> Regras do Noah ({resolvedRules.filter((r) => r.enabled).length}/34)</button>
           {Object.keys(dismissedTips).length > 0 && (
             <button type="button" onClick={resetDismissed} className={sllBtnGhost}>
               Mostrar dicas ({Object.keys(dismissedTips).length})
@@ -769,7 +1057,7 @@ export default function RelatoriosPage() {
             <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Atualizar
           </button>
           <button type="button" onClick={() => setPresOpen(true)} disabled={loading} className={sllBtnGhost}><Presentation size={15} /> Gerar apresentação</button>
-          <button type="button" onClick={() => printTabReportPdf()} disabled={loading} className={sllBtnGhost}>
+          <button type="button" onClick={() => setPdfPreviewOpen(true)} disabled={loading} className={sllBtnGhost}>
             <Printer size={15} /> PDF da aba
           </button>
           <button type="button" onClick={() => {
@@ -2385,7 +2673,7 @@ export default function RelatoriosPage() {
       <SllModal
         open={noahCfgOpen}
         onOpenChange={setNoahCfgOpen}
-        title="Catálogo configurável — Dica do Noah (33 regras)"
+        title="Catálogo configurável — Dica do Noah (34 regras)"
         size="xl"
         footer={
           <div className="flex w-full items-center justify-between">
@@ -2457,6 +2745,50 @@ export default function RelatoriosPage() {
         fixedCostMonth={fixedCostMonth}
         taxRatePct={taxRatePct}
         budgetMonth={budgetMonth}
+      />
+
+      <PdfExportPreviewModal
+        open={pdfPreviewOpen}
+        onOpenChange={setPdfPreviewOpen}
+        storeName="Loja atual"
+        tabLabel={buildActiveTabSnapshot().tabLabel}
+        periodLabel={periodLabel}
+        filters={activeFiltersList}
+        includeLegacy={includeLegacy}
+        ordersCount={k.orders_count}
+        tipsCount={buildActiveTabSnapshot().tips.length}
+        hasSuspectData={buildActiveTabSnapshot().tips.some((t) => t.suspectData)}
+        sections={[
+          { label: 'KPIs', detail: `${buildActiveTabSnapshot().kpis.length} indicador(es) com variação` },
+          { label: 'Gráficos', detail: `${buildActiveTabSnapshot().charts.length} gráfico(s) vetorial(is)` },
+          ...buildActiveTabSnapshot().tables.map((t) => ({ label: t.title, detail: `${t.rows.length} linha(s)` })),
+        ]}
+        generating={generatingTabPdf}
+        onConfirm={async (opts) => {
+          if (!storeId) return;
+          setGeneratingTabPdf(true);
+          try {
+            const snap = buildActiveTabSnapshot();
+            await generateTabMirrorPdf({
+              storeId,
+              tabLabel: snap.tabLabel,
+              periodLabel,
+              filters: activeFiltersList,
+              includeLegacy,
+              ordersCount: k.orders_count,
+              tips: snap.tips,
+              kpis: snap.kpis,
+              charts: snap.charts,
+              tables: snap.tables,
+              options: opts,
+            });
+            setPdfPreviewOpen(false);
+          } catch (e) {
+            showError(e instanceof Error ? e.message : 'Erro ao gerar PDF da aba.');
+          } finally {
+            setGeneratingTabPdf(false);
+          }
+        }}
       />
 
       <NoahTipModal

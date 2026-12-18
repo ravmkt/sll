@@ -143,7 +143,9 @@ export function NoahTipModal({
                 n={tip.n}
                 coveragePct={tip.coveragePct}
                 includeLegacy={tip.includeLegacy}
-                tone={tip.includeLegacy ? 'warn' : 'neutral'}
+                suspectData={tip.suspectData}
+                suspectReason={tip.suspectReason}
+                tone={tip.includeLegacy || tip.suspectData ? 'warn' : 'neutral'}
               />
               {tip.metrics?.map((m) => (
                 <span
@@ -164,7 +166,7 @@ export function NoahTipModal({
           </p>
           <p className="mt-1 text-[color:var(--sll-text)]">
             {tip.whyItMatters ||
-              (tip.impactMonthly > 0
+              (!tip.suppressImpact && tip.impactMonthly > 0
                 ? `Impacto estimado de aproximadamente ${brl(tip.impactMonthly)}/mês no resultado da loja.`
                 : 'Melhora a confiabilidade das análises e decisões do dia a dia.')}
           </p>
