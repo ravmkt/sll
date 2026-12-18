@@ -39,7 +39,7 @@ export function PresentationModal({
   hasPlaceholderStock?: boolean;
 }) {
   const [audience, setAudience] = useState<PresentationAudience>('socios');
-  const [includeAssumptions, setIncludeAssumptions] = useState(false);
+  const [includeAssumptions, setIncludeAssumptions] = useState(true);
   const [busyPptx, setBusyPptx] = useState(false);
   const [busyPdf, setBusyPdf] = useState(false);
 
@@ -70,6 +70,7 @@ export function PresentationModal({
     taxRatePct: includeAssumptions ? taxRatePct : null,
     budgetMonth: includeAssumptions ? budgetMonth : null,
     reconciliation,
+    hasPlaceholderStock,
   });
 
   const handlePptx = async () => {
