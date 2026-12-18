@@ -96,7 +96,7 @@ export default function CommissionReportPage({ storeId, embedded = false }: { st
     () => filteredRows.filter((r) => selectedIds.includes(r.order_id)),
     [filteredRows, selectedIds]
   );
-  const rowsToPrint = rowsToPrint.length > 0 ? selectedRows : filteredRows;
+  const rowsToPrint = selectedRows.length > 0 ? selectedRows : filteredRows;
   const allVisibleSelected =
     visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
 
@@ -719,3 +719,4 @@ export default function CommissionReportPage({ storeId, embedded = false }: { st
     </div>
   );
 }
+
