@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowLeftRight, Link2, Loader2, Pencil, Plug, Plus, SlidersHorizontal, Trash2, Truck } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
+import { cn } from '@/lib/utils';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -46,7 +47,15 @@ type Row = {
   pickup_hours: string;
 };
 
-const GESTOR = '/dashboard/modules/gestor';
+type LogisticaTab = 'fretes' | 'integracoes' | 'vinculos' | 'regras' | 'reverso';
+
+const LOGISTICA_TABS: { key: LogisticaTab; label: string; icon: typeof Truck }[] = [
+  { key: 'fretes', label: 'Fretes', icon: Truck },
+  { key: 'integracoes', label: 'Integrações', icon: Plug },
+  { key: 'vinculos', label: 'Vínculos (Expedição)', icon: Link2 },
+  { key: 'regras', label: 'Regras e Restrições', icon: SlidersHorizontal },
+  { key: 'reverso', label: 'Trocas e Devoluções', icon: ArrowLeftRight },
+];
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
 const noticeCls = 'rounded-xl border border-[color:var(--sll-warning)] bg-[color:var(--sll-surface-2)] px-4 py-2 text-sm font-medium text-[color:var(--sll-text)]';
@@ -205,6 +214,16 @@ export default function LogisticaConfigPage() {
   const regrasRef = useRef<SectionSaveHandle | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [isNewModal, setIsNewModal] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('aba') as LogisticaTab | null;
+  const activeTab: LogisticaTab =
+    rawTab && LOGISTICA_TABS.some((t) => t.key === rawTab) ? rawTab : 'fretes';
+  const setActiveTab = (tab: LogisticaTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'fretes') next.delete('aba');
+    else next.set('aba', tab);
+    setSearchParams(next, { replace: true });
+  };
 
   const apply = useCallback((d: ShippingOptionsData) => {
     const r = toRows(d);
@@ -377,6 +396,31 @@ export default function LogisticaConfigPage() {
 
       {!canEdit && <p className={noticeCls}>Só o dono e os administradores alteram a logística.</p>}
 
+      <div className="flex flex-wrap gap-2">
+        {LOGISTICA_TABS.map((t) => {
+          const Icon = t.icon;
+          const on = activeTab === t.key;
+          return (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setActiveTab(t.key)}
+              className={cn(
+                'inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-all',
+                on
+                  ? 'bg-[color:var(--sll-b-brand)] text-[color:var(--sll-on-primary)] shadow-sm'
+                  : 'border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-text)]',
+              )}
+            >
+              <Icon size={16} />
+              <span>{t.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ABA 1: FRETES */}
+      <div className={activeTab === 'fretes' ? 'space-y-4' : 'hidden'}>
       <section className={cardCls}>
         <h3 className="sll-card-title">Frete fixo</h3>
         <p className="sll-caption mb-3 mt-1">Cadastre opções de frete com valor fixo. O valor é livre e pode ser 0 para retirada.</p>
@@ -477,21 +521,33 @@ export default function LogisticaConfigPage() {
       {storeId && <FretePlanilhaCard storeId={storeId} canEdit={canEdit} />}
 
       {storeId && <FreteGratisCard storeId={storeId} canEdit={canEdit} />}
+      </div>
 
-      {storeId && <MelhorEnvioCard storeId={storeId} canEdit={canEdit} />}
+      {/* ABA 2: INTEGRAÇÕES */}
+      <div className={activeTab === 'integracoes' ? 'space-y-4' : 'hidden'}>
+        {storeId && <MelhorEnvioCard storeId={storeId} canEdit={canEdit} />}
+      </div>
 
-      {storeId && <FretesVinculosCard storeId={storeId} canEdit={canEdit} />}
+      {/* ABA 3: VÍNCULOS (EXPEDIÇÃO) */}
+      <div className={activeTab === 'vinculos' ? 'space-y-4' : 'hidden'}>
+        {storeId && <FretesVinculosCard storeId={storeId} canEdit={canEdit} />}
+      </div>
 
-      {storeId && <FreteRestricoesCard ref={restRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />}
+      {/* ABA 4: REGRAS E RESTRIÇÕES */}
+      <div className={activeTab === 'regras' ? 'space-y-4' : 'hidden'}>
+        {storeId && (
+          <div className="grid items-stretch gap-4 md:grid-cols-2">
+            <PackageDefaultsCard ref={pkgRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />
+            <FreteRegrasGeraisCard ref={regrasRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />
+          </div>
+        )}
+        {storeId && <FreteRestricoesCard ref={restRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />}
+      </div>
 
-      {storeId && <FreteReversoConfigCard storeId={storeId} canEdit={canEdit} />}
-
-      {storeId && <div className="grid items-stretch gap-4 md:grid-cols-2">
-        <PackageDefaultsCard ref={pkgRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />
-        <FreteRegrasGeraisCard ref={regrasRef} storeId={storeId} canEdit={canEdit} onDirtyChange={bumpDirty} />
-      </div>}
-
-      {actions && <div className="flex justify-end gap-2 pt-2">{actions}</div>}
+      {/* ABA 5: TROCAS E DEVOLUÇÕES */}
+      <div className={activeTab === 'reverso' ? 'space-y-4' : 'hidden'}>
+        {storeId && <FreteReversoConfigCard storeId={storeId} canEdit={canEdit} />}
+      </div>
 
       {editingRow && (
         <SllModal
