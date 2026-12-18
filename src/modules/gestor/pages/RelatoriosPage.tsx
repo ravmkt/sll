@@ -23,7 +23,8 @@ import {
 } from '../services/relatorios';
 import { BaseBadge } from '../components/BaseBadge';
 import { DicaDoNoahCard, type NoahTip } from '../components/DicaDoNoahCard';
-import { buildNoahInsights, isTipDismissed, type DismissEntry } from '../services/noahInsights';
+import { buildNoahInsights, loadNoahRuleOverrides, saveNoahRuleOverrides, resolveNoahCatalog, type DismissEntry } from '../services/noahInsights';
+import type { NoahRuleOverride } from '../services/noahRulesCatalog';
 
 type TabKey =
   | 'geral'
@@ -151,6 +152,10 @@ export default function RelatoriosPage() {
   const [syncingTags, setSyncingTags] = useState(false);
   const [rfvSort, setRfvSort] = useState<{ key: 'name' | 'segment' | 'uf' | 'recency_days' | 'frequency' | 'monetary' | 'rfv_code' | 'score'; dir: SortDir }>({ key: 'monetary', dir: 'desc' });
   const [rfvHelpOpen, setRfvHelpOpen] = useState(false);
+  const [noahCfgOpen, setNoahCfgOpen] = useState(false);
+  const [ruleOverrides, setRuleOverrides] = useState<Record<string, NoahRuleOverride>>({});
+  useEffect(() => { setRuleOverrides(loadNoahRuleOverrides(storeId)); }, [storeId]);
+  const resolvedRules = useMemo(() => resolveNoahCatalog(ruleOverrides), [ruleOverrides]);
 
   const [abcSearch, setAbcSearch] = useState('');
   const [abcPage, setAbcPage] = useState(1);
@@ -504,14 +509,16 @@ export default function RelatoriosPage() {
         sellerSummary,
         rfvSummary,
         hasPlaceholderStock,
+        overrides: ruleOverrides,
+        dismissed: dismissedTips,
         goTab: setTab,
         goProdSub: setProdSub,
         goCompras: () => navigate('/dashboard/modules/gestor/compras'),
       }),
-    [data, includeLegacy, k.period_days, taxRatePct, fixedCostMonth, leadTimeDays, paymentPieData, sellerSummary, rfvSummary, hasPlaceholderStock, navigate],
+    [data, includeLegacy, k.period_days, taxRatePct, fixedCostMonth, leadTimeDays, paymentPieData, sellerSummary, rfvSummary, hasPlaceholderStock, ruleOverrides, dismissedTips, navigate],
   );
 
-  const visibleTips = (list: NoahTip[]) => list.filter((t) => !isTipDismissed(t, dismissedTips));
+  const visibleTips = (list: NoahTip[]) => list;
 
   const exportExcel = () => {
     const wb = XLSX.utils.book_new();
@@ -583,6 +590,7 @@ export default function RelatoriosPage() {
                 Mostrar dicas ({Object.keys(dismissedTips).length})
               </button>
             )}
+            <button type="button" onClick={() => setNoahCfgOpen(true)} className={sllBtnGhost}><HelpCircle size={15} /> Regras do Noah ({resolvedRules.filter((r) => r.enabled).length}/33)</button>
             <button type="button" onClick={() => void load()} disabled={loading} className={sllBtnGhost}>
               <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Atualizar
             </button>
@@ -1403,6 +1411,71 @@ export default function RelatoriosPage() {
         </>
       )}
 
+      <SllModal
+        open={noahCfgOpen}
+        onOpenChange={setNoahCfgOpen}
+        title="Catálogo configurável — Dica do Noah (33 regras)"
+        size="xl"
+        footer={
+          <div className="flex w-full items-center justify-between">
+            <button
+              type="button"
+              onClick={() => {
+                setRuleOverrides({});
+                saveNoahRuleOverrides(storeId, {});
+                showSuccess('Regras restauradas para o padrão.');
+              }}
+              className={sllBtnGhost}
+            >
+              Restaurar padrão
+            </button>
+            <button type="button" onClick={() => setNoahCfgOpen(false)} className={sllBtnPrimary}>
+              Concluir
+            </button>
+          </div>
+        }
+      >
+        <div className="max-h-[62vh] space-y-2 overflow-y-auto pr-1 text-xs">
+          {resolvedRules.map((r) => (
+            <div key={r.key} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)]/50 p-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-[color:var(--sll-text)]">
+                  #{r.ruleNumber} · [{r.domain}] <span className="font-mono text-[10px] text-[color:var(--sll-text-muted)]">{r.key}</span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">{r.formula}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1 text-[11px] text-[color:var(--sll-text-muted)]">
+                  Min. ({r.minSampleUnit}):
+                  <input
+                    type="number"
+                    min={1}
+                    value={r.minSample}
+                    onChange={(e) => {
+                      const val = Math.max(1, Number(e.target.value) || 1);
+                      const next = { ...ruleOverrides, [r.key]: { ...ruleOverrides[r.key], minSample: val } };
+                      setRuleOverrides(next);
+                      saveNoahRuleOverrides(storeId, next);
+                    }}
+                    className={sllFieldCls + ' !w-16 !py-1 !text-xs'}
+                  />
+                </label>
+                <input
+                  type="checkbox"
+                  checked={r.enabled}
+                  onChange={(e) => {
+                    const next = { ...ruleOverrides, [r.key]: { ...ruleOverrides[r.key], enabled: e.target.checked } };
+                    setRuleOverrides(next);
+                    saveNoahRuleOverrides(storeId, next);
+                  }}
+                  className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </SllModal>
+
       <SllModal open={rfvHelpOpen} onOpenChange={setRfvHelpOpen} title="O que é RFV e que ação tomar em cada categoria" size="lg" footer={<button type="button" onClick={() => setRfvHelpOpen(false)} className={sllBtnPrimary}>Entendi</button>}>
         <div className="space-y-2.5 text-xs">
           {RFV_SEGMENTS.map((s) => (
@@ -1417,4 +1490,5 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
