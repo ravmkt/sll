@@ -18,6 +18,7 @@ import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal'
 import { cn } from '@/lib/utils';
 import { showError, showSuccess } from '@/utils/toast';
 import { listCommissionMembers, type CommissionMember } from '../services/pdvComissao';
+import { getTaxSettings, listCostBudgets } from '../services/custosMetas';
 import CommissionReportPage from './CommissionReportPage';
 import {
   EMPTY_REPORTS_360, getReports360, syncRfvTags, type GeoShippingRow, type Reports360Data, type RfvCustomer,
@@ -219,6 +220,7 @@ export default function RelatoriosPage() {
 
   // Parâmetros locais da aba Decisão (transparentes e editáveis)
   const [fixedCostMonth, setFixedCostMonth] = useState(15000);
+  const [hasSavedPremises, setHasSavedPremises] = useState(false);
   const [taxRatePct, setTaxRatePct] = useState(6);
   const [budgetMonth, setBudgetMonth] = useState(50000);
   const [leadTimeDays, setLeadTimeDays] = useState(15);
@@ -262,15 +264,23 @@ export default function RelatoriosPage() {
     if (!storeId) { setLoading(false); return; }
     setLoading(true);
     try {
-      const [rep, mem] = await Promise.all([
+      const [rep, mem, costsList, taxCfg] = await Promise.all([
         getReports360(storeId, {
           from: range.from ?? null, to: range.to ?? null,
           channel, state: stateUf, payment, seller, includeLegacy,
         }),
         listCommissionMembers(storeId).catch(() => [] as CommissionMember[]),
+        listCostBudgets(storeId).catch(() => []),
+        getTaxSettings(storeId).catch(() => null),
       ]);
       setData(rep);
       setMembers(mem);
+      const activeCosts = costsList.filter((c) => c.ativo).reduce((a, b) => a + b.valor_previsto, 0);
+      if (activeCosts > 0 || (taxCfg && taxCfg.aliquota_imposto_pct > 0)) {
+        if (activeCosts > 0) setFixedCostMonth(activeCosts);
+        if (taxCfg && taxCfg.aliquota_imposto_pct > 0) setTaxRatePct(taxCfg.aliquota_imposto_pct);
+        setHasSavedPremises(true);
+      }
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar relatórios.');
     } finally {
@@ -890,7 +900,7 @@ export default function RelatoriosPage() {
                   <SllField label="Custo fixo mensal (R$)*" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth} onChange={(e) => setFixedCostMonth(Math.max(0, Number(e.target.value) || 0))} /></SllField>
                   <SllField label="Alíquota de imposto (%)" className="w-40"><input type="number" step="0.5" className={sllFieldCls} value={taxRatePct} onChange={(e) => setTaxRatePct(Math.max(0, Number(e.target.value) || 0))} /></SllField>
                   <SllField label="Meta / Orçamento mensal (R$)*" className="w-48"><input type="number" className={sllFieldCls} value={budgetMonth} onChange={(e) => setBudgetMonth(Math.max(1, Number(e.target.value) || 1))} /></SllField>
-                  <span className="self-end rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">* Preencha com os seus números — Ponto de Equilíbrio e Fluxo dependem destas premissas.</span>
+                  <span className="self-end rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">{hasSavedPremises ? "Premissas carregadas de Financeiro > Custos e orçamento (editáveis aqui para simulação)." : "* Preencha com os seus números ou cadastre em Financeiro > Custos e orçamento."}</span>
                 </div>
                 <div className="grid gap-4 lg:grid-cols-2">
                   <table className="w-full text-xs">
@@ -1765,6 +1775,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 

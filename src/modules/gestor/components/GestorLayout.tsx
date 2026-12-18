@@ -4,7 +4,7 @@ import type { ElementType } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ChevronDown, ExternalLink, FolderOpen, LayoutDashboard, LogOut, PanelLeftClose,
-  PanelLeftOpen, Settings, ShoppingCart, TrendingUp, Truck, Wallet,
+  PanelLeftOpen, Settings, ShoppingCart, Target, TrendingUp, Truck, Wallet,
 } from 'lucide-react';
 import { TopBar } from '@/components/layout/TopBar';
 import { AppFooter } from '@/components/layout/AppFooter';
@@ -329,6 +329,7 @@ export default function GestorLayout() {
     </GestorAccessProvider>
   );
 }
+
 
 
 

@@ -34,6 +34,8 @@ import MigracaoPage from './pages/MigracaoPage';
 import MigracaoCompletaPage from './pages/MigracaoCompletaPage';
 import FinanceiroLancamentosPage from './pages/FinanceiroLancamentosPage';
 import RelatoriosPage from './pages/RelatoriosPage';
+import CustosOrcamentoPage from './pages/CustosOrcamentoPage';
+import MetasPage from './pages/MetasPage';
 
 export default function GestorRoutes() {
   return (
@@ -56,6 +58,9 @@ export default function GestorRoutes() {
         <Route path="notas-fiscais" element={<NotasFiscaisPage />} />
         <Route path="contas-a-pagar" element={<FinanceiroLancamentosPage tipo="pagar" />} />
         <Route path="contas-a-receber" element={<FinanceiroLancamentosPage tipo="receber" />} />
+        <Route path="custos-e-orcamento" element={<CustosOrcamentoPage />} />
+        <Route path="comissoes" element={<Navigate to="/dashboard/modules/gestor/relatorios?aba=vendedores" replace />} />
+        <Route path="metas" element={<MetasPage />} />
             <Route path="propostas" element={<ProposalsPage />} />
         <Route path="meios-pagamento" element={<MeiosPagamentoRoute />} />
 <Route path="config-financeiro" element={<RedirectKeepSearch to="/dashboard/modules/gestor/integracoes?categoria=gateways" />} />
@@ -85,6 +90,7 @@ export default function GestorRoutes() {
     </Routes>
   );
 }
+
 
 
 
