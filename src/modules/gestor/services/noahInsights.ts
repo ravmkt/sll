@@ -385,21 +385,58 @@ export function buildNoahInsightsBundle(inp: BuildNoahInput): NoahInsightsResult
   allActive.sort((a, b) => b.impactMonthly * b.confidence - a.impactMonthly * a.confidence);
   allDismissed.sort((a, b) => b.impactMonthly - a.impactMonthly);
 
-  // Top 3 na faixa compacta da Visão Geral; restante distribuído sem repetir
+  // Top 3 na faixa compacta da Visão Geral; em cada aba, prioriza regras ainda não exibidas na Geral
+  // e, se a aba ficar vazia, exibe a própria regra da aba (interpretando o dado local) para nenhuma aba ficar com zero.
   const geral = allActive.slice(0, 3);
   const usedInGeral = new Set(geral.map((t) => t.id));
-  const remaining = allActive.filter((t) => !usedInGeral.has(t.id));
+  const pickForTab = (t: NoahTab): NoahTip[] => {
+    const tabAll = allActive.filter((x) => x.tab === t);
+    const fresh = tabAll.filter((x) => !usedInGeral.has(x.id));
+    if (fresh.length > 0) return fresh;
+    if (tabAll.length > 0) return tabAll.slice(0, 3);
+    // Fallback honesto interpretando a base da própria aba quando nenhuma regra passou do gatilho
+    const k = inp.data.kpis;
+    const baseLabel = `Período ${inp.periodDays}d`;
+    const fb: Record<NoahTab, { title: string; summary: string; rule: number }> = {
+      geral: { title: 'Operação acompanhada', summary: `${k.orders_count} pedido(s) válidos no período selecionado.`, rule: 32 },
+      fretes: { title: `Frete em ${k.revenue > 0 ? ((k.shipping_total / k.revenue) * 100).toFixed(1) : '0'}% da receita`, summary: `${k.orders_with_shipping} pedido(s) com frete informado (${k.shipping_coverage_pct.toFixed(1)}% de cobertura).`, rule: 1 },
+      pagamentos: { title: `Taxas em ${k.revenue > 0 ? ((k.fees_total / k.revenue) * 100).toFixed(1) : '0'}% da receita`, summary: `${k.orders_count} pedido(s) distribuídos nas formas de pagamento ativas.`, rule: 9 },
+      descontos: { title: inp.data.discounts_summary.with_discount_orders > 0 ? `Desconto médio de ${inp.data.discounts_summary.avg_discount_pct.toFixed(1)}%` : 'Sem descontos no período', summary: `${inp.data.discounts_summary.with_discount_orders} pedido(s) c/ desconto vs ${inp.data.discounts_summary.without_discount_orders} s/ desconto.`, rule: 11 },
+      financeiro: { title: inp.data.finance.summary.overdue_receivable > 0 ? `Atenção a receber vencido` : 'Contas a receber em dia', summary: `${inp.data.finance.summary.overdue_receivable_count} título(s) vencido(s) em aberto no cadastro financeiro.`, rule: 25 },
+      clientes: { title: `${inp.data.rfv.length} cliente(s) na base RFV`, summary: 'Clique em um bloco do mapa para filtrar e acionar o segmento.', rule: 20 },
+      produtos: { title: `${inp.data.abc_curve.length} SKU(s) ativos na Curva ABC`, summary: `${k.no_cost_lines} item(ns) sem custo cadastrado no período.`, rule: 18 },
+      vendedores: { title: `${inp.sellerSummary.length} vendedor(es) no período`, summary: `Cobertura de UF em ${k.uf_coverage_pct.toFixed(1)}% dos pedidos válidos.`, rule: 31 },
+      decisao: { title: 'Premissas prontas para simulação', summary: 'Ajuste custo fixo, imposto e prazo de fornecedor para recalcular PE e compras.', rule: 23 },
+    };
+    const info = fb[t];
+    return [{
+      id: `tab-info-${t}`,
+      ruleNumber: info.rule,
+      tab: t,
+      kind: 'conquista',
+      title: info.title,
+      summary: info.summary,
+      formula: 'Leitura direta dos dados da aba no período selecionado.',
+      plainExplanation: 'Nenhuma regra de alerta ou oportunidade atingiu o limiar mínimo nesta aba, então o Noah resume o status atual da base.',
+      baseLabel,
+      n: k.orders_count,
+      coveragePct: t === 'fretes' ? k.shipping_coverage_pct : t === 'vendedores' ? k.uf_coverage_pct : null,
+      includeLegacy: inp.includeLegacy,
+      impactMonthly: 0,
+      confidence: 0.7,
+    }];
+  };
 
   const byTab: Record<NoahTab, NoahTip[]> = {
     geral,
-    fretes: remaining.filter((t) => t.tab === 'fretes'),
-    pagamentos: remaining.filter((t) => t.tab === 'pagamentos'),
-    descontos: remaining.filter((t) => t.tab === 'descontos'),
-    financeiro: remaining.filter((t) => t.tab === 'financeiro'),
-    clientes: remaining.filter((t) => t.tab === 'clientes'),
-    produtos: remaining.filter((t) => t.tab === 'produtos'),
-    vendedores: remaining.filter((t) => t.tab === 'vendedores'),
-    decisao: remaining.filter((t) => t.tab === 'decisao'),
+    fretes: pickForTab('fretes'),
+    pagamentos: pickForTab('pagamentos'),
+    descontos: pickForTab('descontos'),
+    financeiro: pickForTab('financeiro'),
+    clientes: pickForTab('clientes'),
+    produtos: pickForTab('produtos'),
+    vendedores: pickForTab('vendedores'),
+    decisao: pickForTab('decisao'),
   };
 
   return { byTab, allActive, allDismissed };
@@ -408,3 +445,4 @@ export function buildNoahInsightsBundle(inp: BuildNoahInput): NoahInsightsResult
 export function buildNoahInsights(inp: BuildNoahInput): Record<NoahTab, NoahTip[]> {
   return buildNoahInsightsBundle(inp).byTab;
 }
+

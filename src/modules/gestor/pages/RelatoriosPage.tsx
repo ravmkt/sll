@@ -113,6 +113,13 @@ const VALID_TABS: TabKey[] = [
   'geral', 'fretes', 'pagamentos', 'descontos', 'financeiro', 'clientes', 'produtos', 'vendedores', 'decisao', 'dicas',
 ];
 
+function classifyRfvAbsolute(recencyDays: number, frequency: number): string {
+  if (recencyDays <= 30 && frequency >= 4) return 'Campeões';
+  if (recencyDays <= 60 && frequency >= 2) return 'Fiéis';
+  if (recencyDays <= 45 && frequency === 1) return 'Novos / Potenciais';
+  if (recencyDays > 60 && frequency >= 2) return 'Em Risco';
+  return 'Hibernando';
+}
 function RfvTreemapContent(props: any) {
   const { x, y, width, height, name, count, pctRev, fill, activeSeg, onPick } = props;
   if (!name || width <= 0 || height <= 0) return null;
@@ -132,8 +139,8 @@ function RfvTreemapContent(props: any) {
       />
       {width > 72 && height > 38 && (
         <>
-          <text x={x + 10} y={y + 20} fill="white" fontSize={12} fontWeight={800}>{name}</text>
-          <text x={x + 10} y={y + 36} fill="white" fillOpacity={0.92} fontSize={10} fontWeight={600}>
+          <text x={x + 10} y={y + 20} fill="white" fontSize={12} fontWeight={600}>{name}</text>
+          <text x={x + 10} y={y + 36} fill="white" fillOpacity={0.92} fontSize={10} fontWeight={500}>
             {count} cli · {pct(pctRev)} rec.
           </text>
           {tab === 'dicas' && (
@@ -297,7 +304,7 @@ export default function RelatoriosPage() {
   const fin = data.finance.summary;
   const cm = data.customers_metrics;
 
-  const periodBase = `Período ${k.period_days || 30}d`;
+  const periodBase = period.preset === '30' && (k.period_days === 31 || k.period_days === 30) ? `Últimos 30d (${k.period_days}d incl. hoje)` : `Período ${k.period_days || 30}d`;
   const hasPlaceholderStock = ss.total_stock_value >= 300000 && k.revenue < 50000;
 
   const rfvScore = (r: RfvCustomer) => Math.round(((Number(r.r_score) + Number(r.f_score) + Number(r.m_score)) / 15) * 100);
@@ -408,22 +415,34 @@ export default function RelatoriosPage() {
   const rfvTotalMonetary = useMemo(() => data.rfv.reduce((a, r) => a + Number(r.monetary || 0), 0), [data.rfv]);
   const rfvHasLegacy = useMemo(() => data.rfv.some((r) => r.has_legacy_order), [data.rfv]);
 
+  const rfvNormalized = useMemo(
+    () =>
+      data.rfv.map((r) => ({
+        ...r,
+        segment: classifyRfvAbsolute(Number(r.recency_days || 0), Number(r.frequency || 0)),
+      })),
+    [data.rfv],
+  );
+
   const rfvSummary = useMemo(() => {
-    const map = new Map<string, { segment: string; count: number; monetary: number; color: string }>();
-    for (const s of RFV_SEGMENTS) map.set(s.key, { segment: s.key, count: 0, monetary: 0, color: s.color });
-    for (const r of data.rfv) {
+    const map = new Map<string, { segment: string; count: number; orders: number; monetary: number; color: string }>();
+    for (const s of RFV_SEGMENTS) map.set(s.key, { segment: s.key, count: 0, orders: 0, monetary: 0, color: s.color });
+    for (const r of rfvNormalized) {
       const meta = rfvMeta(r.segment);
-      const cur = map.get(r.segment) ?? { segment: r.segment, count: 0, monetary: 0, color: meta.color };
-      cur.count += 1; cur.monetary += Number(r.monetary || 0);
+      const cur = map.get(r.segment) ?? { segment: r.segment, count: 0, orders: 0, monetary: 0, color: meta.color };
+      cur.count += 1;
+      cur.orders += Math.max(1, Number(r.frequency || 0));
+      cur.monetary += Number(r.monetary || 0);
       map.set(r.segment, cur);
     }
     return Array.from(map.values()).map((s) => ({
       ...s,
       pctCli: rfvTotalCustomers > 0 ? (s.count / rfvTotalCustomers) * 100 : 0,
       pctRev: rfvTotalMonetary > 0 ? (s.monetary / rfvTotalMonetary) * 100 : 0,
+      ticket: s.orders > 0 ? s.monetary / s.orders : 0,
       ltv: s.count > 0 ? s.monetary / s.count : 0,
     }));
-  }, [data.rfv, rfvTotalCustomers, rfvTotalMonetary]);
+  }, [rfvNormalized, rfvTotalCustomers, rfvTotalMonetary]);
 
   const rfvTreemapData = useMemo(
     () => rfvSummary.filter((s) => s.count > 0).map((s) => ({
@@ -437,23 +456,32 @@ export default function RelatoriosPage() {
   );
 
   const rfvHistograms = useMemo(() => {
-    const r = [1, 2, 3, 4, 5].map((score) => ({ score: `R${score}`, count: 0 }));
-    const f = [1, 2, 3, 4, 5].map((score) => ({ score: `F${score}`, count: 0 }));
-    const v = [1, 2, 3, 4, 5].map((score) => ({ score: `V${score}`, count: 0 }));
-    for (const row of data.rfv) {
-      const ri = Math.min(5, Math.max(1, Number(row.r_score) || 1)) - 1;
-      const fi = Math.min(5, Math.max(1, Number(row.f_score) || 1)) - 1;
-      const mi = Math.min(5, Math.max(1, Number(row.m_score) || 1)) - 1;
-      r[ri].count += 1;
-      f[fi].count += 1;
-      v[mi].count += 1;
+    const r = [
+      { score: '0–30d', count: 0 }, { score: '31–60d', count: 0 },
+      { score: '61–90d', count: 0 }, { score: '91–180d', count: 0 }, { score: '180d+', count: 0 },
+    ];
+    const f = [
+      { score: '1×', count: 0 }, { score: '2×', count: 0 },
+      { score: '3–4×', count: 0 }, { score: '5–9×', count: 0 }, { score: '10×+', count: 0 },
+    ];
+    const v = [
+      { score: '<200', count: 0 }, { score: '200–499', count: 0 },
+      { score: '500–999', count: 0 }, { score: '1k–2,5k', count: 0 }, { score: '2,5k+', count: 0 },
+    ];
+    for (const row of rfvNormalized) {
+      const rec = Number(row.recency_days || 0);
+      r[rec <= 30 ? 0 : rec <= 60 ? 1 : rec <= 90 ? 2 : rec <= 180 ? 3 : 4].count += 1;
+      const fr = Number(row.frequency || 0);
+      f[fr <= 1 ? 0 : fr === 2 ? 1 : fr <= 4 ? 2 : fr <= 9 ? 3 : 4].count += 1;
+      const mon = Number(row.monetary || 0);
+      v[mon < 200 ? 0 : mon < 500 ? 1 : mon < 1000 ? 2 : mon < 2500 ? 3 : 4].count += 1;
     }
     return { r, f, v };
-  }, [data.rfv]);
+  }, [rfvNormalized]);
 
   const filteredRfv = useMemo(() => {
     const q = rfvSearch.trim().toLowerCase();
-    const list = data.rfv.filter((r) => (!rfvFilter || r.segment === rfvFilter) && (!q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.uf.toLowerCase().includes(q)));
+    const list = rfvNormalized.filter((r) => (!rfvFilter || r.segment === rfvFilter) && (!q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.uf.toLowerCase().includes(q)));
     list.sort((a, b) => {
       if (rfvSort.key === 'score') return rfvSort.dir === 'asc' ? rfvScore(a) - rfvScore(b) : rfvScore(b) - rfvScore(a);
       if (rfvSort.key === 'rfv_code') return rfvSort.dir === 'asc' ? rfvCodeNum(a) - rfvCodeNum(b) : rfvCodeNum(b) - rfvCodeNum(a);
@@ -462,7 +490,7 @@ export default function RelatoriosPage() {
       return rfvSort.dir === 'asc' ? Number(av) - Number(bv) : Number(bv) - Number(av);
     });
     return list;
-  }, [data.rfv, rfvFilter, rfvSearch, rfvSort]);
+  }, [rfvNormalized, rfvFilter, rfvSearch, rfvSort]);
   const rfvTotalPages = Math.max(1, Math.ceil(filteredRfv.length / 25));
   const rfvSlice = filteredRfv.slice((rfvPage - 1) * 25, rfvPage * 25);
 
@@ -699,7 +727,7 @@ export default function RelatoriosPage() {
   );
 
   return (
-    <div className="space-y-5 pb-16">
+    <div className="space-y-5 pb-24">
       <SllPageHeader
         title="Relatórios 360°"
         subtitle="Central de decisão com selo de base em todo card, Dica do Noah, RFV, DRE completo e reconciliação com a Visão Geral."
@@ -791,7 +819,7 @@ export default function RelatoriosPage() {
           const Icon = t.icon;
           const active = tab === t.key;
           return (
-            <button key={t.key} type="button" onClick={() => setTab(t.key)} className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition', active ? 'bg-[color:var(--sll-b-brand)] text-white shadow-sm' : 'border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] text-[color:var(--sll-text)] hover:border-[color:var(--sll-b-brand)]')}>
+            <button key={t.key} type="button" onClick={() => setTab(t.key)} className={cn('inline-flex cursor-pointer items-center gap-1.5 shrink-0 whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[11px] font-bold transition', active ? 'bg-[color:var(--sll-b-brand)] text-white shadow-sm' : 'border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] text-[color:var(--sll-text)] hover:border-[color:var(--sll-b-brand)]')}>
               <Icon size={14} /> {t.label}
             </button>
           );
@@ -878,9 +906,10 @@ export default function RelatoriosPage() {
                   <BaseBadge source={`${periodBase} + premissas`} n={k.orders_count} includeLegacy={includeLegacy} />
                 </div>
                 <div className="mb-4 flex flex-wrap gap-3">
-                  <SllField label="Custo fixo mensal (R$)" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth} onChange={(e) => setFixedCostMonth(Math.max(0, Number(e.target.value) || 0))} /></SllField>
+                  <SllField label="Custo fixo mensal (R$)*" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth} onChange={(e) => setFixedCostMonth(Math.max(0, Number(e.target.value) || 0))} /></SllField>
                   <SllField label="Alíquota de imposto (%)" className="w-40"><input type="number" step="0.5" className={sllFieldCls} value={taxRatePct} onChange={(e) => setTaxRatePct(Math.max(0, Number(e.target.value) || 0))} /></SllField>
-                  <SllField label="Meta / Orçamento mensal (R$)" className="w-48"><input type="number" className={sllFieldCls} value={budgetMonth} onChange={(e) => setBudgetMonth(Math.max(1, Number(e.target.value) || 1))} /></SllField>
+                  <SllField label="Meta / Orçamento mensal (R$)*" className="w-48"><input type="number" className={sllFieldCls} value={budgetMonth} onChange={(e) => setBudgetMonth(Math.max(1, Number(e.target.value) || 1))} /></SllField>
+                  <span className="self-end rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">* Preencha com os seus números — Ponto de Equilíbrio e Fluxo dependem destas premissas.</span>
                 </div>
                 <div className="grid gap-4 lg:grid-cols-2">
                   <table className="w-full text-xs">
@@ -889,8 +918,10 @@ export default function RelatoriosPage() {
                       <tr><td className="py-1.5 text-slate-500">(−) Descontos concedidos</td><td className="py-1.5 text-right text-rose-600">− {brl(dre.discounts)}</td><td className="py-1.5 text-right text-slate-400">{dre.grossRevenue > 0 ? pct((dre.discounts / dre.grossRevenue) * 100) : '—'}</td></tr>
                       <tr><td className="py-1.5 font-semibold">(=) Receita Líquida</td><td className="py-1.5 text-right font-bold">{brl(dre.netRevenue)}</td><td className="py-1.5 text-right text-slate-400">100%</td></tr>
                       <tr><td className="py-1.5 text-slate-500">(−) Impostos ({pct(taxRatePct)})</td><td className="py-1.5 text-right text-rose-600">− {brl(dre.taxes)}</td><td className="py-1.5 text-right text-slate-400">{pct(taxRatePct)}</td></tr>
-                      <tr><td className="py-1.5 text-slate-500">(−) CMV (custo dos produtos)</td><td className="py-1.5 text-right text-rose-600">− {brl(dre.cmv)}</td><td className="py-1.5 text-right text-slate-400">{dre.netRevenue > 0 ? pct((dre.cmv / dre.netRevenue) * 100) : '—'}</td></tr>
-                      <tr><td className="py-1.5 text-slate-500">(−) Fretes + Taxas de pagamento</td><td className="py-1.5 text-right text-rose-600">− {brl(dre.shipping + dre.fees)}</td><td className="py-1.5 text-right text-slate-400">{dre.netRevenue > 0 ? pct(((dre.shipping + dre.fees) / dre.netRevenue) * 100) : '—'}</td></tr>
+                      <tr><td className="py-1.5 text-slate-500">(−) CMV (custo dos produtos){k.no_cost_lines > 0 && <span className="ml-1 rounded bg-amber-100 px-1 text-[9px] font-bold text-amber-800">parcial</span>}</td><td className="py-1.5 text-right text-rose-600">− {brl(dre.cmv)}</td><td className="py-1.5 text-right text-slate-400">{dre.netRevenue > 0 ? pct((dre.cmv / dre.netRevenue) * 100) : '—'}</td></tr>
+                      <tr><td className="py-1.5 text-slate-500">(−) Devoluções</td><td className="py-1.5 text-right text-slate-400">— (s/ dado)</td><td className="py-1.5 text-right text-slate-400">—</td></tr>
+                      <tr><td className="py-1.5 text-slate-500">(−) Fretes cobrados/envio</td><td className="py-1.5 text-right text-rose-600">− {brl(dre.shipping)}</td><td className="py-1.5 text-right text-slate-400">{dre.netRevenue > 0 ? pct((dre.shipping / dre.netRevenue) * 100) : '—'}</td></tr>
+                      <tr><td className="py-1.5 text-slate-500">(−) Taxas de pagamento</td><td className="py-1.5 text-right text-rose-600">− {brl(dre.fees)}</td><td className="py-1.5 text-right text-slate-400">{dre.netRevenue > 0 ? pct((dre.fees / dre.netRevenue) * 100) : '—'}</td></tr>
                       <tr><td className="py-1.5 font-semibold">(=) Margem de Contribuição</td><td className="py-1.5 text-right font-bold">{brl(dre.contributionMargin)}</td><td className="py-1.5 text-right font-bold">{pct(dre.contributionPct * 100)}</td></tr>
                       <tr><td className="py-1.5 text-slate-500">(−) Despesas fixas (rateio {k.period_days}d)</td><td className="py-1.5 text-right text-rose-600">− {brl(dre.opExpenses)}</td><td className="py-1.5 text-right text-slate-400">—</td></tr>
                       <tr><td className="py-2 text-sm font-black">(=) Resultado Operacional</td><td className={cn('py-2 text-right text-sm font-black', dre.ebit >= 0 ? 'text-emerald-600' : 'text-rose-600')}>{brl(dre.ebit)}</td><td className="py-2 text-right font-bold">{dre.netRevenue > 0 ? pct((dre.ebit / dre.netRevenue) * 100) : '—'}</td></tr>
@@ -902,7 +933,7 @@ export default function RelatoriosPage() {
                         <BarChart data={[
                           { name: 'Rec. Líq.', val: dre.netRevenue },
                           { name: 'CMV', val: -dre.cmv },
-                          { name: 'Frete/Tax.', val: -(dre.shipping + dre.fees) },
+                          { name: 'Fretes', val: -dre.shipping }, { name: 'Taxas', val: -dre.fees },
                           { name: 'Impostos', val: -dre.taxes },
                           { name: 'Fixas', val: -dre.opExpenses },
                           { name: 'Resultado', val: dre.ebit },
@@ -913,7 +944,7 @@ export default function RelatoriosPage() {
                           <ReferenceLine y={0} stroke="var(--sll-text-muted)" />
                           <Tooltip formatter={(v: any) => brl(Number(v))} />
                           <Bar dataKey="val" radius={[6, 6, 0, 0]}>
-                            {[dre.netRevenue, -dre.cmv, -(dre.shipping + dre.fees), -dre.taxes, -dre.opExpenses, dre.ebit].map((v, i) => (
+                            {[dre.netRevenue, -dre.cmv, -dre.shipping, -dre.fees, -dre.taxes, -dre.opExpenses, dre.ebit].map((v, i) => (
                               <Cell key={i} fill={v >= 0 ? 'var(--sll-success, rgb(16 185 129))' : 'var(--sll-danger, rgb(239 68 68))'} />
                             ))}
                           </Bar>
@@ -1242,7 +1273,7 @@ export default function RelatoriosPage() {
               {renderTipsStrip(tipsByTab.descontos, 'grid-cols-1')}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Total em Descontos</p><p className="mt-1 text-xl font-black">{brl(disc.total_discount)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">% Médio de Desconto</p><p className="mt-1 text-xl font-black">{disc.with_discount_orders > 0 ? pct(disc.avg_discount_pct) : '—'}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">% Médio de Desconto</p><p className="mt-1 text-xl font-black">{disc.with_discount_orders > 0 ? pct(disc.avg_discount_pct) : '—'}</p><div className="mt-2"><BaseBadge source={periodBase} n={disc.with_discount_orders} includeLegacy={includeLegacy} /></div></div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket c/ Desconto</p><p className="mt-1 text-xl font-black">{disc.with_discount_orders > 0 ? brl(disc.with_discount_ticket) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{disc.with_discount_orders} pedido(s)</p></div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket s/ Desconto</p><p className="mt-1 text-xl font-black">{disc.without_discount_orders > 0 ? brl(disc.without_discount_ticket) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{disc.without_discount_orders} pedido(s)</p></div>
               </div>
@@ -1333,14 +1364,14 @@ export default function RelatoriosPage() {
                 <div className={cardCls}>
                   <h3 className="mb-2 text-sm font-extrabold">Resumo por Segmento</h3>
                   <table className="w-full text-xs">
-                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Segmento</th><th className="py-2 text-right">Cli. (%)</th><th className="py-2 text-right">Receita (%)</th><th className="py-2 text-right">LTV</th></tr></thead>
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Segmento</th><th className="py-2 text-right">Cli. (%)</th><th className="py-2 text-right">Receita (%)</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">LTV</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {rfvSummary.map((s) => (
                         <tr key={s.segment} onClick={() => { setRfvFilter((cur) => cur === s.segment ? '' : s.segment); setRfvPage(1); }} className={cn('cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/40', rfvFilter === s.segment && 'bg-[color:var(--sll-b-brand-soft)]/50')}>
                           <td className="py-2 font-bold">{s.segment}</td>
                           <td className="py-2 text-right">{s.count} ({pct(s.pctCli)})</td>
                           <td className="py-2 text-right">{brl(s.monetary)} ({pct(s.pctRev)})</td>
-                          <td className="py-2 text-right font-semibold">{brl(s.ltv)}</td>
+                          <td className="py-2 text-right">{brl(s.ticket)}</td><td className="py-2 text-right font-semibold">{brl(s.ltv)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1369,7 +1400,7 @@ export default function RelatoriosPage() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-extrabold">Matriz RFV ({filteredRfv.length})</h3>
-                    <BaseBadge source="Histórico 12m" n={rfvTotalCustomers} includeLegacy={includeLegacy} tone={rfvHasLegacy ? 'warn' : 'neutral'} />
+                    <BaseBadge source={rfvFilter ? `Histórico 12m · ${rfvFilter} (limiar absoluto)` : 'Histórico 12m (limiar absoluto)'} n={filteredRfv.length} includeLegacy={includeLegacy} tone={rfvHasLegacy ? 'warn' : 'neutral'} />
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <input value={rfvSearch} onChange={(e) => { setRfvSearch(e.target.value); setRfvPage(1); }} placeholder="Buscar nome ou UF..." className={sllFieldCls + ' !w-44 !py-1.5 !text-xs'} />
@@ -1419,7 +1450,7 @@ export default function RelatoriosPage() {
                   </table>
                 </div>
                 {rfvTotalPages > 1 && (
-                  <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+                  <div className="mt-3 flex items-center justify-between pr-12 text-xs text-slate-500">
                     <span>Página {rfvPage} de {rfvTotalPages}</span>
                     <div className="flex gap-1">
                       <button type="button" disabled={rfvPage <= 1} onClick={() => setRfvPage((p) => p - 1)} className={sllBtnGhost + ' !p-1.5'}><ChevronLeft size={14} /></button>
@@ -1491,7 +1522,7 @@ export default function RelatoriosPage() {
                     </table>
                   </div>
                   {abcTotalPages > 1 && (
-                    <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+                    <div className="mt-3 flex items-center justify-between pr-12 text-xs text-slate-500">
                       <span>Página {abcPage} de {abcTotalPages}</span>
                       <div className="flex gap-1">
                         <button type="button" disabled={abcPage <= 1} onClick={() => setAbcPage((p) => p - 1)} className={sllBtnGhost + ' !p-1.5'}><ChevronLeft size={14} /></button>
@@ -1565,7 +1596,7 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Ranking de Vendedores</h3>
+                  <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-extrabold">Ranking de Vendedores</h3><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Vendedor</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1729,6 +1760,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
