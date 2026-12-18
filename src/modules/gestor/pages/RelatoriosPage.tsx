@@ -273,6 +273,7 @@ export default function RelatoriosPage() {
   const [geoPayments, setGeoPayments] = useState<GeoPaymentsBundle>({ geral: null, by_region: {}, by_state: {}, by_city: {} });
   const [ufTabView, setUfTabView] = useState<'geral' | 'regiao' | 'estado' | 'cidade'>('estado');
   const [ufSearch, setUfSearch] = useState('');
+  const [ufChartModal, setUfChartModal] = useState<'revenue' | 'avg_shipping' | null>(null);
   const [loading, setLoading] = useState(true);
 
   const range = useMemo(() => periodRange(period), [period]);
@@ -1758,6 +1759,7 @@ export default function RelatoriosPage() {
               RO: 'Rondônia', RR: 'Roraima', SC: 'Santa Catarina', SP: 'São Paulo',
               SE: 'Sergipe', TO: 'Tocantins',
             };
+            const FIVE_REGIONS = ['Norte', 'Nordeste', 'Centro-Oeste', 'Sudeste', 'Sul'];
 
             const totalAllRev = data.by_state.reduce((a, b) => a + Number(b.revenue || 0), 0);
             const totalAllOrders = data.by_state.reduce((a, b) => a + Number(b.orders || 0), 0);
@@ -1779,9 +1781,26 @@ export default function RelatoriosPage() {
               isUnknown: false,
             };
 
+            const regionMap = new Map(data.by_region.map((r) => [r.label, r]));
+            const allFiveRegionsSource = [
+              ...FIVE_REGIONS.map((name) =>
+                regionMap.get(name) ?? {
+                  label: name,
+                  orders: 0,
+                  orders_with_shipping: 0,
+                  revenue: 0,
+                  shipping_total: 0,
+                  avg_shipping: 0,
+                  shipping_pct: 0,
+                  avg_ticket: 0,
+                },
+              ),
+              ...data.by_region.filter((r) => !FIVE_REGIONS.includes(r.label)),
+            ];
+
             const rawSource =
               ufTabView === 'regiao'
-                ? data.by_region
+                ? allFiveRegionsSource
                 : ufTabView === 'cidade'
                   ? data.by_city
                   : data.by_state;
@@ -1828,7 +1847,7 @@ export default function RelatoriosPage() {
               : mappedRows;
 
             const knownList = tableRows.filter((r) => !r.isUnknown);
-            const leader = knownList[0];
+            const leader = knownList.length > 0 ? [...knownList].sort((a, b) => b.revenue - a.revenue)[0] : undefined;
 
             const viewLabels: Record<'geral' | 'regiao' | 'estado' | 'cidade', { title: string; unit: string; plural: string }> = {
               geral: { title: 'Geral (Tudo junto)', unit: 'Consolidado', plural: 'Visão consolidada' },
@@ -1838,19 +1857,39 @@ export default function RelatoriosPage() {
             };
             const curMeta = viewLabels[ufTabView];
 
-            // Na visão Geral, os gráficos comparam as Regiões para manter leitura visual rica
+            // Dados dos gráficos por modo:
+            // - Geral: 1 única barra consolidada ("Geral")
+            // - Região: as 5 regiões do Brasil
+            // - Estado: os 4 primeiros estados
+            // - Cidade: as 4 primeiras cidades
             const chartSourceRows =
               ufTabView === 'geral'
-                ? data.by_region.slice(0, 12).map((r) => ({
-                    shortLabel: !r.label || r.label === 'NI' || r.label === 'Não informado' ? 'N/I' : r.label,
-                    revenue: Number(r.revenue || 0),
-                    avgShipNum: Number(r.avg_shipping ?? 0),
-                  }))
-                : tableRows.slice(0, 12).map((r) => ({
-                    shortLabel: r.shortLabel,
-                    revenue: r.revenue,
-                    avgShipNum: Number(r.avg_shipping ?? 0),
-                  }));
+                ? [{
+                    shortLabel: 'Geral',
+                    revenue: geralConsolidatedRow.revenue,
+                    avgShipNum: Number(geralConsolidatedRow.avg_shipping ?? 0),
+                  }]
+                : ufTabView === 'regiao'
+                  ? mappedRows
+                      .filter((r) => FIVE_REGIONS.includes(r.displayName))
+                      .map((r) => ({
+                        shortLabel: r.displayName,
+                        revenue: r.revenue,
+                        avgShipNum: Number(r.avg_shipping ?? 0),
+                      }))
+                  : tableRows.slice(0, 4).map((r) => ({
+                      shortLabel: r.shortLabel,
+                      revenue: r.revenue,
+                      avgShipNum: Number(r.avg_shipping ?? 0),
+                    }));
+
+            const canOpenModal = ufTabView === 'estado' || ufTabView === 'cidade';
+            const modalRows = ufTabView === 'cidade' ? tableRows.slice(0, 30) : tableRows;
+            const modalSortedRows = [...modalRows].sort((a, b) =>
+              ufChartModal === 'avg_shipping'
+                ? Number(b.avg_shipping ?? 0) - Number(a.avg_shipping ?? 0)
+                : b.revenue - a.revenue,
+            );
 
             const ufExportRows = tableRows.map((r) => {
               const share = totalAllRev > 0 ? (r.revenue / totalAllRev) * 100 : 0;
@@ -1893,6 +1932,7 @@ export default function RelatoriosPage() {
                         onClick={() => {
                           setUfTabView(opt.id);
                           setUfSearch('');
+                          setUfChartModal(null);
                         }}
                         className={cn(
                           'cursor-pointer rounded-xl px-3 py-1.5 text-xs font-bold transition',
@@ -1924,12 +1964,12 @@ export default function RelatoriosPage() {
                       <KpiHint text="Quantidade de localidades distintas com pedidos válidos neste agrupamento e a localidade líder em receita." />
                     </p>
                     <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">
-                      {ufTabView === 'geral' ? '100%' : knownList.length}
+                      {ufTabView === 'geral' ? '100%' : knownList.filter((x) => x.orders > 0).length}
                     </p>
                     <p className="mt-1 text-[11px] text-[color:var(--sll-text-muted)]">
                       {ufTabView === 'geral'
                         ? `${data.by_region.filter((r) => r.label !== 'Não informado' && r.label !== 'NI').length} regiões · ${data.by_state.filter((s) => s.label !== 'NI').length} UFs · ${data.by_city.filter((c) => c.label !== 'Não informado' && c.label !== 'NI').length} cidades`
-                        : leader && totalAllRev > 0
+                        : leader && leader.revenue > 0 && totalAllRev > 0
                           ? `Líder: ${leader.displayName} (${pct((leader.revenue / totalAllRev) * 100)})`
                           : 'Sem localidade identificada'}
                     </p>
@@ -1970,12 +2010,39 @@ export default function RelatoriosPage() {
                 </div>
 
                 <div className="grid gap-4 lg:grid-cols-2">
-                  <div className={cardCls}>
+                  <div
+                    role={canOpenModal ? 'button' : undefined}
+                    tabIndex={canOpenModal ? 0 : undefined}
+                    onClick={() => canOpenModal && setUfChartModal('revenue')}
+                    onKeyDown={(e) => {
+                      if (canOpenModal && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        setUfChartModal('revenue');
+                      }
+                    }}
+                    className={cn(
+                      cardCls,
+                      canOpenModal && 'cursor-pointer transition hover:border-[color:var(--sll-b-brand)]',
+                    )}
+                  >
                     <div className="mb-3 flex items-center justify-between gap-2">
-                      <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">
-                        {ufTabView === 'geral' ? 'Receita por Região (Visão Geral)' : `Receita por ${curMeta.unit} (Top 12)`}
-                      </h3>
-                      <KpiHint text="Compara o faturamento total gerado em cada localidade no período selecionado." />
+                      <div>
+                        <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">
+                          {ufTabView === 'geral'
+                            ? 'Receita Geral'
+                            : ufTabView === 'regiao'
+                              ? 'Receita por Região'
+                              : `Receita por ${curMeta.unit}`}
+                        </h3>
+                        {canOpenModal && (
+                          <p className="text-[11px] text-[color:var(--sll-text-muted)]">
+                            {ufTabView === 'estado'
+                              ? 'Exibindo os 4 primeiros · Clique para ver todos os estados'
+                              : 'Exibindo as 4 primeiras · Clique para ver até 30 cidades'}
+                          </p>
+                        )}
+                      </div>
+                      <KpiHint text="Compara o faturamento total gerado neste agrupamento no período selecionado." />
                     </div>
                     <div className="h-64">
                       <ResponsiveContainer width="100%" height="100%">
@@ -1984,18 +2051,45 @@ export default function RelatoriosPage() {
                           <XAxis dataKey="shortLabel" tick={{ fontSize: 11 }} />
                           <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                           <Tooltip formatter={(v: any) => brl(Number(v))} />
-                          <Bar dataKey="revenue" name="Receita" fill="var(--sll-b-brand)" radius={[6, 6, 0, 0]} />
+                          <Bar dataKey="revenue" name="Receita" fill="var(--sll-b-brand)" radius={[6, 6, 0, 0]} maxBarSize={96} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
                   </div>
 
-                  <div className={cardCls}>
+                  <div
+                    role={canOpenModal ? 'button' : undefined}
+                    tabIndex={canOpenModal ? 0 : undefined}
+                    onClick={() => canOpenModal && setUfChartModal('avg_shipping')}
+                    onKeyDown={(e) => {
+                      if (canOpenModal && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        setUfChartModal('avg_shipping');
+                      }
+                    }}
+                    className={cn(
+                      cardCls,
+                      canOpenModal && 'cursor-pointer transition hover:border-[color:var(--sll-b-brand)]',
+                    )}
+                  >
                     <div className="mb-3 flex items-center justify-between gap-2">
-                      <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">
-                        {ufTabView === 'geral' ? 'Frete Médio por Região (Visão Geral)' : `Frete Médio por ${curMeta.unit} (Top 12)`}
-                      </h3>
-                      <KpiHint text="Mostra o valor médio de frete pago pelo cliente em cada localidade." />
+                      <div>
+                        <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">
+                          {ufTabView === 'geral'
+                            ? 'Frete Médio Geral'
+                            : ufTabView === 'regiao'
+                              ? 'Frete Médio por Região'
+                              : `Frete Médio por ${curMeta.unit}`}
+                        </h3>
+                        {canOpenModal && (
+                          <p className="text-[11px] text-[color:var(--sll-text-muted)]">
+                            {ufTabView === 'estado'
+                              ? 'Exibindo os 4 primeiros · Clique para ver todos os estados'
+                              : 'Exibindo as 4 primeiras · Clique para ver até 30 cidades'}
+                          </p>
+                        )}
+                      </div>
+                      <KpiHint text="Mostra o valor médio de frete pago pelo cliente neste agrupamento." />
                     </div>
                     <div className="h-64">
                       <ResponsiveContainer width="100%" height="100%">
@@ -2004,12 +2098,59 @@ export default function RelatoriosPage() {
                           <XAxis dataKey="shortLabel" tick={{ fontSize: 11 }} />
                           <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                           <Tooltip formatter={(v: any) => brl(Number(v))} />
-                          <Bar dataKey="avgShipNum" name="Frete médio" fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} />
+                          <Bar dataKey="avgShipNum" name="Frete médio" fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} maxBarSize={96} />
                         </BarChart>
                       </ResponsiveContainer>
                     </div>
                   </div>
                 </div>
+
+                <SllModal
+                  open={ufChartModal !== null}
+                  onOpenChange={(v) => { if (!v) setUfChartModal(null); }}
+                  title={
+                    ufTabView === 'estado'
+                      ? `${ufChartModal === 'avg_shipping' ? 'Frete Médio' : 'Receita'} — Todos os Estados (${modalSortedRows.length})`
+                      : `${ufChartModal === 'avg_shipping' ? 'Frete Médio' : 'Receita'} — Top ${modalSortedRows.length} Cidades`
+                  }
+                  size="lg"
+                  footer={
+                    <button type="button" onClick={() => setUfChartModal(null)} className={sllBtnGhost}>
+                      Fechar
+                    </button>
+                  }
+                >
+                  <div className="max-h-[65vh] overflow-auto">
+                    <table className="w-full text-xs">
+                      <thead className="sticky top-0 bg-[color:var(--sll-b-bg-0)]">
+                        <tr className="border-b border-[color:var(--sll-b-card-bd)] text-left text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">
+                          <th className="py-2 pr-3">#</th>
+                          <th className="py-2 pr-3">{curMeta.unit}</th>
+                          <th className="py-2 text-right">Pedidos</th>
+                          <th className="py-2 text-right">Receita Total</th>
+                          <th className="py-2 text-right">Ticket Médio</th>
+                          <th className="py-2 text-right">Frete Médio</th>
+                          <th className="py-2 pl-3">Pagamento Principal</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[color:var(--sll-b-card-bd)]/60">
+                        {modalSortedRows.map((row, idx) => (
+                          <tr key={row.key} className="hover:bg-[color:var(--sll-b-brand-soft)]/25">
+                            <td className="py-2 pr-3 text-[color:var(--sll-text-muted)] tabular-nums">{idx + 1}</td>
+                            <td className="py-2 pr-3 font-bold text-[color:var(--sll-text)]">{row.displayName}</td>
+                            <td className="py-2 text-right tabular-nums">{row.orders}</td>
+                            <td className="py-2 text-right font-bold tabular-nums">{brl(row.revenue)}</td>
+                            <td className="py-2 text-right tabular-nums">{brl(row.avg_ticket)}</td>
+                            <td className="py-2 text-right tabular-nums">
+                              {row.avg_shipping != null ? brl(row.avg_shipping) : '—'}
+                            </td>
+                            <td className="py-2 pl-3">{row.payment?.top_method || '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </SllModal>
 
                 <div id="card-uf-detalhamento" className={cardCls}>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -2261,6 +2402,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
