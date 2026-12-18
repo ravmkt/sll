@@ -113,6 +113,7 @@ export function quoteSimpleOptions(options: ShippingOptionRow[], zip: string, no
         subtitle,
         price: effectivePrice(o, now),
         pickup,
+        useIntegrationDays: o.use_integration_days === true,
       };
     });
 }

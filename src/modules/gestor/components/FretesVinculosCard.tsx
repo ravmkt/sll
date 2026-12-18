@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Download, EyeOff, Loader2, Pencil, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Download, EyeOff, Link2, Loader2, Pencil, Plus, RefreshCw, RotateCcw, Search, Settings2, Trash2, Truck, X } from 'lucide-react';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
@@ -111,6 +111,13 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
   const [manageOpen, setManageOpen] = useState(false);
   const [selectedMethodIds, setSelectedMethodIds] = useState<string[]>([]);
   const [filter, setFilter] = useState<MapFilter>('all');
+  const [search, setSearch] = useState('');
+
+  const restoreDismissed = () => {
+    setDismissedKeys([]);
+    try { localStorage.removeItem(`sll_dismissed_ship_${storeId}`); } catch {}
+    showSuccess('Fretes ocultados restaurados na lista.');
+  };
   const [busy, setBusy] = useState<string | null>(null);
   const [manual, setManual] = useState<{ provider: string; service: string; methodId: string } | null>(null);
 
@@ -156,7 +163,24 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     return [...pend, ...done];
   }, [visibleUnlinked, cat]);
 
-  const shown = mapRows.filter((r) => filter === 'all' || (filter === 'pending' ? !!r.unlinked : !!r.alias));
+  const q = search.trim().toLowerCase();
+  const shown = mapRows.filter((r) => {
+    if (filter === 'pending' && !r.unlinked) return false;
+    if (filter === 'linked' && !r.alias) return false;
+    if (!q) return true;
+    const method = r.alias ? methodById.get(r.alias.method_id) : undefined;
+    const hay = [
+      r.service,
+      r.provider ?? '',
+      originOf(r),
+      method?.name ?? '',
+      method?.carrier ?? '',
+      method?.integration_service_name ?? '',
+    ].join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  const linkedCount = mapRows.length - visibleUnlinked.length;
+  const activeMethodsCount = methods.filter((m) => m.active).length;
   const editable = canEdit && !!cat?.can_edit;
 
   const submit = async () => {
@@ -330,9 +354,14 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
             <p className="truncate text-sm font-medium text-[color:var(--sll-b-tx-100)]" title={rawText(r.provider, r.service)}>
               {rawText(r.provider, r.service)}
             </p>
-            <p className="sll-caption truncate">
-              Origem: {originOf(r)}
-            </p>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="sll-caption truncate">Origem: {originOf(r)}</span>
+              {r.pedidos > 0 && (
+                <span className="rounded-md bg-[color:var(--sll-b-bg-0)] px-1.5 py-0.5 text-[10px] font-semibold text-[color:var(--sll-b-tx-400)] border border-[color:var(--sll-b-card-bd)]">
+                  {r.pedidos} {r.pedidos === 1 ? 'pedido' : 'pedidos'}
+                </span>
+              )}
+            </div>
           </div>
 
           <div>
@@ -415,15 +444,76 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
         </div>
       </div>
 
-      <div className="mb-3 flex flex-wrap gap-1.5">
-        <button type="button" className={pillCls(filter === 'all')} onClick={() => setFilter('all')}>Todos ({mapRows.length})</button>
-        <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({visibleUnlinked.length})</button>
-        <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({mapRows.length - visibleUnlinked.length})</button>
-        {editable && (
-          <button type="button" className={sllBtnGhost + ' ml-auto'} onClick={() => setManual({ provider: '', service: '', methodId: '' })}>
-            <Plus size={15} /> Novo vínculo
-          </button>
-        )}
+      <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">
+            <span>Total</span>
+            <Link2 size={13} />
+          </div>
+          <p className="mt-1 text-lg font-bold text-[color:var(--sll-b-tx-100)]">{mapRows.length}</p>
+        </div>
+        <div className="rounded-xl border border-[color:var(--sll-warning)]/40 bg-[color:color-mix(in_srgb,var(--sll-warning)_8%,transparent)] px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[color:var(--sll-warning)]">
+            <span>Sem vínculo</span>
+            <EyeOff size={13} />
+          </div>
+          <p className="mt-1 text-lg font-bold text-[color:var(--sll-warning)]">{visibleUnlinked.length}</p>
+        </div>
+        <div className="rounded-xl border border-[color:var(--sll-success)]/40 bg-[color:color-mix(in_srgb,var(--sll-success)_8%,transparent)] px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[color:var(--sll-success)]">
+            <span>Vinculados</span>
+            <CheckCircle2 size={13} />
+          </div>
+          <p className="mt-1 text-lg font-bold text-[color:var(--sll-success)]">{linkedCount}</p>
+        </div>
+        <div className="rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2.5">
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">
+            <span>Serviços ativos</span>
+            <Truck size={13} />
+          </div>
+          <p className="mt-1 text-lg font-bold text-[color:var(--sll-b-tx-100)]">{activeMethodsCount}</p>
+        </div>
+      </div>
+
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className={pillCls(filter === 'all')} onClick={() => setFilter('all')}>Todos ({mapRows.length})</button>
+          <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({visibleUnlinked.length})</button>
+          <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({linkedCount})</button>
+        </div>
+
+        <div className="relative min-w-[14rem] flex-1 sm:max-w-xs">
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--sll-b-tx-400)]" />
+          <input
+            className={sllFieldCls + ' !h-8 pl-8 pr-7 text-xs'}
+            placeholder="Buscar frete, canal ou serviço..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Limpar busca"
+              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-b-tx-100)]"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {editable && dismissedKeys.length > 0 && (
+            <button type="button" className={sllBtnGhost + ' !h-8 text-xs'} onClick={restoreDismissed}>
+              <RotateCcw size={13} /> Restaurar ocultos ({dismissedKeys.length})
+            </button>
+          )}
+          {editable && (
+            <button type="button" className={sllBtnGhost + ' !h-8'} onClick={() => setManual({ provider: '', service: '', methodId: '' })}>
+              <Plus size={15} /> Novo vínculo
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="overflow-x-auto">
