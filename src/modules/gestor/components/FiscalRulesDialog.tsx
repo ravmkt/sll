@@ -445,7 +445,7 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
                 <p className="font-extrabold text-slate-900 dark:text-white">2. Como encontrar o CEST (7 dígitos)</p>
                 <ol className="list-decimal space-y-1 pl-4 text-slate-600 dark:text-slate-300">
                   <li>Abra a página oficial do <b>Convênio ICMS 142/2018</b> (CONFAZ).</li>
-                  <li>Pressione <b>Ctrl + F</b> no teclado e digite os <b>4 primeiros dígitos do NCM</b> (ex.: <b>6206</b>) ou o NCM completo.</li>
+                  <li>Pressione <b>Ctrl + F</b> no teclado e busque pela <b>palavra-chave</b> do produto (ex.: <b>vestuário</b>) ou pelos <b>2 primeiros dígitos</b> do NCM (capítulo, ex.: <b>62</b>). Alguns itens aparecem agrupados por capítulo (ex.: <i>Capítulos 61, 62 e 64</i>).</li>
                   <li>Confira se a descrição do item na tabela bate com o seu produto e copie o código de <b>7 dígitos</b>.</li>
                   <li>Nem todo produto tem CEST: ele só é obrigatório para itens listados nesse convênio. Na dúvida, valide com seu contador.</li>
                 </ol>
