@@ -25,21 +25,49 @@ const STAGES: { value: BaseStage; label: string }[] = [
   { value: 'completed', label: 'Finalizado' },
 ];
 
-const SYSTEM_STAGE_LABELS: Record<string, string> = {
-  'Pendente': 'Aguardando Pagamento',
-  'Cancelado': 'Cancelado',
-  'Aprovado': 'Expedição',
-  'Em produção': 'Em produção',
-  'Pronto pra Retirar': 'Aguardando Retirada',
-  'Pronto pra Envio': 'Aguardando Coleta',
-  'Retirado': 'Finalizado',
-  'Enviado': 'Enviado',
-  'Saiu pra entrega': 'Saiu pra entrega',
-  'Entregue': 'Finalizado',
+const SYSTEM_STAGE_LABELS_BY_TYPE: Record<OrderType, Record<string, string>> = {
+  sale: {
+    'Pendente': 'Aguardando Pagamento',
+    'Cancelado': 'Cancelado',
+    'Aprovado': 'Expedição',
+    'Em produção': 'Em produção',
+    'Pronto pra Retirar': 'Aguardando Retirada',
+    'Pronto pra Envio': 'Aguardando Coleta',
+    'Retirado': 'Finalizado',
+    'Enviado': 'Enviado',
+    'Saiu pra entrega': 'Saiu pra entrega',
+    'Entregue': 'Finalizado',
+  },
+  purchase: {
+    'Em aberto': 'Cotação / Aguardando aprovação',
+    'Em andamento': 'Em trânsito / Aguardando entrega',
+    'Atendido': 'Recebido',
+    'Cancelado': 'Cancelado',
+  },
+  production: {
+    'Não iniciado': 'Na fila',
+    'Em produção': 'Em produção',
+    'Pausado': 'Aguardando retomada',
+    'Finalizado parcial': 'Entrega parcial',
+    'Finalizado': 'Concluído',
+    'Cancelado': 'Cancelado',
+  },
+  service: {
+    'Em aberto': 'Triagem / Abertura',
+    'Orçada': 'Aguardando aprovação',
+    'Aprovada': 'Aguardando execução',
+    'Não aprovada': 'Recusado',
+    'Em andamento': 'Em execução',
+    'Aguardando componentes': 'Pausado (aguardando peças)',
+    'Serviço concluído': 'Pronto para retirada',
+    'Finalizada': 'Concluído',
+    'Finalizada sem conserto': 'Encerrado sem reparo',
+  },
 };
 
-const stageLabel = (s: OrderStatus): string => {
-  if (s.is_system && SYSTEM_STAGE_LABELS[s.name]) return SYSTEM_STAGE_LABELS[s.name];
+const stageLabel = (s: OrderStatus, type: OrderType): string => {
+  const byType = SYSTEM_STAGE_LABELS_BY_TYPE[type]?.[s.name];
+  if (s.is_system && byType) return byType;
   return s.is_cancel ? 'Cancelamento' : (STAGES.find((x) => x.value === s.base_stage)?.label ?? '—');
 };
 
@@ -195,7 +223,7 @@ export default function OrderStatusListPanel({ type, onChanged }: { type: OrderT
       key: 'stage', header: 'Etapa', className: 'w-[26%]',
       render: (s) => {
         if (!form || !isEditing(s)) {
-          return <div className={CELL}><span className="font-medium text-[color:var(--sll-text)]">{stageLabel(s)}</span></div>;
+          return <div className={CELL}><span className="font-medium text-[color:var(--sll-text)]">{stageLabel(s, type)}</span></div>;
         }
         if (type !== 'sale') return <div className={CELL}><span className="text-[color:var(--sll-text-muted)]">—</span></div>;
         return (
