@@ -303,3 +303,103 @@ export function fecharResumoConclusaoMigracao(): void {
   sllResumoModalAtual = null;
   sllOuvintesResumo.forEach((fn) => fn(null));
 }
+
+/* SLL_MIGRACAO_BG_UNIFICADO_V1 */
+export interface BgTaskResumo {
+  criados: number;
+  atualizados: number;
+  ignorados: number;
+  erros: string[];
+}
+
+export interface BgTaskState {
+  ativa: boolean;
+  titulo: string;
+  done: number;
+  total: number;
+  resumo: BgTaskResumo | null;
+  erroFatal: string | null;
+}
+
+const bgState: BgTaskState = {
+  ativa: false,
+  titulo: '',
+  done: 0,
+  total: 0,
+  resumo: null,
+  erroFatal: null,
+};
+const bgListeners = new Set<(s: BgTaskState) => void>();
+
+const notificarBg = () => {
+  const snap: BgTaskState = { ...bgState };
+  for (const fn of bgListeners) fn(snap);
+};
+
+export function inscreverTarefaMigracao(fn: (s: BgTaskState) => void): () => void {
+  bgListeners.add(fn);
+  fn({ ...bgState });
+  return () => { bgListeners.delete(fn); };
+}
+
+export function limparResumoTarefaMigracao(): void {
+  bgState.resumo = null;
+  bgState.erroFatal = null;
+  notificarBg();
+}
+
+export async function executarTarefaMigracao(
+  titulo: string,
+  totalInicial: number,
+  fn: (onProgress: (done: number, total: number) => void) => Promise<BgTaskResumo>,
+): Promise<void> {
+  if (bgState.ativa) {
+    showError(`Já existe uma importação em andamento (${bgState.titulo}). Aguarde concluir.`);
+    return;
+  }
+  bgState.ativa = true;
+  bgState.titulo = titulo;
+  bgState.done = 0;
+  bgState.total = Math.max(1, totalInicial);
+  bgState.resumo = null;
+  bgState.erroFatal = null;
+  notificarBg();
+
+  garantirWidget();
+  atualizarWidget(titulo, 0, bgState.total);
+
+  try {
+    const res = await fn((d, t) => {
+      bgState.done = d;
+      bgState.total = Math.max(1, t || bgState.total);
+      atualizarWidget(titulo, bgState.done, bgState.total);
+      notificarBg();
+    });
+    bgState.done = bgState.total;
+    bgState.resumo = res;
+    bgState.ativa = false;
+    notificarBg();
+
+    atualizarWidget(`${titulo} (concluído)`, bgState.total, bgState.total);
+    esconderWidget();
+
+    const partes = [
+      res.criados > 0 ? `${res.criados} criado(s)` : '',
+      res.atualizados > 0 ? `${res.atualizados} atualizado(s)` : '',
+      res.ignorados > 0 ? `${res.ignorados} ignorado(s)` : '',
+    ].filter(Boolean).join(' · ');
+
+    if (res.erros.length > 0 && res.criados + res.atualizados === 0) {
+      showError(`Importação de ${titulo} finalizada com ${res.erros.length} observação(ões).`);
+    } else {
+      showSuccess(`Importação de ${titulo} concluída${partes ? `: ${partes}` : ''}.`);
+    }
+  } catch (e) {
+    const msg = (e as Error).message || `Erro ao importar ${titulo}.`;
+    bgState.ativa = false;
+    bgState.erroFatal = msg;
+    notificarBg();
+    esconderWidget();
+    showError(msg);
+  }
+}

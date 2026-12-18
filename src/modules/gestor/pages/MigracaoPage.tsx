@@ -1,7 +1,8 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowRight, CheckCircle2, FileUp, Loader2, Package, Receipt,
-  ShoppingCart, Table2, Truck, Users, X } from 'lucide-react';
+  AlertTriangle, ArrowDownCircle, ArrowRight, ArrowUpCircle, CheckCircle2, FileUp,
+  Layers, Loader2, Package, Receipt, ShoppingCart, Table2, Truck, Users, X,
+} from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -12,13 +13,27 @@ import {
 import { importFornecedores, readSupplierCsv } from '../services/migracaoFornecedores';
 import { CAMPOS_PEDIDOS, buildPedidosGroups, detectarMapeamentoPedidos, importPedidos } from '../services/migracaoPedidos';
 import { importNFs, readNFsCsv } from '../services/migracaoNFs';
-import { xmlParaLinhaNF } from '../services/migracaoBackupCompleto';
-import type { LinhaMigracao, ModoConflitoSku, PlataformaMigracao, ResumoImportacao } from '../services/migracaoImport';
-import type { ParsedSupplier, SupplierImportResult } from '../services/migracaoFornecedores';
-import type { ParsedPedidoGroup, PedidoImportResult } from '../services/migracaoPedidos';
-import type { ParsedNF, NFImportResult } from '../services/migracaoNFs';
+import { importSaldos, lerSaldosStream, xmlParaLinhaNF } from '../services/migracaoBackupCompleto';
+import { importLancamentos, readLancamentos } from '../services/migracaoFinanceiro';
+import {
+  executarTarefaMigracao, inscreverTarefaMigracao, limparResumoTarefaMigracao,
+} from '../services/migracaoFundo';
+import type { BgTaskState } from '../services/migracaoFundo';
+import type { LinhaMigracao, ModoConflitoSku, PlataformaMigracao } from '../services/migracaoImport';
+import type { ParsedSupplier } from '../services/migracaoFornecedores';
+import type { ParsedPedidoGroup } from '../services/migracaoPedidos';
+import type { ParsedNF } from '../services/migracaoNFs';
+import type { Lancamento } from '../services/migracaoFinanceiro';
 
-type Tab = 'produtos' | 'clientes' | 'fornecedores' | 'pedidos' | 'nfs';
+type Tab =
+  | 'produtos'
+  | 'clientes'
+  | 'fornecedores'
+  | 'pedidos'
+  | 'nfs'
+  | 'saldos'
+  | 'fin_pagar'
+  | 'fin_receber';
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'produtos', label: 'Produtos' },
@@ -26,6 +41,9 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'fornecedores', label: 'Fornecedores' },
   { key: 'pedidos', label: 'Pedidos' },
   { key: 'nfs', label: 'Notas Fiscais' },
+  { key: 'saldos', label: 'Saldos de Estoque' },
+  { key: 'fin_pagar', label: 'Contas a Pagar' },
+  { key: 'fin_receber', label: 'Contas a Receber' },
 ];
 
 const TAB_LABEL_PLURAL: Record<Tab, string> = {
@@ -34,6 +52,9 @@ const TAB_LABEL_PLURAL: Record<Tab, string> = {
   fornecedores: 'Fornecedores',
   pedidos: 'Pedidos',
   nfs: 'Notas Fiscais',
+  saldos: 'Saldos de Estoque',
+  fin_pagar: 'Contas a Pagar',
+  fin_receber: 'Contas a Receber',
 };
 
 const TAB_ICON: Record<Tab, any> = {
@@ -42,6 +63,9 @@ const TAB_ICON: Record<Tab, any> = {
   fornecedores: Truck,
   pedidos: ShoppingCart,
   nfs: Receipt,
+  saldos: Layers,
+  fin_pagar: ArrowUpCircle,
+  fin_receber: ArrowDownCircle,
 };
 
 const HELP_UPLOAD: Record<Tab, string> = {
@@ -49,7 +73,10 @@ const HELP_UPLOAD: Record<Tab, string> = {
   clientes: 'Bling: Cadastros → Clientes → Exportar · Tiny: Clientes → Exportar (CSV)',
   fornecedores: 'Bling: Cadastros → Fornecedores → Exportar · Tiny: Fornecedores → Exportar (CSV)',
   pedidos: 'Bling: Vendas → Pedidos de venda → Exportar (CSV) · Tiny: Vendas → Exportar (CSV)',
-  nfs: 'Bling: Notas Fiscais → Exportar (CSV) · Tiny: NFs → Exportar (CSV) · Ou selecione um ou mais arquivos XML de NF-e',
+  nfs: 'Envie o CSV exportado ou selecione um ou mais arquivos XML de NF-e',
+  saldos: 'Bling: Exportar saldos de estoque (CSV com colunas de código/SKU e saldo)',
+  fin_pagar: 'Bling: Financeiro → Contas a pagar → Exportar (CSV)',
+  fin_receber: 'Bling: Financeiro → Contas a receber → Exportar (CSV)',
 };
 
 const CAMPOS_PRODUTOS: { key: string; label: string }[] = [
@@ -86,29 +113,40 @@ const NOME_PLATAFORMA: Record<PlataformaMigracao, string> = {
   generica: 'Formato genérico',
 };
 
+const fmtMoney = (v: number | null | undefined) =>
+  v == null ? '-' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export default function MigracaoPage() {
   const { storeId } = useLoja();
-  const fileRef = useRef(null as HTMLInputElement | null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const [tipo, setTipo] = useState('produtos' as Tab);
+  const [tipo, setTipo] = useState<Tab>('produtos');
   const [fileName, setFileName] = useState('');
-  const [colunas, setColunas] = useState([] as string[]);
-  const [linhas, setLinhas] = useState([] as LinhaMigracao[]);
-  const [mapa, setMapa] = useState({} as Record<string, string | null>);
-  const [plataforma, setPlataforma] = useState('generica' as PlataformaMigracao);
-  const [modoConflito, setModoConflito] = useState('ignorar' as ModoConflitoSku);
+  const [reading, setReading] = useState(false);
+  const [colunas, setColunas] = useState<string[]>([]);
+  const [linhas, setLinhas] = useState<LinhaMigracao[]>([]);
+  const [mapa, setMapa] = useState<Record<string, string | null>>({});
+  const [plataforma, setPlataforma] = useState<PlataformaMigracao>('generica');
+  const [modoConflito, setModoConflito] = useState<ModoConflitoSku>('ignorar');
   const [incluirInativos, setIncluirInativos] = useState(false);
-  const [fornRows, setFornRows] = useState(null as ParsedSupplier[] | null);
-  const [pedGroups, setPedGroups] = useState(null as ParsedPedidoGroup[] | null);
-  const [nfRows, setNFRows] = useState(null as ParsedNF[] | null);
-  const [importing, setImporting] = useState(false);
+
+  const [fornRows, setFornRows] = useState<ParsedSupplier[] | null>(null);
+  const [pedGroups, setPedGroups] = useState<ParsedPedidoGroup[] | null>(null);
+  const [nfRows, setNFRows] = useState<ParsedNF[] | null>(null);
+  const [saldosRows, setSaldosRows] = useState<{ sku: string; saldo: number }[] | null>(null);
+  const [finRows, setFinRows] = useState<Lancamento[] | null>(null);
+
   const [modalOpen, setModalOpen] = useState(false);
-  const [progress, setProgress] = useState({ done: 0, total: 0 });
-  const [resumo, setResumo] = useState(null as ResumoImportacao | null);
-  const [resumoForn, setResumoForn] = useState(null as SupplierImportResult | null);
-  const [resumoPed, setResumoPed] = useState(null as PedidoImportResult | null);
-  const [resumoNF, setResumoNF] = useState(null as NFImportResult | null);
+  const [bgTask, setBgTask] = useState<BgTaskState>({
+    ativa: false,
+    titulo: '',
+    done: 0,
+    total: 0,
+    resumo: null,
+    erroFatal: null,
+  });
+
+  useEffect(() => inscreverTarefaMigracao(setBgTask), []);
 
   const campos = tipo === 'produtos' ? CAMPOS_PRODUTOS : tipo === 'pedidos' ? CAMPOS_PEDIDOS : CAMPOS_CLIENTES;
   const usaMapeamento = tipo === 'produtos' || tipo === 'clientes' || tipo === 'pedidos';
@@ -121,12 +159,8 @@ export default function MigracaoPage() {
     setFornRows(null);
     setPedGroups(null);
     setNFRows(null);
-    setResumo(null);
-    setResumoForn(null);
-    setResumoPed(null);
-    setResumoNF(null);
-    setModalOpen(false);
-    setProgress({ done: 0, total: 0 });
+    setSaldosRows(null);
+    setFinRows(null);
   };
 
   const handleChangeTipo = (t: Tab) => {
@@ -137,21 +171,26 @@ export default function MigracaoPage() {
   const handleFile = async (files: File[]) => {
     if (fileRef.current) fileRef.current.value = '';
     if (!files || files.length === 0) return;
+    setReading(true);
     try {
       resetFlow();
-      const xmlFiles = files.filter((f) => f.name.toLowerCase().endsWith('.xml'));
-      if (tipo === 'nfs' && xmlFiles.length > 0) {
+
+      if (tipo === 'nfs') {
+        const xmlFiles = files.filter((f) => f.name.toLowerCase().endsWith('.xml'));
         const csvFiles = files.filter((f) => !f.name.toLowerCase().endsWith('.xml'));
         const rowsOut: ParsedNF[] = [];
         let plat: PlataformaMigracao = 'generica';
-        const xmlLines: string[] = [];
-        for (const xf of xmlFiles) {
-          const line = xmlParaLinhaNF(await xf.text());
-          if (line) xmlLines.push(line);
-        }
-        if (xmlLines.length > 0) {
-          const xmlCsv = 'numero,serie,situacao,data emissao,destinatario,cpf cnpj,email,valor total,chave de acesso,protocolo\n' + xmlLines.join('\n');
-          rowsOut.push(...readNFsCsv(xmlCsv, 'generica'));
+
+        if (xmlFiles.length > 0) {
+          const xmlLines: string[] = [];
+          for (const xf of xmlFiles) {
+            const line = xmlParaLinhaNF(await xf.text());
+            if (line) xmlLines.push(line);
+          }
+          if (xmlLines.length > 0) {
+            const xmlCsv = 'numero,serie,situacao,data emissao,destinatario,cpf cnpj,email,valor total,chave de acesso,protocolo\n' + xmlLines.join('\n');
+            rowsOut.push(...readNFsCsv(xmlCsv, 'generica'));
+          }
         }
         for (const cf of csvFiles) {
           const txt = await cf.text();
@@ -166,21 +205,42 @@ export default function MigracaoPage() {
         setFileName(files.length === 1 ? files[0].name : `${files.length} arquivo(s) selecionado(s)`);
         setPlataforma(plat);
         setNFRows(rowsOut);
-        setProgress({ done: 0, total: rowsOut.length });
         return;
       }
 
       const file = files[0];
-      const text = await file.text();
       setFileName(file.name);
+
+      if (tipo === 'saldos') {
+        const pares = await lerSaldosStream(file);
+        if (pares.length === 0) {
+          showError('Nenhum saldo reconhecido. Confira se o CSV possui colunas de código/SKU e saldo/estoque.');
+          return;
+        }
+        setSaldosRows(pares);
+        setPlataforma('bling');
+        return;
+      }
+
+      if (tipo === 'fin_pagar' || tipo === 'fin_receber') {
+        const tipoFin = tipo === 'fin_pagar' ? 'pagar' : 'receber';
+        const lans = await readLancamentos(file, tipoFin);
+        if (lans.length === 0) {
+          showError('Nenhum lançamento reconhecido no CSV.');
+          return;
+        }
+        setFinRows(lans);
+        setPlataforma('bling');
+        return;
+      }
+
+      const text = await file.text();
       if (tipo === 'fornecedores') {
-        const rows = readSupplierCsv(text);
-        setFornRows(rows);
-        setProgress({ done: 0, total: rows.length });
+        setFornRows(readSupplierCsv(text));
       } else if (tipo === 'pedidos') {
         const parsed = parseCsv(text);
         if (parsed.colunas.length === 0 || parsed.linhas.length === 0) {
-          showError('Arquivo vazio ou em formato não reconhecido. Exporte um CSV do Bling ou Tiny.');
+          showError('Arquivo vazio ou em formato não reconhecido.');
           return;
         }
         const detPlat = detectarMapeamento(parsed.colunas, 'produtos');
@@ -196,17 +256,10 @@ export default function MigracaoPage() {
           return;
         }
         setPedGroups(groups);
-        setProgress({ done: 0, total: groups.length });
-      } else if (tipo === 'nfs') {
-        const det = detectarMapeamento(parseCsv(text).colunas, 'produtos');
-        setPlataforma(det.plataforma);
-        const rows = readNFsCsv(text, det.plataforma);
-        setNFRows(rows);
-        setProgress({ done: 0, total: rows.length });
       } else {
         const parsed = parseCsv(text);
         if (parsed.colunas.length === 0 || parsed.linhas.length === 0) {
-          showError('Arquivo vazio ou em formato não reconhecido. Exporte um CSV do Bling ou Tiny.');
+          showError('Arquivo vazio ou em formato não reconhecido.');
           return;
         }
         const det = detectarMapeamento(parsed.colunas, tipo);
@@ -217,6 +270,8 @@ export default function MigracaoPage() {
       }
     } catch (e) {
       showError((e as Error).message || 'Não foi possível ler o arquivo.');
+    } finally {
+      setReading(false);
     }
   };
 
@@ -224,11 +279,13 @@ export default function MigracaoPage() {
     tipo === 'fornecedores' ? (fornRows?.length ?? 0)
     : tipo === 'pedidos' ? (pedGroups?.length ?? 0)
     : tipo === 'nfs' ? (nfRows?.length ?? 0)
+    : tipo === 'saldos' ? (saldosRows?.length ?? 0)
+    : (tipo === 'fin_pagar' || tipo === 'fin_receber') ? (finRows?.length ?? 0)
     : linhas.length;
 
   const fileLoaded = totalRegistros > 0;
 
-  const handleImport = async () => {
+  const handleImport = () => {
     if (!storeId) return;
     if (usaMapeamento) {
       if (tipo === 'pedidos') {
@@ -252,117 +309,62 @@ export default function MigracaoPage() {
       }
     }
 
-    setResumo(null);
-    setResumoForn(null);
-    setResumoPed(null);
-    setResumoNF(null);
-    setProgress({ done: 0, total: totalRegistros });
-    setImporting(true);
+    const tabAtual = tipo;
+    const labelAtual = TAB_LABEL_PLURAL[tabAtual];
+    const snapLinhas = linhas;
+    const snapMapa = mapa;
+    const snapPlat = plataforma;
+    const snapOpcoes = { modoConflito, incluirInativos };
+    const snapForn = fornRows;
+    const snapPed = pedGroups;
+    const snapNF = nfRows;
+    const snapSaldos = saldosRows;
+    const snapFin = finRows;
+
     setModalOpen(true);
 
-    try {
-      if (tipo === 'fornecedores') {
-        if (!fornRows?.length) throw new Error('Envie o arquivo de fornecedores primeiro.');
-        const r = await importFornecedores(storeId, fornRows, (d, t) => setProgress({ done: d, total: t }));
-        setProgress({ done: r.created + r.skipped, total: Math.max(1, r.created + r.skipped) });
-        setResumoForn(r);
-      } else if (tipo === 'pedidos') {
-        if (!pedGroups?.length) throw new Error('Envie o arquivo de pedidos primeiro.');
-        const r = await importPedidos(storeId, plataforma, pedGroups, (d, t) => setProgress({ done: d, total: t }));
-        setProgress({ done: r.created + r.skipped, total: Math.max(1, r.created + r.skipped) });
-        setResumoPed(r);
-      } else if (tipo === 'nfs') {
-        if (!nfRows?.length) throw new Error('Envie o arquivo de notas fiscais primeiro.');
-        const r = await importNFs(storeId, plataforma, nfRows, (d, t) => setProgress({ done: d, total: t }));
-        setProgress({ done: r.created + r.skipped, total: Math.max(1, r.created + r.skipped) });
-        setResumoNF(r);
-      } else {
-        const r =
-          tipo === 'produtos'
-            ? await importarProdutos(storeId, linhas, mapa, plataforma, (d, t) => setProgress({ done: d, total: t }), {
-                modoConflito,
-                incluirInativos,
-              })
-            : await importarClientes(storeId, linhas, mapa, plataforma, (d, t) => setProgress({ done: d, total: t }));
-        setProgress((prev) => ({ done: Math.max(1, prev.total), total: Math.max(1, prev.total) }));
-        setResumo(r);
+    void executarTarefaMigracao(labelAtual, totalRegistros, async (onProgress) => {
+      if (tabAtual === 'fornecedores') {
+        const r = await importFornecedores(storeId, snapForn ?? [], onProgress);
+        return { criados: r.created, atualizados: 0, ignorados: r.skipped, erros: r.errors.map((e) => `${e.ref}: ${e.msg}`) };
       }
-    } catch (e) {
-      setModalOpen(false);
-      showError((e as Error).message || 'Erro na importação.');
-    } finally {
-      setImporting(false);
-    }
+      if (tabAtual === 'pedidos') {
+        const r = await importPedidos(storeId, snapPlat, snapPed ?? [], onProgress);
+        return { criados: r.created, atualizados: 0, ignorados: r.skipped, erros: r.errors.map((e) => `${e.ref}: ${e.msg}`) };
+      }
+      if (tabAtual === 'nfs') {
+        const r = await importNFs(storeId, snapPlat, snapNF ?? [], onProgress);
+        return { criados: r.created, atualizados: 0, ignorados: r.skipped, erros: r.errors.map((e) => `${e.ref}: ${e.msg}`) };
+      }
+      if (tabAtual === 'saldos') {
+        const r = await importSaldos(storeId, snapSaldos ?? [], onProgress);
+        return {
+          criados: 0,
+          atualizados: r.updated,
+          ignorados: r.notfound,
+          erros: r.notfound > 0 ? [`${r.notfound} SKU(s) do arquivo não foram encontrados no catálogo.`] : [],
+        };
+      }
+      if (tabAtual === 'fin_pagar' || tabAtual === 'fin_receber') {
+        const tipoFin = tabAtual === 'fin_pagar' ? 'pagar' : 'receber';
+        const r = await importLancamentos(storeId, tipoFin, snapFin ?? [], onProgress);
+        return { criados: r.criados, atualizados: r.atualizados, ignorados: 0, erros: [] };
+      }
+      if (tabAtual === 'produtos') {
+        return await importarProdutos(storeId, snapLinhas, snapMapa, snapPlat, onProgress, snapOpcoes);
+      }
+      return await importarClientes(storeId, snapLinhas, snapMapa, snapPlat, onProgress);
+    });
   };
 
-  const temResumo = Boolean(resumo || resumoForn || resumoPed || resumoNF);
-  const pct = progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
-
-  const modalStats = useMemo(() => {
-    if (resumo) {
-      return {
-        criados: resumo.criados,
-        atualizados: resumo.atualizados,
-        ignorados: resumo.ignorados,
-        erros: resumo.erros,
-      };
-    }
-    if (resumoForn) {
-      return {
-        criados: resumoForn.created,
-        atualizados: 0,
-        ignorados: resumoForn.skipped,
-        erros: resumoForn.errors.map((e) => `${e.ref}: ${e.msg}`),
-      };
-    }
-    if (resumoPed) {
-      return {
-        criados: resumoPed.created,
-        atualizados: 0,
-        ignorados: resumoPed.skipped,
-        erros: resumoPed.errors.map((e) => `${e.ref}: ${e.msg}`),
-      };
-    }
-    if (resumoNF) {
-      return {
-        criados: resumoNF.created,
-        atualizados: 0,
-        ignorados: resumoNF.skipped,
-        erros: resumoNF.errors.map((e) => `${e.ref}: ${e.msg}`),
-      };
-    }
-    return null;
-  }, [resumo, resumoForn, resumoPed, resumoNF]);
+  const pct = bgTask.total > 0 ? Math.min(100, Math.round((bgTask.done / bgTask.total) * 100)) : 0;
 
   return (
     <div className="space-y-5">
       <SllPageHeader
         title="Centro de Migração"
-        subtitle="Chegou de outra plataforma? Importe produtos, clientes, fornecedores, pedidos e notas fiscais do Bling, Tiny ou outro sistema — sem duplicar nada."
+        subtitle="Importe produtos, clientes, fornecedores, pedidos, notas fiscais, saldos e financeiro — tudo roda em segundo plano para você continuar trabalhando."
       />
-
-      <div className="grid gap-3 lg:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => { window.location.href = "/dashboard/modules/gestor/migracao-completo"; }}
-          className="group cursor-pointer overflow-hidden rounded-2xl border-2 border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-0)] p-4 text-left transition hover:shadow-md"
-        >
-          <img src="/assets/platforms/erp-bling.png" alt="Bling" className="mx-auto max-h-20 w-full object-contain" />
-          <p className="mt-3 text-center text-xs text-slate-500 group-hover:text-[color:var(--sll-b-brand)]">
-            Backup Completo: envie todos os CSVs + XMLs de uma vez - produtos, clientes, fornecedores, pedidos e NFs.
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={() => { window.location.href = "/dashboard/modules/gestor/migracao-completo?erp=tiny"; }}
-          className="group cursor-pointer overflow-hidden rounded-2xl border-2 border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-0)] p-4 text-left transition hover:shadow-md"
-        >
-          <img src="/assets/platforms/erp-tiny.png" alt="Tiny" className="mx-auto max-h-20 w-full object-contain" />
-          <p className="mt-3 text-center text-xs text-slate-500 group-hover:text-[color:var(--sll-b-brand)]">
-            Exporte os CSVs do Tiny e envie aqui - o SLL identifica cada arquivo e importa na ordem certa.
-          </p>
-        </button>
-      </div>
 
       {/* Abas + upload */}
       <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
@@ -374,10 +376,10 @@ export default function MigracaoPage() {
                 key={t.key}
                 type="button"
                 onClick={() => handleChangeTipo(t.key)}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-4 py-2 text-sm font-bold transition ${
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-bold transition ${
                   tipo === t.key
                     ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-                    : 'border-slate-200 text-slate-500 dark:border-slate-700'
+                    : 'border-slate-200 text-slate-500 hover:border-slate-300 dark:border-slate-700'
                 }`}
               >
                 <Icon size={15} />
@@ -388,12 +390,18 @@ export default function MigracaoPage() {
         </div>
 
         <div
-          onClick={() => fileRef.current?.click()}
+          onClick={() => !reading && fileRef.current?.click()}
           className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-10 text-center transition hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800/40"
         >
-          <FileUp size={32} className="mb-3 text-[color:var(--sll-b-brand)]" />
+          {reading ? (
+            <Loader2 size={32} className="mb-3 animate-spin text-[color:var(--sll-b-brand)]" />
+          ) : (
+            <FileUp size={32} className="mb-3 text-[color:var(--sll-b-brand)]" />
+          )}
           <p className="text-sm font-extrabold text-slate-800 dark:text-white">
-            {fileName || 'Clique para escolher o arquivo CSV'}
+            {reading
+              ? 'Lendo arquivo...'
+              : fileName || (tipo === 'nfs' ? 'Clique para escolher o arquivo CSV ou XML' : 'Clique para escolher o arquivo CSV')}
           </p>
           <p className="mt-1 text-xs text-slate-500">{HELP_UPLOAD[tipo]}</p>
           <input
@@ -412,7 +420,7 @@ export default function MigracaoPage() {
         <section className="space-y-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="flex items-center gap-2 text-base font-extrabold text-slate-800 dark:text-white">
+              <h2 className="flex flex-wrap items-center gap-2 text-base font-extrabold text-slate-800 dark:text-white">
                 <Table2 size={18} className="text-[color:var(--sll-b-brand)]" />
                 {usaMapeamento ? 'Passo 2 · Conferir mapeamento' : 'Colunas detectadas automaticamente'}
                 <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[10px] font-extrabold text-[color:var(--sll-b-brand)]">
@@ -420,17 +428,17 @@ export default function MigracaoPage() {
                 </span>
               </h2>
               <p className="mt-0.5 text-xs text-slate-500">
-                Registros já existentes (mesmo SKU, CPF/CNPJ ou número) não são duplicados.
+                Registros já existentes não são duplicados. A importação roda em segundo plano.
               </p>
             </div>
             <button
               type="button"
-              disabled={importing}
-              onClick={() => void handleImport()}
+              disabled={bgTask.ativa}
+              onClick={handleImport}
               className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2.5 text-sm font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)] disabled:opacity-50"
             >
-              {importing ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />}
-              Importar {totalRegistros} registro(s)
+              {bgTask.ativa ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />}
+              {bgTask.ativa ? 'Importação em andamento...' : `Importar ${totalRegistros} registro(s)`}
             </button>
           </div>
 
@@ -460,7 +468,7 @@ export default function MigracaoPage() {
                   Importar também produtos inativos
                 </label>
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Por padrão, traz somente produtos ativos. Itens marcados como Excluídos no Bling/Tiny são sempre ignorados.
+                  Por padrão, traz somente produtos ativos. Itens marcados como Excluídos são sempre ignorados.
                 </p>
               </div>
             </div>
@@ -508,6 +516,12 @@ export default function MigracaoPage() {
                   {tipo === 'nfs' && ['NF', 'Série', 'Destinatário', 'Total', 'Situação'].map((h) => (
                     <th key={h} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{h}</th>
                   ))}
+                  {tipo === 'saldos' && ['SKU / Código', 'Saldo'].map((h) => (
+                    <th key={h} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{h}</th>
+                  ))}
+                  {(tipo === 'fin_pagar' || tipo === 'fin_receber') && [tipo === 'fin_pagar' ? 'Fornecedor' : 'Cliente', 'Vencimento', 'Valor', 'Situação', 'Histórico'].map((h) => (
+                    <th key={h} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{h}</th>
+                  ))}
                   {usaMapeamento && tipo !== 'pedidos' && campos.filter((c) => mapa[c.key]).map((c) => (
                     <th key={c.key} className="px-3 py-2 font-extrabold text-slate-700 dark:text-slate-200">{c.label}</th>
                   ))}
@@ -528,9 +542,7 @@ export default function MigracaoPage() {
                     <td className="px-3 py-1.5 font-mono text-slate-600 dark:text-slate-300">{g.number}</td>
                     <td className="max-w-40 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{g.customerName || '-'}</td>
                     <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{g.items.length}</td>
-                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">
-                      {g.orderTotal != null ? g.orderTotal.toFixed(2) : '-'}
-                    </td>
+                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{fmtMoney(g.orderTotal)}</td>
                     <td className="px-3 py-1.5 font-bold text-slate-700 dark:text-slate-200">{g.status}</td>
                   </tr>
                 ))}
@@ -539,8 +551,23 @@ export default function MigracaoPage() {
                     <td className="px-3 py-1.5 font-mono text-slate-600 dark:text-slate-300">{r.number}</td>
                     <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.serie}</td>
                     <td className="max-w-40 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.recipient_name || '-'}</td>
-                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.total.toFixed(2)}</td>
+                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{fmtMoney(r.total)}</td>
                     <td className="px-3 py-1.5 font-bold text-slate-700 dark:text-slate-200">{r.status}</td>
+                  </tr>
+                ))}
+                {tipo === 'saldos' && (saldosRows || []).slice(0, 10).map((r, i) => (
+                  <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="px-3 py-1.5 font-mono text-slate-600 dark:text-slate-300">{r.sku}</td>
+                    <td className="px-3 py-1.5 font-bold text-slate-700 dark:text-slate-200">{r.saldo}</td>
+                  </tr>
+                ))}
+                {(tipo === 'fin_pagar' || tipo === 'fin_receber') && (finRows || []).slice(0, 10).map((r, i) => (
+                  <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
+                    <td className="max-w-44 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.pessoa_nome || '-'}</td>
+                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.data_vencimento || '-'}</td>
+                    <td className="px-3 py-1.5 font-semibold text-slate-700 dark:text-slate-200">{fmtMoney(r.valor_documento)}</td>
+                    <td className="px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.situacao || '-'}</td>
+                    <td className="max-w-48 truncate px-3 py-1.5 text-slate-500">{r.historico || '-'}</td>
                   </tr>
                 ))}
                 {usaMapeamento && tipo !== 'pedidos' && preview.map((l, i) => (
@@ -559,71 +586,86 @@ export default function MigracaoPage() {
         </section>
       )}
 
-
-      {/* MODAL CENTRALIZADO DE PROGRESSO E RESULTADO DA IMPORTAÇÃO */}
-      {modalOpen && (
+      {/* MODAL DE PROGRESSO / RESULTADO (permite continuar em segundo plano) */}
+      {modalOpen && (bgTask.ativa || bgTask.resumo || bgTask.erroFatal) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
           <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                {importing ? (
+                {bgTask.ativa ? (
                   <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
+                ) : bgTask.erroFatal ? (
+                  <AlertTriangle className="h-5 w-5 text-red-500" />
                 ) : (
                   <CheckCircle2 className="h-5 w-5 text-emerald-500" />
                 )}
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  {importing
-                    ? `Importando ${TAB_LABEL_PLURAL[tipo]}...`
-                    : `Importação de ${TAB_LABEL_PLURAL[tipo]} Concluída`}
+                  {bgTask.ativa
+                    ? `Importando ${bgTask.titulo}...`
+                    : bgTask.erroFatal
+                      ? `Erro ao importar ${bgTask.titulo}`
+                      : `Importação de ${bgTask.titulo} concluída`}
                 </h3>
               </div>
-              {!importing && (
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  aria-label="Fechar"
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
-                >
-                  <X size={18} />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setModalOpen(false);
+                  if (!bgTask.ativa) limparResumoTarefaMigracao();
+                }}
+                aria-label="Fechar"
+                className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+              >
+                <X size={18} />
+              </button>
             </div>
 
             <div className="space-y-5 p-6">
-              {/* Barra de progresso com porcentagem */}
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between">
-                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    {importing
-                      ? 'Processando lote de registros no catálogo...'
-                      : 'Processamento finalizado'}
-                  </span>
-                  <span className="text-2xl font-black tabular-nums text-[color:var(--sll-b-brand)]">
-                    {importing ? `${pct}%` : '100%'}
-                  </span>
+              {bgTask.erroFatal ? (
+                <p className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{bgTask.erroFatal}</p>
+              ) : (
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      {bgTask.ativa
+                        ? 'Processando em segundo plano — você pode fechar esta janela e continuar trabalhando.'
+                        : 'Processamento finalizado'}
+                    </span>
+                    <span className="text-2xl font-black tabular-nums text-[color:var(--sll-b-brand)]">
+                      {bgTask.ativa ? `${pct}%` : '100%'}
+                    </span>
+                  </div>
+
+                  <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div
+                      className="h-full rounded-full bg-[color:var(--sll-b-brand)] transition-all duration-300"
+                      style={{ width: `${bgTask.ativa ? pct : 100}%` }}
+                    />
+                  </div>
+
+                  {bgTask.ativa && (
+                    <div className="flex items-center justify-between pt-2">
+                      <span className="text-[11px] font-medium tabular-nums text-slate-400">
+                        {bgTask.done} de {bgTask.total} registro(s)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setModalOpen(false)}
+                        className="cursor-pointer rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-4 py-1.5 text-xs font-bold text-[color:var(--sll-b-brand)]"
+                      >
+                        Continuar em segundo plano
+                      </button>
+                    </div>
+                  )}
                 </div>
+              )}
 
-                <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div
-                    className="h-full rounded-full bg-[color:var(--sll-b-brand)] transition-all duration-300"
-                    style={{ width: `${importing ? pct : 100}%` }}
-                  />
-                </div>
-
-                {importing && (
-                  <p className="text-right text-[11px] font-medium tabular-nums text-slate-400">
-                    {progress.done} de {progress.total} registro(s)
-                  </p>
-                )}
-              </div>
-
-              {/* Resumo detalhado ao finalizar */}
-              {!importing && temResumo && modalStats && (
+              {!bgTask.ativa && bgTask.resumo && (
                 <div className="space-y-4">
                   <div className="grid grid-cols-3 gap-3">
                     <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/70 p-3.5 text-center dark:border-emerald-900/50 dark:bg-emerald-950/30">
                       <p className="text-2xl font-black tabular-nums text-emerald-600 dark:text-emerald-400">
-                        {modalStats.criados}
+                        {bgTask.resumo.criados}
                       </p>
                       <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                         Criados
@@ -632,7 +674,7 @@ export default function MigracaoPage() {
 
                     <div className="rounded-xl border border-sky-200/70 bg-sky-50/70 p-3.5 text-center dark:border-sky-900/50 dark:bg-sky-950/30">
                       <p className="text-2xl font-black tabular-nums text-sky-600 dark:text-sky-400">
-                        {modalStats.atualizados}
+                        {bgTask.resumo.atualizados}
                       </p>
                       <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-sky-700 dark:text-sky-300">
                         Atualizados
@@ -641,7 +683,7 @@ export default function MigracaoPage() {
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-center dark:border-slate-800 dark:bg-slate-800/50">
                       <p className="text-2xl font-black tabular-nums text-slate-600 dark:text-slate-300">
-                        {modalStats.ignorados}
+                        {bgTask.resumo.ignorados}
                       </p>
                       <p className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                         Ignorados
@@ -649,13 +691,13 @@ export default function MigracaoPage() {
                     </div>
                   </div>
 
-                  {modalStats.erros.length > 0 && (
+                  {bgTask.resumo.erros.length > 0 && (
                     <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50/80 p-3 dark:border-amber-900/50 dark:bg-amber-950/30">
                       <p className="flex items-center gap-1.5 text-xs font-bold text-amber-800 dark:text-amber-300">
                         <AlertTriangle size={14} />
-                        Observações ({modalStats.erros.length})
+                        Observações ({bgTask.resumo.erros.length})
                       </p>
-                      {modalStats.erros.map((errItem, idx) => (
+                      {bgTask.resumo.erros.map((errItem, idx) => (
                         <p key={idx} className="text-xs text-amber-700 dark:text-amber-200">
                           {errItem}
                         </p>
@@ -667,7 +709,11 @@ export default function MigracaoPage() {
                     {tipo === 'produtos' && (
                       <button
                         type="button"
-                        onClick={() => { window.location.href = '/dashboard/modules/gestor/produtos'; }}
+                        onClick={() => {
+                          setModalOpen(false);
+                          limparResumoTarefaMigracao();
+                          window.location.href = '/dashboard/modules/gestor/produtos';
+                        }}
                         className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
                         Ver catálogo de produtos
@@ -675,7 +721,10 @@ export default function MigracaoPage() {
                     )}
                     <button
                       type="button"
-                      onClick={() => setModalOpen(false)}
+                      onClick={() => {
+                        setModalOpen(false);
+                        limparResumoTarefaMigracao();
+                      }}
                       className="cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2 text-xs font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)]"
                     >
                       Concluir
@@ -690,5 +739,3 @@ export default function MigracaoPage() {
     </div>
   );
 }
-
-
