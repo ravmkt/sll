@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowDownCircle, ArrowRight, ArrowUpCircle, CheckCircle2, FileUp,
+  AlertTriangle, ArrowDownCircle, ArrowRight, ArrowUpCircle, CheckCircle2, FileUp, HelpCircle,
   Layers, Loader2, Package, Receipt, ShoppingCart, Table2, Truck, Users, X,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -69,14 +69,50 @@ const TAB_ICON: Record<Tab, any> = {
 };
 
 const HELP_UPLOAD: Record<Tab, string> = {
-  produtos: 'Bling: Cadastros → Produtos → Exportar · Tiny: Produtos → Exportar (CSV)',
-  clientes: 'Bling: Cadastros → Clientes → Exportar · Tiny: Clientes → Exportar (CSV)',
-  fornecedores: 'Bling: Cadastros → Fornecedores → Exportar · Tiny: Fornecedores → Exportar (CSV)',
-  pedidos: 'Bling: Vendas → Pedidos de venda → Exportar (CSV) · Tiny: Vendas → Exportar (CSV)',
-  nfs: 'Envie o CSV exportado ou selecione um ou mais arquivos XML de NF-e',
-  saldos: 'Bling: Exportar saldos de estoque (CSV com colunas de código/SKU e saldo)',
-  fin_pagar: 'Bling: Financeiro → Contas a pagar → Exportar (CSV)',
-  fin_receber: 'Bling: Financeiro → Contas a receber → Exportar (CSV)',
+  produtos: 'Formato aceito: .csv',
+  clientes: 'Formato aceito: .csv',
+  fornecedores: 'Formato aceito: .csv',
+  pedidos: 'Formato aceito: .csv',
+  nfs: 'Formatos aceitos: .csv ou .xml (um ou vários arquivos)',
+  saldos: 'Formato aceito: .csv (colunas de SKU/código e saldo)',
+  fin_pagar: 'Formato aceito: .csv',
+  fin_receber: 'Formato aceito: .csv',
+};
+
+const TUTORIAIS_ERP: Record<'bling' | 'tiny', {
+  nome: string;
+  logo: string;
+  dica: string;
+  passos: { titulo: string; caminho: string }[];
+}> = {
+  bling: {
+    nome: 'Bling',
+    logo: '/assets/platforms/erp-bling.png',
+    dica: 'Dica: você também pode baixar tudo de uma vez em Configurações → Backup → tudo ativado → Formato CSV → Gerar arquivo, extrair o ZIP (e o nfe.zip) e enviar cada arquivo na aba correspondente aqui.',
+    passos: [
+      { titulo: 'Produtos', caminho: 'Cadastros → Produtos → Mais ações → Exportar planilha (CSV).' },
+      { titulo: 'Clientes e Fornecedores', caminho: 'Cadastros → Clientes e Fornecedores → Exportar planilha (CSV).' },
+      { titulo: 'Pedidos de venda', caminho: 'Vendas → Pedidos de venda → Mais ações → Exportar pedidos (CSV).' },
+      { titulo: 'Notas Fiscais', caminho: 'Vendas → Notas fiscais → Exportar XML (ou CSV) das notas emitidas.' },
+      { titulo: 'Saldos de Estoque', caminho: 'Cadastros → Produtos → Exportar saldos de estoque (CSV com código/SKU e saldo).' },
+      { titulo: 'Contas a Pagar', caminho: 'Financeiro → Contas a pagar → Exportar planilha (CSV).' },
+      { titulo: 'Contas a Receber', caminho: 'Financeiro → Contas a receber → Exportar planilha (CSV).' },
+    ],
+  },
+  tiny: {
+    nome: 'Tiny',
+    logo: '/assets/platforms/erp-tiny.png',
+    dica: 'Dica: prefira exportar em formato CSV (UTF-8) e envie cada arquivo na aba correspondente acima. O sistema reconhece o separador e as colunas automaticamente.',
+    passos: [
+      { titulo: 'Produtos', caminho: 'Cadastros → Produtos → Mais ações → Exportar produtos (CSV).' },
+      { titulo: 'Clientes e Fornecedores', caminho: 'Cadastros → Clientes e Fornecedores → Exportar para planilha (CSV).' },
+      { titulo: 'Pedidos de venda', caminho: 'Vendas → Pedidos de venda → Exportar pedidos (CSV).' },
+      { titulo: 'Notas Fiscais', caminho: 'Vendas → Notas fiscais → Exportar XML (ou planilha CSV).' },
+      { titulo: 'Saldos de Estoque', caminho: 'Suprimentos → Controle de estoque → Exportar saldos (CSV com SKU e saldo).' },
+      { titulo: 'Contas a Pagar', caminho: 'Financeiro → Contas a pagar → Exportar para planilha (CSV).' },
+      { titulo: 'Contas a Receber', caminho: 'Financeiro → Contas a receber → Exportar para planilha (CSV).' },
+    ],
+  },
 };
 
 const CAMPOS_PRODUTOS: { key: string; label: string }[] = [
@@ -137,6 +173,8 @@ export default function MigracaoPage() {
   const [finRows, setFinRows] = useState<Lancamento[] | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [tutorialErp, setTutorialErp] = useState<'bling' | 'tiny' | null>(null);
   const [bgTask, setBgTask] = useState<BgTaskState>({
     ativa: false,
     titulo: '',
@@ -391,7 +429,34 @@ export default function MigracaoPage() {
 
         <div
           onClick={() => !reading && fileRef.current?.click()}
-          className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-10 text-center transition hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800/40"
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!reading) setDragging(true);
+          }}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!reading) setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragging(false);
+            if (reading) return;
+            const dropped = Array.from(e.dataTransfer.files ?? []);
+            if (dropped.length > 0) void handleFile(dropped);
+          }}
+          className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-10 text-center transition ${
+            dragging
+              ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]/60'
+              : 'border-slate-300 bg-slate-50/70 hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800/40'
+          }`}
         >
           {reading ? (
             <Loader2 size={32} className="mb-3 animate-spin text-[color:var(--sll-b-brand)]" />
@@ -401,7 +466,11 @@ export default function MigracaoPage() {
           <p className="text-sm font-extrabold text-slate-800 dark:text-white">
             {reading
               ? 'Lendo arquivo...'
-              : fileName || (tipo === 'nfs' ? 'Clique para escolher o arquivo CSV ou XML' : 'Clique para escolher o arquivo CSV')}
+              : dragging
+                ? 'Solte o arquivo aqui para importar'
+                : fileName || (tipo === 'nfs'
+                  ? 'Clique ou arraste o arquivo CSV ou XML aqui'
+                  : 'Clique ou arraste o arquivo CSV aqui')}
           </p>
           <p className="mt-1 text-xs text-slate-500">{HELP_UPLOAD[tipo]}</p>
           <input
@@ -412,6 +481,32 @@ export default function MigracaoPage() {
             className="hidden"
             onChange={(e) => void handleFile(Array.from(e.target.files ?? []))}
           />
+        </div>
+      </section>
+
+      {/* Cards de tutorial de exportação (Bling e Tiny) */}
+      <section className="space-y-2.5">
+        <div className="flex items-center gap-1.5 px-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <HelpCircle size={14} className="text-[color:var(--sll-b-brand)]" />
+          <span>Precisa de ajuda para exportar os arquivos? Clique na plataforma para ver o passo a passo:</span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {(['bling', 'tiny'] as const).map((key) => {
+            const erp = TUTORIAIS_ERP[key];
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTutorialErp(key)}
+                className="group flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-5 py-4 text-left shadow-sm transition hover:border-[color:var(--sll-b-brand)] hover:shadow-md"
+              >
+                <img src={erp.logo} alt={erp.nome} className="h-10 max-w-[140px] object-contain" />
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-[color:var(--sll-b-brand)] group-hover:underline">
+                  Ver tutorial <ArrowRight size={13} />
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -584,6 +679,66 @@ export default function MigracaoPage() {
           </div>
           <p className="text-[11px] text-slate-400">Pré-visualização das 10 primeiras linhas.</p>
         </section>
+      )}
+
+      {/* MODAL DE TUTORIAL DE EXPORTAÇÃO */}
+      {tutorialErp && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          onClick={() => setTutorialErp(null)}
+        >
+          <div
+            className="w-full max-w-lg overflow-hidden rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
+              <div className="flex items-center gap-3">
+                <img
+                  src={TUTORIAIS_ERP[tutorialErp].logo}
+                  alt={TUTORIAIS_ERP[tutorialErp].nome}
+                  className="h-7 max-w-[100px] object-contain"
+                />
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Como exportar do {TUTORIAIS_ERP[tutorialErp].nome}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTutorialErp(null)}
+                aria-label="Fechar"
+                className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="max-h-[70vh] space-y-3 overflow-y-auto p-6">
+              {TUTORIAIS_ERP[tutorialErp].passos.map((passo) => (
+                <div
+                  key={passo.titulo}
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 dark:border-slate-700 dark:bg-slate-800/40"
+                >
+                  <p className="text-xs font-extrabold text-slate-800 dark:text-white">{passo.titulo}</p>
+                  <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">{passo.caminho}</p>
+                </div>
+              ))}
+
+              <p className="rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/50 p-3 text-xs text-slate-700 dark:text-slate-200">
+                {TUTORIAIS_ERP[tutorialErp].dica}
+              </p>
+
+              <div className="flex justify-end pt-2">
+                <button
+                  type="button"
+                  onClick={() => setTutorialErp(null)}
+                  className="cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2 text-xs font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)]"
+                >
+                  Entendi
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* MODAL DE PROGRESSO / RESULTADO (permite continuar em segundo plano) */}
