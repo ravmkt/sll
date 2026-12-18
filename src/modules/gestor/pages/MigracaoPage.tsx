@@ -484,13 +484,19 @@ export default function MigracaoPage() {
         </div>
       </section>
 
-      {/* Cards de tutorial de exportação (Bling e Tiny) */}
-      <section className="space-y-2.5">
-        <div className="flex items-center gap-1.5 px-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
-          <HelpCircle size={14} className="text-[color:var(--sll-b-brand)]" />
-          <span>Precisa de ajuda para exportar os arquivos? Clique na plataforma para ver o passo a passo:</span>
+      {/* Cards de tutorial de exportação (padrão Integrações, pronto para novos ERPs) */}
+      <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+        <div className="mb-4">
+          <div className="flex items-center gap-2">
+            <HelpCircle size={18} className="text-[color:var(--sll-b-brand)]" />
+            <h3 className="sll-card-title">Tutoriais de exportação</h3>
+          </div>
+          <p className="sll-caption mt-1">
+            Clique em uma plataforma para ver o passo a passo de como exportar seus arquivos.
+          </p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {(['bling', 'tiny'] as const).map((key) => {
             const erp = TUTORIAIS_ERP[key];
             return (
@@ -498,12 +504,16 @@ export default function MigracaoPage() {
                 key={key}
                 type="button"
                 onClick={() => setTutorialErp(key)}
-                className="group flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-5 py-4 text-left shadow-sm transition hover:border-[color:var(--sll-b-brand)] hover:shadow-md"
+                className="group relative flex min-h-[132px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 text-center shadow-sm transition hover:border-[color:var(--sll-b-brand)] hover:shadow-md"
               >
-                <img src={erp.logo} alt={erp.nome} className="h-10 max-w-[140px] object-contain" />
-                <span className="inline-flex items-center gap-1 text-xs font-bold text-[color:var(--sll-b-brand)] group-hover:underline">
-                  Ver tutorial <ArrowRight size={13} />
+                <span className="absolute right-3 top-3 rounded-full border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
+                  Tutorial
                 </span>
+                <img
+                  src={erp.logo}
+                  alt={erp.nome}
+                  className="max-h-12 max-w-[140px] object-contain transition group-hover:scale-105"
+                />
               </button>
             );
           })}
