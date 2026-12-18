@@ -67,11 +67,21 @@ function slugTab(tabLabel: string): string {
 }
 
 function formatPeriodPtBr(raw: string): { label: string; filePart: string } {
-  const isoRange = raw.match(/(\d{4})-(\d{2})-(\d{2})\s+a\s+(\d{4})-(\d{2})-(\d{2})/);
-  if (isoRange) {
-    const [, y1, m1, d1, y2, m2, d2] = isoRange;
+  const dates = raw.match(/(\d{4})-(\d{2})-(\d{2})/g);
+  if (dates && dates.length >= 2) {
+    const [y1, m1, d1] = dates[0].split('-');
+    const [y2, m2, d2] = dates[1].split('-');
     return {
       label: `${d1}/${m1}/${y1} a ${d2}/${m2}/${y2}`,
+      filePart: `${d1}-${m1}-a-${d2}-${m2}-${y2}`,
+    };
+  }
+  const brDates = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/g);
+  if (brDates && brDates.length >= 2) {
+    const [d1, m1] = brDates[0].split('/');
+    const [d2, m2, y2] = brDates[1].split('/');
+    return {
+      label: `${brDates[0]} a ${brDates[1]}`,
       filePart: `${d1}-${m1}-a-${d2}-${m2}-${y2}`,
     };
   }
@@ -91,19 +101,28 @@ async function loadImageAsDataUrl(url: string): Promise<{ dataUrl: string; w: nu
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
+        const srcW = img.naturalWidth || 200;
+        const srcH = img.naturalHeight || 60;
+        const maxW = 360;
+        const maxH = 120;
+        const ratio = Math.min(1, maxW / srcW, maxH / srcH);
+        const w = Math.max(1, Math.round(srcW * ratio));
+        const h = Math.max(1, Math.round(srcH * ratio));
         const canvas = document.createElement('canvas');
-        canvas.width = img.naturalWidth || 200;
-        canvas.height = img.naturalHeight || 60;
+        canvas.width = w;
+        canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           resolve(null);
           return;
         }
-        ctx.drawImage(img, 0, 0);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
         resolve({
-          dataUrl: canvas.toDataURL('image/png'),
-          w: canvas.width,
-          h: canvas.height,
+          dataUrl: canvas.toDataURL('image/jpeg', 0.82),
+          w,
+          h,
         });
       } catch {
         resolve(null);
@@ -150,7 +169,7 @@ export async function generateTabMirrorPdf(inp: TabMirrorPdfInput): Promise<void
   const filtersTxt = inp.filters.length > 0 ? inp.filters.join(' | ') : 'Nenhum filtro extra';
   const generatedAt = new Date().toLocaleString('pt-BR');
 
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
   const pageW = doc.internal.pageSize.getWidth();
   const pageH = doc.internal.pageSize.getHeight();
   const marginX = 12;
@@ -184,7 +203,7 @@ export async function generateTabMirrorPdf(inp: TabMirrorPdfInput): Promise<void
   // ============================================================================
   if (storeLogo) {
     const dim = fitSize(storeLogo.w, storeLogo.h, 38, 12);
-    doc.addImage(storeLogo.dataUrl, 'PNG', marginX, y, dim.w, dim.h);
+    doc.addImage(storeLogo.dataUrl, 'JPEG', marginX, y, dim.w, dim.h, 'store-logo', 'FAST');
   } else {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
@@ -421,7 +440,7 @@ export async function generateTabMirrorPdf(inp: TabMirrorPdfInput): Promise<void
 
     if (gestorLogo) {
       const dim = fitSize(gestorLogo.w, gestorLogo.h, 24, 6.5);
-      doc.addImage(gestorLogo.dataUrl, 'PNG', marginX, fy - 0.5, dim.w, dim.h);
+      doc.addImage(gestorLogo.dataUrl, 'JPEG', marginX, fy - 0.5, dim.w, dim.h, 'gestor-logo', 'FAST');
     } else {
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(7.5);

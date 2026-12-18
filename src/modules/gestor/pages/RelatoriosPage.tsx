@@ -32,7 +32,7 @@ import { PresentationModal } from '../components/PresentationModal';
 import { PdfExportPreviewModal } from '../components/PdfExportPreviewModal';
 import { generateTabMirrorPdf, type PdfChartBlock, type PdfKpiItem, type PdfTableBlock } from '../services/tabMirrorPdf';
 import { DreAnnualForecastCard } from '../components/DreAnnualForecastCard';
-import { exportTableCsv, exportTableExcel, exportWorkbookWithScope, formatScopeLine, printTabReportPdf, type ExportScopeMeta } from '../services/relatoriosExport';
+import { exportTableCsv, exportTableExcel, exportWorkbookWithScope, formatScopeLine, type ExportScopeMeta } from '../services/relatoriosExport';
 import { buildNoahInsightsBundle, loadNoahRuleOverrides, saveNoahRuleOverrides, resolveNoahCatalog, type DismissEntry } from '../services/noahInsights';
 import type { NoahRuleOverride } from '../services/noahRulesCatalog';
 import { NOAH_RULE_PLAIN } from '../services/noahRuleLabels';
@@ -712,7 +712,11 @@ export default function RelatoriosPage() {
     return f;
   }, [channel, stateUf, payment, seller, sellerNames]);
 
-  const periodLabel = range.from && range.to ? `${range.from} a ${range.to}` : `Últimos ${k.period_days || 30}d`;
+  const fmtBrDate = (iso: string) => {
+    const m = String(iso || '').match(/(\d{4})-(\d{2})-(\d{2})/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+  };
+  const periodLabel = range.from && range.to ? `${fmtBrDate(range.from)} a ${fmtBrDate(range.to)}` : `Últimos ${k.period_days || 30}d`;
 
   const scopeBase: Omit<ExportScopeMeta, 'tabela' | 'totalRegistros'> = useMemo(
     () => ({
@@ -2833,6 +2837,8 @@ export default function RelatoriosPage() {
             <PresentationModal
         open={presOpen}
         onOpenChange={setPresOpen}
+        storeId={storeId}
+        hasPlaceholderStock={hasPlaceholderStock}
         data={data}
         tips={noahBundle.allActive}
         periodLabel={periodLabel}
