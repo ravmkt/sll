@@ -1297,7 +1297,7 @@ export default function RelatoriosPage() {
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Aging de Títulos Vencidos (Faixas de Atraso)</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Atrasos por Tempo (Aging)</h3>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Faixa</th><th className="py-2 text-right">Receber (Qtd)</th><th className="py-2 text-right">Receber (R$)</th><th className="py-2 text-right">Pagar (Qtd)</th><th className="py-2 text-right">Pagar (R$)</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1775,6 +1775,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
