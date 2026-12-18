@@ -33,6 +33,7 @@ import BackupConfigPage from './pages/BackupConfigPage';
 import MigracaoPage from './pages/MigracaoPage';
 import MigracaoCompletaPage from './pages/MigracaoCompletaPage';
 import FinanceiroLancamentosPage from './pages/FinanceiroLancamentosPage';
+import RelatoriosPage from './pages/RelatoriosPage';
 
 export default function GestorRoutes() {
   return (
@@ -77,6 +78,7 @@ export default function GestorRoutes() {
         <Route path="pdv" element={<PdvPage />} />
         <Route path="controle-de-caixa" element={<CaixaPage />} />
         <Route path="caixa" element={<CaixaPage />} />
+        <Route path="relatorios" element={<RelatoriosPage />} />
         `{secaoRoutes}
         <Route path="*" element={<Navigate to="/dashboard/modules/gestor" replace />} />
       </Route>

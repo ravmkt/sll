@@ -65,7 +65,6 @@ export default function RelatoriosPage() {
     return m;
   }, [members]);
 
-  // Prepara série de evolução por vendedor para o LineChart
   const { sellerChartRows, sellerKeys } = useMemo(() => {
     const keys = new Set<string>();
     const byMonth = new Map<string, Record<string, any>>();
@@ -82,7 +81,6 @@ export default function RelatoriosPage() {
     };
   }, [data.sellers_month, sellerNames]);
 
-  // Agrupamento RFV por segmento
   const rfvSummary = useMemo(() => {
     const map = new Map<string, { segment: string; count: number; monetary: number }>();
     for (const r of data.rfv) {
@@ -168,7 +166,6 @@ export default function RelatoriosPage() {
         </SllField>
       </SllFilterBar>
 
-      {/* Navegação das 5 abas */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3 dark:border-slate-700">
         {tabs.map((t) => {
           const Icon = t.icon;
@@ -197,7 +194,6 @@ export default function RelatoriosPage() {
         </div>
       ) : (
         <>
-          {/* ========== ABA 1: VISÃO GERAL ========== */}
           {tab === 'geral' && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
@@ -268,7 +264,6 @@ export default function RelatoriosPage() {
             </div>
           )}
 
-          {/* ========== ABA 2: ANUAL & FRETES ========== */}
           {tab === 'anual' && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -350,7 +345,6 @@ export default function RelatoriosPage() {
             </div>
           )}
 
-          {/* ========== ABA 3: CLIENTES & RFV ========== */}
           {tab === 'clientes' && (
             <div className="space-y-4">
               <div className="grid gap-4 lg:grid-cols-2">
@@ -423,7 +417,6 @@ export default function RelatoriosPage() {
             </div>
           )}
 
-          {/* ========== ABA 4: PRODUTOS & CURVA ABC ========== */}
           {tab === 'produtos' && (
             <div className="space-y-4">
               <div className={cardCls}>
@@ -484,7 +477,6 @@ export default function RelatoriosPage() {
             </div>
           )}
 
-          {/* ========== ABA 5: VENDEDORES & ESTADOS ========== */}
           {tab === 'vendedores' && (
             <div className="space-y-4">
               <div className={cardCls}>
