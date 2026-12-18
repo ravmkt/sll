@@ -143,6 +143,9 @@ function RfvTreemapContent(props: any) {
   const { x, y, width, height, name, count, pctRev, fill, activeSeg, onPick } = props;
   if (!name || width <= 0 || height <= 0) return null;
   const isSelected = activeSeg === name;
+  const isWide = width >= 170;
+  const titleSize = isWide ? 15 : 13;
+  const subSize = isWide ? 13 : 11.5;
   return (
     <g onClick={() => onPick?.(name)} style={{ cursor: 'pointer' }}>
       <rect
@@ -156,28 +159,28 @@ function RfvTreemapContent(props: any) {
         stroke={isSelected ? 'var(--sll-text)' : '#ffffff'}
         strokeWidth={isSelected ? 2.5 : 1.5}
       />
-      {width > 64 && height > 34 && (
+      {width > 64 && height > 38 && (
         <>
           <text
-            x={x + 10}
-            y={y + 21}
+            x={x + 12}
+            y={y + 25}
             fill="#ffffff"
             stroke="none"
             fontFamily="inherit"
-            fontSize={12}
-            fontWeight={600}
+            fontSize={titleSize}
+            fontWeight={700}
           >
             {name}
           </text>
           <text
-            x={x + 10}
-            y={y + 37}
+            x={x + 12}
+            y={y + 44}
             fill="#ffffff"
-            fillOpacity={0.9}
+            fillOpacity={0.92}
             stroke="none"
             fontFamily="inherit"
-            fontSize={11}
-            fontWeight={400}
+            fontSize={subSize}
+            fontWeight={500}
           >
             {count} cli · {pct(pctRev)} rec.
           </text>
@@ -1509,7 +1512,7 @@ export default function RelatoriosPage() {
                   { title: 'Histograma V (Valor)', rows: rfvHistograms.v, color: 'rgb(139 92 246)' },
                 ].map((h) => (
                   <div key={h.title} className={cardCls}>
-                    <h4 className="mb-2 text-xs font-extrabold">{h.title}</h4>
+                    <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">{h.title}</h3>
                     <div className="h-36">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={h.rows}><XAxis dataKey="score" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip /><Bar dataKey="count" fill={h.color} radius={[4, 4, 0, 0]} /></BarChart>
@@ -1907,6 +1910,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
