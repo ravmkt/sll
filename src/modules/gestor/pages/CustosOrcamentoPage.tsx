@@ -202,20 +202,20 @@ export default function CustosOrcamentoPage() {
       {/* Resumo Previsto x Real */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className={cardCls}>
-          <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Custos fixos (previsto)</p>
-          <p className="mt-1 text-xl font-black text-[color:var(--sll-text)]">{brl(comparison.totFixoPrev)}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Custos fixos (previsto)</p>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-[color:var(--sll-text)]">{brl(comparison.totFixoPrev)}</p>
         </div>
         <div className={cardCls}>
-          <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Custos variáveis (previsto)</p>
-          <p className="mt-1 text-xl font-black text-[color:var(--sll-text)]">{brl(comparison.totVarPrev)}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Custos variáveis (previsto)</p>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-[color:var(--sll-text)]">{brl(comparison.totVarPrev)}</p>
         </div>
         <div className={cardCls}>
-          <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Total previsto ({monthRef})</p>
-          <p className="mt-1 text-xl font-black text-[color:var(--sll-b-brand)]">{brl(comparison.totPrev)}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Total previsto ({monthRef})</p>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-[color:var(--sll-b-brand)]">{brl(comparison.totPrev)}</p>
         </div>
         <div className={cardCls}>
-          <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Total real (Contas a pagar)</p>
-          <p className={cn('mt-1 text-xl font-black', comparison.totReal > comparison.totPrev && comparison.totPrev > 0 ? 'text-rose-600' : 'text-emerald-600')}>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Total real (Contas a pagar)</p>
+          <p className={cn('mt-1.5 text-2xl font-bold tabular-nums tracking-tight', comparison.totReal > comparison.totPrev && comparison.totPrev > 0 ? 'text-rose-600' : 'text-emerald-600')}>
             {brl(comparison.totReal)}
           </p>
         </div>
@@ -225,7 +225,7 @@ export default function CustosOrcamentoPage() {
       <div className={cardCls}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-[color:var(--sll-text)]">Imposto sobre faturamento</h2>
+            <h2 className="font-bold text-[color:var(--sll-text)] text-lg font-bold tracking-tight text-[color:var(--sll-text)]">Imposto sobre faturamento</h2>
             <p className="text-xs text-[color:var(--sll-text-muted)]">
               Este percentual preenche automaticamente a linha de impostos no DRE da aba Decisão dos Relatórios.
             </p>
@@ -250,7 +250,7 @@ export default function CustosOrcamentoPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           {/* Tabela Previsto x Real por Categoria */}
           <div className={cardCls}>
-            <h2 className="mb-1 text-base font-bold text-[color:var(--sll-text)]">Previsto × Real por Categoria ({monthRef})</h2>
+            <h2 className="mb-1 font-bold text-[color:var(--sll-text)] text-lg font-bold tracking-tight text-[color:var(--sll-text)]">Previsto × Real por Categoria ({monthRef})</h2>
             <p className="mb-3 text-xs text-[color:var(--sll-text-muted)]">
               Cruza automaticamente cada categoria cadastrada com os títulos lançados em Contas a pagar no mês.
             </p>
@@ -292,7 +292,7 @@ export default function CustosOrcamentoPage() {
 
           {/* Lista de Custos Cadastrados */}
           <div className={cardCls}>
-            <h2 className="mb-1 text-base font-bold text-[color:var(--sll-text)]">Custos cadastrados ({items.length})</h2>
+            <h2 className="mb-1 font-bold text-[color:var(--sll-text)] text-lg font-bold tracking-tight text-[color:var(--sll-text)]">Custos cadastrados ({items.length})</h2>
             <p className="mb-3 text-xs text-[color:var(--sll-text-muted)]">
               Use exatamente o mesmo nome de categoria usado em Contas a pagar (ex.: Luz, Aluguel, Embalagens).
             </p>
@@ -392,3 +392,4 @@ export default function CustosOrcamentoPage() {
     </div>
   );
 }
+

@@ -169,7 +169,7 @@ export default function MetasPage() {
                     <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold uppercase', g.scope_type === 'loja' ? 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300')}>
                       {g.scope_type === 'loja' ? 'Meta da Loja' : 'Meta Vendedor'}
                     </span>
-                    <h3 className="mt-1.5 text-base font-bold text-[color:var(--sll-text)]">
+                    <h3 className="mt-1.5 font-bold text-[color:var(--sll-text)] text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">
                       {g.scope_type === 'loja' ? 'Faturamento Geral da Loja' : g.seller_name}
                     </h3>
                     <p className="text-[11px] text-[color:var(--sll-text-muted)]">
@@ -267,3 +267,4 @@ export default function MetasPage() {
     </div>
   );
 }
+

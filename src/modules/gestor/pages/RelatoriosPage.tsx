@@ -826,19 +826,19 @@ export default function RelatoriosPage() {
               {renderTipsStrip(tipsByTab.geral, 'md:grid-cols-2 xl:grid-cols-3')}
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]"><span>Quantas vendas — pedidos</span><KpiHint text="Total de pedidos válidos (sem cancelados) no período e filtros selecionados." /></p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]"><span>Quanto entrou — receita</span><KpiHint text="Soma do valor dos pedidos válidos no período selecionado." /></p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]"><span>Média por venda — ticket médio</span><KpiHint text="Receita dividida pela quantidade de pedidos válidos no período." /></p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count > 0 ? brl(k.avg_ticket) : '—'}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]"><span>Pedidos cancelados — taxa</span><KpiHint text="Percentual de pedidos cancelados sobre o total de pedidos gerados no período." /></p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.cancel_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.canceled_count} cancelado(s)</p>{k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true, k.orders_count + k.canceled_count, k.prev_orders_count)}</div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]"><span>Após custo do produto — lucro bruto</span><KpiHint text="Receita menos o custo dos produtos vendidos (CMV). Itens sem custo cadastrado não entram no desconto." /></p><p className="mt-1 text-xl font-black tabular-nums">{k.no_cost_lines > 0 && k.cost_total <= 0 ? 'Sem custo' : brl(k.gross_profit)}</p>{k.has_comparison && deltaBadge(k.gross_profit, k.prev_gross_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Receita − CMV" tone={k.no_cost_lines > 0 ? 'warn' : 'neutral'} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]"><span>Quanto sobrou de verdade — lucro líquido</span><KpiHint text="Lucro bruto menos fretes e taxas de pagamento do período." /></p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.net_profit)}</p>{k.has_comparison && deltaBadge(k.net_profit, k.prev_net_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Após frete e taxas" includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]"><span>Peças vendidas — unidades</span><KpiHint text="Soma da quantidade de unidades vendidas em pedidos válidos." /></p><p className="mt-1 text-xl font-black tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.items_qty, k.prev_items_qty, false, k.orders_count, k.prev_orders_count)}</div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]"><span>Voltaram a comprar — recorrência</span><KpiHint text="Percentual de clientes do período que fizeram 2 ou mais pedidos." /></p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.recurring_customers} de {k.customers_count} clientes</p>{k.has_comparison && deltaBadge(k.recurring_rate, k.prev_recurring_rate, false, k.customers_count, k.prev_orders_count)}</div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Quantas vendas — pedidos</span><KpiHint text="Total de pedidos válidos (sem cancelados) no período e filtros selecionados." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Quanto entrou — receita</span><KpiHint text="Soma do valor dos pedidos válidos no período selecionado." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Média por venda — ticket médio</span><KpiHint text="Receita dividida pela quantidade de pedidos válidos no período." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.orders_count > 0 ? brl(k.avg_ticket) : '—'}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Pedidos cancelados — taxa</span><KpiHint text="Percentual de pedidos cancelados sobre o total de pedidos gerados no período." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{pct(k.cancel_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.canceled_count} cancelado(s)</p>{k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true, k.orders_count + k.canceled_count, k.prev_orders_count)}</div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Após custo do produto — lucro bruto</span><KpiHint text="Receita menos o custo dos produtos vendidos (CMV). Itens sem custo cadastrado não entram no desconto." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.no_cost_lines > 0 && k.cost_total <= 0 ? 'Sem custo' : brl(k.gross_profit)}</p>{k.has_comparison && deltaBadge(k.gross_profit, k.prev_gross_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Receita − CMV" tone={k.no_cost_lines > 0 ? 'warn' : 'neutral'} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Quanto sobrou de verdade — lucro líquido</span><KpiHint text="Lucro bruto menos fretes e taxas de pagamento do período." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{brl(k.net_profit)}</p>{k.has_comparison && deltaBadge(k.net_profit, k.prev_net_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Após frete e taxas" includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Peças vendidas — unidades</span><KpiHint text="Soma da quantidade de unidades vendidas em pedidos válidos." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.items_qty, k.prev_items_qty, false, k.orders_count, k.prev_orders_count)}</div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Voltaram a comprar — recorrência</span><KpiHint text="Percentual de clientes do período que fizeram 2 ou mais pedidos." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.recurring_customers} de {k.customers_count} clientes</p>{k.has_comparison && deltaBadge(k.recurring_rate, k.prev_recurring_rate, false, k.customers_count, k.prev_orders_count)}</div>
               </div>
 
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div><h3 className="flex items-center gap-2 text-sm font-extrabold"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Evolução de Receita + Média Móvel (7d)</h3><p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">Linha azul: faturamento de cada dia. Linha laranja: média dos últimos 7 dias para mostrar a tendência real sem picos isolados.</p></div>
+                  <div><h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Evolução de Receita + Média Móvel (7d)</h3><p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">Linha azul: faturamento de cada dia. Linha laranja: média dos últimos 7 dias para mostrar a tendência real sem picos isolados.</p></div>
                   <BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} />
                 </div>
                 <div className="h-64">
@@ -858,7 +858,7 @@ export default function RelatoriosPage() {
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Valor por Canal</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Valor por Canal</h3>
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.channels}>
@@ -872,7 +872,7 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Detalhamento por Canal</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Detalhamento por Canal</h3>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Canal</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -891,7 +891,7 @@ export default function RelatoriosPage() {
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-extrabold">1. DRE Completo + Ponto de Equilíbrio</h3>
+                    <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">1. DRE Completo + Ponto de Equilíbrio</h3>
                     <p className="text-[11px] text-[color:var(--sll-text-muted)]">Pergunta: quanto sobra de verdade depois de impostos, CMV, frete, taxas e custo fixo?</p>
                   </div>
                   <BaseBadge source={`${periodBase} + premissas`} n={k.orders_count} includeLegacy={includeLegacy} />
@@ -961,7 +961,7 @@ export default function RelatoriosPage() {
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
                   <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold">2. Fluxo de Caixa Projetado (30 / 60 / 90d)</h3>
+                    <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">2. Fluxo de Caixa Projetado (30 / 60 / 90d)</h3>
                     <BaseBadge source="Ritmo atual + premissas" includeLegacy={includeLegacy} />
                   </div>
                   {cashProjection.hasNeg && (
@@ -986,7 +986,7 @@ export default function RelatoriosPage() {
 
                 <div className={cardCls}>
                   <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold">3. Previsão de Vendas (Faixa ±15%)</h3>
+                    <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">3. Previsão de Vendas (Faixa ±15%)</h3>
                     <BaseBadge source="Média últimos 14 dias" n={Math.min(14, data.daily_series.length)} includeLegacy={includeLegacy} />
                   </div>
                   <div className="h-52">
@@ -1009,7 +1009,7 @@ export default function RelatoriosPage() {
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-extrabold">4. Sugestão de Compra (Estoque p/ Decidir)</h3>
+                    <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">4. Sugestão de Compra (Estoque p/ Decidir)</h3>
                     <p className="text-[11px] text-[color:var(--sll-text-muted)]">Fórmula: demanda média × (prazo fornecedor + cobertura desejada) − estoque atual.</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -1046,16 +1046,16 @@ export default function RelatoriosPage() {
               {renderTipsStrip(tipsByTab.fretes)}
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Pago pelo cliente — frete cobrado</p><p className="mt-1 text-xl font-black">{brl(k.shipping_total)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_with_shipping} coveragePct={k.shipping_coverage_pct} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Média por envio — frete médio</p><p className="mt-1 text-xl font-black">{k.avg_shipping != null ? brl(k.avg_shipping) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Sobre {k.orders_with_shipping} pedido(s) c/ frete</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Etiquetas (Custo Real)</p><p className="mt-1 text-xl font-black">{sub.real_label_cost != null ? brl(sub.real_label_cost) : 'Sem custo real'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{sub.labeled_orders} etiqueta(s) · {sub.unlabeled_orders} sem etiqueta</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Diferença paga pela loja — subsídio</p><p className={cn('mt-1 text-xl font-black', sub.subsidy_total == null ? 'text-slate-500' : sub.subsidy_total > 0 ? 'text-rose-600' : 'text-emerald-600')}>{sub.subsidy_total != null ? brl(sub.subsidy_total) : 'Sem custo real ainda'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Custo etiqueta − cobrado</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Pago pelo cliente — frete cobrado</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(k.shipping_total)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_with_shipping} coveragePct={k.shipping_coverage_pct} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Média por envio — frete médio</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{k.avg_shipping != null ? brl(k.avg_shipping) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Sobre {k.orders_with_shipping} pedido(s) c/ frete</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Etiquetas (Custo Real)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{sub.real_label_cost != null ? brl(sub.real_label_cost) : 'Sem custo real'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{sub.labeled_orders} etiqueta(s) · {sub.unlabeled_orders} sem etiqueta</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Diferença paga pela loja — subsídio</p><p className={cn('mt-1.5 text-2xl font-bold tabular-nums tracking-tight', sub.subsidy_total == null ? 'text-slate-500' : sub.subsidy_total > 0 ? 'text-rose-600' : 'text-emerald-600')}>{sub.subsidy_total != null ? brl(sub.subsidy_total) : 'Sem custo real ainda'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Custo etiqueta − cobrado</p></div>
               </div>
 
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-extrabold">Frete por Região / UF / Cidade (fechando com o total)</h3>
+                    <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Frete por Região / UF / Cidade (fechando com o total)</h3>
                     <BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} includeLegacy={includeLegacy} className="mt-1" />
                   </div>
                   <div className="flex gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700">
@@ -1117,7 +1117,7 @@ export default function RelatoriosPage() {
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Modalidades (Prazo, Atraso e Custo/kg)</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Modalidades (Prazo, Atraso e Custo/kg)</h3>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
                       <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Modalidade</th><th className="py-2 text-right">Envios</th><th className="py-2 text-right">Prazo</th><th className="py-2 text-right">Atraso</th><th className="py-2 text-right">R$/kg</th><th className="py-2 text-right">%</th></tr></thead>
@@ -1137,7 +1137,7 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Histograma de Ticket (inclui &lt; R$ 100 e contagem)</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Histograma de Ticket (inclui &lt; R$ 100 e contagem)</h3>
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.ticket_hist}>
@@ -1161,16 +1161,16 @@ export default function RelatoriosPage() {
               {renderTipsStrip(tipsByTab.pagamentos)}
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Boletos Emitidos</p><p className="mt-1 text-xl font-black">{bf.issued}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Soma status: {boletoClosedCount} · Conv.: {pct(boletoConv)}</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Pagos / Venc. / Canc.</p><p className="mt-1 text-lg font-black"><span className="text-emerald-600">{bf.paid}</span> / <span className="text-amber-600">{bf.expired}</span> / <span className="text-rose-600">{bf.canceled}</span></p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Em aberto: {bf.pending} ({brl(bf.pending_amount)})</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Sem Juros</p><p className="mt-1 text-xl font-black">{brl(isp.no_interest_total)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{isp.no_interest_count} pagamento(s)</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Com Juros</p><p className="mt-1 text-xl font-black">{brl(isp.with_interest_total)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Juros: {brl(isp.total_interest)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Boletos Emitidos</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{bf.issued}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Soma status: {boletoClosedCount} · Conv.: {pct(boletoConv)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Pagos / Venc. / Canc.</p><p className="mt-1 text-lg font-black"><span className="text-emerald-600">{bf.paid}</span> / <span className="text-amber-600">{bf.expired}</span> / <span className="text-rose-600">{bf.canceled}</span></p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Em aberto: {bf.pending} ({brl(bf.pending_amount)})</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Sem Juros</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(isp.no_interest_total)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{isp.no_interest_count} pagamento(s)</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Com Juros</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(isp.with_interest_total)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Juros: {brl(isp.total_interest)}</p></div>
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
                   <div className="mb-3 flex items-center justify-between">
-                    <h3 className="text-sm font-extrabold">Formas de Pagamento (fecha 100%)</h3>
+                    <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Formas de Pagamento (fecha 100%)</h3>
                     <BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} />
                   </div>
                   <div className="h-64">
@@ -1185,7 +1185,7 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Resumo por Forma</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Resumo por Forma</h3>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Forma</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">%</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1197,7 +1197,7 @@ export default function RelatoriosPage() {
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-extrabold">Parcelamento</h3>
+                    <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Parcelamento</h3>
                     <BaseBadge source="Somente Cartão de Crédito" n={installmentsFull.totals.orders} includeLegacy={includeLegacy} className="mt-1" />
                   </div>
                   <div className="flex gap-1.5 print:hidden">
@@ -1263,13 +1263,13 @@ export default function RelatoriosPage() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.descontos, 'grid-cols-1')}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Total em Descontos</p><p className="mt-1 text-xl font-black">{brl(disc.total_discount)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">% Médio de Desconto</p><p className="mt-1 text-xl font-black">{disc.with_discount_orders > 0 ? pct(disc.avg_discount_pct) : '—'}</p><div className="mt-2"><BaseBadge source={periodBase} n={disc.with_discount_orders} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket c/ Desconto</p><p className="mt-1 text-xl font-black">{disc.with_discount_orders > 0 ? brl(disc.with_discount_ticket) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{disc.with_discount_orders} pedido(s)</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket s/ Desconto</p><p className="mt-1 text-xl font-black">{disc.without_discount_orders > 0 ? brl(disc.without_discount_ticket) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{disc.without_discount_orders} pedido(s)</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Total em Descontos</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(disc.total_discount)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">% Médio de Desconto</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{disc.with_discount_orders > 0 ? pct(disc.avg_discount_pct) : '—'}</p><div className="mt-2"><BaseBadge source={periodBase} n={disc.with_discount_orders} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Ticket c/ Desconto</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{disc.with_discount_orders > 0 ? brl(disc.with_discount_ticket) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{disc.with_discount_orders} pedido(s)</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Ticket s/ Desconto</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{disc.without_discount_orders > 0 ? brl(disc.without_discount_ticket) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{disc.without_discount_orders} pedido(s)</p></div>
               </div>
               <div className={cardCls}>
-                <h3 className="mb-3 text-sm font-extrabold">Receita: Com Desconto × Sem Desconto</h3>
+                <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Receita: Com Desconto × Sem Desconto</h3>
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={[{ name: 'Com Desconto', receita: disc.with_discount_revenue }, { name: 'Sem Desconto', receita: disc.without_discount_revenue }]}>
@@ -1289,15 +1289,15 @@ export default function RelatoriosPage() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.financeiro, 'grid-cols-1')}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Atrasado p/ receber — inadimplência</p><p className="mt-1 text-xl font-black text-rose-600">{brl(fin.overdue_receivable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_receivable_count} título(s)</p><div className="mt-2"><BaseBadge source="Cadastro financeiro" /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Atrasado p/ pagar — vencidos</p><p className="mt-1 text-xl font-black text-amber-600">{brl(fin.overdue_payable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_payable_count} título(s)</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Receber (Próx. 7d)</p><p className="mt-1 text-xl font-black text-emerald-600">{brl(fin.next7_receivable)}</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Pagar (Próx. 7d)</p><p className="mt-1 text-xl font-black">{brl(fin.next7_payable)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Atrasado p/ receber — inadimplência</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-rose-600">{brl(fin.overdue_receivable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_receivable_count} título(s)</p><div className="mt-2"><BaseBadge source="Cadastro financeiro" /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Atrasado p/ pagar — vencidos</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-amber-600">{brl(fin.overdue_payable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_payable_count} título(s)</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Receber (Próx. 7d)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-emerald-600">{brl(fin.next7_receivable)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Pagar (Próx. 7d)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(fin.next7_payable)}</p></div>
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Aging de Títulos Vencidos (Faixas de Atraso)</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Aging de Títulos Vencidos (Faixas de Atraso)</h3>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Faixa</th><th className="py-2 text-right">Receber (Qtd)</th><th className="py-2 text-right">Receber (R$)</th><th className="py-2 text-right">Pagar (Qtd)</th><th className="py-2 text-right">Pagar (R$)</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1316,7 +1316,7 @@ export default function RelatoriosPage() {
                   </table>
                 </div>
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Fluxo de Caixa Mensal</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Fluxo de Caixa Mensal</h3>
                   <div className="h-60">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.finance.monthly}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="month" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Legend /><Bar dataKey="inflows" name="Entradas" fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} /><Bar dataKey="outflows" name="Saídas" fill="var(--sll-danger, rgb(239 68 68))" radius={[6, 6, 0, 0]} /></BarChart>
@@ -1331,16 +1331,16 @@ export default function RelatoriosPage() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.clientes, 'grid-cols-1')}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">LTV Médio</p><p className="mt-1 text-xl font-black">{brl(cm.ltv_avg)}</p><div className="mt-1"><BaseBadge source="Histórico 12m+" n={rfvTotalCustomers} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Intervalo Médio</p><p className="mt-1 text-xl font-black">{cm.avg_days_between != null ? `${cm.avg_days_between}d` : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Entre pedidos</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recompra 30d</p><p className="mt-1 text-xl font-black">{pct(cm.repurchase_30_pct)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{cm.repurchase_30_count} de {cm.repurchase_base}</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recompra 60d</p><p className="mt-1 text-xl font-black">{pct(cm.repurchase_60_pct)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{cm.repurchase_60_count} de {cm.repurchase_base}</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recompra 90d</p><p className="mt-1 text-xl font-black">{pct(cm.repurchase_90_pct)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{cm.repurchase_90_count} de {cm.repurchase_base}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">LTV Médio</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(cm.ltv_avg)}</p><div className="mt-1"><BaseBadge source="Histórico 12m+" n={rfvTotalCustomers} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Intervalo Médio</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{cm.avg_days_between != null ? `${cm.avg_days_between}d` : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Entre pedidos</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Recompra 30d</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{pct(cm.repurchase_30_pct)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{cm.repurchase_30_count} de {cm.repurchase_base}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Recompra 60d</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{pct(cm.repurchase_60_pct)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{cm.repurchase_60_count} de {cm.repurchase_base}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Recompra 90d</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{pct(cm.repurchase_90_pct)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{cm.repurchase_90_count} de {cm.repurchase_base}</p></div>
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-2 text-sm font-extrabold">Mapa de Blocos RFV (clique p/ filtrar)</h3>
+                  <h3 className="mb-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Mapa de Blocos RFV (clique p/ filtrar)</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <Treemap
@@ -1353,7 +1353,7 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
                 <div className={cardCls}>
-                  <h3 className="mb-2 text-sm font-extrabold">Resumo por Segmento</h3>
+                  <h3 className="mb-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Resumo por Segmento</h3>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Segmento</th><th className="py-2 text-right">Cli. (%)</th><th className="py-2 text-right">Receita (%)</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">LTV</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1390,7 +1390,7 @@ export default function RelatoriosPage() {
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-extrabold">Matriz RFV ({filteredRfv.length})</h3>
+                    <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Matriz RFV ({filteredRfv.length})</h3>
                     <BaseBadge source={rfvFilter ? `Histórico 12m · ${rfvFilter} (limiar absoluto)` : 'Histórico 12m (limiar absoluto)'} n={filteredRfv.length} includeLegacy={includeLegacy} tone={rfvHasLegacy ? 'warn' : 'neutral'} />
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -1457,9 +1457,9 @@ export default function RelatoriosPage() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.produtos)}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Dinheiro em mercadoria — estoque</p><p className="mt-1 text-xl font-black">{brl(ss.total_stock_value)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{ss.positive_skus} SKUs positivos</p><div className="mt-2"><BaseBadge source="Cadastro de estoque" tone={hasPlaceholderStock ? 'warn' : 'neutral'} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Encalhados (60d+)</p><p className="mt-1 text-xl font-black text-amber-600">{data.dead_stock.length}</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Estoques Negativos</p><p className="mt-1 text-xl font-black text-rose-600">{ss.negative_skus}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Dinheiro em mercadoria — estoque</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(ss.total_stock_value)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{ss.positive_skus} SKUs positivos</p><div className="mt-2"><BaseBadge source="Cadastro de estoque" tone={hasPlaceholderStock ? 'warn' : 'neutral'} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Encalhados (60d+)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-amber-600">{data.dead_stock.length}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Estoques Negativos</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-rose-600">{ss.negative_skus}</p></div>
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -1477,7 +1477,7 @@ export default function RelatoriosPage() {
               {prodSub === 'abc' && (
                 <div className={cardCls}>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-extrabold">Curva ABC (fecha em 100%)</h3>
+                    <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Curva ABC (fecha em 100%)</h3>
                     <input value={abcSearch} onChange={(e) => { setAbcSearch(e.target.value); setAbcPage(1); }} placeholder="Buscar SKU, produto ou categoria..." className={sllFieldCls + ' !w-56 !py-1.5 !text-xs'} />
                   </div>
                   <div className="overflow-x-auto">
@@ -1526,7 +1526,7 @@ export default function RelatoriosPage() {
 
               {prodSub === 'encalhados' && (
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Produtos Encalhados (60+ dias sem venda)</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Produtos Encalhados (60+ dias sem venda)</h3>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Custo Parado</th><th className="py-2 text-right">Dias s/ Venda</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1538,7 +1538,7 @@ export default function RelatoriosPage() {
 
               {prodSub === 'ruptura' && (
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Risco de Ruptura (estoque ≤ 3 e com venda no período)</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Risco de Ruptura (estoque ≤ 3 e com venda no período)</h3>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Vendidos</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1550,7 +1550,7 @@ export default function RelatoriosPage() {
 
               {prodSub === 'negativos' && (
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Produtos com Margem Negativa (apenas c/ custo cadastrado)</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Produtos com Margem Negativa (apenas c/ custo cadastrado)</h3>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Receita</th><th className="py-2 text-right">Custo</th><th className="py-2 text-right">Prejuízo</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1562,7 +1562,7 @@ export default function RelatoriosPage() {
 
               {prodSub === 'estoque_neg' && (
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Produtos com Estoque Negativo</h3>
+                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Produtos com Estoque Negativo</h3>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Saldo</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1579,7 +1579,7 @@ export default function RelatoriosPage() {
               {renderTipsStrip(tipsByTab.vendedores, 'grid-cols-1')}
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-bold">Evolução por Vendedor (linha)</h3>
+                  <h3 className="mb-3 font-bold text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Evolução por Vendedor (linha)</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={sellerChartRows}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="month" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Legend />{sellerKeys.map((key, i) => <Line key={key} type="monotone" dataKey={key} stroke={COLORS[i % COLORS.length]} strokeWidth={2.5} dot={{ r: 3 }} />)}</LineChart>
@@ -1587,7 +1587,7 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
                 <div className={cardCls}>
-                  <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-bold">Ranking de Vendedores</h3><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div>
+                  <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-bold text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Ranking de Vendedores</h3><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Vendedor</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1598,7 +1598,7 @@ export default function RelatoriosPage() {
               </div>
               {storeId && (
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-bold">Comissões dos Vendedores</h3>
+                  <h3 className="mb-3 font-bold text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Comissões dos Vendedores</h3>
                   <CommissionReportPage storeId={storeId} />
                 </div>
               )}
@@ -1610,7 +1610,7 @@ export default function RelatoriosPage() {
               {renderTipsStrip(tipsByTab.vendedores, 'grid-cols-1')}
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-bold">Vendas por Estado (UF)</h3>
+                  <h3 className="mb-3 font-bold text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Vendas por Estado (UF)</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.by_state.map((s) => ({ ...s, label: s.label === 'NI' ? 'N/I' : s.label }))}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Bar dataKey="revenue" name="Receita" fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} /></BarChart>
@@ -1618,7 +1618,7 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
                 <div className={cardCls}>
-                  <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-sm font-bold">Detalhamento por Estado (inclui Não informado)</h3><BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} includeLegacy={includeLegacy} /></div>
+                  <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-bold text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Detalhamento por Estado (inclui Não informado)</h3><BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} includeLegacy={includeLegacy} /></div>
                   <div className="max-h-72 overflow-auto">
                     <table className="w-full text-xs">
                       <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">UF</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Receita</th></tr></thead>
@@ -1775,6 +1775,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
