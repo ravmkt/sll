@@ -44,7 +44,7 @@ type GeoView = 'total' | 'regiao' | 'estado' | 'cidade';
 type ProdSub = 'abc' | 'encalhados' | 'ruptura' | 'negativos' | 'estoque_neg';
 type SortDir = 'asc' | 'desc';
 
-const COLORS = ['#0ea5e9', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#64748b'];
+const COLORS = ['var(--sll-b-brand)', 'var(--sll-success, rgb(16 185 129))', 'rgb(139 92 246)', 'var(--sll-warning, rgb(245 158 11))', 'var(--sll-danger, rgb(239 68 68))', 'rgb(6 182 212)', 'rgb(236 72 153)', 'var(--sll-text-muted)'];
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm';
 const brl = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const brlShort = (v: number) => {
@@ -94,11 +94,11 @@ const ProdThumb = ({ url, name }: { url?: string; name: string }) =>
   );
 
 const RFV_SEGMENTS = [
-  { key: 'Campeões', color: '#10b981', badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300', desc: 'Compraram recentemente, com alta frequência e alto valor.', action: 'Acesso antecipado, programa VIP e pedidos de indicação.', waMsg: (f: string) => `Olá, ${f}! Você é um dos nossos clientes VIP. Temos novidades exclusivas!` },
-  { key: 'Fiéis', color: '#0ea5e9', badge: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300', desc: 'Compram com boa recorrência.', action: 'Sugira complementos (upsell/cross-sell).', waMsg: (f: string) => `Olá, ${f}! Separamos sugestões que combinam com suas últimas compras.` },
-  { key: 'Novos / Potenciais', color: '#8b5cf6', badge: 'bg-violet-100 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300', desc: 'Compraram recentemente, mas ainda poucas vezes.', action: 'Pós-venda próximo e cupom para a 2ª compra.', waMsg: (f: string) => `Olá, ${f}! Obrigado pela compra recente. Preparamos um mimo para a próxima!` },
-  { key: 'Em Risco', color: '#f59e0b', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300', desc: 'Já foram recorrentes, mas estão sumidos.', action: 'Oferta personalizada de retenção.', waMsg: (f: string) => `Olá, ${f}! Sentimos sua falta. Liberamos uma condição especial para você voltar!` },
-  { key: 'Hibernando', color: '#64748b', badge: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300', desc: 'Baixa frequência e muito tempo sem comprar.', action: 'Reativação de baixo custo.', waMsg: (f: string) => `Olá, ${f}! Faz tempo desde seu último pedido. Temos novidades especiais!` },
+  { key: 'Campeões', color: 'var(--sll-success, rgb(16 185 129))', badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300', desc: 'Compraram recentemente, com alta frequência e alto valor.', action: 'Acesso antecipado, programa VIP e pedidos de indicação.', waMsg: (f: string) => `Olá, ${f}! Você é um dos nossos clientes VIP. Temos novidades exclusivas!` },
+  { key: 'Fiéis', color: 'var(--sll-b-brand)', badge: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300', desc: 'Compram com boa recorrência.', action: 'Sugira complementos (upsell/cross-sell).', waMsg: (f: string) => `Olá, ${f}! Separamos sugestões que combinam com suas últimas compras.` },
+  { key: 'Novos / Potenciais', color: 'rgb(139 92 246)', badge: 'bg-violet-100 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300', desc: 'Compraram recentemente, mas ainda poucas vezes.', action: 'Pós-venda próximo e cupom para a 2ª compra.', waMsg: (f: string) => `Olá, ${f}! Obrigado pela compra recente. Preparamos um mimo para a próxima!` },
+  { key: 'Em Risco', color: 'var(--sll-warning, rgb(245 158 11))', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300', desc: 'Já foram recorrentes, mas estão sumidos.', action: 'Oferta personalizada de retenção.', waMsg: (f: string) => `Olá, ${f}! Sentimos sua falta. Liberamos uma condição especial para você voltar!` },
+  { key: 'Hibernando', color: 'var(--sll-text-muted)', badge: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300', desc: 'Baixa frequência e muito tempo sem comprar.', action: 'Reativação de baixo custo.', waMsg: (f: string) => `Olá, ${f}! Faz tempo desde seu último pedido. Temos novidades especiais!` },
 ];
 
 const rfvMeta = (seg: string) => RFV_SEGMENTS.find((s) => s.key === seg) ?? RFV_SEGMENTS[4];
@@ -125,15 +125,15 @@ function RfvTreemapContent(props: any) {
         width={Math.max(0, width - 2)}
         height={Math.max(0, height - 2)}
         rx={8}
-        fill={fill || '#64748b'}
+        fill={fill || 'var(--sll-text-muted)'}
         fillOpacity={activeSeg && !isSelected ? 0.35 : 0.9}
-        stroke={isSelected ? '#0f172a' : '#ffffff'}
+        stroke={isSelected ? 'var(--sll-text)' : 'white'}
         strokeWidth={isSelected ? 2.5 : 1.5}
       />
       {width > 72 && height > 38 && (
         <>
-          <text x={x + 10} y={y + 20} fill="#ffffff" fontSize={12} fontWeight={800}>{name}</text>
-          <text x={x + 10} y={y + 36} fill="#ffffff" fillOpacity={0.92} fontSize={10} fontWeight={600}>
+          <text x={x + 10} y={y + 20} fill="white" fontSize={12} fontWeight={800}>{name}</text>
+          <text x={x + 10} y={y + 36} fill="white" fillOpacity={0.92} fontSize={10} fontWeight={600}>
             {count} cli · {pct(pctRev)} rec.
           </text>
           {tab === 'dicas' && (
@@ -830,8 +830,8 @@ export default function RelatoriosPage() {
                       <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} allowDecimals={false} />
                       <Tooltip formatter={(v: any) => brl(Number(v))} />
                       <Legend />
-                      <Area type="monotone" dataKey="revenue" name="Receita" stroke="#0ea5e9" fill="#0ea5e9" fillOpacity={0.18} strokeWidth={2} />
-                      <Line type="monotone" dataKey="moving_avg_7d" name="Média móvel 7d" stroke="#f59e0b" strokeWidth={2.5} dot={false} />
+                      <Area type="monotone" dataKey="revenue" name="Receita" stroke="var(--sll-b-brand)" fill="var(--sll-b-brand)" fillOpacity={0.18} strokeWidth={2} />
+                      <Line type="monotone" dataKey="moving_avg_7d" name="Média móvel 7d" stroke="var(--sll-warning, rgb(245 158 11))" strokeWidth={2.5} dot={false} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 </div>
@@ -910,11 +910,11 @@ export default function RelatoriosPage() {
                           <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                           <XAxis dataKey="name" tick={{ fontSize: 10 }} />
                           <YAxis tickFormatter={brlShort} tick={{ fontSize: 10 }} />
-                          <ReferenceLine y={0} stroke="#64748b" />
+                          <ReferenceLine y={0} stroke="var(--sll-text-muted)" />
                           <Tooltip formatter={(v: any) => brl(Number(v))} />
                           <Bar dataKey="val" radius={[6, 6, 0, 0]}>
                             {[dre.netRevenue, -dre.cmv, -(dre.shipping + dre.fees), -dre.taxes, -dre.opExpenses, dre.ebit].map((v, i) => (
-                              <Cell key={i} fill={v >= 0 ? '#10b981' : '#ef4444'} />
+                              <Cell key={i} fill={v >= 0 ? 'var(--sll-success, rgb(16 185 129))' : 'var(--sll-danger, rgb(239 68 68))'} />
                             ))}
                           </Bar>
                         </BarChart>
@@ -955,8 +955,8 @@ export default function RelatoriosPage() {
                         <YAxis tickFormatter={brlShort} tick={{ fontSize: 10 }} />
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
                         <Legend />
-                        <Bar dataKey="inflows" name="Entradas est." fill="#10b981" radius={[6, 6, 0, 0]} />
-                        <Bar dataKey="outflows" name="Saídas est." fill="#ef4444" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="inflows" name="Entradas est." fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="outflows" name="Saídas est." fill="var(--sll-danger, rgb(239 68 68))" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -975,9 +975,9 @@ export default function RelatoriosPage() {
                         <YAxis tickFormatter={brlShort} tick={{ fontSize: 10 }} />
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
                         <Legend />
-                        <Line type="monotone" dataKey="otimista" name="Otimista (+15%)" stroke="#10b981" strokeDasharray="4 4" />
-                        <Line type="monotone" dataKey="base" name="Base" stroke="#0ea5e9" strokeWidth={2.5} />
-                        <Line type="monotone" dataKey="pessimista" name="Pessimista (−15%)" stroke="#f59e0b" strokeDasharray="4 4" />
+                        <Line type="monotone" dataKey="otimista" name="Otimista (+15%)" stroke="var(--sll-success, rgb(16 185 129))" strokeDasharray="4 4" />
+                        <Line type="monotone" dataKey="base" name="Base" stroke="var(--sll-b-brand)" strokeWidth={2.5} />
+                        <Line type="monotone" dataKey="pessimista" name="Pessimista (−15%)" stroke="var(--sll-warning, rgb(245 158 11))" strokeDasharray="4 4" />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
@@ -1050,7 +1050,7 @@ export default function RelatoriosPage() {
                         <XAxis dataKey="label" tick={{ fontSize: 10 }} />
                         <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
-                        <Bar dataKey="avg_shipping" name="Frete médio" fill="#0ea5e9" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="avg_shipping" name="Frete médio" fill="var(--sll-b-brand)" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
@@ -1123,7 +1123,7 @@ export default function RelatoriosPage() {
                         <XAxis dataKey="bucket" tick={{ fontSize: 10 }} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                         <Tooltip />
-                        <Bar dataKey="orders" name="Pedidos" fill="#8b5cf6" radius={[6, 6, 0, 0]}>
+                        <Bar dataKey="orders" name="Pedidos" fill="rgb(139 92 246)" radius={[6, 6, 0, 0]}>
                           <LabelList dataKey="orders" position="top" fontSize={10} />
                         </Bar>
                       </BarChart>
@@ -1191,8 +1191,8 @@ export default function RelatoriosPage() {
                       <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                       <Tooltip formatter={(v: any, name: any, item: any) => name === 'Valor' ? `${brl(Number(v))} (${item?.payload?.orders ?? 0} ped.)` : brl(Number(v))} />
                       <Legend />
-                      <Bar dataKey="total" name="Valor" fill="#10b981" radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="fees" name="Taxas" fill="#ef4444" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="total" name="Valor" fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="fees" name="Taxas" fill="var(--sll-danger, rgb(239 68 68))" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -1255,7 +1255,7 @@ export default function RelatoriosPage() {
                       <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                       <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                       <Tooltip formatter={(v: any) => brl(Number(v))} />
-                      <Bar dataKey="receita" name="Receita" fill="#0ea5e9" radius={[8, 8, 0, 0]} />
+                      <Bar dataKey="receita" name="Receita" fill="var(--sll-b-brand)" radius={[8, 8, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -1297,7 +1297,7 @@ export default function RelatoriosPage() {
                   <h3 className="mb-3 text-sm font-extrabold">Fluxo de Caixa Mensal</h3>
                   <div className="h-60">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={data.finance.monthly}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="month" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Legend /><Bar dataKey="inflows" name="Entradas" fill="#10b981" radius={[6, 6, 0, 0]} /><Bar dataKey="outflows" name="Saídas" fill="#ef4444" radius={[6, 6, 0, 0]} /></BarChart>
+                      <BarChart data={data.finance.monthly}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="month" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Legend /><Bar dataKey="inflows" name="Entradas" fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} /><Bar dataKey="outflows" name="Saídas" fill="var(--sll-danger, rgb(239 68 68))" radius={[6, 6, 0, 0]} /></BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
@@ -1324,7 +1324,7 @@ export default function RelatoriosPage() {
                       <Treemap
                         data={rfvTreemapData}
                         dataKey="size"
-                        stroke="#fff"
+                        stroke="white"
                         content={<RfvTreemapContent activeSeg={rfvFilter} onPick={(seg: string) => { setRfvFilter((cur) => cur === seg ? '' : seg); setRfvPage(1); }} />}
                       />
                     </ResponsiveContainer>
@@ -1350,9 +1350,9 @@ export default function RelatoriosPage() {
 
               <div className="grid gap-3 md:grid-cols-3">
                 {[
-                  { title: 'Histograma R (Recência)', rows: rfvHistograms.r, color: '#0ea5e9' },
-                  { title: 'Histograma F (Frequência)', rows: rfvHistograms.f, color: '#10b981' },
-                  { title: 'Histograma V (Valor)', rows: rfvHistograms.v, color: '#8b5cf6' },
+                  { title: 'Histograma R (Recência)', rows: rfvHistograms.r, color: 'var(--sll-b-brand)' },
+                  { title: 'Histograma F (Frequência)', rows: rfvHistograms.f, color: 'var(--sll-success, rgb(16 185 129))' },
+                  { title: 'Histograma V (Valor)', rows: rfvHistograms.v, color: 'rgb(139 92 246)' },
                 ].map((h) => (
                   <div key={h.title} className={cardCls}>
                     <h4 className="mb-2 text-xs font-extrabold">{h.title}</h4>
@@ -1579,7 +1579,7 @@ export default function RelatoriosPage() {
                   <h3 className="mb-3 text-sm font-extrabold">Vendas por Estado (UF)</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={data.by_state.map((s) => ({ ...s, label: s.label === 'NI' ? 'N/I' : s.label }))}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Bar dataKey="revenue" name="Receita" fill="#10b981" radius={[6, 6, 0, 0]} /></BarChart>
+                      <BarChart data={data.by_state.map((s) => ({ ...s, label: s.label === 'NI' ? 'N/I' : s.label }))}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Bar dataKey="revenue" name="Receita" fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} /></BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
@@ -1729,6 +1729,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
