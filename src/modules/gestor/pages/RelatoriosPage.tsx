@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, CreditCard, Download, HelpCircle,
-  Lightbulb, Loader2, MapPin, MessageCircle, Package, Percent, RefreshCw, TrendingUp, Truck, Users, Wallet,
+  Lightbulb, Loader2, MapPin, MessageCircle, Package, Percent, RefreshCw, Tag, TrendingUp, Truck, Users, Wallet,
 } from 'lucide-react';
 import {
   Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart,
@@ -18,7 +18,7 @@ import { cn } from '@/lib/utils';
 import { showError, showSuccess } from '@/utils/toast';
 import { listCommissionMembers, type CommissionMember } from '../services/pdvComissao';
 import {
-  EMPTY_REPORTS_360, getReports360, type GeoShippingRow, type Reports360Data, type RfvCustomer,
+  EMPTY_REPORTS_360, getReports360, syncRfvTags, type GeoShippingRow, type Reports360Data, type RfvCustomer,
 } from '../services/relatorios';
 
 type TabKey = 'geral' | 'fretes' | 'pagamentos' | 'descontos' | 'financeiro' | 'clientes' | 'produtos' | 'vendedores';
@@ -103,7 +103,22 @@ export default function RelatoriosPage() {
   const [rfvFilter, setRfvFilter] = useState('');
   const [rfvSearch, setRfvSearch] = useState('');
   const [rfvPage, setRfvPage] = useState(1);
-  const [rfvSort, setRfvSort] = useState<{ key: 'name' | 'recency_days' | 'frequency' | 'monetary'; dir: SortDir }>({ key: 'monetary', dir: 'desc' });
+  const [syncingTags, setSyncingTags] = useState(false);
+  const [rfvSort, setRfvSort] = useState<{ key: 'name' | 'segment' | 'uf' | 'recency_days' | 'frequency' | 'monetary' | 'rfv_code' | 'score'; dir: SortDir }>({ key: 'monetary', dir: 'desc' });
+  const rfvScore = (r: RfvCustomer) => Math.round(((Number(r.r_score) + Number(r.f_score) + Number(r.m_score)) / 15) * 100);
+  const rfvCodeNum = (r: RfvCustomer) => Number(r.r_score) * 100 + Number(r.f_score) * 10 + Number(r.m_score);
+  const handleSyncTags = async () => {
+    if (!storeId) return;
+    setSyncingTags(true);
+    try {
+      const res = await syncRfvTags(storeId, includeLegacy);
+      showSuccess(`Tags RFV sincronizadas em ${res.updated_customers} cliente(s).`);
+    } catch (e) {
+      showError((e as Error).message || 'Erro ao sincronizar tags RFV.');
+    } finally {
+      setSyncingTags(false);
+    }
+  };
   const [rfvHelpOpen, setRfvHelpOpen] = useState(false);
 
   const [abcSearch, setAbcSearch] = useState('');
@@ -247,8 +262,10 @@ export default function RelatoriosPage() {
     const q = rfvSearch.trim().toLowerCase();
     const list = data.rfv.filter((r) => (!rfvFilter || r.segment === rfvFilter) && (!q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.uf.toLowerCase().includes(q)));
     list.sort((a, b) => {
+      if (rfvSort.key === 'score') return rfvSort.dir === 'asc' ? rfvScore(a) - rfvScore(b) : rfvScore(b) - rfvScore(a);
+      if (rfvSort.key === 'rfv_code') return rfvSort.dir === 'asc' ? rfvCodeNum(a) - rfvCodeNum(b) : rfvCodeNum(b) - rfvCodeNum(a);
       const av = a[rfvSort.key]; const bv = b[rfvSort.key];
-      if (typeof av === 'string' && typeof bv === 'string') return rfvSort.dir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+      if (typeof av === 'string' && typeof bv === 'string') return rfvSort.dir === 'asc' ? av.localeCompare(bv, 'pt-BR') : bv.localeCompare(av, 'pt-BR');
       return rfvSort.dir === 'asc' ? Number(av) - Number(bv) : Number(bv) - Number(av);
     });
     return list;
@@ -256,7 +273,7 @@ export default function RelatoriosPage() {
   const rfvTotalPages = Math.max(1, Math.ceil(filteredRfv.length / 25));
   const rfvSlice = filteredRfv.slice((rfvPage - 1) * 25, rfvPage * 25);
 
-  const toggleRfvSort = (key: 'name' | 'recency_days' | 'frequency' | 'monetary') => {
+  const toggleRfvSort = (key: 'name' | 'segment' | 'uf' | 'recency_days' | 'frequency' | 'monetary' | 'rfv_code' | 'score') => {
     setRfvSort((prev) => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' });
     setRfvPage(1);
   };
@@ -691,6 +708,7 @@ export default function RelatoriosPage() {
                   <h3 className="text-sm font-extrabold">Matriz RFV ({filteredRfv.length})</h3>
                   <div className="flex flex-wrap gap-2">
                     <input value={rfvSearch} onChange={(e) => { setRfvSearch(e.target.value); setRfvPage(1); }} placeholder="Buscar nome ou UF..." className={sllFieldCls + ' !w-44 !py-1.5 !text-xs'} />
+                    <button type="button" onClick={() => void handleSyncTags()} disabled={syncingTags || loading} className={sllBtnGhost + ' !py-1.5 !text-xs'}><Tag size={14} /> {syncingTags ? 'Sincronizando...' : 'Sincronizar tags RFV'}</button>
                     <button type="button" onClick={() => setRfvHelpOpen(true)} className={sllBtnGhost + ' !py-1.5 !text-xs'}><HelpCircle size={14} /> Categorias</button>
                     <button type="button" onClick={exportRfvExcel} className={sllBtnPrimary + ' !py-1.5 !text-xs'}><Download size={14} /> Exportar</button>
                   </div>
@@ -704,12 +722,13 @@ export default function RelatoriosPage() {
                     <thead>
                       <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
                         <th className="py-2"><button type="button" onClick={() => toggleRfvSort('name')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Cliente <ArrowUpDown size={11} /></button></th>
-                        <th className="py-2">Categoria</th>
-                        <th className="py-2">UF / Origem</th>
+                        <th className="py-2"><button type="button" onClick={() => toggleRfvSort('segment')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Categoria <ArrowUpDown size={11} /></button></th>
+                        <th className="py-2"><button type="button" onClick={() => toggleRfvSort('uf')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">UF / Origem <ArrowUpDown size={11} /></button></th>
                         <th className="py-2 text-right"><button type="button" onClick={() => toggleRfvSort('recency_days')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Recência <ArrowUpDown size={11} /></button></th>
                         <th className="py-2 text-right"><button type="button" onClick={() => toggleRfvSort('frequency')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Freq. <ArrowUpDown size={11} /></button></th>
                         <th className="py-2 text-right"><button type="button" onClick={() => toggleRfvSort('monetary')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Valor <ArrowUpDown size={11} /></button></th>
-                        <th className="py-2 text-center">RFV</th>
+                        <th className="py-2 text-center"><button type="button" onClick={() => toggleRfvSort('rfv_code')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">RFV <ArrowUpDown size={11} /></button></th>
+                        <th className="py-2 text-center"><button type="button" onClick={() => toggleRfvSort('score')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Score <ArrowUpDown size={11} /></button></th>
                         <th className="py-2 text-center">WA</th>
                       </tr>
                     </thead>
@@ -726,6 +745,7 @@ export default function RelatoriosPage() {
                             <td className="py-2 text-right">{r.frequency}</td>
                             <td className="py-2 text-right font-bold">{brl(r.monetary)}</td>
                             <td className="py-2 text-center font-mono">{r.r_score}{r.f_score}{r.m_score}</td>
+                            <td className="py-2 text-center"><span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-black text-slate-700 dark:bg-slate-800 dark:text-slate-200">{rfvScore(r)}</span></td>
                             <td className="py-2 text-center">{link ? <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-emerald-50 p-1 text-emerald-600 hover:bg-emerald-600 hover:text-white"><MessageCircle size={13} /></a> : '—'}</td>
                           </tr>
                         );

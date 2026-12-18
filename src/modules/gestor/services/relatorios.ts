@@ -178,3 +178,12 @@ export async function getReports360(storeId: string, f: ReportsFilters): Promise
     customers_metrics: { ...EMPTY_REPORTS_360.customers_metrics, ...(raw.customers_metrics ?? {}) },
   };
 }
+
+export async function syncRfvTags(storeId: string, includeLegacy = false): Promise<{ updated_customers: number }> {
+  const { data, error } = await sb.rpc('gestor_rfv_sync_tags', {
+    p_store: storeId,
+    p_include_legacy: includeLegacy === true,
+  });
+  if (error) throw new Error(error.message);
+  return { updated_customers: Number((data as any)?.updated_customers ?? 0) };
+}
