@@ -1,3 +1,5 @@
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { supabase } from '@/lib/supabase';
 import type { NoahTip } from '../components/DicaDoNoahCard';
 
@@ -40,42 +42,82 @@ export interface TabMirrorPdfInput {
   };
 }
 
-const esc = (v: unknown) =>
-  String(v ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-
-function renderBarSvg(chart: PdfChartBlock): string {
-  const rows = chart.items.filter((i) => Number.isFinite(i.value));
-  if (rows.length === 0) {
-    return `<p class="muted">Sem dados para exibir no gráfico.</p>`;
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+      return [r, g, b];
+    }
   }
-  const maxVal = Math.max(...rows.map((r) => Math.abs(r.value)), 1);
-  const rowH = 24;
-  const height = rows.length * rowH + 10;
-  const labelW = 155;
-  const barW = 320;
-  const valW = 110;
-  const totalW = labelW + barW + valW + 16;
+  return [2, 132, 199];
+}
 
-  const bars = rows
-    .map((item, idx) => {
-      const y = idx * rowH + 5;
-      const w = Math.max(item.value !== 0 ? 4 : 0, (Math.abs(item.value) / maxVal) * barW);
-      const short = item.label.length > 24 ? `${item.label.slice(0, 23)}…` : item.label;
-      const fill = item.color || '#0284c7';
-      return `
-        <text x="${labelW - 8}" y="${y + 13}" text-anchor="end" font-size="10" fill="#1e293b" font-weight="600">${esc(short)}</text>
-        <rect x="${labelW}" y="${y + 2}" width="${barW}" height="14" rx="4" fill="#f1f5f9" />
-        <rect x="${labelW}" y="${y + 2}" width="${w.toFixed(1)}" height="14" rx="4" fill="${esc(fill)}" />
-        <text x="${labelW + barW + 8}" y="${y + 13}" text-anchor="start" font-size="10" fill="#0f172a" font-weight="700">${esc(chart.formatValue(item.value))}</text>
-      `;
-    })
-    .join('');
+function slugTab(tabLabel: string): string {
+  return (
+    tabLabel
+      .replace(/\s*\(\d+\)\s*$/g, '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9]+/g, '')
+      .slice(0, 32) || 'Relatorio'
+  );
+}
 
-  return `<svg viewBox="0 0 ${totalW} ${height}" width="100%" style="max-height:${Math.min(height + 8, 360)}px;display:block;" xmlns="http://www.w3.org/2000/svg">${bars}</svg>`;
+function formatPeriodPtBr(raw: string): { label: string; filePart: string } {
+  const isoRange = raw.match(/(\d{4})-(\d{2})-(\d{2})\s+a\s+(\d{4})-(\d{2})-(\d{2})/);
+  if (isoRange) {
+    const [, y1, m1, d1, y2, m2, d2] = isoRange;
+    return {
+      label: `${d1}/${m1}/${y1} a ${d2}/${m2}/${y2}`,
+      filePart: `${d1}-${m1}-a-${d2}-${m2}-${y2}`,
+    };
+  }
+  const cleanFile = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40) || 'periodo';
+  return { label: raw, filePart: cleanFile };
+}
+
+async function loadImageAsDataUrl(url: string): Promise<{ dataUrl: string; w: number; h: number } | null> {
+  if (!url) return null;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth || 200;
+        canvas.height = img.naturalHeight || 60;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0);
+        resolve({
+          dataUrl: canvas.toDataURL('image/png'),
+          w: canvas.width,
+          h: canvas.height,
+        });
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+function fitSize(srcW: number, srcH: number, maxW: number, maxH: number): { w: number; h: number } {
+  if (srcW <= 0 || srcH <= 0) return { w: maxW, h: maxH };
+  const ratio = Math.min(maxW / srcW, maxH / srcH);
+  return { w: srcW * ratio, h: srcH * ratio };
 }
 
 export async function generateTabMirrorPdf(inp: TabMirrorPdfInput): Promise<void> {
@@ -95,215 +137,305 @@ export async function generateTabMirrorPdf(inp: TabMirrorPdfInput): Promise<void
     /* segue com fallback */
   }
 
-  let gestorLogoUrl = '';
-  const domLogo = Array.from(document.querySelectorAll('img')).find((img) => {
-    const src = (img.getAttribute('src') || '').toLowerCase();
-    const alt = (img.getAttribute('alt') || '').toLowerCase();
-    return src.includes('gestor') || alt.includes('gestor') || src.includes('sll-logo');
-  });
-  if (domLogo) gestorLogoUrl = domLogo.src;
+  const [storeLogo, gestorLogo] = await Promise.all([
+    loadImageAsDataUrl(storeLogoUrl),
+    loadImageAsDataUrl('/assets/gestor-logo-wide-transp.png'),
+  ]);
 
-  const baseTxt = inp.includeLegacy ? 'COM histórico migrado (Bling/Legado)' : 'SEM histórico migrado (somente nativo)';
+  const periodFmt = formatPeriodPtBr(inp.periodLabel);
+  const cleanTabTitle = inp.tabLabel.replace(/\s*\(\d+\)\s*$/g, '').trim();
+  const baseTxt = inp.includeLegacy
+    ? 'COM histórico migrado (Bling/Legado)'
+    : 'SEM histórico migrado (somente nativo)';
   const filtersTxt = inp.filters.length > 0 ? inp.filters.join(' | ') : 'Nenhum filtro extra';
   const generatedAt = new Date().toLocaleString('pt-BR');
 
-  const kpisHtml = inp.kpis.length
-    ? `<div class="kpi-grid">${inp.kpis
-        .map(
-          (k) => `
-      <div class="kpi-card">
-        <div class="lbl">${esc(k.label)}</div>
-        <div class="val">${esc(k.value)}</div>
-        ${k.delta ? `<div class="delta">${esc(k.delta)}</div>` : ''}
-        ${k.sub ? `<div class="sub">${esc(k.sub)}</div>` : ''}
-      </div>`,
-        )
-        .join('')}</div>`
-    : '';
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const marginX = 12;
+  const contentW = pageW - marginX * 2;
+  const footerReserve = 16;
 
-  const tipsHtml =
-    inp.options.includeTips && inp.tips.length > 0
-      ? `<section class="section">
-          <h2>Resumo e Dicas do Noah (${inp.tips.length})</h2>
-          <div class="tips-list">
-            ${inp.tips
-              .map(
-                (t) => `
-              <div class="tip-card">
-                <div class="tip-head">
-                  <strong>#${t.ruleNumber} · ${esc(t.title)}</strong>
-                  <span class="badge">${esc(t.kind.toUpperCase())}</span>
-                  ${t.suspectData ? '<span class="badge suspect">DADO SUSPEITO</span>' : ''}
-                </div>
-                <p>${esc(t.summary)}</p>
-                ${t.suspectData && t.suspectReason ? `<p class="suspect-note">${esc(t.suspectReason)}</p>` : ''}
-                <div class="tip-meta">
-                  Base: ${esc(t.baseLabel)}${typeof t.n === 'number' ? ` · n=${t.n}` : ''}
-                  ${!t.suppressImpact && t.impactMonthly > 0 ? ` · Impacto est.: ~R$ ${Math.round(t.impactMonthly).toLocaleString('pt-BR')}/mês` : ''}
-                </div>
-              </div>`,
-              )
-              .join('')}
-          </div>
-        </section>`
-      : '';
+  doc.setProperties({
+    title: `Relatório — ${cleanTabTitle} (${periodFmt.label})`,
+    subject: `Relatório gerencial do SLL Gestor para ${storeName}`,
+    author: 'SLL Gestor',
+    creator: 'SLL Hub — Gestor',
+  });
 
-  const chartsHtml =
-    inp.options.includeCharts && inp.charts.length > 0
-      ? `<section class="section">
-          <h2>Gráficos</h2>
-          <div class="charts-grid">
-            ${inp.charts
-              .map(
-                (ch) => `
-              <div class="chart-box">
-                <h3>${esc(ch.title)}</h3>
-                ${renderBarSvg(ch)}
-              </div>`,
-              )
-              .join('')}
-          </div>
-        </section>`
-      : '';
+  const brandRgb: [number, number, number] = [2, 132, 199];
+  const darkRgb: [number, number, number] = [15, 23, 42];
+  const mutedRgb: [number, number, number] = [100, 116, 139];
+  const lightBgRgb: [number, number, number] = [248, 250, 252];
+  const borderRgb: [number, number, number] = [226, 232, 240];
 
-  const tablesHtml =
-    inp.options.includeTables && inp.tables.length > 0
-      ? inp.tables
-          .map(
-            (tb) => `
-          <section class="section table-section">
-            <h2>${esc(tb.title)} (${tb.rows.length})</h2>
-            <table>
-              <thead>
-                <tr>
-                  ${tb.columns.map((c) => `<th class="${c.align || 'left'}">${esc(c.label)}</th>`).join('')}
-                </tr>
-              </thead>
-              <tbody>
-                ${
-                  tb.rows.length === 0
-                    ? `<tr><td colspan="${tb.columns.length}" class="muted center">Sem registros neste recorte.</td></tr>`
-                    : tb.rows
-                        .map(
-                          (row) => `<tr>${tb.columns
-                            .map((c) => `<td class="${c.align || 'left'}">${esc(row[c.key] ?? '—')}</td>`)
-                            .join('')}</tr>`,
-                        )
-                        .join('')
-                }
-              </tbody>
-            </table>
-          </section>`,
-          )
-          .join('')
-      : '';
+  let y = 12;
 
-  const win = window.open('', '_blank', 'width=1120,height=860');
-  if (!win) {
-    throw new Error('Não foi possível abrir a janela do PDF. Verifique o bloqueador de pop-ups.');
+  const ensureSpace = (needed: number) => {
+    if (y + needed > pageH - footerReserve) {
+      doc.addPage();
+      y = 14;
+    }
+  };
+
+  // ============================================================================
+  // Cabeçalho institucional (sem nenhum elemento de tela)
+  // ============================================================================
+  if (storeLogo) {
+    const dim = fitSize(storeLogo.w, storeLogo.h, 38, 12);
+    doc.addImage(storeLogo.dataUrl, 'PNG', marginX, y, dim.w, dim.h);
+  } else {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(...darkRgb);
+    doc.text(storeName, marginX, y + 6);
   }
 
-  const html = `<!doctype html>
-<html lang="pt-BR">
-<head>
-  <meta charset="utf-8" />
-  <title>Relatório — ${esc(inp.tabLabel)} (${esc(storeName)})</title>
-  <style>
-    @page { size: A4 portrait; margin: 12mm; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-      color: #0f172a; background: #fff; margin: 0; padding: 16px; font-size: 10.5px; line-height: 1.4;
-    }
-    .header {
-      display: flex; align-items: center; justify-content: space-between;
-      border-bottom: 2px solid #0284c7; padding-bottom: 10px; margin-bottom: 12px; gap: 12px;
-    }
-    .logo-img { max-height: 36px; max-width: 160px; object-fit: contain; }
-    .brand-fallback { font-size: 15px; font-weight: 800; color: #0f172a; }
-    .header-center { text-align: center; flex: 1; }
-    .header-center h1 { font-size: 15px; margin: 0 0 2px 0; font-weight: 800; text-transform: uppercase; }
-    .header-center p { margin: 0; font-size: 10px; color: #475569; }
-    .scope-bar {
-      background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
-      padding: 7px 10px; font-size: 9.5px; color: #334155; margin-bottom: 12px;
-    }
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
-    .kpi-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; break-inside: avoid; }
-    .kpi-card .lbl { font-size: 8.5px; font-weight: 700; text-transform: uppercase; color: #64748b; }
-    .kpi-card .val { font-size: 15px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
-    .kpi-card .delta { font-size: 9px; font-weight: 700; color: #0284c7; margin-top: 2px; }
-    .kpi-card .sub { font-size: 8.5px; color: #64748b; margin-top: 2px; }
-    .section { margin-top: 14px; }
-    .section h2 {
-      font-size: 11px; font-weight: 800; text-transform: uppercase; color: #0284c7;
-      margin: 0 0 6px 0; border-left: 3px solid #0284c7; padding-left: 6px;
-      break-after: avoid;
-    }
-    .tips-list { display: grid; gap: 6px; }
-    .tip-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 9px; break-inside: avoid; }
-    .tip-head { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 10px; }
-    .badge { background: #e2e8f0; color: #334155; font-size: 8px; font-weight: 800; padding: 1px 5px; border-radius: 99px; }
-    .badge.suspect { background: #ffe4e6; color: #be123c; }
-    .suspect-note { color: #be123c; font-weight: 700; font-size: 9px; margin: 2px 0; }
-    .tip-card p { margin: 3px 0; font-size: 9.5px; color: #334155; }
-    .tip-meta { font-size: 8.5px; color: #64748b; }
-    .charts-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
-    .chart-box { border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 11px; break-inside: avoid; }
-    .chart-box h3 { margin: 0 0 6px 0; font-size: 10px; font-weight: 800; text-transform: uppercase; }
-    table { width: 100%; border-collapse: collapse; font-size: 9px; }
-    thead { display: table-header-group; }
-    tr { break-inside: avoid; }
-    th, td { border-bottom: 1px solid #e2e8f0; padding: 4px 5px; vertical-align: top; }
-    th { background: #f1f5f9; font-size: 8px; font-weight: 800; text-transform: uppercase; color: #475569; }
-    .left { text-align: left; }
-    .right { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .center { text-align: center; }
-    .muted { color: #64748b; }
-    .footer {
-      margin-top: 16px; padding-top: 8px; border-top: 1px solid #e2e8f0;
-      font-size: 8.5px; color: #64748b; display: flex; justify-content: space-between;
-    }
-    @media print {
-      body { padding: 0; }
-      .no-print { display: none !important; }
-    }
-  </style>
-</head>
-<body>
-  <div class="no-print" style="background:#e0f2fe;border:1px solid #7dd3fc;color:#0c4a6e;padding:8px 12px;border-radius:8px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;">
-    <span>No diálogo de impressão, selecione <strong>"Salvar como PDF"</strong> para baixar o espelho completo desta aba.</span>
-    <button onclick="window.print()" style="background:#0284c7;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-weight:700;cursor:pointer;">Salvar PDF / Imprimir</button>
-  </div>
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.setTextColor(...darkRgb);
+  doc.text(`RELATÓRIO — ${cleanTabTitle.toUpperCase()}`, pageW - marginX, y + 5, { align: 'right' });
 
-  <header class="header">
-    <div>${gestorLogoUrl ? `<img src="${esc(gestorLogoUrl)}" alt="Gestor" class="logo-img" />` : '<div class="brand-fallback">GESTOR <span style="color:#0284c7;">SLL</span></div>'}</div>
-    <div class="header-center">
-      <h1>Relatório — ${esc(inp.tabLabel)}</h1>
-      <p>${esc(storeName)} · Período: ${esc(inp.periodLabel)}</p>
-    </div>
-    <div style="text-align:right;">${storeLogoUrl ? `<img src="${esc(storeLogoUrl)}" alt="${esc(storeName)}" class="logo-img" />` : `<div class="brand-fallback">${esc(storeName)}</div>`}</div>
-  </header>
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...mutedRgb);
+  doc.text(`${storeName} · Período: ${periodFmt.label}`, pageW - marginX, y + 10, { align: 'right' });
 
-  <div class="scope-bar">
-    <strong>Base:</strong> ${esc(baseTxt)} · <strong>n = ${inp.ordersCount.toLocaleString('pt-BR')}</strong> pedido(s) · <strong>Filtros:</strong> ${esc(filtersTxt)} · <strong>Emitido em:</strong> ${esc(generatedAt)}
-  </div>
+  y += 14;
+  doc.setDrawColor(...brandRgb);
+  doc.setLineWidth(0.7);
+  doc.line(marginX, y, pageW - marginX, y);
+  y += 4;
 
-  ${kpisHtml}
-  ${tipsHtml}
-  ${chartsHtml}
-  ${tablesHtml}
+  // Barra de escopo (base + n + filtros + data emissão)
+  const scopeText = `Base: ${baseTxt} · n = ${inp.ordersCount.toLocaleString('pt-BR')} pedido(s) · Filtros: ${filtersTxt} · Gerado em: ${generatedAt}`;
+  const scopeLines = doc.splitTextToSize(scopeText, contentW - 6);
+  const scopeH = Math.max(8, scopeLines.length * 4 + 3.5);
+  doc.setFillColor(...lightBgRgb);
+  doc.setDrawColor(...borderRgb);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(marginX, y, contentW, scopeH, 2, 2, 'FD');
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(51, 65, 85);
+  doc.text(scopeLines, marginX + 3, y + 4.5);
+  y += scopeH + 5;
 
-  <footer class="footer">
-    <span>${esc(storeName)} · Gerado via Gestor SLL</span>
-    <span>Espelho completo da aba: ${esc(inp.tabLabel)}</span>
-  </footer>
+  // ============================================================================
+  // KPIs
+  // ============================================================================
+  if (inp.kpis.length > 0) {
+    const cols = Math.min(4, inp.kpis.length);
+    const gap = 3;
+    const cardW = (contentW - gap * (cols - 1)) / cols;
+    const cardH = 19;
 
-  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 350); };</script>
-</body>
-</html>`;
+    for (let i = 0; i < inp.kpis.length; i++) {
+      const colIdx = i % cols;
+      if (colIdx === 0 && i > 0) y += cardH + gap;
+      if (colIdx === 0) ensureSpace(cardH + 2);
+      const x = marginX + colIdx * (cardW + gap);
+      const kpi = inp.kpis[i];
 
-  win.document.open();
-  win.document.write(html);
-  win.document.close();
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(...borderRgb);
+      doc.roundedRect(x, y, cardW, cardH, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.5);
+      doc.setTextColor(...mutedRgb);
+      doc.text(doc.splitTextToSize(kpi.label.toUpperCase(), cardW - 4)[0] || '', x + 2.5, y + 4.5);
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.setTextColor(...darkRgb);
+      doc.text(kpi.value, x + 2.5, y + 10.5);
+
+      if (kpi.delta) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.5);
+        doc.setTextColor(...brandRgb);
+        doc.text(kpi.delta, x + 2.5, y + 14.5);
+      } else if (kpi.sub) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(6.5);
+        doc.setTextColor(...mutedRgb);
+        doc.text(doc.splitTextToSize(kpi.sub, cardW - 4)[0] || '', x + 2.5, y + 14.5);
+      }
+    }
+    y += cardH + 6;
+  }
+
+  // ============================================================================
+  // Resumo e Dicas do Noah (somente texto — sem imagem de mascote)
+  // ============================================================================
+  if (inp.options.includeTips && inp.tips.length > 0) {
+    ensureSpace(14);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(...brandRgb);
+    doc.text(`RESUMO E RECOMENDAÇÕES (${inp.tips.length})`, marginX, y);
+    y += 4;
+
+    const tipRows = inp.tips.map((t) => {
+      const impact =
+        !t.suppressImpact && t.impactMonthly > 0
+          ? `~R$ ${Math.round(t.impactMonthly).toLocaleString('pt-BR')}/mês`
+          : '—';
+      const status = t.suspectData
+        ? `${t.kind.toUpperCase()} · DADO SUSPEITO`
+        : t.kind.toUpperCase();
+      return [
+        `#${t.ruleNumber}`,
+        status,
+        `${t.title}\n${t.summary}${t.suspectData && t.suspectReason ? `\nAviso: ${t.suspectReason}` : ''}`,
+        impact,
+      ];
+    });
+
+    autoTable(doc, {
+      startY: y,
+      head: [['Regra', 'Status', 'Análise', 'Impacto est.']],
+      body: tipRows,
+      margin: { left: marginX, right: marginX, bottom: footerReserve },
+      styles: { fontSize: 7.5, cellPadding: 2.2, textColor: [30, 41, 59], lineColor: borderRgb, lineWidth: 0.2 },
+      headStyles: { fillColor: brandRgb, textColor: 255, fontStyle: 'bold', fontSize: 7.5 },
+      columnStyles: {
+        0: { cellWidth: 14, halign: 'center' },
+        1: { cellWidth: 32 },
+        2: { cellWidth: 'auto' },
+        3: { cellWidth: 26, halign: 'right' },
+      },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+    });
+
+    y = ((doc as any).lastAutoTable?.finalY ?? y) + 6;
+  }
+
+  // ============================================================================
+  // Gráficos vetoriais nativos (barras horizontais limpas)
+  // ============================================================================
+  if (inp.options.includeCharts && inp.charts.length > 0) {
+    for (const ch of inp.charts) {
+      const items = ch.items.filter((i) => Number.isFinite(i.value)).slice(0, 14);
+      if (items.length === 0) continue;
+
+      const rowH = 6.2;
+      const boxH = 11 + items.length * rowH + 3;
+      ensureSpace(boxH + 4);
+
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(...borderRgb);
+      doc.roundedRect(marginX, y, contentW, boxH, 2, 2, 'FD');
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.setTextColor(...darkRgb);
+      doc.text(ch.title.toUpperCase(), marginX + 3, y + 6);
+
+      const maxVal = Math.max(...items.map((i) => Math.abs(i.value)), 1);
+      const labelW = 48;
+      const valW = 28;
+      const barAreaW = contentW - labelW - valW - 10;
+
+      let cy = y + 10;
+      for (const item of items) {
+        const shortLabel = item.label.length > 26 ? `${item.label.slice(0, 25)}…` : item.label;
+        const barW = Math.max(item.value !== 0 ? 1.5 : 0, (Math.abs(item.value) / maxVal) * barAreaW);
+        const rgb = hexToRgb(item.color || '#0284c7');
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.2);
+        doc.setTextColor(51, 65, 85);
+        doc.text(shortLabel, marginX + 3 + labelW - 2, cy + 3.4, { align: 'right' });
+
+        doc.setFillColor(241, 245, 249);
+        doc.roundedRect(marginX + 3 + labelW, cy + 0.6, barAreaW, 3.6, 0.8, 0.8, 'F');
+
+        if (barW > 0) {
+          doc.setFillColor(...rgb);
+          doc.roundedRect(marginX + 3 + labelW, cy + 0.6, barW, 3.6, 0.8, 0.8, 'F');
+        }
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7);
+        doc.setTextColor(...darkRgb);
+        doc.text(ch.formatValue(item.value), pageW - marginX - 3, cy + 3.4, { align: 'right' });
+
+        cy += rowH;
+      }
+
+      y += boxH + 5;
+    }
+  }
+
+  // ============================================================================
+  // Tabelas analíticas completas
+  // ============================================================================
+  if (inp.options.includeTables && inp.tables.length > 0) {
+    for (const tb of inp.tables) {
+      ensureSpace(16);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(...brandRgb);
+      doc.text(`${tb.title.toUpperCase()} (${tb.rows.length})`, marginX, y);
+      y += 3.5;
+
+      const head = [tb.columns.map((c) => c.label)];
+      const body =
+        tb.rows.length > 0
+          ? tb.rows.map((row) => tb.columns.map((c) => String(row[c.key] ?? '—')))
+          : [['Sem registros neste recorte.']];
+
+      const colStyles: Record<number, { halign?: 'left' | 'right' | 'center' }> = {};
+      tb.columns.forEach((c, idx) => {
+        if (c.align) colStyles[idx] = { halign: c.align };
+      });
+
+      autoTable(doc, {
+        startY: y,
+        head,
+        body,
+        margin: { left: marginX, right: marginX, bottom: footerReserve },
+        styles: { fontSize: 7.2, cellPadding: 2, textColor: [30, 41, 59], lineColor: borderRgb, lineWidth: 0.2 },
+        headStyles: { fillColor: [241, 245, 249], textColor: [51, 65, 85], fontStyle: 'bold', fontSize: 7 },
+        columnStyles: colStyles,
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+      });
+
+      y = ((doc as any).lastAutoTable?.finalY ?? y) + 6;
+    }
+  }
+
+  // ============================================================================
+  // Rodapé em todas as páginas: logo do Gestor + período em PT-BR + Página X de Y
+  // ============================================================================
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    const fy = pageH - 11;
+    doc.setDrawColor(...borderRgb);
+    doc.setLineWidth(0.25);
+    doc.line(marginX, fy - 2.5, pageW - marginX, fy - 2.5);
+
+    if (gestorLogo) {
+      const dim = fitSize(gestorLogo.w, gestorLogo.h, 24, 6.5);
+      doc.addImage(gestorLogo.dataUrl, 'PNG', marginX, fy - 0.5, dim.w, dim.h);
+    } else {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...brandRgb);
+      doc.text('SLL GESTOR', marginX, fy + 3.5);
+    }
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(...mutedRgb);
+    doc.text(`Período: ${periodFmt.label}`, pageW / 2, fy + 3.5, { align: 'center' });
+    doc.text(`Página ${p} de ${totalPages}`, pageW - marginX, fy + 3.5, { align: 'right' });
+  }
+
+  const fileName = `Relatorio-${slugTab(cleanTabTitle)}-${periodFmt.filePart}.pdf`;
+  doc.save(fileName);
 }

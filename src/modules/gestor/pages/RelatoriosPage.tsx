@@ -35,6 +35,7 @@ import { DreAnnualForecastCard } from '../components/DreAnnualForecastCard';
 import { exportTableCsv, exportTableExcel, exportWorkbookWithScope, formatScopeLine, printTabReportPdf, type ExportScopeMeta } from '../services/relatoriosExport';
 import { buildNoahInsightsBundle, loadNoahRuleOverrides, saveNoahRuleOverrides, resolveNoahCatalog, type DismissEntry } from '../services/noahInsights';
 import type { NoahRuleOverride } from '../services/noahRulesCatalog';
+import { NOAH_RULE_PLAIN } from '../services/noahRuleLabels';
 
 type TabKey =
   | 'geral'
@@ -2764,43 +2765,68 @@ export default function RelatoriosPage() {
         }
       >
         <div className="max-h-[62vh] space-y-2 overflow-y-auto pr-1 text-xs">
-          {resolvedRules.map((r) => (
-            <div key={r.key} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)]/50 p-2.5">
-              <div className="min-w-0 flex-1">
-                <p className="font-bold text-[color:var(--sll-text)]">
-                  #{r.ruleNumber} · [{r.domain}] <span className="font-mono text-[10px] text-[color:var(--sll-text-muted)]">{r.key}</span>
-                </p>
-                <p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">{r.formula}</p>
+          {resolvedRules.map((r) => {
+            const plain = NOAH_RULE_PLAIN[r.ruleNumber];
+            const recMin = plain?.recommendedMin ?? r.minSample;
+            const lowSample = r.minSample < recMin;
+            return (
+              <div key={r.key} className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)]/50 p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold text-[color:var(--sll-text)]">
+                      {plain?.title || r.domain}{' '}
+                      <span className="ml-1 rounded-full bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[10px] font-semibold text-[color:var(--sll-b-brand)]">
+                        {r.domain}
+                      </span>
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">
+                      {plain?.description || 'Regra automática de monitoramento do Gestor.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label className="inline-flex items-center gap-1 text-[11px] text-[color:var(--sll-text-muted)]">
+                      Mínimo ({r.minSampleUnit}):
+                      <input
+                        type="number"
+                        min={1}
+                        value={r.minSample}
+                        onChange={(e) => {
+                          const val = Math.max(1, Number(e.target.value) || 1);
+                          const next = { ...ruleOverrides, [r.key]: { ...ruleOverrides[r.key], minSample: val } };
+                          setRuleOverrides(next);
+                          saveNoahRuleOverrides(storeId, next);
+                        }}
+                        className={sllFieldCls + ' !w-16 !py-1 !text-xs'}
+                      />
+                    </label>
+                    <input
+                      type="checkbox"
+                      checked={r.enabled}
+                      onChange={(e) => {
+                        const next = { ...ruleOverrides, [r.key]: { ...ruleOverrides[r.key], enabled: e.target.checked } };
+                        setRuleOverrides(next);
+                        saveNoahRuleOverrides(storeId, next);
+                      }}
+                      className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+                    />
+                  </div>
+                </div>
+                {lowSample && (
+                  <p className="mt-1.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                    Aviso: com menos de {recMin} {r.minSampleUnit}, esta dica pode disparar com pouca base.
+                  </p>
+                )}
+                <details className="mt-1.5 text-[10px] text-[color:var(--sll-text-muted)]">
+                  <summary className="cursor-pointer font-semibold hover:text-[color:var(--sll-b-brand)]">
+                    Ver detalhes técnicos
+                  </summary>
+                  <p className="mt-1 rounded-md bg-[color:var(--sll-b-bg-0)] px-2 py-1 font-mono">
+                    Regra #{r.ruleNumber} ({r.key}): {r.formula}
+                  </p>
+                </details>
               </div>
-              <div className="flex items-center gap-2">
-                <label className="inline-flex items-center gap-1 text-[11px] text-[color:var(--sll-text-muted)]">
-                  Min. ({r.minSampleUnit}):
-                  <input
-                    type="number"
-                    min={1}
-                    value={r.minSample}
-                    onChange={(e) => {
-                      const val = Math.max(1, Number(e.target.value) || 1);
-                      const next = { ...ruleOverrides, [r.key]: { ...ruleOverrides[r.key], minSample: val } };
-                      setRuleOverrides(next);
-                      saveNoahRuleOverrides(storeId, next);
-                    }}
-                    className={sllFieldCls + ' !w-16 !py-1 !text-xs'}
-                  />
-                </label>
-                <input
-                  type="checkbox"
-                  checked={r.enabled}
-                  onChange={(e) => {
-                    const next = { ...ruleOverrides, [r.key]: { ...ruleOverrides[r.key], enabled: e.target.checked } };
-                    setRuleOverrides(next);
-                    saveNoahRuleOverrides(storeId, next);
-                  }}
-                  className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
-                />
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </SllModal>
 
