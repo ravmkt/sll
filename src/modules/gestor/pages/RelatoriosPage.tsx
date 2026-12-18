@@ -274,6 +274,7 @@ export default function RelatoriosPage() {
   const [ufTabView, setUfTabView] = useState<'geral' | 'regiao' | 'estado' | 'cidade'>('estado');
   const [ufSearch, setUfSearch] = useState('');
   const [ufChartModal, setUfChartModal] = useState<'revenue' | 'avg_shipping' | null>(null);
+  const [generatingGeoPdf, setGeneratingGeoPdf] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const range = useMemo(() => periodRange(period), [period]);
@@ -1862,7 +1863,7 @@ export default function RelatoriosPage() {
             // - Região: as 5 regiões do Brasil
             // - Estado: os 4 primeiros estados
             // - Cidade: as 4 primeiras cidades
-            const chartSourceRows =
+            const baseChartPool =
               ufTabView === 'geral'
                 ? [{
                     shortLabel: 'Geral',
@@ -1877,11 +1878,25 @@ export default function RelatoriosPage() {
                         revenue: r.revenue,
                         avgShipNum: Number(r.avg_shipping ?? 0),
                       }))
-                  : tableRows.slice(0, 4).map((r) => ({
+                  : tableRows.map((r) => ({
                       shortLabel: r.shortLabel,
                       revenue: r.revenue,
                       avgShipNum: Number(r.avg_shipping ?? 0),
                     }));
+
+            const revenueChartRows =
+              ufTabView === 'geral'
+                ? baseChartPool
+                : [...baseChartPool]
+                    .sort((a, b) => b.revenue - a.revenue)
+                    .slice(0, ufTabView === 'regiao' ? 5 : 4);
+
+            const shippingChartRows =
+              ufTabView === 'geral'
+                ? baseChartPool
+                : [...baseChartPool]
+                    .sort((a, b) => b.avgShipNum - a.avgShipNum)
+                    .slice(0, ufTabView === 'regiao' ? 5 : 4);
 
             const canOpenModal = ufTabView === 'estado' || ufTabView === 'cidade';
             const modalRows = ufTabView === 'cidade' ? tableRows.slice(0, 30) : tableRows;
@@ -1946,15 +1961,50 @@ export default function RelatoriosPage() {
                     ))}
                   </div>
 
-                  {ufTabView !== 'geral' && (
-                    <input
-                      type="text"
-                      value={ufSearch}
-                      onChange={(e) => setUfSearch(e.target.value)}
-                      placeholder={`Buscar ${curMeta.unit.toLowerCase()}...`}
-                      className={sllFieldCls + ' !w-56 !py-1.5 !text-xs'}
-                    />
-                  )}
+                  <div className="flex flex-wrap items-center gap-2 print:hidden">
+                    {ufTabView !== 'geral' && (
+                      <input
+                        type="text"
+                        value={ufSearch}
+                        onChange={(e) => setUfSearch(e.target.value)}
+                        placeholder={`Buscar ${curMeta.unit.toLowerCase()}...`}
+                        className={sllFieldCls + ' !w-56 !py-1.5 !text-xs'}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      disabled={generatingGeoPdf || !storeId}
+                      onClick={async () => {
+                        if (!storeId) return;
+                        setGeneratingGeoPdf(true);
+                        try {
+                          await generateFullGeoReportPdf({
+                            storeId,
+                            scopeLine: formatScopeLine({
+                              ...scopeBase,
+                              aba: 'Geográfico Completo (Região, Estado e Cidade)',
+                              tabela: 'Relatório completo com gráficos e pagamentos',
+                              totalRegistros: k.orders_count,
+                            }),
+                            periodLabel: periodBase,
+                            byRegion: data.by_region,
+                            byState: data.by_state,
+                            byCity: data.by_city,
+                            geoPayments,
+                            avgShippingFallback: k.avg_shipping,
+                          });
+                        } catch (e) {
+                          showError(e instanceof Error ? e.message : 'Erro ao gerar PDF completo.');
+                        } finally {
+                          setGeneratingGeoPdf(false);
+                        }
+                      }}
+                      className={sllBtnPrimary + ' !py-1.5 !text-xs disabled:opacity-50'}
+                    >
+                      <Printer size={13} />
+                      {generatingGeoPdf ? 'Gerando PDF...' : 'Gerar PDF completo'}
+                    </button>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -2046,7 +2096,7 @@ export default function RelatoriosPage() {
                     </div>
                     <div className="h-64">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={chartSourceRows}>
+                        <BarChart data={revenueChartRows}>
                           <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                           <XAxis dataKey="shortLabel" tick={{ fontSize: 11 }} />
                           <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
@@ -2093,7 +2143,7 @@ export default function RelatoriosPage() {
                     </div>
                     <div className="h-64">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={chartSourceRows}>
+                        <BarChart data={shippingChartRows}>
                           <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                           <XAxis dataKey="shortLabel" tick={{ fontSize: 11 }} />
                           <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
@@ -2402,6 +2452,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
