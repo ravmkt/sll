@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, BarChart3, ChevronLeft, ChevronRight, CreditCard, Download, HelpCircle,
-  Lightbulb, Loader2, MapPin, MessageCircle, Package, RefreshCw, TrendingUp, Truck, Users,
+  Lightbulb, Loader2, MapPin, MessageCircle, Package, Percent, RefreshCw, TrendingUp, Truck, Users, Wallet,
 } from 'lucide-react';
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart,
@@ -12,7 +12,7 @@ import * as XLSX from 'xlsx';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, SllFilterBar, sllFieldCls } from '@/components/sll/SllFilterBar';
-import { SllPeriodFilter, periodRange, type PeriodValue } from '@/components/sll/SllPeriodFilter';
+import { SllPeriodFilter, PERIOD_ALL, periodRange, type PeriodValue } from '@/components/sll/SllPeriodFilter';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { cn } from '@/lib/utils';
 import { showError, showSuccess } from '@/utils/toast';
@@ -21,8 +21,9 @@ import {
   EMPTY_REPORTS_360, getReports360, type GeoShippingRow, type Reports360Data, type RfvCustomer,
 } from '../services/relatorios';
 
-type TabKey = 'geral' | 'fretes' | 'pagamentos' | 'clientes' | 'produtos' | 'vendedores';
+type TabKey = 'geral' | 'fretes' | 'pagamentos' | 'descontos' | 'financeiro' | 'clientes' | 'produtos' | 'vendedores';
 type GeoView = 'total' | 'regiao' | 'estado' | 'cidade';
+type ProdSub = 'abc' | 'encalhados' | 'ruptura' | 'negativos';
 
 const COLORS = ['#0284c7', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#64748b'];
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm';
@@ -51,54 +52,22 @@ const deltaBadge = (cur: number, prev: number, invert = false) => {
 };
 
 const RFV_SEGMENTS = [
-  {
-    key: 'Campeões',
-    badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
-    desc: 'Compraram recentemente, compram com alta frequência e gastam acima da média.',
-    action: 'Ofereça acesso antecipado a lançamentos, programa VIP ou peça indicações/avaliações.',
-    waMsg: (f: string) => `Olá, ${f}! Você é um dos nossos clientes VIP. Temos novidades exclusivas para você!`,
-  },
-  {
-    key: 'Fiéis',
-    badge: 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300',
-    desc: 'Compram com boa recorrência e têm ótima relação com a loja.',
-    action: 'Sugira produtos complementares (upsell/cross-sell) para elevar o ticket médio.',
-    waMsg: (f: string) => `Olá, ${f}! Separamos sugestões especiais que combinam com suas últimas compras.`,
-  },
-  {
-    key: 'Novos / Potenciais',
-    badge: 'bg-violet-100 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300',
-    desc: 'Compraram recentemente, mas ainda poucas vezes (1 ou 2 pedidos).',
-    action: 'Faça pós-venda próximo e envie cupom para incentivar a segunda compra.',
-    waMsg: (f: string) => `Olá, ${f}! Esperamos que tenha gostado do seu pedido. Preparamos um mimo para a sua próxima compra!`,
-  },
-  {
-    key: 'Em Risco',
-    badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
-    desc: 'Já foram clientes recorrentes, mas faz tempo que não compram.',
-    action: 'Ação urgente de retenção: envie oferta personalizada ou lembrete de reposição.',
-    waMsg: (f: string) => `Olá, ${f}! Sentimos sua falta por aqui. Preparamos uma condição especial para você voltar!`,
-  },
-  {
-    key: 'Hibernando',
-    badge: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-    desc: 'Baixa frequência e muito tempo desde a última compra.',
-    action: 'Teste campanhas de reativação de baixo custo antes de despriorizar da base.',
-    waMsg: (f: string) => `Olá, ${f}! Faz um tempinho desde seu último pedido. Temos novidades com condições especiais!`,
-  },
+  { key: 'Campeões', badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300', desc: 'Compraram recentemente, com alta frequência e alto valor.', action: 'Acesso antecipado, programa VIP e pedidos de indicação.', waMsg: (f: string) => `Olá, ${f}! Você é um dos nossos clientes VIP. Temos novidades exclusivas!` },
+  { key: 'Fiéis', badge: 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300', desc: 'Compram com boa recorrência.', action: 'Sugira complementos (upsell/cross-sell).', waMsg: (f: string) => `Olá, ${f}! Separamos sugestões que combinam com suas últimas compras.` },
+  { key: 'Novos / Potenciais', badge: 'bg-violet-100 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300', desc: 'Compraram recentemente, mas ainda poucas vezes.', action: 'Pós-venda próximo e cupom para a 2ª compra.', waMsg: (f: string) => `Olá, ${f}! Obrigado pela compra recente. Preparamos um mimo para a próxima!` },
+  { key: 'Em Risco', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300', desc: 'Já foram recorrentes, mas estão sumidos.', action: 'Oferta personalizada de retenção.', waMsg: (f: string) => `Olá, ${f}! Sentimos sua falta. Liberamos uma condição especial para você voltar!` },
+  { key: 'Hibernando', badge: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300', desc: 'Baixa frequência e muito tempo sem comprar.', action: 'Reativação de baixo custo.', waMsg: (f: string) => `Olá, ${f}! Faz tempo desde seu último pedido. Temos novidades especiais!` },
 ];
 
 const rfvMeta = (seg: string) => RFV_SEGMENTS.find((s) => s.key === seg) ?? RFV_SEGMENTS[4];
-
 const waUrl = (c: RfvCustomer): string | null => {
   const d = String(c.phone ?? '').replace(/\D/g, '');
   if (d.length < 10) return null;
   const full = d.startsWith('55') && d.length >= 12 ? d : `55${d}`;
-  const first = (c.name || '').trim().split(' ')[0] || 'cliente';
-  return `https://wa.me/${full}?text=${encodeURIComponent(rfvMeta(c.segment).waMsg(first))}`;
+  return `https://wa.me/${full}?text=${encodeURIComponent(rfvMeta(c.segment).waMsg((c.name || '').trim().split(' ')[0] || 'cliente'))}`;
 };
 
-const VALID_TABS: TabKey[] = ['geral', 'fretes', 'pagamentos', 'clientes', 'produtos', 'vendedores'];
+const VALID_TABS: TabKey[] = ['geral', 'fretes', 'pagamentos', 'descontos', 'financeiro', 'clientes', 'produtos', 'vendedores'];
 
 export default function RelatoriosPage() {
   const { storeId, loading: lojaLoading } = useLoja();
@@ -119,6 +88,7 @@ export default function RelatoriosPage() {
   const [includeLegacy, setIncludeLegacy] = useState(false);
 
   const [geoView, setGeoView] = useState<GeoView>('regiao');
+  const [prodSub, setProdSub] = useState<ProdSub>('abc');
   const [rfvFilter, setRfvFilter] = useState('');
   const [rfvSearch, setRfvSearch] = useState('');
   const [rfvPage, setRfvPage] = useState(1);
@@ -138,13 +108,8 @@ export default function RelatoriosPage() {
     try {
       const [rep, mem] = await Promise.all([
         getReports360(storeId, {
-          from: range.from ?? null,
-          to: range.to ?? null,
-          channel,
-          state: stateUf,
-          payment,
-          seller,
-          includeLegacy,
+          from: range.from ?? null, to: range.to ?? null,
+          channel, state: stateUf, payment, seller, includeLegacy,
         }),
         listCommissionMembers(storeId).catch(() => [] as CommissionMember[]),
       ]);
@@ -157,85 +122,42 @@ export default function RelatoriosPage() {
     }
   }, [storeId, range.from, range.to, channel, stateUf, payment, seller, includeLegacy]);
 
-  useEffect(() => {
-    if (!lojaLoading) void load();
-  }, [lojaLoading, load]);
+  useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
   const k = data.kpis;
+  const sub = data.shipping_subsidy;
+  const disc = data.discounts_summary;
+  const fin = data.finance.summary;
+  const cm = data.customers_metrics;
 
-  // ========== INSIGHTS DETERMINÍSTICOS ==========
-  const shippingInsights = useMemo(() => {
-    const out: { title: string; body: string }[] = [];
-    if (k.orders_with_shipping >= 10) {
-      const suggestedMin = Math.ceil((k.avg_ticket * 1.15) / 10) * 10;
-      out.push({
-        title: `Frete grátis acima de ${brl(suggestedMin)}`,
-        body: `Seu frete médio é ${brl(k.avg_shipping)} (${pct(k.shipping_pct)} da receita) sobre ${k.orders_with_shipping} pedidos com frete. Definir frete grátis a partir de ${brl(suggestedMin)} incentiva elevar o ticket médio (~15% acima do atual).`,
-      });
+  const topInsights = useMemo(() => {
+    const out: { title: string; body: string; cta?: string; go?: TabKey }[] = [];
+    if (sub.labeled_orders >= 5 && sub.subsidy_total > 0) {
+      out.push({ title: `Subsídio de frete: ${brl(sub.subsidy_total)}`, body: `Nas ${sub.labeled_orders} etiquetas compradas, o custo real superou o frete cobrado.`, cta: 'Ver Fretes', go: 'fretes' });
+    } else if (k.orders_with_shipping >= 10) {
+      const sMin = Math.ceil((k.avg_ticket * 1.15) / 10) * 10;
+      out.push({ title: `Frete grátis acima de ${brl(sMin)}`, body: `Frete médio ${brl(k.avg_shipping)} (${pct(k.shipping_pct)} da receita).`, cta: 'Ver Fretes', go: 'fretes' });
     }
-    const worstRegion = data.by_region.filter((r) => r.label !== 'Não informado' && r.orders >= 5).sort((a, b) => b.shipping_pct - a.shipping_pct)[0];
-    if (worstRegion && worstRegion.shipping_pct >= 8) {
-      out.push({
-        title: `Região ${worstRegion.label} pesa mais no frete (${pct(worstRegion.shipping_pct)})`,
-        body: `Foram ${brl(worstRegion.shipping_total)} de frete para ${brl(worstRegion.revenue)} em pedidos. Considere tabela regional ou valor mínimo maior para frete grátis nessa região.`,
-      });
+    if (fin.overdue_receivable > 0) {
+      out.push({ title: `Inadimplência: ${brl(fin.overdue_receivable)}`, body: 'Contas a receber vencidas exigem cobrança ativa.', cta: 'Ver Financeiro', go: 'financeiro' });
     }
-    if (k.promo_shipping_count > 0) {
-      const ratio = k.promo_shipping_cost > 0 ? k.promo_shipping_revenue / k.promo_shipping_cost : 0;
-      out.push({
-        title: `Frete Promocional: retorno de ${ratio.toFixed(1)}×`,
-        body: `${k.promo_shipping_count} pedidos usaram frete promocional (gasto de ${brl(k.promo_shipping_cost)} para ${brl(k.promo_shipping_revenue)} em vendas).`,
-      });
+    if (data.dead_stock.length > 0) {
+      const val = data.dead_stock.reduce((a, b) => a + Number(b.stock_value || 0), 0);
+      out.push({ title: `${data.dead_stock.length} SKUs encalhados (60d+)`, body: `${brl(val)} parados em estoque sem giro recente.`, cta: 'Ver Produtos', go: 'produtos' });
     }
-    if (out.length === 0) {
-      out.push({
-        title: 'Cobertura de dados de frete ainda baixa',
-        body: `Apenas ${pct(k.shipping_coverage_pct)} dos pedidos no filtro têm valor de frete registrado. Novos pedidos do Gestor alimentarão esses insights automaticamente.`,
-      });
+    if (data.rupture_risk.length > 0) {
+      out.push({ title: `${data.rupture_risk.length} produto(s) em risco de ruptura`, body: 'Itens vendidos no período com estoque ≤ 3 unidades.', cta: 'Ver Produtos', go: 'produtos' });
     }
-    return out;
-  }, [k, data.by_region]);
+    return out.slice(0, 4);
+  }, [sub, k, fin, data.dead_stock, data.rupture_risk]);
 
-  const paymentInsights = useMemo(() => {
-    const out: { title: string; body: string }[] = [];
-    const pix = data.payment_methods.find((p) => p.method === 'PIX');
-    const card = data.payment_methods.find((p) => p.method === 'Cartão de Crédito');
-    if (pix && k.revenue > 0) {
-      const share = (pix.total / k.revenue) * 100;
-      out.push({
-        title: `PIX representa ${pct(share)} da receita`,
-        body: `Ticket médio no PIX: ${brl(pix.avg_ticket)} (${pix.orders} pedidos).${card ? ` Já no Cartão de Crédito o ticket é ${brl(card.avg_ticket)} (${card.orders} pedidos).` : ''}`,
-      });
-    }
-    if (k.fees_total > 0 && k.revenue > 0) {
-      out.push({
-        title: `Taxas de pagamento: ${brl(k.fees_total)} (${pct((k.fees_total / k.revenue) * 100)})`,
-        body: 'Incentivar PIX com pequeno desconto costuma melhorar a margem líquida ao migrar pedidos do cartão parcelado.',
-      });
-    }
-    return out;
-  }, [data.payment_methods, k]);
-
-  // ========== GEO TABLE / CHART ==========
   const geoRows: GeoShippingRow[] = useMemo(() => {
-    if (geoView === 'total') {
-      return [{
-        label: 'Total Geral',
-        orders: k.orders_count,
-        orders_with_shipping: k.orders_with_shipping,
-        revenue: k.revenue,
-        shipping_total: k.shipping_total,
-        avg_shipping: k.avg_shipping,
-        shipping_pct: k.shipping_pct,
-        avg_ticket: k.avg_ticket,
-      }];
-    }
+    if (geoView === 'total') return [{ label: 'Total Geral', orders: k.orders_count, orders_with_shipping: k.orders_with_shipping, revenue: k.revenue, shipping_total: k.shipping_total, avg_shipping: k.avg_shipping, shipping_pct: k.shipping_pct, avg_ticket: k.avg_ticket }];
     if (geoView === 'regiao') return data.by_region.filter((r) => r.label !== 'Não informado');
     if (geoView === 'estado') return data.by_state.filter((r) => r.label !== 'NI');
     return data.by_city;
   }, [geoView, data.by_region, data.by_state, data.by_city, k]);
 
-  // ========== SELLERS ==========
   const sellerNames = useMemo(() => {
     const m: Record<string, string> = { 'sem-vendedor': 'Sem vendedor' };
     members.forEach((x) => { if (x.user_id) m[x.user_id] = x.name; });
@@ -253,8 +175,7 @@ export default function RelatoriosPage() {
       cur[label] = Number(cur[label] ?? 0) + Number(r.revenue || 0);
       byMonth.set(r.month, cur);
       const s = sumMap.get(label) ?? { name: label, orders: 0, revenue: 0 };
-      s.orders += Number(r.orders || 0);
-      s.revenue += Number(r.revenue || 0);
+      s.orders += Number(r.orders || 0); s.revenue += Number(r.revenue || 0);
       sumMap.set(label, s);
     }
     return {
@@ -264,63 +185,47 @@ export default function RelatoriosPage() {
     };
   }, [data.sellers_month, sellerNames]);
 
-  // ========== RFV PAGINADO ==========
   const rfvSummary = useMemo(() => {
     const map = new Map<string, { segment: string; count: number; monetary: number }>();
     for (const s of RFV_SEGMENTS) map.set(s.key, { segment: s.key, count: 0, monetary: 0 });
     for (const r of data.rfv) {
       const cur = map.get(r.segment) ?? { segment: r.segment, count: 0, monetary: 0 };
-      cur.count += 1;
-      cur.monetary += Number(r.monetary || 0);
-      map.set(r.segment, cur);
+      cur.count += 1; cur.monetary += Number(r.monetary || 0); map.set(r.segment, cur);
     }
     return Array.from(map.values());
   }, [data.rfv]);
 
   const filteredRfv = useMemo(() => {
     const q = rfvSearch.trim().toLowerCase();
-    return data.rfv.filter((r) => {
-      if (rfvFilter && r.segment !== rfvFilter) return false;
-      if (q && !r.name.toLowerCase().includes(q) && !r.email.toLowerCase().includes(q)) return false;
-      return true;
-    });
+    return data.rfv.filter((r) => (!rfvFilter || r.segment === rfvFilter) && (!q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q)));
   }, [data.rfv, rfvFilter, rfvSearch]);
+  const rfvTotalPages = Math.max(1, Math.ceil(filteredRfv.length / 25));
+  const rfvSlice = filteredRfv.slice((rfvPage - 1) * 25, rfvPage * 25);
 
-  const RFV_PER_PAGE = 25;
-  const rfvTotalPages = Math.max(1, Math.ceil(filteredRfv.length / RFV_PER_PAGE));
-  const rfvSlice = filteredRfv.slice((rfvPage - 1) * RFV_PER_PAGE, rfvPage * RFV_PER_PAGE);
-
-  // ========== ABC PAGINADO ==========
   const filteredAbc = useMemo(() => {
     const q = abcSearch.trim().toLowerCase();
     return data.abc_curve.filter((item) => !q || item.sku.toLowerCase().includes(q) || item.name.toLowerCase().includes(q));
   }, [data.abc_curve, abcSearch]);
-
-  const ABC_PER_PAGE = 25;
-  const abcTotalPages = Math.max(1, Math.ceil(filteredAbc.length / ABC_PER_PAGE));
-  const abcSlice = filteredAbc.slice((abcPage - 1) * ABC_PER_PAGE, abcPage * ABC_PER_PAGE);
+  const abcTotalPages = Math.max(1, Math.ceil(filteredAbc.length / 25));
+  const abcSlice = filteredAbc.slice((abcPage - 1) * 25, abcPage * 25);
 
   const exportExcel = () => {
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([data.kpis]), 'KPIs');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([k]), 'KPIs');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.channels), 'Canais');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.payment_methods), 'Pagamentos');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.by_region), 'Fretes_Regiao');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.by_state), 'Fretes_UF');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.shipping_by_provider), 'Transportadoras');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.abc_curve), 'Curva_ABC');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.dead_stock), 'Encalhados');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.rfv), 'RFV');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.finance.monthly), 'Financeiro');
     XLSX.writeFile(wb, `relatorios-360-${period.preset}.xlsx`);
     showSuccess('Excel completo exportado.');
   };
 
   const exportRfvExcel = () => {
-    if (filteredRfv.length === 0) { showError('Nenhum cliente neste filtro.'); return; }
-    const rows = filteredRfv.map((r) => ({
-      Cliente: r.name, Segmento: r.segment, Telefone: r.phone || '', Email: r.email || '',
-      'Recência (dias)': r.recency_days, Frequência: r.frequency, 'Valor Total (R$)': r.monetary,
-      RFV: `${r.r_score}${r.f_score}${r.m_score}`,
-    }));
+    if (!filteredRfv.length) { showError('Nenhum cliente neste filtro.'); return; }
+    const rows = filteredRfv.map((r) => ({ Cliente: r.name, Segmento: r.segment, Telefone: r.phone || '', Email: r.email || '', 'Recência (dias)': r.recency_days, Frequência: r.frequency, 'Valor Total (R$)': r.monetary, RFV: `${r.r_score}${r.f_score}${r.m_score}` }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Clientes_RFV');
     XLSX.writeFile(wb, `clientes-rfv-${(rfvFilter || 'todos').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.xlsx`);
@@ -331,25 +236,22 @@ export default function RelatoriosPage() {
     { key: 'geral', label: 'Visão Geral', icon: BarChart3 },
     { key: 'fretes', label: 'Fretes', icon: Truck },
     { key: 'pagamentos', label: 'Pagamentos', icon: CreditCard },
+    { key: 'descontos', label: 'Descontos', icon: Percent },
+    { key: 'financeiro', label: 'Financeiro', icon: Wallet },
     { key: 'clientes', label: 'Clientes & RFV', icon: Users },
-    { key: 'produtos', label: 'Produtos & Curva ABC', icon: Package },
-    { key: 'vendedores', label: 'Vendedores & Estados', icon: MapPin },
+    { key: 'produtos', label: 'Produtos & ABC', icon: Package },
+    { key: 'vendedores', label: 'Vendedores & UF', icon: MapPin },
   ];
 
   return (
     <div className="space-y-5 pb-12">
       <SllPageHeader
         title="Relatórios 360°"
-        subtitle="Central de decisão com comparação de período, cobertura de dados e insights acionáveis."
+        subtitle="Central de decisão com comparação de período, DRE, fretes, LTV, RFV e estoque acionável."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-xs font-bold text-slate-600 dark:border-slate-700 dark:text-slate-300">
-              <input
-                type="checkbox"
-                checked={includeLegacy}
-                onChange={(e) => setIncludeLegacy(e.target.checked)}
-                className="h-3.5 w-3.5 cursor-pointer accent-[color:var(--sll-b-brand)]"
-              />
+              <input type="checkbox" checked={includeLegacy} onChange={(e) => setIncludeLegacy(e.target.checked)} className="h-3.5 w-3.5 cursor-pointer accent-[color:var(--sll-b-brand)]" />
               Incluir histórico migrado (Bling)
             </label>
             <button type="button" onClick={() => void load()} disabled={loading} className={sllBtnGhost}>
@@ -376,7 +278,7 @@ export default function RelatoriosPage() {
             {data.facets.states.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </SllField>
-        <SllField label="Forma de pagamento" className="w-48">
+        <SllField label="Pagamento" className="w-44">
           <select className={sllFieldCls} value={payment} onChange={(e) => setPayment(e.target.value)}>
             <option value="">Todas</option>
             {data.facets.payments.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -385,9 +287,7 @@ export default function RelatoriosPage() {
         <SllField label="Vendedor" className="w-44">
           <select className={sllFieldCls} value={seller} onChange={(e) => setSeller(e.target.value)}>
             <option value="">Todos</option>
-            {members.filter((m) => m.user_id).map((m) => (
-              <option key={m.id} value={m.user_id as string}>{m.name}</option>
-            ))}
+            {members.filter((m) => m.user_id).map((m) => <option key={m.id} value={m.user_id as string}>{m.name}</option>)}
           </select>
         </SllField>
       </SllFilterBar>
@@ -395,12 +295,9 @@ export default function RelatoriosPage() {
       {!includeLegacy && k.legacy_in_range > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
           <span className="flex items-center gap-2 font-semibold">
-            <AlertTriangle size={14} />
-            {k.legacy_in_range.toLocaleString('pt-BR')} pedido(s) do histórico migrado (Bling/Legado) estão ocultos para não distorcer as tendências e insights.
+            <AlertTriangle size={14} /> {k.legacy_in_range.toLocaleString('pt-BR')} pedido(s) do histórico migrado (Bling/Legado) estão ocultos.
           </span>
-          <button type="button" onClick={() => setIncludeLegacy(true)} className="cursor-pointer font-bold underline">
-            Incluir mesmo assim
-          </button>
+          <button type="button" onClick={() => setIncludeLegacy(true)} className="cursor-pointer font-bold underline">Incluir mesmo assim</button>
         </div>
       )}
 
@@ -409,18 +306,8 @@ export default function RelatoriosPage() {
           const Icon = t.icon;
           const active = tab === t.key;
           return (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={cn(
-                'inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition',
-                active
-                  ? 'bg-[color:var(--sll-b-brand)] text-white shadow-sm'
-                  : 'border border-slate-200 bg-[color:var(--sll-b-bg-0)] text-slate-600 hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] dark:border-slate-700 dark:text-slate-300',
-              )}
-            >
-              <Icon size={15} /> {t.label}
+            <button key={t.key} type="button" onClick={() => setTab(t.key)} className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition', active ? 'bg-[color:var(--sll-b-brand)] text-white shadow-sm' : 'border border-slate-200 bg-[color:var(--sll-b-bg-0)] text-slate-600 hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:text-slate-300')}>
+              <Icon size={14} /> {t.label}
             </button>
           );
         })}
@@ -430,56 +317,36 @@ export default function RelatoriosPage() {
         <div className="flex justify-center py-20"><Loader2 className="h-7 w-7 animate-spin text-[color:var(--sll-b-brand)]" /></div>
       ) : (
         <>
-          {/* ========== ABA 1: VISÃO GERAL ========== */}
           {tab === 'geral' && (
             <div className="space-y-4">
+              {topInsights.length > 0 && (
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                  {topInsights.map((ins) => (
+                    <div key={ins.title} className="flex flex-col justify-between rounded-2xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-800/50 dark:bg-amber-950/25">
+                      <div>
+                        <p className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900 dark:text-amber-300"><Lightbulb size={14} /> {ins.title}</p>
+                        <p className="mt-1 text-xs text-amber-900/80 dark:text-amber-200/80">{ins.body}</p>
+                      </div>
+                      {ins.go && <button type="button" onClick={() => setTab(ins.go!)} className="mt-2 w-fit cursor-pointer text-[11px] font-bold text-[color:var(--sll-b-brand)] hover:underline">{ins.cta} →</button>}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Vendas (Pedidos)</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>
-                  {k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count)}
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Receita</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{brl(k.revenue)}</p>
-                  {k.has_comparison && deltaBadge(k.revenue, k.prev_revenue)}
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket Médio</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{brl(k.avg_ticket)}</p>
-                  {k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket)}
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Taxa de Cancelamento</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{pct(k.cancel_rate)}</p>
-                  {k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true)}
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Bruto</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{brl(k.gross_profit)}</p>
-                  <p className="mt-0.5 text-[10px] text-[color:var(--sll-text-muted)]">Receita − custo dos itens</p>
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Líquido</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{brl(k.net_profit)}</p>
-                  <p className="mt-0.5 text-[10px] text-[color:var(--sll-text-muted)]">− frete e taxas</p>
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Produtos Vendidos</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p>
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Clientes Recorrentes</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{pct(k.recurring_rate)}</p>
-                  <p className="mt-0.5 text-[10px] text-[color:var(--sll-text-muted)]">{k.recurring_customers} de {k.customers_count} clientes</p>
-                </div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Vendas</p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Receita</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket Médio</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.avg_ticket)}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Cancelamento</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.cancel_rate)}</p>{k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Bruto</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.gross_profit)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Líquido</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.net_profit)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Produtos Vendidos</p><p className="mt-1 text-xl font-black tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recorrentes</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-slate-400">{k.recurring_customers} de {k.customers_count}</p></div>
               </div>
 
               <div className={cardCls}>
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold">
-                  <TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Evolução de Receita no Período
-                </h3>
-                <div className="h-72">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Evolução de Receita</h3>
+                <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={data.daily_series}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
@@ -502,149 +369,59 @@ export default function RelatoriosPage() {
                         <XAxis dataKey="channel" tick={{ fontSize: 11 }} />
                         <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
-                        <Bar dataKey="total" name="Receita" radius={[8, 8, 0, 0]}>
-                          {data.channels.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
-                        </Bar>
+                        <Bar dataKey="total" name="Receita" radius={[8, 8, 0, 0]}>{data.channels.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}</Bar>
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
-
                 <div className={cardCls}>
                   <h3 className="mb-3 text-sm font-extrabold">Detalhamento por Canal</h3>
-                  <div className="max-h-56 overflow-auto">
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
-                          <th className="py-2">Canal</th>
-                          <th className="py-2 text-right">Pedidos</th>
-                          <th className="py-2 text-right">Ticket</th>
-                          <th className="py-2 text-right">Receita</th>
-                          <th className="py-2 text-right">%</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {data.channels.map((ch) => (
-                          <tr key={ch.channel}>
-                            <td className="py-2 font-semibold">{ch.channel}</td>
-                            <td className="py-2 text-right">{ch.orders}</td>
-                            <td className="py-2 text-right">{brl(ch.avg_ticket)}</td>
-                            <td className="py-2 text-right font-bold">{brl(ch.total)}</td>
-                            <td className="py-2 text-right">{k.revenue > 0 ? pct((ch.total / k.revenue) * 100) : '0%'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <table className="w-full text-xs">
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Canal</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">Receita</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {data.channels.map((ch) => <tr key={ch.channel}><td className="py-2 font-semibold">{ch.channel}</td><td className="py-2 text-right">{ch.orders}</td><td className="py-2 text-right">{brl(ch.avg_ticket)}</td><td className="py-2 text-right font-bold">{brl(ch.total)}</td></tr>)}
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>
           )}
 
-          {/* ========== ABA 2: FRETES ========== */}
           {tab === 'fretes' && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Gasto Total c/ Fretes</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{brl(k.shipping_total)}</p>
-                  <p className="mt-0.5 text-[10px] text-[color:var(--sll-text-muted)]">{k.orders_with_shipping} pedido(s) com frete ({pct(k.shipping_coverage_pct)})</p>
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Frete Médio</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{brl(k.avg_shipping)}</p>
-                  <p className="mt-0.5 text-[10px] text-[color:var(--sll-text-muted)]">Sobre {k.orders_with_shipping} pedido(s) c/ frete</p>
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Frete % da Receita</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{pct(k.shipping_pct)}</p>
-                  <p className="mt-0.5 text-[10px] text-[color:var(--sll-text-muted)]">Custo ÷ valor dos pedidos</p>
-                </div>
-                <div className={cardCls}>
-                  <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Frete Grátis / Promo</p>
-                  <p className="mt-1.5 text-xl font-black tabular-nums">{k.free_shipping_count.toLocaleString('pt-BR')}</p>
-                  <p className="mt-0.5 text-[10px] text-[color:var(--sll-text-muted)]">Promocional: {k.promo_shipping_count} ({brl(k.promo_shipping_cost)})</p>
-                </div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Frete Cobrado</p><p className="mt-1 text-xl font-black">{brl(k.shipping_total)}</p><p className="text-[10px] text-slate-400">{k.orders_with_shipping} pedido(s) ({pct(k.shipping_coverage_pct)})</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Frete Médio</p><p className="mt-1 text-xl font-black">{brl(k.avg_shipping)}</p><p className="text-[10px] text-slate-400">Sobre {k.orders_with_shipping} pedidos c/ frete</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Etiquetas (Custo Real)</p><p className="mt-1 text-xl font-black">{brl(sub.real_label_cost)}</p><p className="text-[10px] text-slate-400">{sub.labeled_orders} etiqueta(s)</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Subsídio da Loja</p><p className={cn('mt-1 text-xl font-black', sub.subsidy_total > 0 ? 'text-rose-600' : 'text-emerald-600')}>{brl(sub.subsidy_total)}</p><p className="text-[10px] text-slate-400">Custo etiqueta − cobrado</p></div>
               </div>
 
-              {/* Insights de Frete */}
-              <div className="grid gap-3 md:grid-cols-3">
-                {shippingInsights.map((ins) => (
-                  <div key={ins.title} className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-800/50 dark:bg-amber-950/25">
-                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900 dark:text-amber-300">
-                      <Lightbulb size={15} /> {ins.title}
-                    </p>
-                    <p className="mt-1.5 text-xs leading-relaxed text-amber-900/80 dark:text-amber-200/80">{ins.body}</p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Gráfico dinâmico: Total / Região / Estado / Cidade */}
               <div className={cardCls}>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-extrabold">Custo Médio e Proporção de Frete vs Receita</h3>
-                    <p className="text-xs text-[color:var(--sll-text-muted)]">Cobertura de UF nos pedidos: <strong>{pct(k.uf_coverage_pct)}</strong></p>
-                  </div>
-                  <div className="flex items-center gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700">
-                    {([
-                      { key: 'total', label: 'Total' },
-                      { key: 'regiao', label: 'Região' },
-                      { key: 'estado', label: 'Estado' },
-                      { key: 'cidade', label: 'Cidade' },
-                    ] as { key: GeoView; label: string }[]).map((opt) => (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        onClick={() => setGeoView(opt.key)}
-                        className={cn(
-                          'cursor-pointer rounded-lg px-3 py-1 text-xs font-bold transition',
-                          geoView === opt.key ? 'bg-[color:var(--sll-b-brand)] text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300',
-                        )}
-                      >
-                        {opt.label}
-                      </button>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold">Custo Médio e Proporção Frete × Receita</h3>
+                  <div className="flex gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700">
+                    {(['total', 'regiao', 'estado', 'cidade'] as GeoView[]).map((g) => (
+                      <button key={g} type="button" onClick={() => setGeoView(g)} className={cn('cursor-pointer rounded-lg px-2.5 py-1 text-xs font-bold capitalize', geoView === g ? 'bg-[color:var(--sll-b-brand)] text-white' : 'text-slate-600 dark:text-slate-300')}>{g === 'regiao' ? 'Região' : g}</button>
                     ))}
                   </div>
                 </div>
-
                 <div className="grid gap-4 lg:grid-cols-2">
-                  <div className="h-72">
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={geoRows.slice(0, 12)}>
                         <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                         <XAxis dataKey="label" tick={{ fontSize: 10 }} />
                         <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
-                        <Legend />
                         <Bar dataKey="avg_shipping" name="Frete médio" fill="#0284c7" radius={[6, 6, 0, 0]} />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
-
-                  <div className="max-h-72 overflow-auto">
+                  <div className="max-h-64 overflow-auto">
                     <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
-                          <th className="py-2">Local</th>
-                          <th className="py-2 text-right">Envios</th>
-                          <th className="py-2 text-right">Frete</th>
-                          <th className="py-2 text-right">Pedidos</th>
-                          <th className="py-2 text-right">Médio</th>
-                          <th className="py-2 text-right">%</th>
-                        </tr>
-                      </thead>
+                      <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Local</th><th className="py-2 text-right">Envios</th><th className="py-2 text-right">Frete</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">%</th></tr></thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {geoRows.map((g) => (
-                          <tr key={g.label}>
-                            <td className="py-2 font-semibold">{g.label}</td>
-                            <td className="py-2 text-right">{g.orders}</td>
-                            <td className="py-2 text-right">{brl(g.shipping_total)}</td>
-                            <td className="py-2 text-right font-semibold">{brl(g.revenue)}</td>
-                            <td className="py-2 text-right">{brl(g.avg_shipping)}</td>
-                            <td className="py-2 text-right font-bold">{pct(g.shipping_pct)}</td>
-                          </tr>
-                        ))}
+                        {geoRows.map((g) => <tr key={g.label}><td className="py-2 font-semibold">{g.label}</td><td className="py-2 text-right">{g.orders}</td><td className="py-2 text-right">{brl(g.shipping_total)}</td><td className="py-2 text-right font-semibold">{brl(g.revenue)}</td><td className="py-2 text-right font-bold">{pct(g.shipping_pct)}</td></tr>)}
                       </tbody>
                     </table>
                   </div>
@@ -653,45 +430,19 @@ export default function RelatoriosPage() {
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Proporção Frete × Receita por Modalidade</h3>
-                  <div className="max-h-72 overflow-auto">
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
-                          <th className="py-2">Modalidade</th>
-                          <th className="py-2 text-right">Envios</th>
-                          <th className="py-2 text-right">Custo Frete</th>
-                          <th className="py-2 text-right">Valor Pedidos</th>
-                          <th className="py-2 text-right">%</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {data.shipping_by_provider.map((sp) => (
-                          <tr key={sp.provider}>
-                            <td className="py-2 font-semibold">{sp.provider}</td>
-                            <td className="py-2 text-right">{sp.orders}</td>
-                            <td className="py-2 text-right">{brl(sp.total)}</td>
-                            <td className="py-2 text-right font-semibold">{brl(sp.revenue)}</td>
-                            <td className="py-2 text-right font-bold">{pct(sp.shipping_pct)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                  <h3 className="mb-3 text-sm font-extrabold">Modalidades (Normalizadas)</h3>
+                  <table className="w-full text-xs">
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Modalidade</th><th className="py-2 text-right">Envios</th><th className="py-2 text-right">Frete</th><th className="py-2 text-right">%</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {data.shipping_by_provider.map((sp) => <tr key={sp.provider}><td className="py-2 font-semibold">{sp.provider}</td><td className="py-2 text-right">{sp.orders}</td><td className="py-2 text-right">{brl(sp.total)}</td><td className="py-2 text-right font-bold">{pct(sp.shipping_pct)}</td></tr>)}
+                    </tbody>
+                  </table>
                 </div>
-
                 <div className={cardCls}>
-                  <h3 className="mb-1 text-sm font-extrabold">Histograma de Ticket (ponto ideal p/ Frete Grátis)</h3>
-                  <p className="mb-3 text-xs text-[color:var(--sll-text-muted)]">Veja em qual faixa se concentra a maioria dos pedidos.</p>
-                  <div className="h-64">
+                  <h3 className="mb-3 text-sm font-extrabold">Histograma de Ticket (ponto ideal p/ Frete Grátis)</h3>
+                  <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={data.ticket_hist}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                        <XAxis dataKey="bucket" tick={{ fontSize: 10 }} />
-                        <YAxis tick={{ fontSize: 11 }} />
-                        <Tooltip />
-                        <Bar dataKey="orders" name="Pedidos" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
-                      </BarChart>
+                      <BarChart data={data.ticket_hist}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="bucket" tick={{ fontSize: 10 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Bar dataKey="orders" name="Pedidos" fill="#8b5cf6" radius={[6, 6, 0, 0]} /></BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
@@ -699,37 +450,15 @@ export default function RelatoriosPage() {
             </div>
           )}
 
-          {/* ========== ABA 3: PAGAMENTOS ========== */}
           {tab === 'pagamentos' && (
             <div className="space-y-4">
-              {paymentInsights.length > 0 && (
-                <div className="grid gap-3 md:grid-cols-2">
-                  {paymentInsights.map((ins) => (
-                    <div key={ins.title} className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4 dark:border-sky-800/50 dark:bg-sky-950/25">
-                      <p className="flex items-center gap-1.5 text-xs font-extrabold text-sky-900 dark:text-sky-300">
-                        <Lightbulb size={15} /> {ins.title}
-                      </p>
-                      <p className="mt-1.5 text-xs text-sky-900/80 dark:text-sky-200/80">{ins.body}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
                   <h3 className="mb-3 text-sm font-extrabold">Formas de Pagamento</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie
-                          data={data.payment_methods}
-                          dataKey="total"
-                          nameKey="method"
-                          cx="50%"
-                          cy="50%"
-                          outerRadius={88}
-                          label={(e) => `${e.method} (${k.revenue > 0 ? Math.round((e.total / k.revenue) * 100) : 0}%)`}
-                        >
+                        <Pie data={data.payment_methods} dataKey="total" nameKey="method" cx="50%" cy="50%" outerRadius={86} label={(e) => `${e.method} (${k.revenue > 0 ? Math.round((e.total / k.revenue) * 100) : 0}%)`}>
                           {data.payment_methods.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
                         </Pie>
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
@@ -737,46 +466,45 @@ export default function RelatoriosPage() {
                     </ResponsiveContainer>
                   </div>
                 </div>
-
                 <div className={cardCls}>
                   <h3 className="mb-3 text-sm font-extrabold">Resumo por Forma</h3>
                   <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
-                        <th className="py-2">Forma</th>
-                        <th className="py-2 text-right">Pedidos</th>
-                        <th className="py-2 text-right">Ticket</th>
-                        <th className="py-2 text-right">Receita</th>
-                        <th className="py-2 text-right">%</th>
-                      </tr>
-                    </thead>
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Forma</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {data.payment_methods.map((pm) => (
-                        <tr key={pm.method}>
-                          <td className="py-2 font-semibold">{pm.method}</td>
-                          <td className="py-2 text-right">{pm.orders}</td>
-                          <td className="py-2 text-right">{brl(pm.avg_ticket)}</td>
-                          <td className="py-2 text-right font-bold">{brl(pm.total)}</td>
-                          <td className="py-2 text-right">{k.revenue > 0 ? pct((pm.total / k.revenue) * 100) : '0%'}</td>
-                        </tr>
-                      ))}
+                      {data.payment_methods.map((pm) => <tr key={pm.method}><td className="py-2 font-semibold">{pm.method}</td><td className="py-2 text-right">{pm.orders}</td><td className="py-2 text-right">{brl(pm.avg_ticket)}</td><td className="py-2 text-right font-bold">{brl(pm.total)}</td></tr>)}
                     </tbody>
                   </table>
                 </div>
               </div>
-
               <div className={cardCls}>
                 <h3 className="mb-3 text-sm font-extrabold">Distribuição de Parcelas (1× a 12×)</h3>
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.installments_dist}>
+                    <BarChart data={data.installments_dist}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="installments" tickFormatter={(v) => `${v}×`} tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Legend /><Bar dataKey="total" name="Valor" fill="#10b981" radius={[6, 6, 0, 0]} /><Bar dataKey="fees" name="Taxas" fill="#ef4444" radius={[6, 6, 0, 0]} /></BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'descontos' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Total em Descontos</p><p className="mt-1 text-xl font-black">{brl(disc.total_discount)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">% Médio de Desconto</p><p className="mt-1 text-xl font-black">{pct(disc.avg_discount_pct)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket c/ Desconto</p><p className="mt-1 text-xl font-black">{brl(disc.with_discount_ticket)}</p><p className="text-[10px] text-slate-400">{disc.with_discount_orders} pedido(s)</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket s/ Desconto</p><p className="mt-1 text-xl font-black">{brl(disc.without_discount_ticket)}</p><p className="text-[10px] text-slate-400">{disc.without_discount_orders} pedido(s)</p></div>
+              </div>
+              <div className={cardCls}>
+                <h3 className="mb-3 text-sm font-extrabold">Receita: Com Desconto × Sem Desconto</h3>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={[{ name: 'Com Desconto', receita: disc.with_discount_revenue }, { name: 'Sem Desconto', receita: disc.without_discount_revenue }]}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                      <XAxis dataKey="installments" tickFormatter={(v) => `${v}×`} tick={{ fontSize: 11 }} />
+                      <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                       <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                       <Tooltip formatter={(v: any) => brl(Number(v))} />
-                      <Legend />
-                      <Bar dataKey="total" name="Valor" fill="#10b981" radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="fees" name="Taxas" fill="#ef4444" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="receita" name="Receita" fill="#0284c7" radius={[8, 8, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -784,30 +512,79 @@ export default function RelatoriosPage() {
             </div>
           )}
 
-          {/* ========== ABA 4: CLIENTES & RFV ========== */}
-          {tab === 'clientes' && (
+          {tab === 'financeiro' && (
             <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">A Receber Vencido</p><p className="mt-1 text-xl font-black text-rose-600">{brl(fin.overdue_receivable)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">A Pagar Vencido</p><p className="mt-1 text-xl font-black text-amber-600">{brl(fin.overdue_payable)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Receber (Próx. 7d)</p><p className="mt-1 text-xl font-black text-emerald-600">{brl(fin.next7_receivable)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Pagar (Próx. 7d)</p><p className="mt-1 text-xl font-black">{brl(fin.next7_payable)}</p></div>
+              </div>
+
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Clientes Novos × Recorrentes (Evolução)</h3>
-                  <div className="h-72">
+                  <h3 className="mb-3 text-sm font-extrabold">DRE Simplificado (Período)</h3>
+                  <table className="w-full text-xs">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <tr><td className="py-2">Receita de Vendas</td><td className="py-2 text-right font-bold">{brl(k.revenue)}</td></tr>
+                      <tr><td className="py-2 text-slate-500">(−) Custo dos Produtos (CMV)</td><td className="py-2 text-right text-rose-600">− {brl(k.cost_total)}</td></tr>
+                      <tr><td className="py-2 font-semibold">(=) Lucro Bruto</td><td className="py-2 text-right font-bold">{brl(k.gross_profit)}</td></tr>
+                      <tr><td className="py-2 text-slate-500">(−) Fretes</td><td className="py-2 text-right text-rose-600">− {brl(k.shipping_total)}</td></tr>
+                      <tr><td className="py-2 text-slate-500">(−) Taxas de Pagamento</td><td className="py-2 text-right text-rose-600">− {brl(k.fees_total)}</td></tr>
+                      <tr><td className="py-2 text-sm font-black">(=) Resultado Líquido</td><td className="py-2 text-right text-sm font-black text-emerald-600">{brl(k.net_profit)}</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className={cardCls}>
+                  <h3 className="mb-3 text-sm font-extrabold">Fluxo de Caixa Mensal (Lançamentos)</h3>
+                  <div className="h-60">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={data.finance.monthly}>
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                        <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                        <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={(v: any) => brl(Number(v))} />
+                        <Legend />
+                        <Bar dataKey="inflows" name="Entradas" fill="#10b981" radius={[6, 6, 0, 0]} />
+                        <Bar dataKey="outflows" name="Saídas" fill="#ef4444" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === 'clientes' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">LTV Médio</p><p className="mt-1 text-xl font-black">{brl(cm.ltv_avg)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Intervalo Médio</p><p className="mt-1 text-xl font-black">{cm.avg_days_between}d</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recompra 30d</p><p className="mt-1 text-xl font-black">{pct(cm.repurchase_30_pct)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recompra 60d</p><p className="mt-1 text-xl font-black">{pct(cm.repurchase_60_pct)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recompra 90d</p><p className="mt-1 text-xl font-black">{pct(cm.repurchase_90_pct)}</p></div>
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-2">
+                <div className={cardCls}>
+                  <h3 className="mb-3 text-sm font-extrabold">Novos × Recorrentes (Evolução)</h3>
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={data.new_rec_month}>
                         <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                         <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                         <YAxis tick={{ fontSize: 11 }} />
-                        <Tooltip />
-                        <Legend />
+                        <Tooltip /><Legend />
                         <Line type="monotone" dataKey="new_orders" name="Novos" stroke="#0284c7" strokeWidth={2.5} dot={{ r: 3 }} />
                         <Line type="monotone" dataKey="recurring_orders" name="Recorrentes" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3 }} />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
-
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Segmentação RFV (Receita por Categoria)</h3>
-                  <div className="h-72">
+                  <h3 className="mb-3 text-sm font-extrabold">Segmentação RFV</h3>
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={rfvSummary} layout="vertical">
                         <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
@@ -822,66 +599,21 @@ export default function RelatoriosPage() {
               </div>
 
               <div className={cardCls}>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-sm font-extrabold">Matriz RFV ({filteredRfv.length} clientes)</h3>
-                    <p className="text-xs text-[color:var(--sll-text-muted)]">Filtre uma categoria, exporte para campanha ou chame no WhatsApp.</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      value={rfvSearch}
-                      onChange={(e) => { setRfvSearch(e.target.value); setRfvPage(1); }}
-                      placeholder="Buscar cliente..."
-                      className={sllFieldCls + ' !w-44 !py-1.5 !text-xs'}
-                    />
-                    <button type="button" onClick={() => setRfvHelpOpen(true)} className={sllBtnGhost + ' !py-1.5 !text-xs'}>
-                      <HelpCircle size={14} /> Entender categorias
-                    </button>
-                    <button type="button" onClick={exportRfvExcel} className={sllBtnPrimary + ' !py-1.5 !text-xs'}>
-                      <Download size={14} /> Exportar ({filteredRfv.length})
-                    </button>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-extrabold">Matriz RFV ({filteredRfv.length})</h3>
+                  <div className="flex flex-wrap gap-2">
+                    <input value={rfvSearch} onChange={(e) => { setRfvSearch(e.target.value); setRfvPage(1); }} placeholder="Buscar cliente..." className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} />
+                    <button type="button" onClick={() => setRfvHelpOpen(true)} className={sllBtnGhost + ' !py-1.5 !text-xs'}><HelpCircle size={14} /> Categorias</button>
+                    <button type="button" onClick={exportRfvExcel} className={sllBtnPrimary + ' !py-1.5 !text-xs'}><Download size={14} /> Exportar</button>
                   </div>
                 </div>
-
                 <div className="mb-3 flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => { setRfvFilter(''); setRfvPage(1); }}
-                    className={cn(
-                      'cursor-pointer rounded-full px-3 py-1 text-xs font-bold transition',
-                      rfvFilter === '' ? 'bg-[color:var(--sll-b-brand)] text-white' : 'border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300',
-                    )}
-                  >
-                    Todos ({data.rfv.length})
-                  </button>
-                  {rfvSummary.map((s) => (
-                    <button
-                      key={s.segment}
-                      type="button"
-                      onClick={() => { setRfvFilter(s.segment); setRfvPage(1); }}
-                      className={cn(
-                        'cursor-pointer rounded-full px-3 py-1 text-xs font-bold transition',
-                        rfvFilter === s.segment ? 'bg-[color:var(--sll-b-brand)] text-white' : 'border border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300',
-                      )}
-                    >
-                      {s.segment} ({s.count})
-                    </button>
-                  ))}
+                  <button type="button" onClick={() => { setRfvFilter(''); setRfvPage(1); }} className={cn('cursor-pointer rounded-full px-3 py-1 text-xs font-bold', rfvFilter === '' ? 'bg-[color:var(--sll-b-brand)] text-white' : 'border border-slate-200 dark:border-slate-700')}>Todos ({data.rfv.length})</button>
+                  {rfvSummary.map((s) => <button key={s.segment} type="button" onClick={() => { setRfvFilter(s.segment); setRfvPage(1); }} className={cn('cursor-pointer rounded-full px-3 py-1 text-xs font-bold', rfvFilter === s.segment ? 'bg-[color:var(--sll-b-brand)] text-white' : 'border border-slate-200 dark:border-slate-700')}>{s.segment} ({s.count})</button>)}
                 </div>
-
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
-                        <th className="py-2">Cliente</th>
-                        <th className="py-2">Categoria</th>
-                        <th className="py-2 text-right">Recência</th>
-                        <th className="py-2 text-right">Frequência</th>
-                        <th className="py-2 text-right">Valor</th>
-                        <th className="py-2 text-center">RFV</th>
-                        <th className="py-2 text-center">WhatsApp</th>
-                      </tr>
-                    </thead>
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Cliente</th><th className="py-2">Categoria</th><th className="py-2 text-right">Recência</th><th className="py-2 text-right">Freq.</th><th className="py-2 text-right">Valor</th><th className="py-2 text-center">RFV</th><th className="py-2 text-center">WA</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {rfvSlice.map((r) => {
                         const meta = rfvMeta(r.segment);
@@ -894,20 +626,13 @@ export default function RelatoriosPage() {
                             <td className="py-2 text-right">{r.frequency}</td>
                             <td className="py-2 text-right font-bold">{brl(r.monetary)}</td>
                             <td className="py-2 text-center font-mono">{r.r_score}{r.f_score}{r.m_score}</td>
-                            <td className="py-2 text-center">
-                              {link ? (
-                                <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-emerald-50 p-1.5 text-emerald-600 hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/40 dark:text-emerald-400">
-                                  <MessageCircle size={14} />
-                                </a>
-                              ) : <span className="text-[10px] text-slate-400">—</span>}
-                            </td>
+                            <td className="py-2 text-center">{link ? <a href={link} target="_blank" rel="noopener noreferrer" className="inline-flex rounded-lg bg-emerald-50 p-1 text-emerald-600 hover:bg-emerald-600 hover:text-white"><MessageCircle size={13} /></a> : '—'}</td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
                 </div>
-
                 {rfvTotalPages > 1 && (
                   <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
                     <span>Página {rfvPage} de {rfvTotalPages}</span>
@@ -921,170 +646,130 @@ export default function RelatoriosPage() {
             </div>
           )}
 
-          {/* ========== ABA 5: PRODUTOS & CURVA ABC ========== */}
           {tab === 'produtos' && (
             <div className="space-y-4">
-              <div className={cardCls}>
-                <h3 className="mb-3 text-sm font-extrabold">Top 10 Produtos (Faturamento)</h3>
-                <div className="h-72">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.top_products.slice(0, 10)}>
-                      <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                      <XAxis dataKey="sku" tick={{ fontSize: 10 }} />
-                      <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
-                      <Tooltip formatter={(v: any) => brl(Number(v))} />
-                      <Bar dataKey="revenue" name="Faturamento" fill="#0284c7" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  { key: 'abc', label: `Curva ABC (${data.abc_curve.length})` },
+                  { key: 'encalhados', label: `Encalhados 60d+ (${data.dead_stock.length})` },
+                  { key: 'ruptura', label: `Risco de Ruptura (${data.rupture_risk.length})` },
+                  { key: 'negativos', label: `Margem Negativa (${data.negative_margin.length})` },
+                ] as { key: ProdSub; label: string }[]).map((s) => (
+                  <button key={s.key} type="button" onClick={() => setProdSub(s.key)} className={cn('cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold', prodSub === s.key ? 'bg-[color:var(--sll-b-brand)] text-white' : 'border border-slate-200 bg-[color:var(--sll-b-bg-0)] dark:border-slate-700')}>{s.label}</button>
+                ))}
               </div>
 
-              <div className={cardCls}>
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-extrabold">Curva ABC ({filteredAbc.length} itens · fecha em 100%)</h3>
-                  <input
-                    value={abcSearch}
-                    onChange={(e) => { setAbcSearch(e.target.value); setAbcPage(1); }}
-                    placeholder="Buscar SKU ou produto..."
-                    className={sllFieldCls + ' !w-52 !py-1.5 !text-xs'}
-                  />
+              {prodSub === 'abc' && (
+                <div className={cardCls}>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold">Curva ABC (fecha em 100%)</h3>
+                    <input value={abcSearch} onChange={(e) => { setAbcSearch(e.target.value); setAbcPage(1); }} placeholder="Buscar SKU ou produto..." className={sllFieldCls + ' !w-48 !py-1.5 !text-xs'} />
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Cl.</th><th className="py-2">Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Qtd</th><th className="py-2 text-right">Receita</th><th className="py-2 text-right">Margem</th><th className="py-2 text-right">% Acum.</th></tr></thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {abcSlice.map((item) => (
+                          <tr key={item.sku}>
+                            <td className="py-2"><span className={cn('inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-black', item.abc_class === 'A' ? 'bg-emerald-100 text-emerald-700' : item.abc_class === 'B' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600')}>{item.abc_class}</span></td>
+                            <td className="py-2 font-semibold">{item.name}<span className="block text-[10px] font-mono text-slate-400">{item.sku}</span></td>
+                            <td className="py-2 text-right">{item.stock_qty}</td>
+                            <td className="py-2 text-right">{item.qty}</td>
+                            <td className="py-2 text-right font-bold">{brl(item.revenue)}</td>
+                            <td className="py-2 text-right text-emerald-600">{pct(item.margin_pct)}</td>
+                            <td className="py-2 text-right">{pct(item.cumulative_pct)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {abcTotalPages > 1 && (
+                    <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+                      <span>Página {abcPage} de {abcTotalPages}</span>
+                      <div className="flex gap-1">
+                        <button type="button" disabled={abcPage <= 1} onClick={() => setAbcPage((p) => p - 1)} className={sllBtnGhost + ' !p-1.5'}><ChevronLeft size={14} /></button>
+                        <button type="button" disabled={abcPage >= abcTotalPages} onClick={() => setAbcPage((p) => p + 1)} className={sllBtnGhost + ' !p-1.5'}><ChevronRight size={14} /></button>
+                      </div>
+                    </div>
+                  )}
                 </div>
-                <div className="overflow-x-auto">
+              )}
+
+              {prodSub === 'encalhados' && (
+                <div className={cardCls}>
+                  <h3 className="mb-3 text-sm font-extrabold">Produtos Encalhados (60+ dias sem venda)</h3>
                   <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
-                        <th className="py-2">Classe</th>
-                        <th className="py-2">SKU</th>
-                        <th className="py-2">Produto</th>
-                        <th className="py-2 text-right">Qtd</th>
-                        <th className="py-2 text-right">Receita</th>
-                        <th className="py-2 text-right">Margem</th>
-                        <th className="py-2 text-right">% Part.</th>
-                        <th className="py-2 text-right">% Acum.</th>
-                      </tr>
-                    </thead>
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Custo Parado</th><th className="py-2 text-right">Dias s/ Venda</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {abcSlice.map((item) => (
-                        <tr key={item.sku}>
-                          <td className="py-2">
-                            <span className={cn(
-                              'inline-flex h-5 w-5 items-center justify-center rounded-md text-[10px] font-black',
-                              item.abc_class === 'A' ? 'bg-emerald-100 text-emerald-700' : item.abc_class === 'B' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600',
-                            )}>
-                              {item.abc_class}
-                            </span>
-                          </td>
-                          <td className="py-2 font-mono">{item.sku}</td>
-                          <td className="py-2 font-semibold">{item.name}</td>
-                          <td className="py-2 text-right">{item.qty}</td>
-                          <td className="py-2 text-right font-bold">{brl(item.revenue)}</td>
-                          <td className="py-2 text-right text-emerald-600">{pct(item.margin_pct)}</td>
-                          <td className="py-2 text-right">{pct(item.share_pct)}</td>
-                          <td className="py-2 text-right">{pct(item.cumulative_pct)}</td>
-                        </tr>
-                      ))}
+                      {data.dead_stock.map((d) => <tr key={d.sku}><td className="py-2 font-semibold">{d.name}<span className="block text-[10px] font-mono text-slate-400">{d.sku}</span></td><td className="py-2 text-right">{d.stock_qty}</td><td className="py-2 text-right font-bold">{brl(d.stock_value)}</td><td className="py-2 text-right">{d.days_without_sale ?? 'Nunca'}</td></tr>)}
                     </tbody>
                   </table>
                 </div>
+              )}
 
-                {abcTotalPages > 1 && (
-                  <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
-                    <span>Página {abcPage} de {abcTotalPages}</span>
-                    <div className="flex gap-1">
-                      <button type="button" disabled={abcPage <= 1} onClick={() => setAbcPage((p) => p - 1)} className={sllBtnGhost + ' !p-1.5'}><ChevronLeft size={14} /></button>
-                      <button type="button" disabled={abcPage >= abcTotalPages} onClick={() => setAbcPage((p) => p + 1)} className={sllBtnGhost + ' !p-1.5'}><ChevronRight size={14} /></button>
-                    </div>
-                  </div>
-                )}
-              </div>
+              {prodSub === 'ruptura' && (
+                <div className={cardCls}>
+                  <h3 className="mb-3 text-sm font-extrabold">Risco de Ruptura (estoque ≤ 3 e com venda no período)</h3>
+                  <table className="w-full text-xs">
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Vendidos</th><th className="py-2 text-right">Receita</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {data.rupture_risk.map((r) => <tr key={r.sku}><td className="py-2 font-semibold">{r.name}<span className="block text-[10px] font-mono text-slate-400">{r.sku}</span></td><td className="py-2 text-right font-bold text-rose-600">{r.stock_qty}</td><td className="py-2 text-right">{r.qty}</td><td className="py-2 text-right">{brl(r.revenue)}</td></tr>)}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {prodSub === 'negativos' && (
+                <div className={cardCls}>
+                  <h3 className="mb-3 text-sm font-extrabold">Produtos com Margem Negativa</h3>
+                  <table className="w-full text-xs">
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Receita</th><th className="py-2 text-right">Custo</th><th className="py-2 text-right">Prejuízo</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {data.negative_margin.map((n) => <tr key={n.sku}><td className="py-2 font-semibold">{n.name}<span className="block text-[10px] font-mono text-slate-400">{n.sku}</span></td><td className="py-2 text-right">{brl(n.revenue)}</td><td className="py-2 text-right">{brl(n.cost)}</td><td className="py-2 text-right font-bold text-rose-600">{brl(n.profit)}</td></tr>)}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
-          {/* ========== ABA 6: VENDEDORES & ESTADOS ========== */}
           {tab === 'vendedores' && (
             <div className="space-y-4">
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
                   <h3 className="mb-3 text-sm font-extrabold">Evolução por Vendedor</h3>
-                  <div className="h-72">
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={sellerChartRows}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                        <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                        <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
-                        <Tooltip formatter={(v: any) => brl(Number(v))} />
-                        <Legend />
-                        {sellerKeys.map((key, i) => (
-                          <Line key={key} type="monotone" dataKey={key} stroke={COLORS[i % COLORS.length]} strokeWidth={2.5} dot={{ r: 3 }} />
-                        ))}
-                      </LineChart>
+                      <LineChart data={sellerChartRows}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="month" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Legend />{sellerKeys.map((key, i) => <Line key={key} type="monotone" dataKey={key} stroke={COLORS[i % COLORS.length]} strokeWidth={2.5} dot={{ r: 3 }} />)}</LineChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
-
                 <div className={cardCls}>
                   <h3 className="mb-3 text-sm font-extrabold">Ranking de Vendedores</h3>
                   <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
-                        <th className="py-2">Vendedor</th>
-                        <th className="py-2 text-right">Pedidos</th>
-                        <th className="py-2 text-right">Ticket</th>
-                        <th className="py-2 text-right">Receita</th>
-                      </tr>
-                    </thead>
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Vendedor</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {sellerSummary.map((s) => (
-                        <tr key={s.name}>
-                          <td className="py-2 font-semibold">{s.name}</td>
-                          <td className="py-2 text-right">{s.orders}</td>
-                          <td className="py-2 text-right">{brl(s.orders > 0 ? s.revenue / s.orders : 0)}</td>
-                          <td className="py-2 text-right font-bold">{brl(s.revenue)}</td>
-                        </tr>
-                      ))}
+                      {sellerSummary.map((s) => <tr key={s.name}><td className="py-2 font-semibold">{s.name}</td><td className="py-2 text-right">{s.orders}</td><td className="py-2 text-right">{brl(s.orders > 0 ? s.revenue / s.orders : 0)}</td><td className="py-2 text-right font-bold">{brl(s.revenue)}</td></tr>)}
                     </tbody>
                   </table>
                 </div>
               </div>
-
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-1 text-sm font-extrabold">Vendas por Estado (UF)</h3>
-                  <p className="mb-3 text-xs text-[color:var(--sll-text-muted)]">Cobertura de UF conhecida: <strong>{pct(k.uf_coverage_pct)}</strong></p>
-                  <div className="h-72">
+                  <h3 className="mb-3 text-sm font-extrabold">Vendas por Estado (UF)</h3>
+                  <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={data.by_state.filter((s) => s.label !== 'NI')}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                        <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
-                        <Tooltip formatter={(v: any) => brl(Number(v))} />
-                        <Bar dataKey="revenue" name="Receita" fill="#10b981" radius={[6, 6, 0, 0]} />
-                      </BarChart>
+                      <BarChart data={data.by_state.filter((s) => s.label !== 'NI')}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="label" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Bar dataKey="revenue" name="Receita" fill="#10b981" radius={[6, 6, 0, 0]} /></BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
-
                 <div className={cardCls}>
                   <h3 className="mb-3 text-sm font-extrabold">Detalhamento por Estado</h3>
-                  <div className="max-h-72 overflow-auto">
+                  <div className="max-h-64 overflow-auto">
                     <table className="w-full text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
-                          <th className="py-2">UF</th>
-                          <th className="py-2 text-right">Pedidos</th>
-                          <th className="py-2 text-right">Receita</th>
-                          <th className="py-2 text-right">%</th>
-                        </tr>
-                      </thead>
+                      <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">UF</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Receita</th></tr></thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {data.by_state.map((st) => (
-                          <tr key={st.label}>
-                            <td className="py-2 font-bold">{st.label === 'NI' ? 'Não informado' : st.label}</td>
-                            <td className="py-2 text-right">{st.orders}</td>
-                            <td className="py-2 text-right font-bold">{brl(st.revenue)}</td>
-                            <td className="py-2 text-right">{k.revenue > 0 ? pct((st.revenue / k.revenue) * 100) : '0%'}</td>
-                          </tr>
-                        ))}
+                        {data.by_state.map((st) => <tr key={st.label}><td className="py-2 font-bold">{st.label === 'NI' ? 'Não informado' : st.label}</td><td className="py-2 text-right">{st.orders}</td><td className="py-2 text-right font-bold">{brl(st.revenue)}</td></tr>)}
                       </tbody>
                     </table>
                   </div>
@@ -1095,26 +780,15 @@ export default function RelatoriosPage() {
         </>
       )}
 
-      <SllModal
-        open={rfvHelpOpen}
-        onOpenChange={setRfvHelpOpen}
-        title="O que é RFV e que ação tomar em cada categoria"
-        size="lg"
-        footer={<button type="button" onClick={() => setRfvHelpOpen(false)} className={sllBtnPrimary}>Entendi</button>}
-      >
-        <div className="space-y-3 text-xs">
-          <p className="text-[color:var(--sll-text-muted)]">
-            O método <strong>RFV</strong> avalia cada cliente por <strong>Recência</strong> (dias desde a última compra), <strong>Frequência</strong> (número de pedidos) e <strong>Valor</strong> (total gasto). Cada nota vai de <strong>1 a 5</strong>.
-          </p>
-          <div className="space-y-2.5">
-            {RFV_SEGMENTS.map((s) => (
-              <div key={s.key} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
-                <span className={cn('rounded-full px-2.5 py-0.5 text-[11px] font-bold', s.badge)}>{s.key}</span>
-                <p className="mt-1 text-slate-700 dark:text-slate-200">{s.desc}</p>
-                <p className="mt-1 font-semibold text-[color:var(--sll-b-brand)]">Ação recomendada: {s.action}</p>
-              </div>
-            ))}
-          </div>
+      <SllModal open={rfvHelpOpen} onOpenChange={setRfvHelpOpen} title="O que é RFV e que ação tomar em cada categoria" size="lg" footer={<button type="button" onClick={() => setRfvHelpOpen(false)} className={sllBtnPrimary}>Entendi</button>}>
+        <div className="space-y-2.5 text-xs">
+          {RFV_SEGMENTS.map((s) => (
+            <div key={s.key} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
+              <span className={cn('rounded-full px-2.5 py-0.5 text-[11px] font-bold', s.badge)}>{s.key}</span>
+              <p className="mt-1">{s.desc}</p>
+              <p className="mt-1 font-semibold text-[color:var(--sll-b-brand)]">Ação: {s.action}</p>
+            </div>
+          ))}
         </div>
       </SllModal>
     </div>
