@@ -30,12 +30,14 @@ export function NoahCompactStrip({
   totalCount,
   onSelectTip,
   onViewAll,
+  contextLabel,
   className,
 }: {
   tips: NoahTip[];
   totalCount: number;
   onSelectTip: (tip: NoahTip) => void;
   onViewAll: () => void;
+  contextLabel?: string;
   className?: string;
 }) {
   const shown = tips.slice(0, 3);
