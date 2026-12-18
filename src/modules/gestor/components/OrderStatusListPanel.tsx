@@ -25,8 +25,23 @@ const STAGES: { value: BaseStage; label: string }[] = [
   { value: 'completed', label: 'Finalizado' },
 ];
 
-const stageLabel = (s: OrderStatus): string =>
-  s.is_cancel ? 'Cancelamento' : (STAGES.find((x) => x.value === s.base_stage)?.label ?? '—');
+const SYSTEM_STAGE_LABELS: Record<string, string> = {
+  'Pendente': 'Aguardando Pagamento',
+  'Cancelado': 'Cancelado',
+  'Aprovado': 'Expedição',
+  'Em produção': 'Em produção',
+  'Pronto pra Retirar': 'Aguardando Retirada',
+  'Pronto pra Envio': 'Aguardando Coleta',
+  'Retirado': 'Finalizado',
+  'Enviado': 'Enviado',
+  'Saiu pra entrega': 'Saiu pra entrega',
+  'Entregue': 'Finalizado',
+};
+
+const stageLabel = (s: OrderStatus): string => {
+  if (s.is_system && SYSTEM_STAGE_LABELS[s.name]) return SYSTEM_STAGE_LABELS[s.name];
+  return s.is_cancel ? 'Cancelamento' : (STAGES.find((x) => x.value === s.base_stage)?.label ?? '—');
+};
 
 type Form = {
   id: string | null; name: string; tone: StatusTone; stage: BaseStage; color: string;
