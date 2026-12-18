@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Compass, CreditCard,
-  Download, HelpCircle, Loader2, MapPin, MessageCircle, Package, Percent, Presentation, Printer, RefreshCw, Sparkles,
+  Download, FileSpreadsheet, HelpCircle, Loader2, MapPin, MessageCircle, Package, Percent, Presentation, Printer, RefreshCw, Sparkles,
   Tag, TrendingUp, Truck, Users, Wallet,
 } from 'lucide-react';
 import {
@@ -28,6 +28,7 @@ import { DicaDoNoahCard, type NoahTip, type NoahTipKind } from '../components/Di
 import { NoahCompactStrip } from '../components/NoahCompactStrip';
 import { NoahTipModal } from '../components/NoahTipModal';
 import { PresentationModal } from '../components/PresentationModal';
+import { DreAnnualForecastCard } from '../components/DreAnnualForecastCard';
 import { exportTableCsv, exportTableExcel, exportWorkbookWithScope, formatScopeLine, printTabReportPdf, type ExportScopeMeta } from '../services/relatoriosExport';
 import { buildNoahInsightsBundle, loadNoahRuleOverrides, saveNoahRuleOverrides, resolveNoahCatalog, type DismissEntry } from '../services/noahInsights';
 import type { NoahRuleOverride } from '../services/noahRulesCatalog';
@@ -751,6 +752,10 @@ export default function RelatoriosPage() {
                 { name: 'Aging', rows: data.finance.aging as any[] },
                 { name: 'Curva_ABC', rows: data.abc_curve as any[] },
                 { name: 'RFV', rows: data.rfv as any[] },
+                { name: 'DRE_Periodo', rows: [{ Receita_Bruta: dre.grossRevenue, Descontos: dre.discounts, Receita_Liquida: dre.netRevenue, Impostos: dre.taxes, CMV: dre.cmv, Fretes: dre.shipping, Taxas: dre.fees, Margem_Contribuicao: dre.contributionMargin, Despesas_Fixas: dre.opExpenses, Resultado_Operacional: dre.ebit, Ponto_Equilibrio_Mensal: dre.breakeven ?? 0 }] },
+                { name: 'Fluxo_Projetado', rows: cashProjection.rows as any[] },
+                { name: 'Previsao_Vendas', rows: forecastSeries as any[] },
+                { name: 'Sugestao_Compra', rows: purchaseSuggestions as any[] },
               ],
               { ...scopeBase, totalRegistros: k.orders_count },
             );
@@ -874,13 +879,49 @@ export default function RelatoriosPage() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.decisao, 'grid-cols-1')}
 
-              <div className={cardCls}>
+              <div id="card-decisao-dre" className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">1. DRE Completo + Ponto de Equilíbrio</h3>
                     <p className="text-[11px] text-[color:var(--sll-text-muted)]">Pergunta: quanto sobra de verdade depois de impostos, CMV, frete, taxas e custo fixo?</p>
                   </div>
-                  <BaseBadge source={`${periodBase} + premissas`} n={k.orders_count} includeLegacy={includeLegacy} />
+                  <div className="flex flex-wrap items-center gap-1.5 print:hidden">
+                    <BaseBadge source={`${periodBase} + premissas`} n={k.orders_count} includeLegacy={includeLegacy} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const dreRows = [
+                          { Linha: 'Receita Bruta (c/ descontos)', Valor: dre.grossRevenue, Percentual: '100%' },
+                          { Linha: '(-) Descontos concedidos', Valor: -dre.discounts, Percentual: dre.grossRevenue > 0 ? pct((dre.discounts / dre.grossRevenue) * 100) : '—' },
+                          { Linha: '(=) Receita Líquida', Valor: dre.netRevenue, Percentual: '100%' },
+                          { Linha: `(-) Impostos (${pct(taxRatePct)})`, Valor: -dre.taxes, Percentual: pct(taxRatePct) },
+                          { Linha: '(-) CMV (custo dos produtos)', Valor: -dre.cmv, Percentual: dre.netRevenue > 0 ? pct((dre.cmv / dre.netRevenue) * 100) : '—' },
+                          { Linha: '(-) Fretes cobrados/envio', Valor: -dre.shipping, Percentual: dre.netRevenue > 0 ? pct((dre.shipping / dre.netRevenue) * 100) : '—' },
+                          { Linha: '(-) Taxas de pagamento', Valor: -dre.fees, Percentual: dre.netRevenue > 0 ? pct((dre.fees / dre.netRevenue) * 100) : '—' },
+                          { Linha: '(=) Margem de Contribuição', Valor: dre.contributionMargin, Percentual: pct(dre.contributionPct * 100) },
+                          { Linha: `(-) Despesas fixas (rateio ${k.period_days}d)`, Valor: -dre.opExpenses, Percentual: '—' },
+                          { Linha: '(=) Resultado Operacional', Valor: dre.ebit, Percentual: dre.netRevenue > 0 ? pct((dre.ebit / dre.netRevenue) * 100) : '—' },
+                          { Linha: 'Ponto de Equilíbrio Mensal', Valor: dre.breakeven ?? 0, Percentual: pct(dre.breakevenPct) },
+                        ];
+                        exportWorkbookWithScope(
+                          `dre-decisao-${period.preset}`,
+                          [{ name: 'DRE_Completo', rows: dreRows }],
+                          { ...scopeBase, aba: 'Decisão', tabela: 'DRE Completo + Ponto de Equilíbrio', totalRegistros: dreRows.length },
+                        );
+                        showSuccess('DRE exportado em Excel com aba Escopo.');
+                      }}
+                      className={sllBtnGhost + ' !px-2.5 !py-1 !text-[11px]'}
+                    >
+                      <FileSpreadsheet size={13} /> Excel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => printElementPdf('card-decisao-dre', 'DRE Completo + Ponto de Equilíbrio', formatScopeLine({ ...scopeBase, aba: 'Decisão', tabela: 'DRE Completo', totalRegistros: k.orders_count }))}
+                      className={sllBtnGhost + ' !px-2.5 !py-1 !text-[11px]'}
+                    >
+                      <Printer size={13} /> PDF
+                    </button>
+                  </div>
                 </div>
                 <div className="mb-4 flex flex-wrap gap-3">
                   <SllField label="Custo fixo mensal (R$)*" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth} onChange={(e) => setFixedCostMonth(Math.max(0, Number(e.target.value) || 0))} /></SllField>
@@ -945,10 +986,34 @@ export default function RelatoriosPage() {
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
-                <div className={cardCls}>
-                  <div className="mb-3 flex items-center justify-between">
+                <div id="card-decisao-fluxo" className={cardCls}>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5">
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">2. Fluxo de Caixa Projetado (30 / 60 / 90d)</h3>
-                    <BaseBadge source="Ritmo atual + premissas" includeLegacy={includeLegacy} />
+                    <div className="flex items-center gap-1.5 print:hidden">
+                      <BaseBadge source="Ritmo atual + premissas" includeLegacy={includeLegacy} />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          exportTableExcel(
+                            `fluxo-projetado-${period.preset}`,
+                            'Fluxo_30_60_90d',
+                            cashProjection.rows as any[],
+                            { ...scopeBase, aba: 'Decisão', tabela: 'Fluxo de Caixa Projetado', totalRegistros: cashProjection.rows.length },
+                          );
+                          showSuccess('Fluxo projetado exportado em Excel.');
+                        }}
+                        className={sllBtnGhost + ' !px-2 !py-1 !text-[11px]'}
+                      >
+                        <FileSpreadsheet size={12} /> Excel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => printElementPdf('card-decisao-fluxo', 'Fluxo de Caixa Projetado (30 / 60 / 90d)', formatScopeLine({ ...scopeBase, aba: 'Decisão', tabela: 'Fluxo Projetado', totalRegistros: cashProjection.rows.length }))}
+                        className={sllBtnGhost + ' !px-2 !py-1 !text-[11px]'}
+                      >
+                        <Printer size={12} /> PDF
+                      </button>
+                    </div>
                   </div>
                   {cashProjection.hasNeg && (
                     <p className="mb-2 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
@@ -970,10 +1035,34 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
 
-                <div className={cardCls}>
-                  <div className="mb-3 flex items-center justify-between">
+                <div id="card-decisao-previsao" className={cardCls}>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5">
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">3. Previsão de Vendas (Faixa ±15%)</h3>
-                    <BaseBadge source="Média últimos 14 dias" n={Math.min(14, data.daily_series.length)} includeLegacy={includeLegacy} />
+                    <div className="flex items-center gap-1.5 print:hidden">
+                      <BaseBadge source="Média últimos 14 dias" n={Math.min(14, data.daily_series.length)} includeLegacy={includeLegacy} />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          exportTableExcel(
+                            `previsao-vendas-${period.preset}`,
+                            'Previsao_Vendas',
+                            forecastSeries as any[],
+                            { ...scopeBase, aba: 'Decisão', tabela: 'Previsão de Vendas (±15%)', totalRegistros: forecastSeries.length },
+                          );
+                          showSuccess('Previsão de vendas exportada em Excel.');
+                        }}
+                        className={sllBtnGhost + ' !px-2 !py-1 !text-[11px]'}
+                      >
+                        <FileSpreadsheet size={12} /> Excel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => printElementPdf('card-decisao-previsao', 'Previsão de Vendas (Faixa ±15%)', formatScopeLine({ ...scopeBase, aba: 'Decisão', tabela: 'Previsão de Vendas', totalRegistros: forecastSeries.length }))}
+                        className={sllBtnGhost + ' !px-2 !py-1 !text-[11px]'}
+                      >
+                        <Printer size={12} /> PDF
+                      </button>
+                    </div>
                   </div>
                   <div className="h-52">
                     <ResponsiveContainer width="100%" height="100%">
@@ -992,16 +1081,38 @@ export default function RelatoriosPage() {
                 </div>
               </div>
 
-              <div className={cardCls}>
+              <div id="card-decisao-compra" className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">4. Sugestão de Compra (Estoque p/ Decidir)</h3>
                     <p className="text-[11px] text-[color:var(--sll-text-muted)]">Fórmula: demanda média × (prazo fornecedor + cobertura desejada) − estoque atual.</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-end gap-2 print:hidden">
                     <SllField label="Prazo forn. (d)" className="w-28"><input type="number" className={sllFieldCls + ' !py-1 !text-xs'} value={leadTimeDays} onChange={(e) => setLeadTimeDays(Math.max(1, Number(e.target.value) || 1))} /></SllField>
                     <SllField label="Cobertura alvo (d)" className="w-32"><input type="number" className={sllFieldCls + ' !py-1 !text-xs'} value={targetCoverDays} onChange={(e) => setTargetCoverDays(Math.max(1, Number(e.target.value) || 1))} /></SllField>
-                    <button type="button" onClick={() => navigate('/dashboard/modules/gestor/compras')} className={sllBtnPrimary + ' self-end !py-1.5 !text-xs'}>Gerar pedido de compra →</button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        exportTableExcel(
+                          `sugestao-compra-${period.preset}`,
+                          'Sugestao_Compra',
+                          purchaseSuggestions as any[],
+                          { ...scopeBase, aba: 'Decisão', tabela: 'Sugestão de Compra', totalRegistros: purchaseSuggestions.length },
+                        );
+                        showSuccess('Sugestão de compra exportada em Excel.');
+                      }}
+                      className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                    >
+                      <FileSpreadsheet size={13} /> Excel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => printElementPdf('card-decisao-compra', 'Sugestão de Compra (Estoque p/ Decidir)', formatScopeLine({ ...scopeBase, aba: 'Decisão', tabela: 'Sugestão de Compra', totalRegistros: purchaseSuggestions.length }))}
+                      className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                    >
+                      <Printer size={13} /> PDF
+                    </button>
+                    <button type="button" onClick={() => navigate('/dashboard/modules/gestor/compras')} className={sllBtnPrimary + ' !py-1.5 !text-xs'}>Gerar pedido de compra →</button>
                   </div>
                 </div>
                 <div className="overflow-x-auto">
@@ -1024,6 +1135,22 @@ export default function RelatoriosPage() {
                   </table>
                 </div>
               </div>
+
+              {storeId && (
+                <DreAnnualForecastCard
+                  storeId={storeId}
+                  includeLegacy={includeLegacy}
+                  scopeBase={scopeBase}
+                  cardCls={cardCls}
+                  defaults={{
+                    receitaBase: dre.monthRunRate > 0 ? dre.monthRunRate : budgetMonth,
+                    impostosPct: taxRatePct,
+                    cmvPct: dre.netRevenue > 0 ? (dre.cmv / dre.netRevenue) * 100 : 35,
+                    freteTaxasPct: dre.netRevenue > 0 ? ((dre.shipping + dre.fees) / dre.netRevenue) * 100 : 8,
+                    despesasFixas: fixedCostMonth,
+                  }}
+                />
+              )}
             </div>
           )}
 
@@ -1761,6 +1888,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 

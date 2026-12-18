@@ -107,3 +107,49 @@ export function exportWorkbookWithScope(
 export function printTabReportPdf(): void {
   window.print();
 }
+
+export function printElementPdf(elementId: string, title: string, scopeLine?: string): void {
+  const el = document.getElementById(elementId);
+  if (!el) {
+    window.print();
+    return;
+  }
+  const win = window.open('', '_blank', 'width=1200,height=800');
+  if (!win) {
+    window.print();
+    return;
+  }
+  const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+    .map((node) => node.outerHTML)
+    .join('\n');
+
+  win.document.open();
+  win.document.write(`<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>${title}</title>
+  ${styles}
+  <style>
+    @page { size: landscape; margin: 12mm; }
+    body { background: #ffffff !important; color: #0f172a !important; padding: 16px; }
+    .print\\:hidden { display: none !important; }
+    input { border: none !important; background: transparent !important; padding: 0 !important; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div style="margin-bottom:12px;border-bottom:1px solid #cbd5e1;padding-bottom:8px;">
+    <h1 style="font-size:16px;font-weight:800;margin:0;">${title}</h1>
+    ${scopeLine ? `<p style="font-size:11px;color:#475569;margin:4px 0 0 0;">${scopeLine}</p>` : ''}
+  </div>
+  ${el.outerHTML}
+</body>
+</html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => {
+    win.print();
+    win.close();
+  }, 350);
+}
+
