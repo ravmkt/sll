@@ -287,7 +287,10 @@ export default function RelatoriosPage() {
         listCommissionMembers(storeId).catch(() => [] as CommissionMember[]),
         listCostBudgets(storeId).catch(() => []),
         getTaxSettings(storeId).catch(() => null),
-        getStatePaymentsMap(storeId, { from: range.from, to: range.to, channel: channel || undefined, state: stateFilter || undefined, payment: paymentFilter || undefined, seller: sellerFilter || undefined, includeLegacy }).catch(() => ({} as Record<string, StatePaymentSummary>)),
+        getStatePaymentsMap(storeId, {
+          from: range.from ?? null, to: range.to ?? null,
+          channel, state: stateUf, payment, seller, includeLegacy,
+        }).catch(() => ({} as Record<string, StatePaymentSummary>)),
       ]);
       setData(rep);
       setMembers(mem);
@@ -2128,6 +2131,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
