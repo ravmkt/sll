@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Compass, CreditCard,
-  Download, HelpCircle, Loader2, MapPin, MessageCircle, Package, Percent, Printer, RefreshCw, Sparkles,
+  Download, HelpCircle, Loader2, MapPin, MessageCircle, Package, Percent, Presentation, Printer, RefreshCw, Sparkles,
   Tag, TrendingUp, Truck, Users, Wallet,
 } from 'lucide-react';
 import {
@@ -25,6 +25,7 @@ import { BaseBadge } from '../components/BaseBadge';
 import { DicaDoNoahCard, type NoahTip, type NoahTipKind } from '../components/DicaDoNoahCard';
 import { NoahCompactStrip } from '../components/NoahCompactStrip';
 import { NoahTipModal } from '../components/NoahTipModal';
+import { PresentationModal } from '../components/PresentationModal';
 import { exportTableCsv, exportTableExcel, exportWorkbookWithScope, formatScopeLine, printTabReportPdf, type ExportScopeMeta } from '../services/relatoriosExport';
 import { buildNoahInsightsBundle, loadNoahRuleOverrides, saveNoahRuleOverrides, resolveNoahCatalog, type DismissEntry } from '../services/noahInsights';
 import type { NoahRuleOverride } from '../services/noahRulesCatalog';
@@ -109,6 +110,18 @@ const waUrl = (c: RfvCustomer): string | null => {
   return `https://wa.me/${full}?text=${encodeURIComponent(rfvMeta(c.segment).waMsg((c.name || '').trim().split(' ')[0] || 'cliente'))}`;
 };
 
+const TAB_PLAIN_INTRO: Record<TabKey, { title: string; summary: string }> = {
+  geral: { title: 'Resumo da loja', summary: 'Mostra quanto entrou, quantas vendas aconteceram e quanto sobrou de verdade no período.' },
+  decisao: { title: 'Onde agir primeiro', summary: 'Junta resultado, ponto de equilíbrio, caixa e sugestão de compra para decidir o próximo passo.' },
+  fretes: { title: 'Quanto custa entregar', summary: 'Compara o frete cobrado do cliente com o que sai do caixa por região e transportadora.' },
+  pagamentos: { title: 'Como o cliente paga', summary: 'Mostra onde o dinheiro entra mais rápido e quanto você paga de taxa no cartão e parcelas.' },
+  descontos: { title: 'Desconto vale a pena?', summary: 'Compara pedidos com desconto contra preço cheio para ver se eles realmente aumentam o valor da venda.' },
+  financeiro: { title: 'Contas e atrasos', summary: 'Separa o que está para entrar e sair e mostra o tempo de atraso dos títulos vencidos.' },
+  clientes: { title: 'Quem volta a comprar', summary: 'Agrupa clientes por tempo sem comprar, frequência e gasto para saber quem premiar ou resgatar.' },
+  produtos: { title: 'O que gira e o que trava', summary: 'Destaca os itens que mais vendem, os que estão acabando e os que estão parados no estoque.' },
+  vendedores: { title: 'Quem e onde vende mais', summary: 'Mostra o desempenho por vendedor e os estados com maior faturamento.' },
+  dicas: { title: 'Central de ações do Noah', summary: 'Lista todas as oportunidades e alertas ordenados pelo maior impacto estimado em R$/mês.' },
+};
 const VALID_TABS: TabKey[] = [
   'geral', 'fretes', 'pagamentos', 'descontos', 'financeiro', 'clientes', 'produtos', 'vendedores', 'decisao', 'dicas',
 ];
@@ -220,6 +233,7 @@ export default function RelatoriosPage() {
   const [rfvSort, setRfvSort] = useState<{ key: 'name' | 'segment' | 'uf' | 'recency_days' | 'frequency' | 'monetary' | 'rfv_code' | 'score'; dir: SortDir }>({ key: 'monetary', dir: 'desc' });
   const [rfvHelpOpen, setRfvHelpOpen] = useState(false);
   const [noahCfgOpen, setNoahCfgOpen] = useState(false);
+  const [presOpen, setPresOpen] = useState(false);
   const [selectedTip, setSelectedTip] = useState<NoahTip | null>(null);
   const [dicasArea, setDicasArea] = useState<string>('');
   const [dicasKind, setDicasKind] = useState<string>('');
@@ -746,6 +760,7 @@ export default function RelatoriosPage() {
             <button type="button" onClick={() => void load()} disabled={loading} className={sllBtnGhost}>
               <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Atualizar
             </button>
+            <button type="button" onClick={() => setPresOpen(true)} disabled={loading} className={sllBtnGhost}><Presentation size={15} /> Gerar apresentação</button>
             <button type="button" onClick={() => printTabReportPdf()} disabled={loading} className={sllBtnGhost}>
               <Printer size={15} /> PDF da aba
             </button>
@@ -826,6 +841,11 @@ export default function RelatoriosPage() {
         })}
       </div>
 
+            <div className="flex items-center gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-3 py-1.5 text-xs">
+        <span className="shrink-0 font-bold text-[color:var(--sll-b-brand)]">{TAB_PLAIN_INTRO[tab].title}:</span>
+        <span className="text-[color:var(--sll-text-muted)]">{TAB_PLAIN_INTRO[tab].summary}</span>
+      </div>
+
       {loading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-7 w-7 animate-spin text-[color:var(--sll-b-brand)]" /></div>
       ) : (
@@ -835,14 +855,14 @@ export default function RelatoriosPage() {
               {renderTipsStrip(tipsByTab.geral, 'md:grid-cols-2 xl:grid-cols-3')}
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Vendas</p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Receita</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket Médio</p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count > 0 ? brl(k.avg_ticket) : '—'}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Cancelamento</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.cancel_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.canceled_count} cancelado(s)</p>{k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true, k.orders_count + k.canceled_count, k.prev_orders_count)}</div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Bruto</p><p className="mt-1 text-xl font-black tabular-nums">{k.no_cost_lines > 0 && k.cost_total <= 0 ? 'Sem custo' : brl(k.gross_profit)}</p>{k.has_comparison && deltaBadge(k.gross_profit, k.prev_gross_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Receita − CMV" tone={k.no_cost_lines > 0 ? 'warn' : 'neutral'} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Líquido</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.net_profit)}</p>{k.has_comparison && deltaBadge(k.net_profit, k.prev_net_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Após frete e taxas" includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Produtos Vendidos</p><p className="mt-1 text-xl font-black tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.items_qty, k.prev_items_qty, false, k.orders_count, k.prev_orders_count)}</div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recorrentes</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.recurring_customers} de {k.customers_count} clientes</p>{k.has_comparison && deltaBadge(k.recurring_rate, k.prev_recurring_rate, false, k.customers_count, k.prev_orders_count)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Quantas vendas — pedidos</p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Quanto entrou — receita</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Média por venda — ticket médio</p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count > 0 ? brl(k.avg_ticket) : '—'}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Pedidos cancelados — taxa</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.cancel_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.canceled_count} cancelado(s)</p>{k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true, k.orders_count + k.canceled_count, k.prev_orders_count)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Após custo do produto — lucro bruto</p><p className="mt-1 text-xl font-black tabular-nums">{k.no_cost_lines > 0 && k.cost_total <= 0 ? 'Sem custo' : brl(k.gross_profit)}</p>{k.has_comparison && deltaBadge(k.gross_profit, k.prev_gross_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Receita − CMV" tone={k.no_cost_lines > 0 ? 'warn' : 'neutral'} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Quanto sobrou de verdade — lucro líquido</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.net_profit)}</p>{k.has_comparison && deltaBadge(k.net_profit, k.prev_net_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Após frete e taxas" includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Peças vendidas — unidades</p><p className="mt-1 text-xl font-black tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.items_qty, k.prev_items_qty, false, k.orders_count, k.prev_orders_count)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Voltaram a comprar — recorrência</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.recurring_customers} de {k.customers_count} clientes</p>{k.has_comparison && deltaBadge(k.recurring_rate, k.prev_recurring_rate, false, k.customers_count, k.prev_orders_count)}</div>
               </div>
 
               <div className={cardCls}>
@@ -1055,10 +1075,10 @@ export default function RelatoriosPage() {
               {renderTipsStrip(tipsByTab.fretes)}
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Frete Cobrado</p><p className="mt-1 text-xl font-black">{brl(k.shipping_total)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_with_shipping} coveragePct={k.shipping_coverage_pct} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Frete Médio</p><p className="mt-1 text-xl font-black">{k.avg_shipping != null ? brl(k.avg_shipping) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Sobre {k.orders_with_shipping} pedido(s) c/ frete</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Pago pelo cliente — frete cobrado</p><p className="mt-1 text-xl font-black">{brl(k.shipping_total)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_with_shipping} coveragePct={k.shipping_coverage_pct} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Média por envio — frete médio</p><p className="mt-1 text-xl font-black">{k.avg_shipping != null ? brl(k.avg_shipping) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Sobre {k.orders_with_shipping} pedido(s) c/ frete</p></div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Etiquetas (Custo Real)</p><p className="mt-1 text-xl font-black">{sub.real_label_cost != null ? brl(sub.real_label_cost) : 'Sem custo real'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{sub.labeled_orders} etiqueta(s) · {sub.unlabeled_orders} sem etiqueta</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Subsídio da Loja</p><p className={cn('mt-1 text-xl font-black', sub.subsidy_total == null ? 'text-slate-500' : sub.subsidy_total > 0 ? 'text-rose-600' : 'text-emerald-600')}>{sub.subsidy_total != null ? brl(sub.subsidy_total) : 'Sem custo real ainda'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Custo etiqueta − cobrado</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Diferença paga pela loja — subsídio</p><p className={cn('mt-1 text-xl font-black', sub.subsidy_total == null ? 'text-slate-500' : sub.subsidy_total > 0 ? 'text-rose-600' : 'text-emerald-600')}>{sub.subsidy_total != null ? brl(sub.subsidy_total) : 'Sem custo real ainda'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Custo etiqueta − cobrado</p></div>
               </div>
 
               <div className={cardCls}>
@@ -1298,8 +1318,8 @@ export default function RelatoriosPage() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.financeiro, 'grid-cols-1')}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">A Receber Vencido</p><p className="mt-1 text-xl font-black text-rose-600">{brl(fin.overdue_receivable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_receivable_count} título(s)</p><div className="mt-2"><BaseBadge source="Cadastro financeiro" /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">A Pagar Vencido</p><p className="mt-1 text-xl font-black text-amber-600">{brl(fin.overdue_payable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_payable_count} título(s)</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Atrasado p/ receber — inadimplência</p><p className="mt-1 text-xl font-black text-rose-600">{brl(fin.overdue_receivable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_receivable_count} título(s)</p><div className="mt-2"><BaseBadge source="Cadastro financeiro" /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Atrasado p/ pagar — vencidos</p><p className="mt-1 text-xl font-black text-amber-600">{brl(fin.overdue_payable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_payable_count} título(s)</p></div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Receber (Próx. 7d)</p><p className="mt-1 text-xl font-black text-emerald-600">{brl(fin.next7_receivable)}</p></div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Pagar (Próx. 7d)</p><p className="mt-1 text-xl font-black">{brl(fin.next7_payable)}</p></div>
               </div>
@@ -1466,7 +1486,7 @@ export default function RelatoriosPage() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.produtos)}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Valor em Estoque</p><p className="mt-1 text-xl font-black">{brl(ss.total_stock_value)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{ss.positive_skus} SKUs positivos</p><div className="mt-2"><BaseBadge source="Cadastro de estoque" tone={hasPlaceholderStock ? 'warn' : 'neutral'} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Dinheiro em mercadoria — estoque</p><p className="mt-1 text-xl font-black">{brl(ss.total_stock_value)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{ss.positive_skus} SKUs positivos</p><div className="mt-2"><BaseBadge source="Cadastro de estoque" tone={hasPlaceholderStock ? 'warn' : 'neutral'} /></div></div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Encalhados (60d+)</p><p className="mt-1 text-xl font-black text-amber-600">{data.dead_stock.length}</p></div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Estoques Negativos</p><p className="mt-1 text-xl font-black text-rose-600">{ss.negative_skus}</p></div>
               </div>
@@ -1738,6 +1758,18 @@ export default function RelatoriosPage() {
         </div>
       </SllModal>
 
+            <PresentationModal
+        open={presOpen}
+        onOpenChange={setPresOpen}
+        data={data}
+        tips={noahBundle.allActive}
+        periodLabel={periodLabel}
+        includeLegacy={includeLegacy}
+        fixedCostMonth={fixedCostMonth}
+        taxRatePct={taxRatePct}
+        budgetMonth={budgetMonth}
+      />
+
       <NoahTipModal
         tip={selectedTip}
         open={!!selectedTip}
@@ -1760,6 +1792,8 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
+
 
 
 
