@@ -504,7 +504,7 @@ export default function MigracaoPage() {
                 key={key}
                 type="button"
                 onClick={() => setTutorialErp(key)}
-                className="group relative flex min-h-[132px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 text-center shadow-sm transition hover:border-[color:var(--sll-b-brand)] hover:shadow-md"
+                className="group relative flex min-h-[156px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-5 pb-5 pt-9 text-center shadow-sm transition hover:border-[color:var(--sll-b-brand)] hover:shadow-md"
               >
                 <span className="absolute right-3 top-3 rounded-full border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
                   Tutorial
@@ -512,7 +512,7 @@ export default function MigracaoPage() {
                 <img
                   src={erp.logo}
                   alt={erp.nome}
-                  className="max-h-12 max-w-[140px] object-contain transition group-hover:scale-105"
+                  className="h-20 w-full max-w-[85%] object-contain transition group-hover:scale-105"
                 />
               </button>
             );
