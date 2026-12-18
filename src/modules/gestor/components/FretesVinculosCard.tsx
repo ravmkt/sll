@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, Download, EyeOff, Link2, Loader2, Pencil, Plus, RefreshCw, RotateCcw, Search, Settings2, Trash2, Truck, X } from 'lucide-react';
+import {
+  ArrowRight, CheckCircle2, Download, EyeOff, Link2, Loader2, Pencil, Plus,
+  RefreshCw, RotateCcw, Search, Settings2, Trash2, Truck, X,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
+import { getChannelsConfig, sourceName } from '../services/canaisConfig';
+import type { ChannelRow } from '../services/canaisConfig';
 import { listShippingOptions } from '../services/logisticaFrete';
 import { SERVICE_COLOR_PRESETS, carrierProps } from '../services/carrierStyle';
 import {
@@ -12,6 +18,7 @@ import {
 import type {
   ShippingAlias, ShippingCatalog, ShippingKind, ShippingMethodInput, UnlinkedShipping,
 } from '../services/fretesCatalogo';
+import ChannelLogo from './ChannelLogo';
 
 type Props = { storeId: string; canEdit: boolean };
 type SimpleOption = { id: string; label: string };
@@ -22,10 +29,21 @@ type MapRow = {
   provider: string | null;
   service: string;
   channels: string | null;
+  channelKeys: string[];
   pedidos: number;
   alias: ShippingAlias | null;
   unlinked: UnlinkedShipping | null;
 };
+
+type ChannelTab = {
+  key: string;
+  label: string;
+  kind?: string;
+  total: number;
+  pending: number;
+};
+
+const OTHER_TAB_KEY = '__outros__';
 
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm';
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
@@ -39,12 +57,39 @@ const TONE_CLS: Record<Tone, string> = {
   warning: 'bg-[color:color-mix(in_srgb,var(--sll-warning)_16%,transparent)] text-[color:var(--sll-warning)]',
   neutral: 'border border-[color:var(--sll-b-card-bd)] text-[color:var(--sll-b-tx-400)]',
 };
+
 const CHANNEL_LABEL: Record<string, string> = {
-  yampi: 'Yampi', pdv: 'PDV (Gestor)', manual: 'Gestor', gestor: 'Gestor', nuvemshop: 'Nuvemshop',
+  yampi: 'Yampi',
+  pdv: 'PDV',
+  manual: 'PDV',
+  gestor: 'Gestor',
+  nuvemshop: 'Nuvemshop',
+  shopify: 'Shopify',
+  woocommerce: 'WooCommerce',
+  tray: 'Tray',
+  vtex: 'VTEX',
+  bagy: 'Bagy',
+  cartpanda: 'CartPanda',
+  irroba: 'Irroba',
+  lojaintegrada: 'Loja Integrada',
+};
+
+const parseChannelKeys = (channels: string | null | undefined, provider: string | null | undefined): string[] => {
+  const keys = (channels ?? '')
+    .split(',')
+    .map((c) => c.trim().toLowerCase())
+    .filter(Boolean);
+  if (keys.length > 0) return Array.from(new Set(keys));
+  const prov = (provider ?? '').trim().toLowerCase();
+  if (prov && prov in CHANNEL_LABEL) return [prov];
+  return [OTHER_TAB_KEY];
 };
 
 const originOf = (r: { provider: string | null; service: string; channels: string | null }): string => {
-  const parts = (r.channels ?? '').split(',').map((c) => c.trim().toLowerCase()).filter(Boolean)
+  const parts = (r.channels ?? '')
+    .split(',')
+    .map((c) => c.trim().toLowerCase())
+    .filter(Boolean)
     .map((c) => CHANNEL_LABEL[c] ?? c.charAt(0).toUpperCase() + c.slice(1));
   if (/^me_/i.test(r.service) || /melhor/i.test(r.provider ?? '')) parts.push('Melhor Envio');
   return parts.length ? Array.from(new Set(parts)).join(' · ') : 'Não identificada';
@@ -88,6 +133,7 @@ function CarrierTag({ name, carrier, label, color }: { name: string; carrier: st
 
 export default function FretesVinculosCard({ storeId, canEdit }: Props) {
   const [cat, setCat] = useState<ShippingCatalog | null>(null);
+  const [channelsCfg, setChannelsCfg] = useState<ChannelRow[]>([]);
   const [unlinked, setUnlinked] = useState<UnlinkedShipping[]>([]);
   const [simple, setSimple] = useState<SimpleOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -99,6 +145,13 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     } catch { return []; }
   });
   const [form, setForm] = useState<ShippingMethodInput | null>(null);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [selectedMethodIds, setSelectedMethodIds] = useState<string[]>([]);
+  const [activeChannel, setActiveChannel] = useState<string>('');
+  const [filter, setFilter] = useState<MapFilter>('all');
+  const [search, setSearch] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [manual, setManual] = useState<{ provider: string; service: string; methodId: string } | null>(null);
 
   const dismissPending = (rawK: string) => {
     setDismissedKeys((prev) => {
@@ -108,30 +161,26 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     });
     showSuccess('Frete ocultado da lista de pendentes.');
   };
-  const [manageOpen, setManageOpen] = useState(false);
-  const [selectedMethodIds, setSelectedMethodIds] = useState<string[]>([]);
-  const [filter, setFilter] = useState<MapFilter>('all');
-  const [search, setSearch] = useState('');
 
   const restoreDismissed = () => {
     setDismissedKeys([]);
     try { localStorage.removeItem(`sll_dismissed_ship_${storeId}`); } catch {}
     showSuccess('Fretes ocultados restaurados na lista.');
   };
-  const [busy, setBusy] = useState<string | null>(null);
-  const [manual, setManual] = useState<{ provider: string; service: string; methodId: string } | null>(null);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     try {
-      const [c, u, o] = await Promise.all([
+      const [c, u, o, chCfg] = await Promise.all([
         getShippingCatalog(storeId),
         listUnlinkedShipping(storeId).catch(() => [] as UnlinkedShipping[]),
         listShippingOptions(storeId).catch(() => null),
+        getChannelsConfig(storeId).catch(() => null),
       ]);
       setCat(c);
       setUnlinked(u);
       setSimple((o?.options ?? []).filter((x) => !!x.id).map((x) => ({ id: x.id as string, label: x.label })));
+      setChannelsCfg((chCfg?.channels ?? []).filter((ch) => ch.channel !== 'legado'));
       if (isRefresh) showSuccess('Lista de fretes atualizada.');
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar os fretes.');
@@ -153,18 +202,92 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
 
   const mapRows = useMemo<MapRow[]>(() => {
     const pend: MapRow[] = visibleUnlinked.map((u) => ({
-      key: `u:${rawKey(u)}`, provider: u.shipping_provider, service: u.shipping_service,
-      channels: u.channels ?? null, pedidos: u.pedidos, alias: null, unlinked: u,
+      key: `u:${rawKey(u)}`,
+      provider: u.shipping_provider,
+      service: u.shipping_service,
+      channels: u.channels ?? null,
+      channelKeys: parseChannelKeys(u.channels, u.shipping_provider),
+      pedidos: u.pedidos,
+      alias: null,
+      unlinked: u,
     }));
     const done: MapRow[] = (cat?.aliases ?? []).map((a) => ({
-      key: `a:${a.id}`, provider: a.raw_provider, service: a.raw_service,
-      channels: a.channels ?? null, pedidos: Number(a.pedidos ?? 0), alias: a, unlinked: null,
+      key: `a:${a.id}`,
+      provider: a.raw_provider,
+      service: a.raw_service,
+      channels: a.channels ?? null,
+      channelKeys: parseChannelKeys(a.channels, a.raw_provider),
+      pedidos: Number(a.pedidos ?? 0),
+      alias: a,
+      unlinked: null,
     }));
     return [...pend, ...done];
   }, [visibleUnlinked, cat]);
 
+  const channelTabs = useMemo<ChannelTab[]>(() => {
+    const tabsMap = new Map<string, ChannelTab>();
+
+    for (const ch of channelsCfg) {
+      const key = ch.channel.toLowerCase();
+      tabsMap.set(key, {
+        key,
+        label: ch.label || CHANNEL_LABEL[key] || sourceName(ch.channel),
+        kind: ch.kind,
+        total: 0,
+        pending: 0,
+      });
+    }
+
+    for (const r of mapRows) {
+      for (const k of r.channelKeys) {
+        if (!tabsMap.has(k)) {
+          tabsMap.set(k, {
+            key: k,
+            label:
+              k === OTHER_TAB_KEY
+                ? 'Outros / Sem origem'
+                : CHANNEL_LABEL[k] ?? k.charAt(0).toUpperCase() + k.slice(1),
+            kind: k.startsWith('pdv') ? 'physical' : undefined,
+            total: 0,
+            pending: 0,
+          });
+        }
+        const t = tabsMap.get(k)!;
+        t.total += 1;
+        if (r.unlinked) t.pending += 1;
+      }
+    }
+
+    const list = Array.from(tabsMap.values());
+    list.sort((a, b) => {
+      if (a.key === OTHER_TAB_KEY) return 1;
+      if (b.key === OTHER_TAB_KEY) return -1;
+      if (a.pending !== b.pending) return b.pending - a.pending;
+      return a.label.localeCompare(b.label, 'pt-BR');
+    });
+    return list;
+  }, [channelsCfg, mapRows]);
+
+  useEffect(() => {
+    if (channelTabs.length === 0) return;
+    if (!activeChannel || !channelTabs.some((t) => t.key === activeChannel)) {
+      setActiveChannel(channelTabs[0].key);
+    }
+  }, [channelTabs, activeChannel]);
+
+  const activeTabObj = channelTabs.find((t) => t.key === activeChannel) ?? null;
+
+  const channelRows = useMemo(
+    () => (activeChannel ? mapRows.filter((r) => r.channelKeys.includes(activeChannel)) : mapRows),
+    [mapRows, activeChannel],
+  );
+
+  const channelPendingCount = channelRows.filter((r) => !!r.unlinked).length;
+  const channelLinkedCount = channelRows.length - channelPendingCount;
+  const activeMethodsCount = methods.filter((m) => m.active).length;
+
   const q = search.trim().toLowerCase();
-  const shown = mapRows.filter((r) => {
+  const shown = channelRows.filter((r) => {
     if (filter === 'pending' && !r.unlinked) return false;
     if (filter === 'linked' && !r.alias) return false;
     if (!q) return true;
@@ -179,8 +302,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
     ].join(' ').toLowerCase();
     return hay.includes(q);
   });
-  const linkedCount = mapRows.length - visibleUnlinked.length;
-  const activeMethodsCount = methods.filter((m) => m.active).length;
+
   const editable = canEdit && !!cat?.can_edit;
 
   const submit = async () => {
@@ -219,7 +341,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
           name: s.name,
           carrier: s.carrier,
           kind: 'melhor_envio',
-  color: '',
+          color: '',
           optionId: null,
           integrationProvider: 'melhorenvio',
           integrationServiceId: s.id,
@@ -357,7 +479,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="sll-caption truncate">Origem: {originOf(r)}</span>
               {r.pedidos > 0 && (
-                <span className="rounded-md bg-[color:var(--sll-b-bg-0)] px-1.5 py-0.5 text-[10px] font-semibold text-[color:var(--sll-b-tx-400)] border border-[color:var(--sll-b-card-bd)]">
+                <span className="rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-1.5 py-0.5 text-[10px] font-semibold text-[color:var(--sll-b-tx-400)]">
                   {r.pedidos} {r.pedidos === 1 ? 'pedido' : 'pedidos'}
                 </span>
               )}
@@ -425,7 +547,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
         <div className="min-w-0">
           <h3 className="sll-card-title">Hub de Serviços &amp; Vínculos (Expedição)</h3>
           <p className="sll-caption mt-1">
-            Padronize os fretes que chegam dos canais (Yampi, PDV, etc.) para um Serviço do Gestor e defina em qual integração (ex.: Melhor Envio) a etiqueta será gerada na Expedição.
+            Escolha um canal de venda abaixo para vincular os fretes recebidos a um Serviço do Gestor e definir onde a etiqueta será gerada.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -444,27 +566,64 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
         </div>
       </div>
 
+      {/* Abas por canal de venda */}
+      {channelTabs.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2 border-b border-[color:var(--sll-b-bd-200)] pb-3">
+          {channelTabs.map((t) => {
+            const on = activeChannel === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => { setActiveChannel(t.key); setFilter('all'); setSearch(''); }}
+                className={cn(
+                  'inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition',
+                  on
+                    ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)] shadow-sm'
+                    : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] text-[color:var(--sll-b-tx-200)] hover:border-[color:var(--sll-b-brand)]',
+                )}
+              >
+                {t.key !== OTHER_TAB_KEY && (
+                  <ChannelLogo channel={t.key} label={t.label} kind={t.kind} size={20} />
+                )}
+                <span>{t.label}</span>
+                {t.pending > 0 ? (
+                  <span className="rounded-full bg-[color:var(--sll-warning)] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                    {t.pending}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-[color:var(--sll-surface-2)] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[color:var(--sll-b-tx-400)]">
+                    {t.total}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Resumo compacto do canal selecionado */}
       <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2.5">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">
-            <span>Total</span>
+            <span>Total no canal</span>
             <Link2 size={13} />
           </div>
-          <p className="mt-1 text-lg font-bold text-[color:var(--sll-b-tx-100)]">{mapRows.length}</p>
+          <p className="mt-1 text-lg font-bold text-[color:var(--sll-b-tx-100)]">{channelRows.length}</p>
         </div>
         <div className="rounded-xl border border-[color:var(--sll-warning)]/40 bg-[color:color-mix(in_srgb,var(--sll-warning)_8%,transparent)] px-3 py-2.5">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[color:var(--sll-warning)]">
             <span>Sem vínculo</span>
             <EyeOff size={13} />
           </div>
-          <p className="mt-1 text-lg font-bold text-[color:var(--sll-warning)]">{visibleUnlinked.length}</p>
+          <p className="mt-1 text-lg font-bold text-[color:var(--sll-warning)]">{channelPendingCount}</p>
         </div>
         <div className="rounded-xl border border-[color:var(--sll-success)]/40 bg-[color:color-mix(in_srgb,var(--sll-success)_8%,transparent)] px-3 py-2.5">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[color:var(--sll-success)]">
             <span>Vinculados</span>
             <CheckCircle2 size={13} />
           </div>
-          <p className="mt-1 text-lg font-bold text-[color:var(--sll-success)]">{linkedCount}</p>
+          <p className="mt-1 text-lg font-bold text-[color:var(--sll-success)]">{channelLinkedCount}</p>
         </div>
         <div className="rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2.5">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">
@@ -475,18 +634,19 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
         </div>
       </div>
 
+      {/* Filtros e busca */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className={pillCls(filter === 'all')} onClick={() => setFilter('all')}>Todos ({mapRows.length})</button>
-          <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({visibleUnlinked.length})</button>
-          <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({linkedCount})</button>
+          <button type="button" className={pillCls(filter === 'all')} onClick={() => setFilter('all')}>Todos ({channelRows.length})</button>
+          <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({channelPendingCount})</button>
+          <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({channelLinkedCount})</button>
         </div>
 
         <div className="relative min-w-[14rem] flex-1 sm:max-w-xs">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[color:var(--sll-b-tx-400)]" />
           <input
             className={sllFieldCls + ' !h-8 pl-8 pr-7 text-xs'}
-            placeholder="Buscar frete, canal ou serviço..."
+            placeholder="Buscar frete ou serviço..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -509,7 +669,15 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
             </button>
           )}
           {editable && (
-            <button type="button" className={sllBtnGhost + ' !h-8'} onClick={() => setManual({ provider: '', service: '', methodId: '' })}>
+            <button
+              type="button"
+              className={sllBtnGhost + ' !h-8'}
+              onClick={() => setManual({
+                provider: activeChannel && activeChannel !== OTHER_TAB_KEY ? activeChannel : '',
+                service: '',
+                methodId: '',
+              })}
+            >
               <Plus size={15} /> Novo vínculo
             </button>
           )}
@@ -519,7 +687,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
       <div className="overflow-x-auto">
         <div className="min-w-[44rem]">
           <div className={mapGrid + ' mb-1 px-3'}>
-            <span className="sll-th">Frete recebido do canal</span>
+            <span className="sll-th">Frete recebido ({activeTabObj?.label ?? 'Canal'})</span>
             <span className="sll-th">Serviço &amp; Saída (Expedição)</span>
             <span className="sll-th">Vincular ao serviço</span>
             <span />
@@ -527,8 +695,10 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
           <div className="space-y-2">
             {shown.map(renderRow)}
             {shown.length === 0 && (
-              <p className="sll-body-muted">
-                {filter === 'pending' ? 'Todos os fretes dos pedidos estão vinculados.' : 'Nenhum frete encontrado nos pedidos.'}
+              <p className="sll-body-muted py-4 text-center">
+                {filter === 'pending'
+                  ? `Todos os fretes de ${activeTabObj?.label ?? 'este canal'} estão vinculados.`
+                  : `Nenhum frete encontrado para ${activeTabObj?.label ?? 'este canal'}.`}
               </p>
             )}
           </div>
@@ -552,7 +722,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
         >
           <div className="space-y-3">
             <p className="sll-caption">
-              Informe o nome exato do frete como chega da plataforma (ex.: Yampi) e escolha qual Serviço do Gestor ele representa na Expedição.
+              Informe o nome exato do frete como chega da plataforma e escolha qual Serviço do Gestor ele representa na Expedição.
             </p>
             <div>
               <label className={labelCls}>Transportadora / provedor no canal (opcional)</label>
@@ -696,7 +866,7 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
                         name: m.name,
                         carrier: m.carrier ?? '',
                         kind: m.kind,
-                      color: m.color ?? '',
+                        color: m.color ?? '',
                         optionId: m.shipping_option_id,
                         integrationProvider: m.integration_provider ?? '',
                         integrationServiceId: m.integration_service_id ?? null,
