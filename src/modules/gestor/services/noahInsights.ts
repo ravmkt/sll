@@ -5,7 +5,7 @@ import {
   type NoahRuleOverride,
   type NoahTab,
 } from './noahRulesCatalog';
-import type { NoahTip } from '../components/DicaDoNoahCard';
+import type { NoahAffectedItem, NoahTip } from '../components/DicaDoNoahCard';
 
 export interface DismissEntry {
   reason: 'done' | 'later';
@@ -14,6 +14,8 @@ export interface DismissEntry {
 }
 
 const DISMISS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+const brl = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export function isTipDismissed(tip: NoahTip, map: Record<string, DismissEntry>): boolean {
   const entry = map[tip.id];
@@ -65,24 +67,293 @@ export function resolveNoahCatalog(
   });
 }
 
+function enrichTip(tip: NoahTip, ctx: NoahRuleContext): NoahTip {
+  const { data } = ctx;
+  let plainExplanation = 'Comparamos os pedidos e cadastros do período selecionado aplicando os critérios mínimos de amostra para evitar alarmes falsos.';
+  let whyItMatters =
+    tip.impactMonthly > 0
+      ? `Agir sobre este ponto tem potencial estimado de cerca de ${brl(tip.impactMonthly)}/mês no resultado da loja.`
+      : 'Corrigir este ponto melhora a confiabilidade dos números e decisões diárias.';
+  let steps: string[] = [
+    'Confira os números e a base exibida no selo acima.',
+    'Abra a área correspondente usando o botão abaixo.',
+    'Aplique o ajuste e acompanhe a evolução na próxima semana.',
+  ];
+  let affectedItems: NoahAffectedItem[] | undefined;
+  let affectedCapNote: string | undefined;
+  let fixRoute: string | undefined;
+  let fixLabel: string | undefined;
+
+  switch (tip.ruleNumber) {
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+      plainExplanation = 'Avaliamos o valor médio dos pedidos e o frete cobrado em cada região ou modalidade, considerando apenas locais com volume suficiente de envios.';
+      steps = [
+        'Acesse Configurações > Fretes ou a aba Fretes dos Relatórios.',
+        'Compare o frete médio com o ticket médio da região destacada.',
+        'Ajuste a tabela regional ou o valor mínimo para frete grátis.',
+      ];
+      fixRoute = '/dashboard/modules/gestor/relatorios?aba=fretes';
+      fixLabel = 'Abrir aba Fretes';
+      break;
+
+    case 6:
+    case 7:
+    case 8:
+    case 9:
+    case 10:
+      plainExplanation = 'Cruzamos o volume de vendas por forma de pagamento, parcelas de cartão de crédito e taxas efetivamente descontadas no período.';
+      steps = [
+        'Revise a tabela completa de parcelas (1× a 12×) na aba Pagamentos.',
+        'Compare a taxa média do cartão com o desconto à vista oferecido no Pix.',
+        'Configure lembrete antes do vencimento para boletos pendentes.',
+      ];
+      fixRoute = '/dashboard/modules/gestor/relatorios?aba=pagamentos';
+      fixLabel = 'Abrir aba Pagamentos';
+      break;
+
+    case 11:
+    case 12:
+    case 13:
+      plainExplanation = 'Comparamos o ticket médio dos pedidos que usaram desconto contra os pedidos vendidos no preço cheio.';
+      steps = [
+        'Identifique os cupons ou campanhas ativos no período.',
+        'Defina um valor mínimo de compra maior para liberar o desconto.',
+        'Revise produtos com margem negativa antes de repetir a oferta.',
+      ];
+      break;
+
+    case 14: {
+      const hits = data.abc_curve.filter((i) => i.coverage_days != null && i.coverage_days > 0 && i.coverage_days < ctx.leadTimeDays);
+      plainExplanation = `Calculamos quantos dias o estoque atual dura no ritmo de vendas recente e comparamos com o prazo de reposição (${ctx.leadTimeDays} dias).`;
+      steps = [
+        'Confira os itens abaixo que podem zerar antes da entrega do fornecedor.',
+        'Ajuste o prazo ou a cobertura desejada na aba Decisão.',
+        'Emita o pedido de compra para evitar perder vendas.',
+      ];
+      affectedItems = hits.slice(0, 50).map((i) => ({
+        id: i.sku,
+        label: i.name,
+        meta: `SKU ${i.sku} · Estoque: ${i.stock_qty} un · Cob.: ${i.coverage_days}d`,
+        value: brl(i.revenue),
+        editHref: `/dashboard/modules/gestor/produtos?busca=${encodeURIComponent(i.sku)}`,
+        editLabel: 'Editar',
+      }));
+      fixRoute = '/dashboard/modules/gestor/compras';
+      fixLabel = 'Ir para Compras';
+      break;
+    }
+
+    case 15:
+      plainExplanation = ctx.hasPlaceholderStock
+        ? 'O valor parado em estoque está muito desproporcional ao faturamento do período. Antes de liquidar, vale conferir se existem saldos de teste ou placeholder cadastrados.'
+        : 'Listamos produtos com estoque positivo que não registram venda há mais de 60 dias.';
+      steps = ctx.hasPlaceholderStock
+        ? [
+            'Abra a lista de produtos afetados abaixo e confira os saldos mais altos.',
+            'Corrija quantidades ou custos de cadastro que forem apenas placeholder.',
+            'Só depois disso planeje promoções de queima de estoque.',
+          ]
+        : [
+            'Revise a lista de itens parados abaixo.',
+            'Crie kits, combos ou campanhas direcionadas para girar o capital.',
+            'Evite recomprar esses itens até normalizar o giro.',
+          ];
+      affectedItems = data.dead_stock.map((d) => ({
+        id: d.sku,
+        label: d.name,
+        meta: `SKU ${d.sku} · Saldo: ${d.stock_qty} un · ${d.days_without_sale != null ? `${d.days_without_sale}d s/ venda` : 'Sem venda'}`,
+        value: brl(d.stock_value),
+        editHref: `/dashboard/modules/gestor/produtos?busca=${encodeURIComponent(d.sku)}`,
+        editLabel: 'Editar',
+      }));
+      if (data.dead_stock.length >= 50) {
+        affectedCapNote = 'Mostrando os 50 primeiros itens de maior valor parado (pode haver mais na base).';
+      }
+      fixRoute = '/dashboard/modules/gestor/produtos?aba=estoque';
+      fixLabel = 'Abrir Estoque';
+      break;
+
+    case 16:
+      plainExplanation = 'Identificamos produtos com saldo menor que zero no cadastro de estoque. Isso distorce a cobertura em dias e o valor total imobilizado.';
+      whyItMatters = 'Estoque negativo reduz a confiança de todos os relatórios de compra, giro e ruptura.';
+      steps = [
+        'Clique em "Editar" na linha do produto para abrir o cadastro.',
+        'Confira a contagem física e dê entrada no saldo correto.',
+        'Revise se há vendas sem baixa ou ajustes duplicados.',
+      ];
+      affectedItems = data.negative_stock.map((n) => ({
+        id: n.sku,
+        label: n.name,
+        meta: `SKU ${n.sku}${n.category ? ` · ${n.category}` : ''}`,
+        value: `${n.stock_qty} un`,
+        editHref: `/dashboard/modules/gestor/produtos?busca=${encodeURIComponent(n.sku)}`,
+        editLabel: 'Corrigir',
+      }));
+      if (data.negative_stock.length >= 50) {
+        affectedCapNote = 'Mostrando os 50 saldos mais negativos (pode haver mais itens).';
+      }
+      fixRoute = '/dashboard/modules/gestor/produtos?aba=estoque';
+      fixLabel = 'Ir para Estoque';
+      break;
+
+    case 17: {
+      const lowA = data.abc_curve.filter((i) => i.abc_class === 'A' && i.coverage_days != null && i.coverage_days < 15);
+      plainExplanation = 'Estes produtos estão na Classe A (os que mais geram receita) e têm menos de 15 dias de estoque no ritmo atual de vendas.';
+      steps = [
+        'Priorize a reposição destes SKUs antes de qualquer outra compra.',
+        'Confira se já existe pedido em aberto com o fornecedor.',
+        'Se a entrega demorar, ajuste o ritmo de anúncio para evitar ruptura.',
+      ];
+      affectedItems = lowA.slice(0, 50).map((i) => ({
+        id: i.sku,
+        label: i.name,
+        meta: `SKU ${i.sku} · Saldo: ${i.stock_qty} un · Cob.: ${i.coverage_days}d`,
+        value: brl(i.revenue),
+        editHref: `/dashboard/modules/gestor/produtos?busca=${encodeURIComponent(i.sku)}`,
+        editLabel: 'Editar',
+      }));
+      fixRoute = '/dashboard/modules/gestor/compras';
+      fixLabel = 'Ir para Compras';
+      break;
+    }
+
+    case 18: {
+      const noCost = data.abc_curve.filter((i) => !i.has_cost);
+      plainExplanation = 'Alguns produtos vendidos no período estão com custo zero no cadastro. Eles aparecem como "sem custo" para nunca inflar a margem para 100%.';
+      steps = [
+        'Abra os itens abaixo pelo link "Editar".',
+        'Preencha o custo real do produto ou da variação.',
+        'Atualize os relatórios para destravar a margem e o lucro reais.',
+      ];
+      affectedItems = noCost.slice(0, 50).map((i) => ({
+        id: i.sku,
+        label: i.name,
+        meta: `SKU ${i.sku} · ${i.qty} un vendida(s)`,
+        value: brl(i.revenue),
+        editHref: `/dashboard/modules/gestor/produtos?busca=${encodeURIComponent(i.sku)}`,
+        editLabel: 'Cadastrar custo',
+      }));
+      if (noCost.length > 50) {
+        affectedCapNote = `Mostrando os 50 primeiros de ${noCost.length} SKUs sem custo.`;
+      }
+      fixRoute = '/dashboard/modules/gestor/produtos';
+      fixLabel = 'Ir para Produtos';
+      break;
+    }
+
+    case 19:
+    case 20:
+    case 21:
+    case 22: {
+      const risk = data.rfv.filter((r) => r.segment === 'Em Risco').slice(0, 30);
+      plainExplanation = 'Analisamos há quanto tempo cada cliente comprou, quantas vezes voltou e quanto já gastou no histórico disponível.';
+      steps = [
+        'Use o mapa de blocos na aba Clientes & RFV para filtrar o segmento.',
+        'Exporte a lista ou chame no WhatsApp com uma mensagem personalizada.',
+        'Acompanhe a taxa de retorno em 30 e 60 dias.',
+      ];
+      if (tip.ruleNumber === 19 && risk.length > 0) {
+        affectedItems = risk.map((r) => ({
+          id: r.customer_id,
+          label: r.name,
+          meta: `${r.uf === 'NI' ? 'UF não inf.' : r.uf} · ${r.recency_days}d sem comprar · ${r.frequency} ped.`,
+          value: brl(r.monetary),
+        }));
+      }
+      break;
+    }
+
+    case 25:
+      plainExplanation = 'Somamos os títulos a receber em aberto com vencimento há mais de 30 dias, separados por faixa de atraso.';
+      steps = [
+        'Abra o Contas a Receber e filtre pelos títulos vencidos mais antigos.',
+        'Acione o cliente com a 2ª via do boleto ou chave Pix.',
+        'Dê baixa imediatamente após o pagamento para manter o aging real.',
+      ];
+      fixRoute = '/dashboard/modules/gestor/contas-a-receber';
+      fixLabel = 'Abrir Contas a Receber';
+      break;
+
+    case 31:
+      plainExplanation = 'Nenhum pedido do período teve um vendedor vinculado. Isso é um ajuste de operação, não significa ausência de vendas.';
+      steps = [
+        'Verifique nas configurações do PDV/ERP se a seleção de vendedor está ativa.',
+        'Oriente a equipe a registrar o vendedor ao lançar ou finalizar cada venda.',
+      ];
+      break;
+
+    case 32:
+      plainExplanation = 'Mais de 30% dos pedidos do período estão sem UF, forma de pagamento ou custo preenchido. Quando falta dado, o Noah prefere avisar em vez de chutar.';
+      steps = [
+        'Confira os cadastros de endereço, pagamento e custo dos produtos.',
+        'Revise os vínculos das integrações de pedidos para evitar campos vazios.',
+      ];
+      break;
+
+    case 33:
+      plainExplanation = 'Você ativou a opção de incluir o histórico migrado do Bling/Legado. Por isso os valores e porcentagens somam vendas antigas junto com as nativas.';
+      steps = [
+        'Desmarque "Incluir histórico migrado (Bling)" no topo para ver apenas o período nativo.',
+        'Sempre confira o selo de base antes de comparar metas ou comissões.',
+      ];
+      break;
+
+    default:
+      break;
+  }
+
+  return {
+    ...tip,
+    plainExplanation,
+    whyItMatters,
+    steps,
+    affectedItems,
+    affectedCapNote,
+    fixRoute,
+    fixLabel,
+  };
+}
+
 export type BuildNoahInput = NoahRuleContext & {
   overrides?: Record<string, NoahRuleOverride>;
   dismissed?: Record<string, DismissEntry>;
 };
 
-export function buildNoahInsights(inp: BuildNoahInput): Record<NoahTab, NoahTip[]> {
+export interface NoahInsightsResult {
+  byTab: Record<NoahTab, NoahTip[]>;
+  allActive: NoahTip[];
+  allDismissed: NoahTip[];
+}
+
+export function buildNoahInsightsBundle(inp: BuildNoahInput): NoahInsightsResult {
   const catalog = resolveNoahCatalog(inp.overrides);
   const dismissed = inp.dismissed ?? {};
-  const evaluated: NoahTip[] = [];
+  const allActive: NoahTip[] = [];
+  const allDismissed: NoahTip[] = [];
 
   for (const rule of catalog) {
     if (!rule.enabled) continue;
     const hit = rule.evaluate(inp, rule);
     if (!hit) continue;
-    // Garantia central: abaixo da amostra mínima a dica NÃO aparece
     if (hit.n < rule.minSample) continue;
 
-    const tip: NoahTip = {
+    // Guardrail: não disparar alerta comercial sobre valor zero (exceto qualidade de dado)
+    if (
+      rule.domain !== 'Qualidade de Dado' &&
+      rule.ruleNumber !== 16 &&
+      rule.ruleNumber !== 18 &&
+      rule.ruleNumber !== 31 &&
+      hit.valueSnapshot === 0 &&
+      hit.impactMonthly <= 0
+    ) {
+      continue;
+    }
+
+    const baseTip: NoahTip = {
       id: hit.id ?? `rule-${rule.ruleNumber}-${rule.key}`,
       ruleNumber: rule.ruleNumber,
       tab: rule.tab,
@@ -102,22 +373,24 @@ export function buildNoahInsights(inp: BuildNoahInput): Record<NoahTab, NoahTip[
       onAction: hit.onAction,
     };
 
-    if (!isTipDismissed(tip, dismissed)) {
-      evaluated.push(tip);
+    const enriched = enrichTip(baseTip, inp);
+    if (isTipDismissed(enriched, dismissed)) {
+      allDismissed.push(enriched);
+    } else {
+      allActive.push(enriched);
     }
   }
 
   // Ordenar por impacto × confiança (decrescente)
-  evaluated.sort((a, b) => b.impactMonthly * b.confidence - a.impactMonthly * a.confidence);
+  allActive.sort((a, b) => b.impactMonthly * b.confidence - a.impactMonthly * a.confidence);
+  allDismissed.sort((a, b) => b.impactMonthly - a.impactMonthly);
 
-  // Top 3-5 no topo da Visão Geral
-  const geral = evaluated.slice(0, 5);
+  // Top 3 na faixa compacta da Visão Geral; restante distribuído sem repetir
+  const geral = allActive.slice(0, 3);
   const usedInGeral = new Set(geral.map((t) => t.id));
+  const remaining = allActive.filter((t) => !usedInGeral.has(t.id));
 
-  // O restante distribuído nas abas, SEM repetir a mesma dica em duas abas
-  const remaining = evaluated.filter((t) => !usedInGeral.has(t.id));
-
-  return {
+  const byTab: Record<NoahTab, NoahTip[]> = {
     geral,
     fretes: remaining.filter((t) => t.tab === 'fretes'),
     pagamentos: remaining.filter((t) => t.tab === 'pagamentos'),
@@ -128,4 +401,10 @@ export function buildNoahInsights(inp: BuildNoahInput): Record<NoahTab, NoahTip[
     vendedores: remaining.filter((t) => t.tab === 'vendedores'),
     decisao: remaining.filter((t) => t.tab === 'decisao'),
   };
+
+  return { byTab, allActive, allDismissed };
+}
+
+export function buildNoahInsights(inp: BuildNoahInput): Record<NoahTab, NoahTip[]> {
+  return buildNoahInsightsBundle(inp).byTab;
 }

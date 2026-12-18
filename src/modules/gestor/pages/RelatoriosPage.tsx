@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Compass, CreditCard,
-  Download, HelpCircle, Loader2, MapPin, MessageCircle, Package, Percent, RefreshCw,
+  Download, HelpCircle, Loader2, MapPin, MessageCircle, Package, Percent, Printer, RefreshCw, Sparkles,
   Tag, TrendingUp, Truck, Users, Wallet,
 } from 'lucide-react';
 import {
@@ -22,8 +22,11 @@ import {
   EMPTY_REPORTS_360, getReports360, syncRfvTags, type GeoShippingRow, type Reports360Data, type RfvCustomer,
 } from '../services/relatorios';
 import { BaseBadge } from '../components/BaseBadge';
-import { DicaDoNoahCard, type NoahTip } from '../components/DicaDoNoahCard';
-import { buildNoahInsights, loadNoahRuleOverrides, saveNoahRuleOverrides, resolveNoahCatalog, type DismissEntry } from '../services/noahInsights';
+import { DicaDoNoahCard, type NoahTip, type NoahTipKind } from '../components/DicaDoNoahCard';
+import { NoahCompactStrip } from '../components/NoahCompactStrip';
+import { NoahTipModal } from '../components/NoahTipModal';
+import { exportTableCsv, exportTableExcel, exportWorkbookWithScope, formatScopeLine, printTabReportPdf, type ExportScopeMeta } from '../services/relatoriosExport';
+import { buildNoahInsightsBundle, loadNoahRuleOverrides, saveNoahRuleOverrides, resolveNoahCatalog, type DismissEntry } from '../services/noahInsights';
 import type { NoahRuleOverride } from '../services/noahRulesCatalog';
 
 type TabKey =
@@ -35,7 +38,8 @@ type TabKey =
   | 'clientes'
   | 'produtos'
   | 'vendedores'
-  | 'decisao';
+  | 'decisao'
+  | 'dicas';
 type GeoView = 'total' | 'regiao' | 'estado' | 'cidade';
 type ProdSub = 'abc' | 'encalhados' | 'ruptura' | 'negativos' | 'estoque_neg';
 type SortDir = 'asc' | 'desc';
@@ -51,9 +55,23 @@ const brlShort = (v: number) => {
 };
 const pct = (v: number) => `${Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 
-const deltaBadge = (cur: number, prev: number, invert = false) => {
+const deltaBadge = (cur: number, prev: number, invert = false, curN?: number, prevN?: number) => {
   if (prev <= 0) return null;
+  if ((typeof curN === 'number' && curN < 5) || (typeof prevN === 'number' && prevN < 5)) {
+    return (
+      <span className="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+        base pequena (n={curN ?? 0}/{prevN ?? 0})
+      </span>
+    );
+  }
   const d = ((cur - prev) / prev) * 100;
+  if (!Number.isFinite(d) || Math.abs(d) > 999) {
+    return (
+      <span className="mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+        base instável
+      </span>
+    );
+  }
   const good = invert ? d <= 0 : d >= 0;
   return (
     <span className={cn(
@@ -92,7 +110,7 @@ const waUrl = (c: RfvCustomer): string | null => {
 };
 
 const VALID_TABS: TabKey[] = [
-  'geral', 'fretes', 'pagamentos', 'descontos', 'financeiro', 'clientes', 'produtos', 'vendedores', 'decisao',
+  'geral', 'fretes', 'pagamentos', 'descontos', 'financeiro', 'clientes', 'produtos', 'vendedores', 'decisao', 'dicas',
 ];
 
 function RfvTreemapContent(props: any) {
@@ -118,6 +136,48 @@ function RfvTreemapContent(props: any) {
           <text x={x + 10} y={y + 36} fill="#ffffff" fillOpacity={0.92} fontSize={10} fontWeight={600}>
             {count} cli · {pct(pctRev)} rec.
           </text>
+          {tab === 'dicas' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} value={dicasStatus} onChange={(e) => setDicasStatus(e.target.value as 'ativas' | 'dispensadas')}>
+                    <option value="ativas">Ativas ({noahBundle.allActive.length})</option>
+                    <option value="dispensadas">Dispensadas ({noahBundle.allDismissed.length})</option>
+                  </select>
+                  <select className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} value={dicasArea} onChange={(e) => setDicasArea(e.target.value)}>
+                    <option value="">Todas as áreas</option>
+                    <option value="geral">Geral / Qualidade</option>
+                    <option value="fretes">Fretes</option>
+                    <option value="pagamentos">Pagamentos</option>
+                    <option value="descontos">Descontos</option>
+                    <option value="financeiro">Financeiro</option>
+                    <option value="clientes">Clientes & RFV</option>
+                    <option value="produtos">Produtos & ABC</option>
+                    <option value="vendedores">Vendedores & UF</option>
+                    <option value="decisao">Decisão</option>
+                  </select>
+                  <select className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} value={dicasKind} onChange={(e) => setDicasKind(e.target.value)}>
+                    <option value="">Todos os tipos</option>
+                    <option value="problema">Problema</option>
+                    <option value="atencao">Atenção</option>
+                    <option value="oportunidade">Oportunidade</option>
+                    <option value="conquista">Conquista</option>
+                  </select>
+                </div>
+                <span className="text-[11px] text-[color:var(--sll-text-muted)]">Ordenadas por impacto estimado (R$/mês)</span>
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {(dicasStatus === 'ativas' ? noahBundle.allActive : noahBundle.allDismissed)
+                  .filter((t) => (!dicasArea || t.tab === dicasArea) && (!dicasKind || t.kind === dicasKind))
+                  .map((t) => (
+                    <div key={t.id} onClick={() => setSelectedTip(t)} className="cursor-pointer">
+                      <DicaDoNoahCard tip={t} onDismiss={dicasStatus === 'ativas' ? dismissTip : undefined} compact />
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
         </>
       )}
     </g>
@@ -153,6 +213,10 @@ export default function RelatoriosPage() {
   const [rfvSort, setRfvSort] = useState<{ key: 'name' | 'segment' | 'uf' | 'recency_days' | 'frequency' | 'monetary' | 'rfv_code' | 'score'; dir: SortDir }>({ key: 'monetary', dir: 'desc' });
   const [rfvHelpOpen, setRfvHelpOpen] = useState(false);
   const [noahCfgOpen, setNoahCfgOpen] = useState(false);
+  const [selectedTip, setSelectedTip] = useState<NoahTip | null>(null);
+  const [dicasArea, setDicasArea] = useState<string>('');
+  const [dicasKind, setDicasKind] = useState<string>('');
+  const [dicasStatus, setDicasStatus] = useState<'ativas' | 'dispensadas'>('ativas');
   const [ruleOverrides, setRuleOverrides] = useState<Record<string, NoahRuleOverride>>({});
   useEffect(() => { setRuleOverrides(loadNoahRuleOverrides(storeId)); }, [storeId]);
   const resolvedRules = useMemo(() => resolveNoahCatalog(ruleOverrides), [ruleOverrides]);
@@ -496,9 +560,9 @@ export default function RelatoriosPage() {
   }, [data.daily_series]);
 
   // === DICAS DO NOAH (CATÁLOGO DE 33 REGRAS) ===
-  const tipsByTab = useMemo(
+  const noahBundle = useMemo(
     () =>
-      buildNoahInsights({
+      buildNoahInsightsBundle({
         data,
         includeLegacy,
         periodDays: k.period_days || 30,
@@ -518,7 +582,67 @@ export default function RelatoriosPage() {
     [data, includeLegacy, k.period_days, taxRatePct, fixedCostMonth, leadTimeDays, paymentPieData, sellerSummary, rfvSummary, hasPlaceholderStock, ruleOverrides, dismissedTips, navigate],
   );
 
-  const visibleTips = (list: NoahTip[]) => list;
+  const tipsByTab = noahBundle.byTab;
+
+  // Tabela completa de parcelas 1x a 12x (somente cartão)
+  const installmentsFull = useMemo(() => {
+    const map = new Map<number, { orders: number; total: number; fees: number; interest: number }>();
+    for (const row of data.installments_dist) {
+      map.set(Number(row.installments), {
+        orders: Number(row.orders || 0),
+        total: Number(row.total || 0),
+        fees: Number(row.fees || 0),
+        interest: Number(row.interest || 0),
+      });
+    }
+    const totalOrders = Array.from(map.values()).reduce((a, b) => a + b.orders, 0);
+    const rows = Array.from({ length: 12 }, (_, idx) => {
+      const n = idx + 1;
+      const cur = map.get(n) ?? { orders: 0, total: 0, fees: 0, interest: 0 };
+      return {
+        installments: n,
+        orders: cur.orders,
+        pctOrders: totalOrders > 0 ? (cur.orders / totalOrders) * 100 : 0,
+        total: cur.total,
+        avgTicket: cur.orders > 0 ? cur.total / cur.orders : 0,
+        fees: cur.fees,
+        interest: cur.interest,
+        netRevenue: cur.total - cur.fees,
+      };
+    });
+    const totals = rows.reduce(
+      (a, r) => ({
+        orders: a.orders + r.orders,
+        total: a.total + r.total,
+        fees: a.fees + r.fees,
+        interest: a.interest + r.interest,
+        netRevenue: a.netRevenue + r.netRevenue,
+      }),
+      { orders: 0, total: 0, fees: 0, interest: 0, netRevenue: 0 },
+    );
+    return { rows, totals };
+  }, [data.installments_dist]);
+
+  const activeFiltersList = useMemo(() => {
+    const f: string[] = [];
+    if (channel) f.push(`Canal: ${channel}`);
+    if (stateUf) f.push(`UF: ${stateUf}`);
+    if (payment) f.push(`Pagamento: ${payment}`);
+    if (seller) f.push(`Vendedor: ${sellerNames[seller] || seller}`);
+    return f;
+  }, [channel, stateUf, payment, seller, sellerNames]);
+
+  const periodLabel = range.from && range.to ? `${range.from} a ${range.to}` : `Últimos ${k.period_days || 30}d`;
+
+  const scopeBase: Omit<ExportScopeMeta, 'tabela' | 'totalRegistros'> = useMemo(
+    () => ({
+      aba: tab,
+      periodo: periodLabel,
+      filtros: activeFiltersList,
+      includeLegacy,
+    }),
+    [tab, periodLabel, activeFiltersList, includeLegacy],
+  );
 
   const exportExcel = () => {
     const wb = XLSX.utils.book_new();
@@ -562,17 +686,17 @@ export default function RelatoriosPage() {
     { key: 'clientes', label: 'Clientes & RFV', icon: Users },
     { key: 'produtos', label: 'Produtos & ABC', icon: Package },
     { key: 'vendedores', label: 'Vendedores & UF', icon: MapPin },
+    { key: 'dicas', label: 'Dicas do Noah (' + noahBundle.allActive.length + ')', icon: Sparkles },
   ];
 
-  const renderTipsStrip = (list: NoahTip[], cols = 'md:grid-cols-2 xl:grid-cols-3') => {
-    const shown = visibleTips(list);
-    if (!shown.length) return null;
-    return (
-      <div className={cn('grid gap-3', cols)}>
-        {shown.map((t) => <DicaDoNoahCard key={t.id} tip={t} onDismiss={dismissTip} />)}
-      </div>
-    );
-  };
+  const renderTipsStrip = (list: NoahTip[], _cols?: string) => (
+    <NoahCompactStrip
+      tips={list}
+      totalCount={noahBundle.allActive.length}
+      onSelectTip={(t) => setSelectedTip(t)}
+      onViewAll={() => setTab('dicas')}
+    />
+  );
 
   return (
     <div className="space-y-5 pb-16">
@@ -594,7 +718,26 @@ export default function RelatoriosPage() {
             <button type="button" onClick={() => void load()} disabled={loading} className={sllBtnGhost}>
               <RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Atualizar
             </button>
-            <button type="button" onClick={exportExcel} disabled={loading} className={sllBtnPrimary}>
+            <button type="button" onClick={() => printTabReportPdf()} disabled={loading} className={sllBtnGhost}>
+              <Printer size={15} /> PDF da aba
+            </button>
+            <button type="button" onClick={() => {
+              exportWorkbookWithScope(
+                `relatorios-360-${tab}-${period.preset}`,
+                [
+                  { name: 'KPIs', rows: [k as any] },
+                  { name: 'Canais', rows: data.channels as any[] },
+                  { name: 'Pagamentos', rows: paymentPieData as any[] },
+                  { name: 'Parcelas_1a12', rows: installmentsFull.rows as any[] },
+                  { name: 'Fretes_Regiao', rows: data.by_region as any[] },
+                  { name: 'Aging', rows: data.finance.aging as any[] },
+                  { name: 'Curva_ABC', rows: data.abc_curve as any[] },
+                  { name: 'RFV', rows: data.rfv as any[] },
+                ],
+                { ...scopeBase, totalRegistros: k.orders_count },
+              );
+              showSuccess('Excel completo exportado com aba Escopo.');
+            }} disabled={loading} className={sllBtnPrimary}>
               <Download size={15} /> Exportar Excel
             </button>
           </div>
@@ -664,14 +807,14 @@ export default function RelatoriosPage() {
               {renderTipsStrip(tipsByTab.geral, 'md:grid-cols-2 xl:grid-cols-3')}
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Vendas</p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Receita</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket Médio</p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count > 0 ? brl(k.avg_ticket) : '—'}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Cancelamento</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.cancel_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.canceled_count} cancelado(s)</p>{k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true)}</div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Bruto</p><p className="mt-1 text-xl font-black tabular-nums">{k.no_cost_lines > 0 && k.cost_total <= 0 ? 'Sem custo' : brl(k.gross_profit)}</p>{k.has_comparison && deltaBadge(k.gross_profit, k.prev_gross_profit)}<div className="mt-2"><BaseBadge source="Receita − CMV" tone={k.no_cost_lines > 0 ? 'warn' : 'neutral'} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Líquido</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.net_profit)}</p>{k.has_comparison && deltaBadge(k.net_profit, k.prev_net_profit)}<div className="mt-2"><BaseBadge source="Após frete e taxas" includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Produtos Vendidos</p><p className="mt-1 text-xl font-black tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.items_qty, k.prev_items_qty)}</div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recorrentes</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.recurring_customers} de {k.customers_count} clientes</p>{k.has_comparison && deltaBadge(k.recurring_rate, k.prev_recurring_rate)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Vendas</p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Receita</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket Médio</p><p className="mt-1 text-xl font-black tabular-nums">{k.orders_count > 0 ? brl(k.avg_ticket) : '—'}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Cancelamento</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.cancel_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.canceled_count} cancelado(s)</p>{k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true, k.orders_count + k.canceled_count, k.prev_orders_count)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Bruto</p><p className="mt-1 text-xl font-black tabular-nums">{k.no_cost_lines > 0 && k.cost_total <= 0 ? 'Sem custo' : brl(k.gross_profit)}</p>{k.has_comparison && deltaBadge(k.gross_profit, k.prev_gross_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Receita − CMV" tone={k.no_cost_lines > 0 ? 'warn' : 'neutral'} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Líquido</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.net_profit)}</p>{k.has_comparison && deltaBadge(k.net_profit, k.prev_net_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Após frete e taxas" includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Produtos Vendidos</p><p className="mt-1 text-xl font-black tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.items_qty, k.prev_items_qty, false, k.orders_count, k.prev_orders_count)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recorrentes</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.recurring_customers} de {k.customers_count} clientes</p>{k.has_comparison && deltaBadge(k.recurring_rate, k.prev_recurring_rate, false, k.customers_count, k.prev_orders_count)}</div>
               </div>
 
               <div className={cardCls}>
@@ -1030,10 +1173,19 @@ export default function RelatoriosPage() {
                 </div>
               </div>
               <div className={cardCls}>
-                <h3 className="mb-3 text-sm font-extrabold">Parcelas — Somente Cartão de Crédito (1× a 12×)</h3>
-                <div className="h-64">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-extrabold">Parcelas Completas — Cartão de Crédito (1× a 12×)</h3>
+                    <BaseBadge source="Somente Cartão de Crédito" n={installmentsFull.totals.orders} includeLegacy={includeLegacy} className="mt-1" />
+                  </div>
+                  <div className="flex gap-1.5 print:hidden">
+                    <button type="button" onClick={() => exportTableCsv('parcelas-cartao-1a12', installmentsFull.rows.map((r) => ({ Parcela: `${r.installments}x`, Pedidos: r.orders, '% Pedidos': Number(r.pctOrders.toFixed(1)), 'Valor Bruto': r.total, Ticket: Number(r.avgTicket.toFixed(2)), Taxas: r.fees, Juros: r.interest, 'Receita Liquida': r.netRevenue })), { ...scopeBase, tabela: 'Parcelas 1x-12x', totalRegistros: 12 })} className={sllBtnGhost + ' !px-2.5 !py-1 !text-[11px]'}><Download size={12} /> CSV</button>
+                    <button type="button" onClick={() => exportTableExcel('parcelas-cartao-1a12', 'Parcelas_1a12', installmentsFull.rows.map((r) => ({ Parcela: `${r.installments}x`, Pedidos: r.orders, '% Pedidos': Number(r.pctOrders.toFixed(1)), 'Valor Bruto': r.total, Ticket: Number(r.avgTicket.toFixed(2)), Taxas: r.fees, Juros: r.interest, 'Receita Liquida': r.netRevenue })), { ...scopeBase, tabela: 'Parcelas 1x-12x', totalRegistros: 12 })} className={sllBtnGhost + ' !px-2.5 !py-1 !text-[11px]'}><Download size={12} /> Excel</button>
+                  </div>
+                </div>
+                <div className="h-56">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.installments_dist}>
+                    <BarChart data={installmentsFull.rows}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                       <XAxis dataKey="installments" tickFormatter={(v) => `${v}×`} tick={{ fontSize: 11 }} />
                       <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
@@ -1043,6 +1195,43 @@ export default function RelatoriosPage() {
                       <Bar dataKey="fees" name="Taxas" fill="#ef4444" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
+                </div>
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
+                        <th className="py-2">Parcela</th>
+                        <th className="py-2 text-right">Pedidos</th>
+                        <th className="py-2 text-right">% Ped.</th>
+                        <th className="py-2 text-right">Valor Bruto</th>
+                        <th className="py-2 text-right">Ticket</th>
+                        <th className="py-2 text-right">Juros/Taxa</th>
+                        <th className="py-2 text-right">Receita Líquida</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {installmentsFull.rows.map((r) => (
+                        <tr key={r.installments} className={r.orders === 0 ? 'opacity-55' : ''}>
+                          <td className="py-1.5 font-bold">{r.installments}×</td>
+                          <td className="py-1.5 text-right">{r.orders}</td>
+                          <td className="py-1.5 text-right">{pct(r.pctOrders)}</td>
+                          <td className="py-1.5 text-right font-semibold">{brl(r.total)}</td>
+                          <td className="py-1.5 text-right">{r.orders > 0 ? brl(r.avgTicket) : '—'}</td>
+                          <td className="py-1.5 text-right text-rose-600">{brl(r.fees + r.interest)}</td>
+                          <td className="py-1.5 text-right font-bold text-emerald-600">{brl(r.netRevenue)}</td>
+                        </tr>
+                      ))}
+                      <tr className="border-t-2 border-slate-300 bg-slate-50 font-black dark:border-slate-600 dark:bg-slate-800/40">
+                        <td className="py-2">Total Cartão</td>
+                        <td className="py-2 text-right">{installmentsFull.totals.orders}</td>
+                        <td className="py-2 text-right">100%</td>
+                        <td className="py-2 text-right">{brl(installmentsFull.totals.total)}</td>
+                        <td className="py-2 text-right">{installmentsFull.totals.orders > 0 ? brl(installmentsFull.totals.total / installmentsFull.totals.orders) : '—'}</td>
+                        <td className="py-2 text-right text-rose-600">{brl(installmentsFull.totals.fees + installmentsFull.totals.interest)}</td>
+                        <td className="py-2 text-right text-emerald-600">{brl(installmentsFull.totals.netRevenue)}</td>
+                      </tr>
+                    </tbody>
+                  </table>
                 </div>
               </div>
             </div>
@@ -1408,6 +1597,48 @@ export default function RelatoriosPage() {
               </div>
             </div>
           )}
+          {tab === 'dicas' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <select className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} value={dicasStatus} onChange={(e) => setDicasStatus(e.target.value as 'ativas' | 'dispensadas')}>
+                    <option value="ativas">Ativas ({noahBundle.allActive.length})</option>
+                    <option value="dispensadas">Dispensadas ({noahBundle.allDismissed.length})</option>
+                  </select>
+                  <select className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} value={dicasArea} onChange={(e) => setDicasArea(e.target.value)}>
+                    <option value="">Todas as áreas</option>
+                    <option value="geral">Geral / Qualidade</option>
+                    <option value="fretes">Fretes</option>
+                    <option value="pagamentos">Pagamentos</option>
+                    <option value="descontos">Descontos</option>
+                    <option value="financeiro">Financeiro</option>
+                    <option value="clientes">Clientes & RFV</option>
+                    <option value="produtos">Produtos & ABC</option>
+                    <option value="vendedores">Vendedores & UF</option>
+                    <option value="decisao">Decisão</option>
+                  </select>
+                  <select className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} value={dicasKind} onChange={(e) => setDicasKind(e.target.value)}>
+                    <option value="">Todos os tipos</option>
+                    <option value="problema">Problema</option>
+                    <option value="atencao">Atenção</option>
+                    <option value="oportunidade">Oportunidade</option>
+                    <option value="conquista">Conquista</option>
+                  </select>
+                </div>
+                <span className="text-[11px] text-[color:var(--sll-text-muted)]">Ordenadas por impacto estimado (R$/mês)</span>
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                {(dicasStatus === 'ativas' ? noahBundle.allActive : noahBundle.allDismissed)
+                  .filter((t) => (!dicasArea || t.tab === dicasArea) && (!dicasKind || t.kind === dicasKind))
+                  .map((t) => (
+                    <div key={t.id} onClick={() => setSelectedTip(t)} className="cursor-pointer">
+                      <DicaDoNoahCard tip={t} onDismiss={dicasStatus === 'ativas' ? dismissTip : undefined} compact />
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -1476,6 +1707,14 @@ export default function RelatoriosPage() {
         </div>
       </SllModal>
 
+      <NoahTipModal
+        tip={selectedTip}
+        open={!!selectedTip}
+        onOpenChange={(v) => { if (!v) setSelectedTip(null); }}
+        onDismiss={dismissTip}
+        scopeBase={scopeBase}
+      />
+
       <SllModal open={rfvHelpOpen} onOpenChange={setRfvHelpOpen} title="O que é RFV e que ação tomar em cada categoria" size="lg" footer={<button type="button" onClick={() => setRfvHelpOpen(false)} className={sllBtnPrimary}>Entendi</button>}>
         <div className="space-y-2.5 text-xs">
           {RFV_SEGMENTS.map((s) => (
@@ -1490,5 +1729,6 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
