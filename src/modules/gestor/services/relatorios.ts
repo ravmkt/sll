@@ -3,12 +3,26 @@ import { supabase } from '@/lib/supabase';
 const sb: any = supabase;
 
 export interface ReportsFilters {
-  from: string;
-  to: string;
+  from: string | null;
+  to: string | null;
   channel?: string;
   state?: string;
   payment?: string;
   seller?: string;
+}
+
+export interface RfvCustomer {
+  customer_id: string;
+  name: string;
+  phone: string;
+  email: string;
+  recency_days: number;
+  frequency: number;
+  monetary: number;
+  r_score: number;
+  f_score: number;
+  m_score: number;
+  segment: string;
 }
 
 export interface Reports360Data {
@@ -40,7 +54,7 @@ export interface Reports360Data {
   annual_monthly: { month: string; orders: number; revenue: number; gross_profit: number; net_profit: number }[];
   sellers_month: { month: string; seller_key: string; orders: number; revenue: number }[];
   new_rec_month: { month: string; new_orders: number; recurring_orders: number; new_revenue: number; recurring_revenue: number }[];
-  rfv: { customer_id: string; name: string; recency_days: number; frequency: number; monetary: number; r_score: number; f_score: number; m_score: number; segment: string }[];
+  rfv: RfvCustomer[];
   facets: { channels: string[]; states: string[]; payments: string[] };
 }
 
@@ -58,8 +72,8 @@ export const EMPTY_REPORTS_360: Reports360Data = {
 export async function getReports360(storeId: string, f: ReportsFilters): Promise<Reports360Data> {
   const { data, error } = await sb.rpc('gestor_reports_360', {
     p_store: storeId,
-    p_from: f.from || null,
-    p_to: f.to || null,
+    p_from: f.from ? f.from.slice(0, 10) : null,
+    p_to: f.to ? f.to.slice(0, 10) : null,
     p_channel: f.channel || null,
     p_state: f.state || null,
     p_payment: f.payment || null,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3, Download, Loader2, MapPin, Package, RefreshCw, TrendingUp, Users, Wallet,
+  BarChart3, Download, HelpCircle, Loader2, MapPin, MessageCircle, Package, RefreshCw, TrendingUp, Truck, Users,
 } from 'lucide-react';
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart,
@@ -10,40 +10,98 @@ import * as XLSX from 'xlsx';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, SllFilterBar, sllFieldCls } from '@/components/sll/SllFilterBar';
-import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { SllPeriodFilter, PERIOD_ALL, periodRange, type PeriodValue } from '@/components/sll/SllPeriodFilter';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { cn } from '@/lib/utils';
 import { showError, showSuccess } from '@/utils/toast';
 import { listCommissionMembers, type CommissionMember } from '../services/pdvComissao';
-import { EMPTY_REPORTS_360, getReports360, type Reports360Data } from '../services/relatorios';
+import { EMPTY_REPORTS_360, getReports360, type Reports360Data, type RfvCustomer } from '../services/relatorios';
 
-type TabKey = 'geral' | 'anual' | 'clientes' | 'produtos' | 'vendedores';
+type TabKey = 'geral' | 'fretes' | 'clientes' | 'produtos' | 'vendedores';
 
 const COLORS = ['#0284c7', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#64748b'];
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm';
 const brl = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pct = (v: number) => `${Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
-const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+const RFV_SEGMENTS: { key: string; badge: string; desc: string; action: string; waMsg: (first: string) => string }[] = [
+  {
+    key: 'Campeões',
+    badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300',
+    desc: 'Compraram recentemente, compram com alta frequência e gastam acima da média.',
+    action: 'Ofereça acesso antecipado a lançamentos, programa VIP, brindes ou peça indicações/avaliações.',
+    waMsg: (f) => `Olá, ${f}! Você é um dos nossos clientes VIP e queremos agradecer pela confiança. Temos novidades exclusivas para você!`,
+  },
+  {
+    key: 'Fiéis',
+    badge: 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-300',
+    desc: 'Compram com boa recorrência e têm ótima relação com a loja.',
+    action: 'Sugira produtos complementares (upsell/cross-sell) e crie condições especiais para aumentar o ticket médio.',
+    waMsg: (f) => `Olá, ${f}! Tudo bem? Separamos sugestões especiais que combinam com suas últimas compras aqui na loja.`,
+  },
+  {
+    key: 'Novos / Potenciais',
+    badge: 'bg-violet-100 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300',
+    desc: 'Compraram recentemente, mas ainda poucas vezes (1 ou 2 pedidos).',
+    action: 'Faça pós-venda próximo, peça feedback e envie um cupom para incentivar a segunda/terceira compra.',
+    waMsg: (f) => `Olá, ${f}! Esperamos que tenha gostado do seu pedido recente. Como agradecimento, preparamos um mimo para a sua próxima compra!`,
+  },
+  {
+    key: 'Em Risco',
+    badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300',
+    desc: 'Já foram clientes recorrentes, mas faz tempo que não compram.',
+    action: 'Ação urgente de retenção: envie oferta personalizada, lembrete de reposição ou pergunte se houve algum problema.',
+    waMsg: (f) => `Olá, ${f}! Sentimos sua falta por aqui. Que tal aproveitar uma condição especial que liberamos para você voltar?`,
+  },
+  {
+    key: 'Hibernando',
+    badge: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+    desc: 'Baixa frequência e muito tempo desde a última compra.',
+    action: 'Teste campanhas de reativação de baixo custo (ex.: liquidação de estoque) antes de despriorizar da base ativa.',
+    waMsg: (f) => `Olá, ${f}! Faz um tempinho desde seu último pedido. Temos novidades com condições imperdíveis se quiser dar uma olhada!`,
+  },
+];
+
+const rfvMeta = (seg: string) => RFV_SEGMENTS.find((s) => s.key === seg) ?? RFV_SEGMENTS[4];
+
+const waUrl = (c: RfvCustomer): string | null => {
+  const d = String(c.phone ?? '').replace(/\D/g, '');
+  if (d.length < 10) return null;
+  const full = d.startsWith('55') && d.length >= 12 ? d : `55${d}`;
+  const first = (c.name || '').trim().split(' ')[0] || 'cliente';
+  const msg = rfvMeta(c.segment).waMsg(first);
+  return `https://wa.me/${full}?text=${encodeURIComponent(msg)}`;
+};
 
 export default function RelatoriosPage() {
   const { storeId, loading: lojaLoading } = useLoja();
-  const today = new Date();
   const [tab, setTab] = useState<TabKey>('geral');
-  const [from, setFrom] = useState(iso(new Date(today.getFullYear(), 0, 1)));
-  const [to, setTo] = useState(iso(today));
+  const [period, setPeriod] = useState<PeriodValue>(PERIOD_ALL);
   const [channel, setChannel] = useState('');
   const [stateUf, setStateUf] = useState('');
   const [payment, setPayment] = useState('');
   const [seller, setSeller] = useState('');
+  const [rfvFilter, setRfvFilter] = useState('');
+  const [rfvHelpOpen, setRfvHelpOpen] = useState(false);
   const [members, setMembers] = useState<CommissionMember[]>([]);
   const [data, setData] = useState<Reports360Data>(EMPTY_REPORTS_360);
   const [loading, setLoading] = useState(true);
+
+  const range = useMemo(() => periodRange(period), [period]);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
     setLoading(true);
     try {
       const [rep, mem] = await Promise.all([
-        getReports360(storeId, { from, to, channel, state: stateUf, payment, seller }),
+        getReports360(storeId, {
+          from: range.from ?? null,
+          to: range.to ?? null,
+          channel,
+          state: stateUf,
+          payment,
+          seller,
+        }),
         listCommissionMembers(storeId).catch(() => [] as CommissionMember[]),
       ]);
       setData(rep);
@@ -53,7 +111,7 @@ export default function RelatoriosPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId, from, to, channel, stateUf, payment, seller]);
+  }, [storeId, range.from, range.to, channel, stateUf, payment, seller]);
 
   useEffect(() => {
     if (!lojaLoading) void load();
@@ -83,30 +141,59 @@ export default function RelatoriosPage() {
 
   const rfvSummary = useMemo(() => {
     const map = new Map<string, { segment: string; count: number; monetary: number }>();
+    for (const s of RFV_SEGMENTS) map.set(s.key, { segment: s.key, count: 0, monetary: 0 });
     for (const r of data.rfv) {
       const cur = map.get(r.segment) ?? { segment: r.segment, count: 0, monetary: 0 };
       cur.count += 1;
       cur.monetary += Number(r.monetary || 0);
       map.set(r.segment, cur);
     }
-    return Array.from(map.values()).sort((a, b) => b.monetary - a.monetary);
+    return Array.from(map.values());
   }, [data.rfv]);
+
+  const filteredRfv = useMemo(
+    () => (rfvFilter ? data.rfv.filter((r) => r.segment === rfvFilter) : data.rfv),
+    [data.rfv, rfvFilter],
+  );
 
   const exportExcel = () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([data.kpis]), 'KPIs');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.annual_monthly), 'Anual_Mensal');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.annual_monthly), 'Mensal_Lucro');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.abc_curve), 'Curva_ABC');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.rfv), 'RFV');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.by_state), 'Por_Estado');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.channels), 'Por_Canal');
-    XLSX.writeFile(wb, `relatorios-360-${from}-a-${to}.xlsx`);
-    showSuccess('Excel exportado com sucesso.');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.shipping_by_provider), 'Fretes');
+    XLSX.writeFile(wb, `relatorios-360-${period.preset}.xlsx`);
+    showSuccess('Excel completo exportado.');
+  };
+
+  const exportRfvExcel = () => {
+    if (filteredRfv.length === 0) {
+      showError('Nenhum cliente neste filtro para exportar.');
+      return;
+    }
+    const rows = filteredRfv.map((r) => ({
+      Cliente: r.name,
+      Segmento: r.segment,
+      Telefone: r.phone || '',
+      Email: r.email || '',
+      'Recência (dias)': r.recency_days,
+      Frequência: r.frequency,
+      'Valor Total (R$)': r.monetary,
+      RFV: `${r.r_score}${r.f_score}${r.m_score}`,
+    }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Clientes_RFV');
+    const slug = (rfvFilter || 'todos').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    XLSX.writeFile(wb, `clientes-rfv-${slug}.xlsx`);
+    showSuccess(`${rows.length} cliente(s) exportado(s) para campanha.`);
   };
 
   const tabs: { key: TabKey; label: string; icon: any }[] = [
     { key: 'geral', label: 'Visão Geral', icon: BarChart3 },
-    { key: 'anual', label: 'Anual & Fretes', icon: Wallet },
+    { key: 'fretes', label: 'Fretes', icon: Truck },
     { key: 'clientes', label: 'Clientes & RFV', icon: Users },
     { key: 'produtos', label: 'Produtos & Curva ABC', icon: Package },
     { key: 'vendedores', label: 'Vendedores & Estados', icon: MapPin },
@@ -118,7 +205,7 @@ export default function RelatoriosPage() {
     <div className="space-y-5 pb-12">
       <SllPageHeader
         title="Relatórios 360°"
-        subtitle="Análise completa de vendas, lucro, clientes (RFV), curva ABC, vendedores e regiões."
+        subtitle="Análise completa de vendas, lucro, fretes, clientes (RFV), curva ABC, vendedores e regiões."
         actions={
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => void load()} disabled={loading} className={sllBtnGhost}>
@@ -132,31 +219,26 @@ export default function RelatoriosPage() {
       />
 
       <SllFilterBar>
-        <SllField label="De">
-          <input type="date" className={sllFieldCls} value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
-        </SllField>
-        <SllField label="Até">
-          <input type="date" className={sllFieldCls} value={to} min={from} onChange={(e) => setTo(e.target.value)} />
-        </SllField>
-        <SllField label="Canal">
+        <SllPeriodFilter value={period} onChange={setPeriod} />
+        <SllField label="Canal" className="w-44">
           <select className={sllFieldCls} value={channel} onChange={(e) => setChannel(e.target.value)}>
             <option value="">Todos</option>
             {data.facets.channels.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </SllField>
-        <SllField label="Estado (UF)">
+        <SllField label="Estado (UF)" className="w-32">
           <select className={sllFieldCls} value={stateUf} onChange={(e) => setStateUf(e.target.value)}>
             <option value="">Todos</option>
             {data.facets.states.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </SllField>
-        <SllField label="Forma de pagamento">
+        <SllField label="Forma de pagamento" className="w-48">
           <select className={sllFieldCls} value={payment} onChange={(e) => setPayment(e.target.value)}>
             <option value="">Todas</option>
             {data.facets.payments.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         </SllField>
-        <SllField label="Vendedor">
+        <SllField label="Vendedor" className="w-44">
           <select className={sllFieldCls} value={seller} onChange={(e) => setSeller(e.target.value)}>
             <option value="">Todos</option>
             {members.filter((m) => m.user_id).map((m) => (
@@ -194,12 +276,15 @@ export default function RelatoriosPage() {
         </div>
       ) : (
         <>
+          {/* ========== ABA 1: VISÃO GERAL ========== */}
           {tab === 'geral' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
                   { label: 'Vendas (Pedidos)', value: k.orders_count.toLocaleString('pt-BR') },
                   { label: 'Receita', value: brl(k.revenue) },
+                  { label: 'Lucro Bruto', value: brl(k.gross_profit) },
+                  { label: 'Lucro Líquido', value: brl(k.net_profit) },
                   { label: 'Produtos Vendidos', value: k.items_qty.toLocaleString('pt-BR') },
                   { label: 'Ticket Médio', value: brl(k.avg_ticket) },
                   { label: 'Taxa de Cancelamento', value: pct(k.cancel_rate) },
@@ -225,6 +310,24 @@ export default function RelatoriosPage() {
                       <Tooltip formatter={(v: any) => brl(Number(v))} />
                       <Area type="monotone" dataKey="revenue" name="Receita" stroke="#0284c7" fill="#0284c7" fillOpacity={0.2} strokeWidth={2} />
                     </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className={cardCls}>
+                <h3 className="mb-3 text-sm font-extrabold">Receita × Lucro Bruto × Lucro Líquido (por mês)</h3>
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={data.annual_monthly}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                      <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip formatter={(v: any) => brl(Number(v))} />
+                      <Legend />
+                      <Bar dataKey="revenue" name="Receita" fill="#0284c7" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="gross_profit" name="Lucro Bruto" fill="#10b981" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="net_profit" name="Lucro Líquido" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
+                    </BarChart>
                   </ResponsiveContainer>
                 </div>
               </div>
@@ -264,15 +367,15 @@ export default function RelatoriosPage() {
             </div>
           )}
 
-          {tab === 'anual' && (
+          {/* ========== ABA 2: FRETES ========== */}
+          {tab === 'fretes' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 {[
-                  { label: 'Valor Total', value: brl(k.revenue) },
-                  { label: 'Qtd. Pedidos', value: k.orders_count.toLocaleString('pt-BR') },
-                  { label: 'Ticket Médio', value: brl(k.avg_ticket) },
-                  { label: 'Lucro Bruto', value: brl(k.gross_profit) },
-                  { label: 'Lucro Líquido', value: brl(k.net_profit) },
+                  { label: 'Total de Fretes', value: brl(k.shipping_total) },
+                  { label: 'Frete Médio', value: brl(k.avg_shipping) },
+                  { label: 'Pedidos c/ Frete Grátis', value: k.free_shipping_count.toLocaleString('pt-BR') },
+                  { label: 'Descontos Concedidos', value: brl(k.discount_total) },
                 ].map((c) => (
                   <div key={c.label} className={cardCls}>
                     <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">{c.label}</p>
@@ -281,50 +384,29 @@ export default function RelatoriosPage() {
                 ))}
               </div>
 
-              <div className={cardCls}>
-                <h3 className="mb-3 text-sm font-extrabold">Estatísticas Mensais: Receita × Lucro Bruto × Lucro Líquido</h3>
-                <div className="h-80">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.annual_monthly}>
-                      <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                      <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                      <YAxis tick={{ fontSize: 11 }} />
-                      <Tooltip formatter={(v: any) => brl(Number(v))} />
-                      <Legend />
-                      <Bar dataKey="revenue" name="Receita" fill="#0284c7" radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="gross_profit" name="Lucro Bruto" fill="#10b981" radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="net_profit" name="Lucro Líquido" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </div>
-
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Resumo de Fretes</h3>
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
-                      <p className="text-[11px] text-slate-500">Total Fretes</p>
-                      <p className="text-lg font-black">{brl(k.shipping_total)}</p>
-                    </div>
-                    <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
-                      <p className="text-[11px] text-slate-500">Frete Médio</p>
-                      <p className="text-lg font-black">{brl(k.avg_shipping)}</p>
-                    </div>
-                    <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/50">
-                      <p className="text-[11px] text-slate-500">Frete Grátis</p>
-                      <p className="text-lg font-black">{k.free_shipping_count}</p>
-                    </div>
+                  <h3 className="mb-3 text-sm font-extrabold">Valor de Frete por Transportadora / Serviço</h3>
+                  <div className="h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={data.shipping_by_provider.slice(0, 10)}>
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                        <XAxis dataKey="provider" tick={{ fontSize: 10 }} />
+                        <YAxis tick={{ fontSize: 11 }} />
+                        <Tooltip formatter={(v: any) => brl(Number(v))} />
+                        <Bar dataKey="total" name="Frete Total" fill="#0284c7" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
                   </div>
                 </div>
 
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Fretes por Transportadora / Serviço</h3>
-                  <div className="max-h-56 overflow-auto">
+                  <h3 className="mb-3 text-sm font-extrabold">Detalhamento por Transportadora</h3>
+                  <div className="max-h-72 overflow-auto">
                     <table className="w-full text-xs">
                       <thead>
                         <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
-                          <th className="py-2">Transportadora</th>
+                          <th className="py-2">Transportadora / Serviço</th>
                           <th className="py-2 text-right">Pedidos</th>
                           <th className="py-2 text-right">Total</th>
                         </tr>
@@ -345,34 +427,35 @@ export default function RelatoriosPage() {
             </div>
           )}
 
+          {/* ========== ABA 3: CLIENTES & RFV ========== */}
           {tab === 'clientes' && (
             <div className="space-y-4">
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Clientes Novos × Recorrentes (Pedidos)</h3>
+                  <h3 className="mb-3 text-sm font-extrabold">Clientes Novos × Recorrentes (Evolução)</h3>
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={data.new_rec_month}>
+                      <LineChart data={data.new_rec_month}>
                         <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                         <XAxis dataKey="month" tick={{ fontSize: 11 }} />
                         <YAxis tick={{ fontSize: 11 }} />
                         <Tooltip />
                         <Legend />
-                        <Bar dataKey="new_orders" name="Novos" stackId="a" fill="#0284c7" />
-                        <Bar dataKey="recurring_orders" name="Recorrentes" stackId="a" fill="#10b981" />
-                      </BarChart>
+                        <Line type="monotone" dataKey="new_orders" name="Novos" stroke="#0284c7" strokeWidth={2.5} dot={{ r: 3 }} />
+                        <Line type="monotone" dataKey="recurring_orders" name="Recorrentes" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3 }} />
+                      </LineChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
 
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Segmentação RFV (Receita por Grupo)</h3>
+                  <h3 className="mb-3 text-sm font-extrabold">Segmentação RFV (Receita por Categoria)</h3>
                   <div className="h-72">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={rfvSummary} layout="vertical">
                         <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                         <XAxis type="number" tick={{ fontSize: 11 }} />
-                        <YAxis type="category" dataKey="segment" width={120} tick={{ fontSize: 11 }} />
+                        <YAxis type="category" dataKey="segment" width={130} tick={{ fontSize: 11 }} />
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
                         <Bar dataKey="monetary" name="Valor" fill="#8b5cf6" radius={[0, 8, 8, 0]} />
                       </BarChart>
@@ -382,34 +465,110 @@ export default function RelatoriosPage() {
               </div>
 
               <div className={cardCls}>
-                <h3 className="mb-3 text-sm font-extrabold">Matriz RFV de Clientes ({data.rfv.length})</h3>
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-extrabold">
+                      Matriz RFV de Clientes ({filteredRfv.length})
+                    </h3>
+                    <p className="text-xs text-[color:var(--sll-text-muted)]">
+                      Filtre uma categoria para exportar a lista ou enviar WhatsApp direto.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setRfvHelpOpen(true)}
+                      className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                    >
+                      <HelpCircle size={14} /> Entender categorias RFV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={exportRfvExcel}
+                      className={sllBtnPrimary + ' !py-1.5 !text-xs'}
+                    >
+                      <Download size={14} /> Exportar lista ({filteredRfv.length})
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setRfvFilter('')}
+                    className={cn(
+                      'cursor-pointer rounded-full px-3 py-1 text-xs font-bold transition',
+                      rfvFilter === ''
+                        ? 'bg-[color:var(--sll-b-brand)] text-white'
+                        : 'border border-slate-200 text-slate-600 hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:text-slate-300',
+                    )}
+                  >
+                    Todos ({data.rfv.length})
+                  </button>
+                  {rfvSummary.map((s) => (
+                    <button
+                      key={s.segment}
+                      type="button"
+                      onClick={() => setRfvFilter(s.segment)}
+                      className={cn(
+                        'cursor-pointer rounded-full px-3 py-1 text-xs font-bold transition',
+                        rfvFilter === s.segment
+                          ? 'bg-[color:var(--sll-b-brand)] text-white'
+                          : 'border border-slate-200 text-slate-600 hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:text-slate-300',
+                      )}
+                    >
+                      {s.segment} ({s.count})
+                    </button>
+                  ))}
+                </div>
+
                 <div className="max-h-96 overflow-auto">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
                         <th className="py-2">Cliente</th>
-                        <th className="py-2">Segmento</th>
-                        <th className="py-2 text-right">Recência (dias)</th>
+                        <th className="py-2">Categoria</th>
+                        <th className="py-2 text-right">Recência</th>
                         <th className="py-2 text-right">Frequência</th>
                         <th className="py-2 text-right">Valor</th>
-                        <th className="py-2 text-center">R / F / V</th>
+                        <th className="py-2 text-center">RFV</th>
+                        <th className="py-2 text-center">WhatsApp</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {data.rfv.map((r) => (
-                        <tr key={r.customer_id}>
-                          <td className="py-2 font-semibold">{r.name}</td>
-                          <td className="py-2">
-                            <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-brand)]">
-                              {r.segment}
-                            </span>
-                          </td>
-                          <td className="py-2 text-right">{r.recency_days}d</td>
-                          <td className="py-2 text-right">{r.frequency}</td>
-                          <td className="py-2 text-right font-bold">{brl(r.monetary)}</td>
-                          <td className="py-2 text-center font-mono">{r.r_score}{r.f_score}{r.m_score}</td>
-                        </tr>
-                      ))}
+                      {filteredRfv.map((r) => {
+                        const meta = rfvMeta(r.segment);
+                        const link = waUrl(r);
+                        return (
+                          <tr key={r.customer_id}>
+                            <td className="py-2 font-semibold">{r.name}</td>
+                            <td className="py-2">
+                              <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', meta.badge)}>
+                                {r.segment}
+                              </span>
+                            </td>
+                            <td className="py-2 text-right">{r.recency_days}d</td>
+                            <td className="py-2 text-right">{r.frequency}</td>
+                            <td className="py-2 text-right font-bold">{brl(r.monetary)}</td>
+                            <td className="py-2 text-center font-mono">{r.r_score}{r.f_score}{r.m_score}</td>
+                            <td className="py-2 text-center">
+                              {link ? (
+                                <a
+                                  href={link}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={`Enviar WhatsApp para ${r.name}`}
+                                  className="inline-flex items-center justify-center rounded-lg bg-emerald-50 p-1.5 text-emerald-600 transition hover:bg-emerald-600 hover:text-white dark:bg-emerald-950/40 dark:text-emerald-400"
+                                >
+                                  <MessageCircle size={14} />
+                                </a>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -417,6 +576,7 @@ export default function RelatoriosPage() {
             </div>
           )}
 
+          {/* ========== ABA 4: PRODUTOS & CURVA ABC ========== */}
           {tab === 'produtos' && (
             <div className="space-y-4">
               <div className={cardCls}>
@@ -477,6 +637,7 @@ export default function RelatoriosPage() {
             </div>
           )}
 
+          {/* ========== ABA 5: VENDEDORES & ESTADOS ========== */}
           {tab === 'vendedores' && (
             <div className="space-y-4">
               <div className={cardCls}>
@@ -541,6 +702,36 @@ export default function RelatoriosPage() {
           )}
         </>
       )}
+
+      {/* Modal explicativo das categorias RFV */}
+      <SllModal
+        open={rfvHelpOpen}
+        onOpenChange={setRfvHelpOpen}
+        title="O que é RFV e que ação tomar em cada categoria"
+        size="lg"
+        footer={
+          <button type="button" onClick={() => setRfvHelpOpen(false)} className={sllBtnPrimary}>
+            Entendi
+          </button>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <p className="text-[color:var(--sll-text-muted)]">
+            O método <strong>RFV</strong> avalia cada cliente por <strong>Recência</strong> (há quantos dias comprou pela última vez), <strong>Frequência</strong> (quantos pedidos fez) e <strong>Valor</strong> (quanto já gastou). Cada nota vai de <strong>1 a 5</strong>.
+          </p>
+          <div className="space-y-2.5">
+            {RFV_SEGMENTS.map((s) => (
+              <div key={s.key} className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
+                <div className="mb-1 flex items-center gap-2">
+                  <span className={cn('rounded-full px-2.5 py-0.5 text-[11px] font-bold', s.badge)}>{s.key}</span>
+                </div>
+                <p className="text-slate-700 dark:text-slate-200">{s.desc}</p>
+                <p className="mt-1 font-semibold text-[color:var(--sll-b-brand)]">Ação recomendada: {s.action}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </SllModal>
     </div>
   );
 }
