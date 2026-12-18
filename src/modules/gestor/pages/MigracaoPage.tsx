@@ -504,16 +504,18 @@ export default function MigracaoPage() {
                 key={key}
                 type="button"
                 onClick={() => setTutorialErp(key)}
-                className="group relative flex min-h-[156px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-5 pb-5 pt-9 text-center shadow-sm transition hover:border-[color:var(--sll-b-brand)] hover:shadow-md"
+                className="group flex min-h-[156px] cursor-pointer flex-col items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 text-center shadow-sm transition hover:border-[color:var(--sll-b-brand)] hover:shadow-md"
               >
-                <span className="absolute right-3 top-3 rounded-full border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
-                  Tutorial
+                <div className="flex flex-1 items-center justify-center w-full">
+                  <img
+                    src={erp.logo}
+                    alt={erp.nome}
+                    className="h-20 w-full max-w-[85%] object-contain transition group-hover:scale-105"
+                  />
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-4 py-1.5 text-xs font-bold text-[color:var(--sll-b-brand)] transition group-hover:bg-[color:var(--sll-b-brand)] group-hover:text-white">
+                  Ver tutorial <ArrowRight size={13} />
                 </span>
-                <img
-                  src={erp.logo}
-                  alt={erp.nome}
-                  className="h-20 w-full max-w-[85%] object-contain transition group-hover:scale-105"
-                />
               </button>
             );
           })}
