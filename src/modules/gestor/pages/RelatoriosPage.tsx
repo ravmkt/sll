@@ -824,7 +824,7 @@ export default function RelatoriosPage() {
 
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div><h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Evolução de Receita + Média Móvel (7d)</h3><p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">Linha azul: faturamento de cada dia. Linha laranja: média dos últimos 7 dias para mostrar a tendência real sem picos isolados.</p></div>
+                  <div><h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Evolução de Receita + Média Móvel (7d) <KpiHint text="Acompanha o faturamento diário (linha azul) junto com a média móvel dos últimos 7 dias (linha laranja), suavizando oscilações pontuais para mostrar a tendência real de vendas." /></h3><p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">Linha azul: faturamento de cada dia. Linha laranja: média dos últimos 7 dias para mostrar a tendência real sem picos isolados.</p></div>
                   <BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} />
                 </div>
                 <div className="h-64">
@@ -844,7 +844,7 @@ export default function RelatoriosPage() {
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Valor por Canal</h3>
+                  <div className="mb-3 flex items-center justify-between gap-2"><h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Valor por Canal</h3><KpiHint text="Compara o faturamento total gerado em cada canal de venda (loja física/PDV, e-commerce, marketplaces ou lançamento manual) no período." /></div>
                   <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.channels}>
@@ -858,7 +858,7 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Detalhamento por Canal</h3>
+                  <div className="mb-3 flex items-center justify-between gap-2"><h3 className="mb-3 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Detalhamento por Canal</h3><KpiHint text="Mostra quantidade de pedidos válidos, ticket médio e receita acumulada por canal de venda no recorte selecionado." /></div>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Canal</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1761,6 +1761,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
