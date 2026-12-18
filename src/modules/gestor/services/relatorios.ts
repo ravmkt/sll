@@ -282,3 +282,107 @@ export async function syncRfvTags(storeId: string, includeLegacy = false): Promi
   if (error) throw new Error(error.message);
   return { updated_customers: Number((data as any)?.updated_customers ?? 0) };
 }
+
+export interface StatePaymentSummary {
+  top_method: string;
+  breakdown: string;
+}
+
+const METHOD_LABELS: Record<string, string> = {
+  pix: 'Pix',
+  credit_card: 'Cartão Crédito',
+  credit: 'Cartão Crédito',
+  credito: 'Cartão Crédito',
+  debit_card: 'Cartão Débito',
+  debit: 'Cartão Débito',
+  debito: 'Cartão Débito',
+  boleto: 'Boleto',
+  dinheiro: 'Dinheiro',
+  cash: 'Dinheiro',
+};
+
+function normPayLabel(raw: unknown): string {
+  const key = String(raw ?? '').trim().toLowerCase();
+  if (!key) return '';
+  return METHOD_LABELS[key] ?? key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+}
+
+export async function getStatePaymentsMap(
+  storeId: string,
+  f: ReportsFilters,
+): Promise<Record<string, StatePaymentSummary>> {
+  let q = sb
+    .from('orders')
+    .select('id, shipping_address, channel, canceled_at, status, created_at, seller_id')
+    .eq('store_id', storeId);
+
+  if (f.from) q = q.gte('created_at', `${f.from.slice(0, 10)}T00:00:00-03:00`);
+  if (f.to) q = q.lte('created_at', `${f.to.slice(0, 10)}T23:59:59-03:00`);
+  if (f.channel) q = q.eq('channel', f.channel);
+  if (f.seller) q = q.eq('seller_id', f.seller);
+
+  const { data: ordersData, error: oErr } = await q;
+  if (oErr || !ordersData) return {};
+
+  const validOrders = (ordersData as any[]).filter((o) => {
+    if (o.canceled_at) return false;
+    const st = String(o.status || '').toLowerCase();
+    if (st === 'canceled' || st === 'cancelled') return false;
+    const ch = String(o.channel || '').trim().toLowerCase();
+    if (!f.includeLegacy && (ch === 'bling' || ch === 'legado')) return false;
+    return true;
+  });
+
+  if (validOrders.length === 0) return {};
+
+  const orderUf = new Map<string, string>();
+  for (const o of validOrders) {
+    const rawUf = String(o.shipping_address?.state || o.shipping_address?.uf || '')
+      .trim()
+      .toUpperCase();
+    const uf = /^[A-Z]{2}$/.test(rawUf) ? rawUf : 'NI';
+    orderUf.set(String(o.id), uf);
+  }
+
+  const orderIds = Array.from(orderUf.keys());
+  const countsByUf = new Map<string, Map<string, number>>();
+
+  // Busca em lotes de 500 para evitar URL longa no PostgREST
+  for (let i = 0; i < orderIds.length; i += 500) {
+    const slice = orderIds.slice(i, i + 500);
+    const { data: charges } = await sb
+      .from('gestor_fin_charges')
+      .select('order_id, method, status')
+      .eq('store_id', storeId)
+      .in('order_id', slice);
+
+    for (const ch of charges ?? []) {
+      const cst = String(ch.status || '').toLowerCase();
+      if (cst === 'canceled' || cst === 'cancelled' || cst === 'failed') continue;
+      const uf = orderUf.get(String(ch.order_id));
+      const label = normPayLabel(ch.method);
+      if (!uf || !label) continue;
+      if (f.payment && label.toLowerCase() !== f.payment.toLowerCase() && String(ch.method || '').toLowerCase() !== f.payment.toLowerCase()) continue;
+      const m = countsByUf.get(uf) ?? new Map<string, number>();
+      m.set(label, (m.get(label) ?? 0) + 1);
+      countsByUf.set(uf, m);
+    }
+  }
+
+  const out: Record<string, StatePaymentSummary> = {};
+  for (const [uf, map] of countsByUf.entries()) {
+    const sorted = Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+    const total = sorted.reduce((acc, [, c]) => acc + c, 0);
+    if (total === 0) continue;
+    const topPct = Math.round((sorted[0][1] / total) * 100);
+    out[uf] = {
+      top_method: `${sorted[0][0]} (${topPct}%)`,
+      breakdown: sorted
+        .slice(0, 3)
+        .map(([lbl, c]) => `${lbl} ${Math.round((c / total) * 100)}%`)
+        .join(' · '),
+    };
+  }
+  return out;
+}
+
