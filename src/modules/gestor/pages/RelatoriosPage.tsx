@@ -169,48 +169,6 @@ function RfvTreemapContent(props: any) {
           <text x={x + 10} y={y + 36} fill="white" fillOpacity={0.92} fontSize={10} fontWeight={500}>
             {count} cli · {pct(pctRev)} rec.
           </text>
-          {tab === 'dicas' && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-3.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <select className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} value={dicasStatus} onChange={(e) => setDicasStatus(e.target.value as 'ativas' | 'dispensadas')}>
-                    <option value="ativas">Ativas ({noahBundle.allActive.length})</option>
-                    <option value="dispensadas">Dispensadas ({noahBundle.allDismissed.length})</option>
-                  </select>
-                  <select className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} value={dicasArea} onChange={(e) => setDicasArea(e.target.value)}>
-                    <option value="">Todas as áreas</option>
-                    <option value="geral">Geral / Qualidade</option>
-                    <option value="fretes">Fretes</option>
-                    <option value="pagamentos">Pagamentos</option>
-                    <option value="descontos">Descontos</option>
-                    <option value="financeiro">Financeiro</option>
-                    <option value="clientes">Clientes & RFV</option>
-                    <option value="produtos">Produtos & ABC</option>
-                    <option value="vendedores">Vendedores & UF</option>
-                    <option value="decisao">Decisão</option>
-                  </select>
-                  <select className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} value={dicasKind} onChange={(e) => setDicasKind(e.target.value)}>
-                    <option value="">Todos os tipos</option>
-                    <option value="problema">Problema</option>
-                    <option value="atencao">Atenção</option>
-                    <option value="oportunidade">Oportunidade</option>
-                    <option value="conquista">Conquista</option>
-                  </select>
-                </div>
-                <span className="text-[11px] text-[color:var(--sll-text-muted)]">Ordenadas por impacto estimado (R$/mês)</span>
-              </div>
-
-              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                {(dicasStatus === 'ativas' ? noahBundle.allActive : noahBundle.allDismissed)
-                  .filter((t) => (!dicasArea || t.tab === dicasArea) && (!dicasKind || t.kind === dicasKind))
-                  .map((t) => (
-                    <div key={t.id} onClick={() => setSelectedTip(t)} className="cursor-pointer">
-                      <DicaDoNoahCard tip={t} onDismiss={dicasStatus === 'ativas' ? dismissTip : undefined} compact />
-                    </div>
-                  ))}
-              </div>
-            </div>
-          )}
         </>
       )}
     </g>
@@ -1807,6 +1765,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
