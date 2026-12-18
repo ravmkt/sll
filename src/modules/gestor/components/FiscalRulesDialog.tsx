@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Loader2, Pencil, Plus, Search, Sparkles, Wand2, X } from 'lucide-react';
+import { Check, ExternalLink, Loader2, Pencil, Plus, Search, Sparkles, Wand2, X } from 'lucide-react';
 import { Modal, inputCls, primaryBtn } from '@/components/products/Modal';
 import { showError, showSuccess } from '@/utils/toast';
 import { cn } from '@/lib/utils';
@@ -334,6 +334,26 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
                         <input className={inputCls + ' mt-1 font-normal'} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
                       </label>
                     </div>
+                    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+                      <span>Não encontrou aqui? Consulte direto nos órgãos oficiais:</span>
+                      <a
+                        href="https://portalunico.siscomex.gov.br/classif/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 font-bold text-[color:var(--sll-b-brand)] hover:underline"
+                      >
+                        NCM (Portal Único Siscomex / Receita Federal) <ExternalLink size={11} />
+                      </a>
+                      <span>·</span>
+                      <a
+                        href="https://www.confaz.fazenda.gov.br"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-0.5 font-bold text-[color:var(--sll-b-brand)] hover:underline"
+                      >
+                        CEST (CONFAZ — Convênio ICMS 142/2018) <ExternalLink size={11} />
+                      </a>
+                    </p>
                     <div className="flex justify-end gap-2">
                       <button type="button" disabled={busy !== null} onClick={() => setForm(null)} className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold dark:border-slate-700">Cancelar</button>
                       <button type="button" disabled={busy !== null} onClick={() => void saveForm()} className={primaryBtn + ' disabled:opacity-50'}>
