@@ -94,7 +94,7 @@ function KpiHint({ text }: { text: string }) {
       <HelpCircle size={14} className="text-[color:var(--sll-text-muted)] opacity-80 transition-colors group-hover:text-[color:var(--sll-b-brand)] group-hover:opacity-100" />
       <span
         role="tooltip"
-        className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden w-64 rounded-xl bg-[color:var(--sll-b-brand)] px-3.5 py-2.5 text-[13px] font-medium normal-case leading-snug tracking-normal text-white shadow-lg group-hover:block"
+        className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden w-72 rounded-xl bg-[color:var(--sll-b-brand)] px-3.5 py-2.5 text-[13px] font-medium normal-case leading-snug tracking-normal text-white shadow-lg group-hover:block"
       >
         {text}
         <span className="absolute -bottom-1 right-1.5 h-2.5 w-2.5 rotate-45 bg-[color:var(--sll-b-brand)]" />
@@ -824,7 +824,7 @@ export default function RelatoriosPage() {
 
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div><h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Evolução de Receita + Média Móvel (7d) <KpiHint text="Acompanha o faturamento diário (linha azul) junto com a média móvel dos últimos 7 dias (linha laranja), suavizando oscilações pontuais para mostrar a tendência real de vendas." /></h3><p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">Linha azul: faturamento de cada dia. Linha laranja: média dos últimos 7 dias para mostrar a tendência real sem picos isolados.</p></div>
+                  <div><h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Ritmo de Vendas Diário — Média Móvel (7d) <KpiHint text="Linha azul: quanto entrou em cada dia. Linha laranja (média móvel de 7 dias): é a média das vendas dos últimos 7 dias, recalculada a cada dia. Ela suaviza dias muito fracos ou picos isolados para mostrar se o ritmo real da loja está subindo ou caindo." /></h3><p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">Linha azul: vendas do dia. Linha laranja: média dos últimos 7 dias (mostra se o ritmo da loja está subindo ou caindo, sem distorção de um dia atípico).</p></div>
                   <BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} />
                 </div>
                 <div className="h-64">
@@ -1761,6 +1761,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
