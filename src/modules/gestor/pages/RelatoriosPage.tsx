@@ -152,14 +152,33 @@ function RfvTreemapContent(props: any) {
         height={Math.max(0, height - 2)}
         rx={8}
         fill={fill || 'var(--sll-text-muted)'}
-        fillOpacity={activeSeg && !isSelected ? 0.35 : 0.9}
-        stroke={isSelected ? 'var(--sll-text)' : 'white'}
+        fillOpacity={activeSeg && !isSelected ? 0.35 : 0.92}
+        stroke={isSelected ? 'var(--sll-text)' : '#ffffff'}
         strokeWidth={isSelected ? 2.5 : 1.5}
       />
-      {width > 72 && height > 38 && (
+      {width > 64 && height > 34 && (
         <>
-          <text x={x + 10} y={y + 20} fill="white" fontSize={12} fontWeight={600}>{name}</text>
-          <text x={x + 10} y={y + 36} fill="white" fillOpacity={0.92} fontSize={10} fontWeight={500}>
+          <text
+            x={x + 10}
+            y={y + 21}
+            fill="#ffffff"
+            stroke="none"
+            fontFamily="inherit"
+            fontSize={12}
+            fontWeight={600}
+          >
+            {name}
+          </text>
+          <text
+            x={x + 10}
+            y={y + 37}
+            fill="#ffffff"
+            fillOpacity={0.9}
+            stroke="none"
+            fontFamily="inherit"
+            fontSize={11}
+            fontWeight={400}
+          >
             {count} cli · {pct(pctRev)} rec.
           </text>
         </>
@@ -957,8 +976,8 @@ export default function RelatoriosPage() {
                           { name: 'Resultado', val: dre.ebit },
                         ]}>
                           <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                          <XAxis dataKey="name" tick={{ fontSize: 10 }} />
-                          <YAxis tickFormatter={brlShort} tick={{ fontSize: 10 }} />
+                          <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                          <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                           <ReferenceLine y={0} stroke="var(--sll-text-muted)" />
                           <Tooltip formatter={(v: any) => brl(Number(v))} />
                           <Bar dataKey="val" radius={[6, 6, 0, 0]}>
@@ -1025,7 +1044,7 @@ export default function RelatoriosPage() {
                       <BarChart data={cashProjection.rows}>
                         <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                         <XAxis dataKey="horizon" tick={{ fontSize: 11 }} />
-                        <YAxis tickFormatter={brlShort} tick={{ fontSize: 10 }} />
+                        <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
                         <Legend />
                         <Bar dataKey="inflows" name="Entradas est." fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} />
@@ -1069,7 +1088,7 @@ export default function RelatoriosPage() {
                       <LineChart data={forecastSeries}>
                         <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                         <XAxis dataKey="horizon" tick={{ fontSize: 11 }} />
-                        <YAxis tickFormatter={brlShort} tick={{ fontSize: 10 }} />
+                        <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
                         <Legend />
                         <Line type="monotone" dataKey="otimista" name="Otimista (+15%)" stroke="var(--sll-success, rgb(16 185 129))" strokeDasharray="4 4" />
@@ -1182,7 +1201,7 @@ export default function RelatoriosPage() {
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={geoRows.slice(0, 12)}>
                         <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                        <XAxis dataKey="label" tick={{ fontSize: 10 }} />
+                        <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                         <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                         <Tooltip formatter={(v: any) => brl(Number(v))} />
                         <Bar dataKey="avg_shipping" name="Frete médio" fill="var(--sll-b-brand)" radius={[6, 6, 0, 0]} />
@@ -1255,7 +1274,7 @@ export default function RelatoriosPage() {
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={data.ticket_hist}>
                         <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                        <XAxis dataKey="bucket" tick={{ fontSize: 10 }} />
+                        <XAxis dataKey="bucket" tick={{ fontSize: 11 }} />
                         <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                         <Tooltip />
                         <Bar dataKey="orders" name="Pedidos" fill="rgb(139 92 246)" radius={[6, 6, 0, 0]}>
@@ -1493,7 +1512,7 @@ export default function RelatoriosPage() {
                     <h4 className="mb-2 text-xs font-extrabold">{h.title}</h4>
                     <div className="h-36">
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={h.rows}><XAxis dataKey="score" tick={{ fontSize: 10 }} /><YAxis allowDecimals={false} tick={{ fontSize: 10 }} /><Tooltip /><Bar dataKey="count" fill={h.color} radius={[4, 4, 0, 0]} /></BarChart>
+                        <BarChart data={h.rows}><XAxis dataKey="score" tick={{ fontSize: 11 }} /><YAxis allowDecimals={false} tick={{ fontSize: 11 }} /><Tooltip /><Bar dataKey="count" fill={h.color} radius={[4, 4, 0, 0]} /></BarChart>
                       </ResponsiveContainer>
                     </div>
                   </div>
@@ -1888,6 +1907,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
