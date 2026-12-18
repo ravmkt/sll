@@ -58,7 +58,7 @@ export async function getChannelsConfig(storeId: string): Promise<ChannelsConfig
   try {
     const { data: lab } = await sb.from('gestor_channels').select('channel,label').eq('store_id', storeId);
     for (const r of (lab || []) as { channel: string; label: string | null }[]) {
-      if (r.label && !CHANNEL_LABEL[r.channel]) CHANNEL_LABEL[r.channel] = r.label;
+      if (r.label) CHANNEL_LABEL[r.channel] = r.label;
     }
   } catch { /* sem nome salvo: usa a chave do canal */ }
   const d: any = data || {};
@@ -82,6 +82,15 @@ export async function saveChannel(storeId: string, channel: string, active: bool
     p_store: storeId, p_channel: channel, p_active: active, p_warehouse: warehouseId,
   });
   if (error) throw new Error(error.message);
+}
+
+export async function renameChannel(storeId: string, channel: string, label: string): Promise<void> {
+  const clean = label.trim();
+  const { error } = await sb.rpc('gestor_channel_rename', {
+    p_store: storeId, p_channel: channel, p_label: clean,
+  });
+  if (error) throw new Error(error.message);
+  CHANNEL_LABEL[channel] = clean;
 }
 
 export async function createChannel(

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, Link2, Loader2, Package, Plus, Trash2, Truck, Users, Wallet } from 'lucide-react';
+import { Activity, Link2, Loader2, Package, Pencil, Plus, Trash2, Truck, Users, Wallet } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
@@ -10,7 +10,7 @@ import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import {
-  GESTOR_STATUS, PAYMENT_STATUS, channelName, createChannel, getChannelsConfig, getFinBaseChannel, saveChannel,
+  GESTOR_STATUS, PAYMENT_STATUS, channelName, createChannel, getChannelsConfig, getFinBaseChannel, renameChannel, saveChannel,
   saveStatusMap, setChannelInherit, sourceName,
 } from '../services/canaisConfig';
 import type { ChannelRow, ChannelsConfig, StatusRow } from '../services/canaisConfig';
@@ -87,6 +87,8 @@ export default function ChannelsConfigPage() {
   const [deleteFor, setDeleteFor] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [pixKey, setPixKey] = useState(0);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -154,6 +156,25 @@ export default function ChannelsConfigPage() {
     if (key) setSel(key);
     showSuccess(`${p.label} adicionado.`);
     await load();
+  };
+
+  const openRename = () => {
+    if (!ch) return;
+    setRenameDraft(tabLabel(ch));
+    setRenameOpen(true);
+  };
+
+  const submitRename = () => {
+    if (!storeId || !ch) return;
+    const clean = renameDraft.trim();
+    if (clean.length < 2 || clean.length > 40) {
+      showError('O nome do canal deve ter de 2 a 40 caracteres.');
+      return;
+    }
+    void run('rename', async () => {
+      await renameChannel(storeId, ch.channel, clean);
+      setRenameOpen(false);
+    }, 'Nome do canal atualizado.');
   };
 
   const doInherit = () => {
@@ -239,7 +260,20 @@ export default function ChannelsConfigPage() {
           <section className={boxCls}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-bold text-[color:var(--sll-p-text)]">{tabLabel(ch)}</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-[color:var(--sll-p-text)]">{tabLabel(ch)}</h2>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      disabled={bn}
+                      onClick={openRename}
+                      title="Renomear canal"
+                      className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[color:var(--sll-b-tx-400)] transition hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                  )}
+                </div>
                 <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">
                   {active ? 'Canal recebendo vendas.' : 'Canal inativo não recebe pedidos nem estoque.'} Alterações salvas automaticamente.
                 </p>
@@ -444,6 +478,40 @@ export default function ChannelsConfigPage() {
           onSaved={() => setPixKey((k) => k + 1)}
         />
       )}
+
+      <SllModal
+        open={renameOpen}
+        onOpenChange={(o) => { if (!o && busy !== 'rename') setRenameOpen(false); }}
+        title="Renomear canal"
+        size="sm"
+        footer={(
+          <>
+            <button type="button" disabled={busy === 'rename'} onClick={() => setRenameOpen(false)} className={sllBtnGhost}>Cancelar</button>
+            <button type="button" disabled={busy === 'rename' || renameDraft.trim().length < 2} onClick={submitRename} className={sllBtnPrimary}>
+              {busy === 'rename' && <Loader2 size={15} className="animate-spin" />}Salvar nome
+            </button>
+          </>
+        )}
+      >
+        <div className="space-y-3">
+          <SllField label="Nome do canal *">
+            <input
+              autoFocus
+              maxLength={40}
+              className={sllFieldCls}
+              value={renameDraft}
+              placeholder="Ex.: PDV Loja Centro"
+              onChange={(e) => setRenameDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') submitRename();
+              }}
+            />
+          </SllField>
+          <p className="text-xs text-[color:var(--sll-b-tx-400)]">
+            Altera apenas o nome de exibição (de 2 a 40 caracteres). Os vínculos e o histórico do canal permanecem intactos.
+          </p>
+        </div>
+      </SllModal>
 
       <SllModal
         open={!!confirm}
