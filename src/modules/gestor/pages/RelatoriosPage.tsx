@@ -90,10 +90,14 @@ const deltaBadge = (cur: number, prev: number, invert = false, curN?: number, pr
 
 function KpiHint({ text }: { text: string }) {
   return (
-    <span className="group relative inline-flex shrink-0 cursor-help items-center align-middle" title={text}>
-      <HelpCircle size={12} className="text-[color:var(--sll-text-muted)] opacity-75 group-hover:text-[color:var(--sll-b-brand)] group-hover:opacity-100" />
-      <span className="pointer-events-none absolute bottom-full right-0 z-40 mb-1.5 hidden w-56 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 py-2 text-[10px] font-medium normal-case leading-snug text-[color:var(--sll-text)] shadow-lg group-hover:block">
+    <span className="group relative inline-flex shrink-0 cursor-help items-center align-middle">
+      <HelpCircle size={14} className="text-[color:var(--sll-text-muted)] opacity-80 transition-colors group-hover:text-[color:var(--sll-b-brand)] group-hover:opacity-100" />
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute bottom-full right-0 z-50 mb-2 hidden w-64 rounded-xl bg-[color:var(--sll-b-brand)] px-3.5 py-2.5 text-[13px] font-medium normal-case leading-snug tracking-normal text-white shadow-lg group-hover:block"
+      >
         {text}
+        <span className="absolute -bottom-1 right-1.5 h-2.5 w-2.5 rotate-45 bg-[color:var(--sll-b-brand)]" />
       </span>
     </span>
   );
@@ -1757,6 +1761,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
