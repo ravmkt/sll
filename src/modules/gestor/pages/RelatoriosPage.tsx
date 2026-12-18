@@ -1354,12 +1354,41 @@ export default function RelatoriosPage() {
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={installmentsFull.rows}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                      <XAxis dataKey="installments" hide />
+                      <XAxis
+                        dataKey="installments"
+                        tickFormatter={(v) => `${v}×`}
+                        tick={{ fontSize: 11 }}
+                        interval={0}
+                      />
                       <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
-                      <Tooltip labelFormatter={(label) => `${label}×`} formatter={(v: any, name: any, item: any) => name === 'Valor' ? `${brl(Number(v))} · ${item?.payload?.orders ?? 0} ped. · Ticket ${brl(Number(item?.payload?.avgTicket ?? 0))}` : brl(Number(v))} />
-                      <Legend />
-                      <Bar dataKey="total" name="Valor" fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} />
-                      <Bar dataKey="fees" name="Taxas" fill="var(--sll-danger, rgb(239 68 68))" radius={[6, 6, 0, 0]} />
+                      <Tooltip
+                        cursor={{ fill: 'var(--sll-b-brand-soft)', opacity: 0.35 }}
+                        content={({ active, payload }) => {
+                          if (!active || !payload || !payload.length) return null;
+                          const row = payload[0]?.payload;
+                          if (!row) return null;
+                          const ordersCount = Number(row.orders ?? 0);
+                          const totalVal = Number(row.total ?? 0);
+                          const avgTicketVal = ordersCount > 0 ? Number(row.avgTicket ?? 0) : 0;
+                          return (
+                            <div className="rounded-xl bg-[color:var(--sll-b-brand)] px-3.5 py-2.5 text-[13px] font-medium leading-snug text-white shadow-lg">
+                              <div className="flex items-center justify-between gap-4">
+                                <span className="opacity-90">Pedidos:</span>
+                                <span className="font-bold tabular-nums">{ordersCount}</span>
+                              </div>
+                              <div className="flex items-center justify-between gap-4">
+                                <span className="opacity-90">Valor total:</span>
+                                <span className="font-bold tabular-nums">{brl(totalVal)}</span>
+                              </div>
+                              <div className="flex items-center justify-between gap-4">
+                                <span className="opacity-90">Ticket médio:</span>
+                                <span className="font-bold tabular-nums">{ordersCount > 0 ? brl(avgTicketVal) : '—'}</span>
+                              </div>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Bar dataKey="total" name="Valor" fill="var(--sll-b-brand)" radius={[6, 6, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -2452,6 +2481,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
