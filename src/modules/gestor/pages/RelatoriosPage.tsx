@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  AlertTriangle, BarChart3, ChevronLeft, ChevronRight, CreditCard, Download, HelpCircle,
+  AlertTriangle, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, CreditCard, Download, HelpCircle,
   Lightbulb, Loader2, MapPin, MessageCircle, Package, Percent, RefreshCw, TrendingUp, Truck, Users, Wallet,
 } from 'lucide-react';
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart,
+  Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line, LineChart,
   Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import * as XLSX from 'xlsx';
@@ -23,7 +23,8 @@ import {
 
 type TabKey = 'geral' | 'fretes' | 'pagamentos' | 'descontos' | 'financeiro' | 'clientes' | 'produtos' | 'vendedores';
 type GeoView = 'total' | 'regiao' | 'estado' | 'cidade';
-type ProdSub = 'abc' | 'encalhados' | 'ruptura' | 'negativos';
+type ProdSub = 'abc' | 'encalhados' | 'ruptura' | 'negativos' | 'estoque_neg';
+type SortDir = 'asc' | 'desc';
 
 const COLORS = ['#0284c7', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4', '#ec4899', '#64748b'];
 const cardCls = 'rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm';
@@ -50,6 +51,15 @@ const deltaBadge = (cur: number, prev: number, invert = false) => {
     </span>
   );
 };
+
+const ProdThumb = ({ url, name }: { url?: string; name: string }) =>
+  url ? (
+    <img src={url} alt={name} className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 object-cover dark:border-slate-700" />
+  ) : (
+    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-400 dark:bg-slate-800">
+      <Package size={15} />
+    </div>
+  );
 
 const RFV_SEGMENTS = [
   { key: 'Campeões', badge: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300', desc: 'Compraram recentemente, com alta frequência e alto valor.', action: 'Acesso antecipado, programa VIP e pedidos de indicação.', waMsg: (f: string) => `Olá, ${f}! Você é um dos nossos clientes VIP. Temos novidades exclusivas!` },
@@ -89,12 +99,16 @@ export default function RelatoriosPage() {
 
   const [geoView, setGeoView] = useState<GeoView>('regiao');
   const [prodSub, setProdSub] = useState<ProdSub>('abc');
+
   const [rfvFilter, setRfvFilter] = useState('');
   const [rfvSearch, setRfvSearch] = useState('');
   const [rfvPage, setRfvPage] = useState(1);
+  const [rfvSort, setRfvSort] = useState<{ key: 'name' | 'recency_days' | 'frequency' | 'monetary'; dir: SortDir }>({ key: 'monetary', dir: 'desc' });
   const [rfvHelpOpen, setRfvHelpOpen] = useState(false);
+
   const [abcSearch, setAbcSearch] = useState('');
   const [abcPage, setAbcPage] = useState(1);
+  const [abcSort, setAbcSort] = useState<{ key: 'revenue' | 'qty' | 'stock_qty' | 'margin_pct' | 'coverage_days'; dir: SortDir }>({ key: 'revenue', dir: 'desc' });
 
   const [members, setMembers] = useState<CommissionMember[]>([]);
   const [data, setData] = useState<Reports360Data>(EMPTY_REPORTS_360);
@@ -126,30 +140,64 @@ export default function RelatoriosPage() {
 
   const k = data.kpis;
   const sub = data.shipping_subsidy;
+  const bf = data.boleto_funnel;
+  const isp = data.interest_split;
   const disc = data.discounts_summary;
+  const ss = data.stock_summary;
   const fin = data.finance.summary;
   const cm = data.customers_metrics;
 
+  const shippingInsights = useMemo(() => {
+    const out: { title: string; body: string }[] = [];
+    if (k.orders_with_shipping >= 10) {
+      const sMin = Math.ceil((k.avg_ticket * 1.15) / 10) * 10;
+      out.push({ title: `Frete grátis acima de ${brl(sMin)}`, body: `Frete médio de ${brl(k.avg_shipping)} (${pct(k.shipping_pct)} da receita) em ${k.orders_with_shipping} pedidos com frete. Oferecer grátis a partir de ${brl(sMin)} tende a puxar o ticket para cima.` });
+    }
+    const worstRegion = data.by_region.filter((r) => r.label !== 'Não informado' && r.orders >= 5).sort((a, b) => b.shipping_pct - a.shipping_pct)[0];
+    if (worstRegion && worstRegion.shipping_pct >= 8) {
+      out.push({ title: `Região ${worstRegion.label} pesa mais (${pct(worstRegion.shipping_pct)})`, body: `${brl(worstRegion.shipping_total)} de frete para ${brl(worstRegion.revenue)} em vendas. Considere tabela regional ou piso maior nessa região.` });
+    }
+    if (k.promo_shipping_count > 0 && k.promo_shipping_cost > 0) {
+      const mult = k.promo_shipping_revenue / k.promo_shipping_cost;
+      out.push({ title: `Cada R$ 1 em frete promo gerou ${brl(mult)}`, body: `${k.promo_shipping_count} pedido(s) promocionais: ${brl(k.promo_shipping_cost)} investidos vs ${brl(k.promo_shipping_revenue)} em vendas.` });
+    }
+    if (sub.labeled_orders >= 5 && sub.subsidy_total > 0) {
+      out.push({ title: `Subsídio real de ${brl(sub.subsidy_total)}`, body: `Nas ${sub.labeled_orders} etiquetas compradas, o custo real (${brl(sub.real_label_cost)}) superou o frete cobrado (${brl(sub.charged_on_labeled)}).` });
+    }
+    if (out.length === 0) {
+      out.push({ title: `Cobertura de frete em ${pct(k.shipping_coverage_pct)}`, body: 'Com mais pedidos com valor de frete e UF preenchidos, as sugestões automáticas serão exibidas aqui.' });
+    }
+    return out;
+  }, [k, data.by_region, sub]);
+
+  const paymentInsights = useMemo(() => {
+    const out: { title: string; body: string }[] = [];
+    const pix = data.payment_methods.find((p) => p.method === 'PIX');
+    const card = data.payment_methods.find((p) => p.method === 'Cartão de Crédito');
+    if (pix && k.revenue > 0) {
+      const share = (pix.total / k.revenue) * 100;
+      out.push({ title: `PIX representa ${pct(share)} da receita`, body: `Ticket médio no PIX: ${brl(pix.avg_ticket)} (${pix.orders} pedidos).${card ? ` No Cartão de Crédito: ${brl(card.avg_ticket)} (${card.orders} pedidos).` : ''}` });
+    }
+    if (k.fees_total > 0 && k.revenue > 0) {
+      out.push({ title: `Taxas: ${brl(k.fees_total)} (${pct((k.fees_total / k.revenue) * 100)})`, body: 'Pequeno desconto no PIX costuma preservar margem líquida ao reduzir o custo do cartão parcelado.' });
+    }
+    if (bf.pending > 0 && bf.pending_amount > 0) {
+      out.push({ title: `${bf.pending} boleto(s) em aberto (${brl(bf.pending_amount)})`, body: 'Enviar lembrete no WhatsApp antes do vencimento aumenta a taxa de conversão.' });
+    }
+    return out;
+  }, [data.payment_methods, k, bf]);
+
   const topInsights = useMemo(() => {
     const out: { title: string; body: string; cta?: string; go?: TabKey }[] = [];
-    if (sub.labeled_orders >= 5 && sub.subsidy_total > 0) {
-      out.push({ title: `Subsídio de frete: ${brl(sub.subsidy_total)}`, body: `Nas ${sub.labeled_orders} etiquetas compradas, o custo real superou o frete cobrado.`, cta: 'Ver Fretes', go: 'fretes' });
-    } else if (k.orders_with_shipping >= 10) {
-      const sMin = Math.ceil((k.avg_ticket * 1.15) / 10) * 10;
-      out.push({ title: `Frete grátis acima de ${brl(sMin)}`, body: `Frete médio ${brl(k.avg_shipping)} (${pct(k.shipping_pct)} da receita).`, cta: 'Ver Fretes', go: 'fretes' });
-    }
-    if (fin.overdue_receivable > 0) {
-      out.push({ title: `Inadimplência: ${brl(fin.overdue_receivable)}`, body: 'Contas a receber vencidas exigem cobrança ativa.', cta: 'Ver Financeiro', go: 'financeiro' });
-    }
+    if (shippingInsights[0]) out.push({ title: shippingInsights[0].title, body: shippingInsights[0].body, cta: 'Ver Fretes', go: 'fretes' });
+    if (fin.overdue_receivable > 0) out.push({ title: `Inadimplência: ${brl(fin.overdue_receivable)}`, body: 'Contas a receber vencidas exigem cobrança ativa.', cta: 'Ver Financeiro', go: 'financeiro' });
     if (data.dead_stock.length > 0) {
       const val = data.dead_stock.reduce((a, b) => a + Number(b.stock_value || 0), 0);
       out.push({ title: `${data.dead_stock.length} SKUs encalhados (60d+)`, body: `${brl(val)} parados em estoque sem giro recente.`, cta: 'Ver Produtos', go: 'produtos' });
     }
-    if (data.rupture_risk.length > 0) {
-      out.push({ title: `${data.rupture_risk.length} produto(s) em risco de ruptura`, body: 'Itens vendidos no período com estoque ≤ 3 unidades.', cta: 'Ver Produtos', go: 'produtos' });
-    }
+    if (ss.negative_skus > 0) out.push({ title: `${ss.negative_skus} produto(s) c/ estoque negativo`, body: 'Revise entradas e ajustes para manter o saldo real.', cta: 'Corrigir', go: 'produtos' });
     return out.slice(0, 4);
-  }, [sub, k, fin, data.dead_stock, data.rupture_risk]);
+  }, [shippingInsights, fin, data.dead_stock, ss.negative_skus]);
 
   const geoRows: GeoShippingRow[] = useMemo(() => {
     if (geoView === 'total') return [{ label: 'Total Geral', orders: k.orders_count, orders_with_shipping: k.orders_with_shipping, revenue: k.revenue, shipping_total: k.shipping_total, avg_shipping: k.avg_shipping, shipping_pct: k.shipping_pct, avg_ticket: k.avg_ticket }];
@@ -197,17 +245,35 @@ export default function RelatoriosPage() {
 
   const filteredRfv = useMemo(() => {
     const q = rfvSearch.trim().toLowerCase();
-    return data.rfv.filter((r) => (!rfvFilter || r.segment === rfvFilter) && (!q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q)));
-  }, [data.rfv, rfvFilter, rfvSearch]);
+    const list = data.rfv.filter((r) => (!rfvFilter || r.segment === rfvFilter) && (!q || r.name.toLowerCase().includes(q) || r.email.toLowerCase().includes(q) || r.uf.toLowerCase().includes(q)));
+    list.sort((a, b) => {
+      const av = a[rfvSort.key]; const bv = b[rfvSort.key];
+      if (typeof av === 'string' && typeof bv === 'string') return rfvSort.dir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
+      return rfvSort.dir === 'asc' ? Number(av) - Number(bv) : Number(bv) - Number(av);
+    });
+    return list;
+  }, [data.rfv, rfvFilter, rfvSearch, rfvSort]);
   const rfvTotalPages = Math.max(1, Math.ceil(filteredRfv.length / 25));
   const rfvSlice = filteredRfv.slice((rfvPage - 1) * 25, rfvPage * 25);
 
+  const toggleRfvSort = (key: 'name' | 'recency_days' | 'frequency' | 'monetary') => {
+    setRfvSort((prev) => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' });
+    setRfvPage(1);
+  };
+
   const filteredAbc = useMemo(() => {
     const q = abcSearch.trim().toLowerCase();
-    return data.abc_curve.filter((item) => !q || item.sku.toLowerCase().includes(q) || item.name.toLowerCase().includes(q));
-  }, [data.abc_curve, abcSearch]);
+    const list = data.abc_curve.filter((item) => !q || item.sku.toLowerCase().includes(q) || item.name.toLowerCase().includes(q) || (item.category || '').toLowerCase().includes(q));
+    list.sort((a, b) => abcSort.dir === 'asc' ? Number(a[abcSort.key]) - Number(b[abcSort.key]) : Number(b[abcSort.key]) - Number(a[abcSort.key]));
+    return list;
+  }, [data.abc_curve, abcSearch, abcSort]);
   const abcTotalPages = Math.max(1, Math.ceil(filteredAbc.length / 25));
   const abcSlice = filteredAbc.slice((abcPage - 1) * 25, abcPage * 25);
+
+  const toggleAbcSort = (key: 'revenue' | 'qty' | 'stock_qty' | 'margin_pct' | 'coverage_days') => {
+    setAbcSort((prev) => prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' });
+    setAbcPage(1);
+  };
 
   const exportExcel = () => {
     const wb = XLSX.utils.book_new();
@@ -215,8 +281,10 @@ export default function RelatoriosPage() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.channels), 'Canais');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.payment_methods), 'Pagamentos');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.by_region), 'Fretes_Regiao');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.shipping_by_provider), 'Transportadoras');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.abc_curve), 'Curva_ABC');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.dead_stock), 'Encalhados');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.negative_stock), 'Estoque_Negativo');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.rfv), 'RFV');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.finance.monthly), 'Financeiro');
     XLSX.writeFile(wb, `relatorios-360-${period.preset}.xlsx`);
@@ -225,7 +293,7 @@ export default function RelatoriosPage() {
 
   const exportRfvExcel = () => {
     if (!filteredRfv.length) { showError('Nenhum cliente neste filtro.'); return; }
-    const rows = filteredRfv.map((r) => ({ Cliente: r.name, Segmento: r.segment, Telefone: r.phone || '', Email: r.email || '', 'Recência (dias)': r.recency_days, Frequência: r.frequency, 'Valor Total (R$)': r.monetary, RFV: `${r.r_score}${r.f_score}${r.m_score}` }));
+    const rows = filteredRfv.map((r) => ({ Cliente: r.name, Segmento: r.segment, UF: r.uf, Origem: r.origin, Telefone: r.phone || '', Email: r.email || '', 'Recência (dias)': r.recency_days, Frequência: r.frequency, 'Valor Total (R$)': r.monetary, RFV: `${r.r_score}${r.f_score}${r.m_score}` }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Clientes_RFV');
     XLSX.writeFile(wb, `clientes-rfv-${(rfvFilter || 'todos').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.xlsx`);
@@ -243,11 +311,13 @@ export default function RelatoriosPage() {
     { key: 'vendedores', label: 'Vendedores & UF', icon: MapPin },
   ];
 
+  const boletoConv = bf.issued > 0 ? (bf.paid / bf.issued) * 100 : 0;
+
   return (
     <div className="space-y-5 pb-12">
       <SllPageHeader
         title="Relatórios 360°"
-        subtitle="Central de decisão com comparação de período, DRE, fretes, LTV, RFV e estoque acionável."
+        subtitle="Central de decisão com comparação de período, insights, DRE, fretes, pagamentos, LTV, RFV e estoque."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-xs font-bold text-slate-600 dark:border-slate-700 dark:text-slate-300">
@@ -338,23 +408,25 @@ export default function RelatoriosPage() {
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Receita</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue)}</div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Ticket Médio</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.avg_ticket)}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket)}</div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Cancelamento</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.cancel_rate)}</p>{k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true)}</div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Bruto</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.gross_profit)}</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Líquido</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.net_profit)}</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Produtos Vendidos</p><p className="mt-1 text-xl font-black tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p></div>
-                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recorrentes</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-slate-400">{k.recurring_customers} de {k.customers_count}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Bruto</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.gross_profit)}</p>{k.has_comparison && deltaBadge(k.gross_profit, k.prev_gross_profit)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Lucro Líquido</p><p className="mt-1 text-xl font-black tabular-nums">{brl(k.net_profit)}</p>{k.has_comparison && deltaBadge(k.net_profit, k.prev_net_profit)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Produtos Vendidos</p><p className="mt-1 text-xl font-black tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.items_qty, k.prev_items_qty)}</div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Recorrentes</p><p className="mt-1 text-xl font-black tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-slate-400">{k.recurring_customers} de {k.customers_count}</p>{k.has_comparison && deltaBadge(k.recurring_rate, k.prev_recurring_rate)}</div>
               </div>
 
               <div className={cardCls}>
-                <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Evolução de Receita</h3>
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-extrabold"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Evolução de Receita + Média Móvel (7d)</h3>
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={data.daily_series}>
+                    <ComposedChart data={data.daily_series}>
                       <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
                       <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                       <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
                       <Tooltip formatter={(v: any) => brl(Number(v))} />
-                      <Area type="monotone" dataKey="revenue" name="Receita" stroke="#0284c7" fill="#0284c7" fillOpacity={0.2} strokeWidth={2} />
-                    </AreaChart>
+                      <Legend />
+                      <Area type="monotone" dataKey="revenue" name="Receita" stroke="#0284c7" fill="#0284c7" fillOpacity={0.18} strokeWidth={2} />
+                      <Line type="monotone" dataKey="moving_avg_7d" name="Média móvel 7d" stroke="#f59e0b" strokeWidth={2.5} dot={false} />
+                    </ComposedChart>
                   </ResponsiveContainer>
                 </div>
               </div>
@@ -389,6 +461,15 @@ export default function RelatoriosPage() {
 
           {tab === 'fretes' && (
             <div className="space-y-4">
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+                {shippingInsights.map((ins) => (
+                  <div key={ins.title} className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-800/50 dark:bg-amber-950/25">
+                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-amber-900 dark:text-amber-300"><Lightbulb size={14} /> {ins.title}</p>
+                    <p className="mt-1 text-xs text-amber-900/80 dark:text-amber-200/80">{ins.body}</p>
+                  </div>
+                ))}
+              </div>
+
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Frete Cobrado</p><p className="mt-1 text-xl font-black">{brl(k.shipping_total)}</p><p className="text-[10px] text-slate-400">{k.orders_with_shipping} pedido(s) ({pct(k.shipping_coverage_pct)})</p></div>
                 <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Frete Médio</p><p className="mt-1 text-xl font-black">{brl(k.avg_shipping)}</p><p className="text-[10px] text-slate-400">Sobre {k.orders_with_shipping} pedidos c/ frete</p></div>
@@ -430,13 +511,24 @@ export default function RelatoriosPage() {
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Modalidades (Normalizadas)</h3>
-                  <table className="w-full text-xs">
-                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Modalidade</th><th className="py-2 text-right">Envios</th><th className="py-2 text-right">Frete</th><th className="py-2 text-right">%</th></tr></thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {data.shipping_by_provider.map((sp) => <tr key={sp.provider}><td className="py-2 font-semibold">{sp.provider}</td><td className="py-2 text-right">{sp.orders}</td><td className="py-2 text-right">{brl(sp.total)}</td><td className="py-2 text-right font-bold">{pct(sp.shipping_pct)}</td></tr>)}
-                    </tbody>
-                  </table>
+                  <h3 className="mb-3 text-sm font-extrabold">Modalidades (Prazo, Atraso e Custo/kg)</h3>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Modalidade</th><th className="py-2 text-right">Envios</th><th className="py-2 text-right">Prazo</th><th className="py-2 text-right">Atraso</th><th className="py-2 text-right">R$/kg</th><th className="py-2 text-right">%</th></tr></thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {data.shipping_by_provider.map((sp) => (
+                          <tr key={sp.provider}>
+                            <td className="py-2 font-semibold">{sp.provider}</td>
+                            <td className="py-2 text-right">{sp.orders}</td>
+                            <td className="py-2 text-right">{sp.avg_delivery_days != null ? `${sp.avg_delivery_days}d` : '—'}</td>
+                            <td className="py-2 text-right">{sp.delay_pct > 0 ? pct(sp.delay_pct) : '—'}</td>
+                            <td className="py-2 text-right">{sp.cost_per_kg > 0 ? brl(sp.cost_per_kg) : '—'}</td>
+                            <td className="py-2 text-right font-bold">{pct(sp.shipping_pct)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
                 <div className={cardCls}>
                   <h3 className="mb-3 text-sm font-extrabold">Histograma de Ticket (ponto ideal p/ Frete Grátis)</h3>
@@ -452,6 +544,24 @@ export default function RelatoriosPage() {
 
           {tab === 'pagamentos' && (
             <div className="space-y-4">
+              {paymentInsights.length > 0 && (
+                <div className="grid gap-3 md:grid-cols-3">
+                  {paymentInsights.map((ins) => (
+                    <div key={ins.title} className="rounded-2xl border border-sky-200 bg-sky-50/60 p-4 dark:border-sky-800/50 dark:bg-sky-950/25">
+                      <p className="flex items-center gap-1.5 text-xs font-extrabold text-sky-900 dark:text-sky-300"><Lightbulb size={14} /> {ins.title}</p>
+                      <p className="mt-1 text-xs text-sky-900/80 dark:text-sky-200/80">{ins.body}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Boletos Emitidos</p><p className="mt-1 text-xl font-black">{bf.issued}</p><p className="text-[10px] text-slate-400">Conversão: {pct(boletoConv)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Boletos Pagos</p><p className="mt-1 text-xl font-black text-emerald-600">{bf.paid}</p><p className="text-[10px] text-slate-400">Em aberto: {bf.pending} ({brl(bf.pending_amount)})</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Sem Juros</p><p className="mt-1 text-xl font-black">{brl(isp.no_interest_total)}</p><p className="text-[10px] text-slate-400">{isp.no_interest_count} pagamento(s)</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Com Juros</p><p className="mt-1 text-xl font-black">{brl(isp.with_interest_total)}</p><p className="text-[10px] text-slate-400">Juros: {brl(isp.total_interest)}</p></div>
+              </div>
+
               <div className="grid gap-4 lg:grid-cols-2">
                 <div className={cardCls}>
                   <h3 className="mb-3 text-sm font-extrabold">Formas de Pagamento</h3>
@@ -535,20 +645,11 @@ export default function RelatoriosPage() {
                     </tbody>
                   </table>
                 </div>
-
                 <div className={cardCls}>
-                  <h3 className="mb-3 text-sm font-extrabold">Fluxo de Caixa Mensal (Lançamentos)</h3>
+                  <h3 className="mb-3 text-sm font-extrabold">Fluxo de Caixa Mensal</h3>
                   <div className="h-60">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={data.finance.monthly}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                        <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                        <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
-                        <Tooltip formatter={(v: any) => brl(Number(v))} />
-                        <Legend />
-                        <Bar dataKey="inflows" name="Entradas" fill="#10b981" radius={[6, 6, 0, 0]} />
-                        <Bar dataKey="outflows" name="Saídas" fill="#ef4444" radius={[6, 6, 0, 0]} />
-                      </BarChart>
+                      <BarChart data={data.finance.monthly}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="month" tick={{ fontSize: 11 }} /><YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Legend /><Bar dataKey="inflows" name="Entradas" fill="#10b981" radius={[6, 6, 0, 0]} /><Bar dataKey="outflows" name="Saídas" fill="#ef4444" radius={[6, 6, 0, 0]} /></BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
@@ -571,14 +672,7 @@ export default function RelatoriosPage() {
                   <h3 className="mb-3 text-sm font-extrabold">Novos × Recorrentes (Evolução)</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={data.new_rec_month}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                        <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                        <YAxis tick={{ fontSize: 11 }} />
-                        <Tooltip /><Legend />
-                        <Line type="monotone" dataKey="new_orders" name="Novos" stroke="#0284c7" strokeWidth={2.5} dot={{ r: 3 }} />
-                        <Line type="monotone" dataKey="recurring_orders" name="Recorrentes" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3 }} />
-                      </LineChart>
+                      <LineChart data={data.new_rec_month}><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis dataKey="month" tick={{ fontSize: 11 }} /><YAxis tick={{ fontSize: 11 }} /><Tooltip /><Legend /><Line type="monotone" dataKey="new_orders" name="Novos" stroke="#0284c7" strokeWidth={2.5} dot={{ r: 3 }} /><Line type="monotone" dataKey="recurring_orders" name="Recorrentes" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3 }} /></LineChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
@@ -586,13 +680,7 @@ export default function RelatoriosPage() {
                   <h3 className="mb-3 text-sm font-extrabold">Segmentação RFV</h3>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={rfvSummary} layout="vertical">
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                        <XAxis type="number" tickFormatter={brlShort} tick={{ fontSize: 11 }} />
-                        <YAxis type="category" dataKey="segment" width={130} tick={{ fontSize: 11 }} />
-                        <Tooltip formatter={(v: any) => brl(Number(v))} />
-                        <Bar dataKey="monetary" name="Valor" fill="#8b5cf6" radius={[0, 8, 8, 0]} />
-                      </BarChart>
+                      <BarChart data={rfvSummary} layout="vertical"><CartesianGrid strokeDasharray="3 3" opacity={0.3} /><XAxis type="number" tickFormatter={brlShort} tick={{ fontSize: 11 }} /><YAxis type="category" dataKey="segment" width={130} tick={{ fontSize: 11 }} /><Tooltip formatter={(v: any) => brl(Number(v))} /><Bar dataKey="monetary" name="Valor" fill="#8b5cf6" radius={[0, 8, 8, 0]} /></BarChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
@@ -602,7 +690,7 @@ export default function RelatoriosPage() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-extrabold">Matriz RFV ({filteredRfv.length})</h3>
                   <div className="flex flex-wrap gap-2">
-                    <input value={rfvSearch} onChange={(e) => { setRfvSearch(e.target.value); setRfvPage(1); }} placeholder="Buscar cliente..." className={sllFieldCls + ' !w-40 !py-1.5 !text-xs'} />
+                    <input value={rfvSearch} onChange={(e) => { setRfvSearch(e.target.value); setRfvPage(1); }} placeholder="Buscar nome ou UF..." className={sllFieldCls + ' !w-44 !py-1.5 !text-xs'} />
                     <button type="button" onClick={() => setRfvHelpOpen(true)} className={sllBtnGhost + ' !py-1.5 !text-xs'}><HelpCircle size={14} /> Categorias</button>
                     <button type="button" onClick={exportRfvExcel} className={sllBtnPrimary + ' !py-1.5 !text-xs'}><Download size={14} /> Exportar</button>
                   </div>
@@ -613,7 +701,18 @@ export default function RelatoriosPage() {
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Cliente</th><th className="py-2">Categoria</th><th className="py-2 text-right">Recência</th><th className="py-2 text-right">Freq.</th><th className="py-2 text-right">Valor</th><th className="py-2 text-center">RFV</th><th className="py-2 text-center">WA</th></tr></thead>
+                    <thead>
+                      <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
+                        <th className="py-2"><button type="button" onClick={() => toggleRfvSort('name')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Cliente <ArrowUpDown size={11} /></button></th>
+                        <th className="py-2">Categoria</th>
+                        <th className="py-2">UF / Origem</th>
+                        <th className="py-2 text-right"><button type="button" onClick={() => toggleRfvSort('recency_days')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Recência <ArrowUpDown size={11} /></button></th>
+                        <th className="py-2 text-right"><button type="button" onClick={() => toggleRfvSort('frequency')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Freq. <ArrowUpDown size={11} /></button></th>
+                        <th className="py-2 text-right"><button type="button" onClick={() => toggleRfvSort('monetary')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Valor <ArrowUpDown size={11} /></button></th>
+                        <th className="py-2 text-center">RFV</th>
+                        <th className="py-2 text-center">WA</th>
+                      </tr>
+                    </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {rfvSlice.map((r) => {
                         const meta = rfvMeta(r.segment);
@@ -622,6 +721,7 @@ export default function RelatoriosPage() {
                           <tr key={r.customer_id}>
                             <td className="py-2 font-semibold">{r.name}</td>
                             <td className="py-2"><span className={cn('rounded-full px-2 py-0.5 text-[10px] font-bold', meta.badge)}>{r.segment}</span></td>
+                            <td className="py-2 text-slate-500">{r.uf === 'NI' ? '—' : r.uf} · {r.origin}</td>
                             <td className="py-2 text-right">{r.recency_days}d</td>
                             <td className="py-2 text-right">{r.frequency}</td>
                             <td className="py-2 text-right font-bold">{brl(r.monetary)}</td>
@@ -648,12 +748,19 @@ export default function RelatoriosPage() {
 
           {tab === 'produtos' && (
             <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Valor em Estoque</p><p className="mt-1 text-xl font-black">{brl(ss.total_stock_value)}</p><p className="text-[10px] text-slate-400">{ss.positive_skus} SKUs positivos</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Encalhados (60d+)</p><p className="mt-1 text-xl font-black text-amber-600">{data.dead_stock.length}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Estoques Negativos</p><p className="mt-1 text-xl font-black text-rose-600">{ss.negative_skus}</p></div>
+              </div>
+
               <div className="flex flex-wrap gap-2">
                 {([
                   { key: 'abc', label: `Curva ABC (${data.abc_curve.length})` },
                   { key: 'encalhados', label: `Encalhados 60d+ (${data.dead_stock.length})` },
                   { key: 'ruptura', label: `Risco de Ruptura (${data.rupture_risk.length})` },
                   { key: 'negativos', label: `Margem Negativa (${data.negative_margin.length})` },
+                  { key: 'estoque_neg', label: `Estoque Negativo (${data.negative_stock.length})` },
                 ] as { key: ProdSub; label: string }[]).map((s) => (
                   <button key={s.key} type="button" onClick={() => setProdSub(s.key)} className={cn('cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-bold', prodSub === s.key ? 'bg-[color:var(--sll-b-brand)] text-white' : 'border border-slate-200 bg-[color:var(--sll-b-bg-0)] dark:border-slate-700')}>{s.label}</button>
                 ))}
@@ -663,17 +770,37 @@ export default function RelatoriosPage() {
                 <div className={cardCls}>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-extrabold">Curva ABC (fecha em 100%)</h3>
-                    <input value={abcSearch} onChange={(e) => { setAbcSearch(e.target.value); setAbcPage(1); }} placeholder="Buscar SKU ou produto..." className={sllFieldCls + ' !w-48 !py-1.5 !text-xs'} />
+                    <input value={abcSearch} onChange={(e) => { setAbcSearch(e.target.value); setAbcPage(1); }} placeholder="Buscar SKU, produto ou categoria..." className={sllFieldCls + ' !w-56 !py-1.5 !text-xs'} />
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
-                      <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Cl.</th><th className="py-2">Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Qtd</th><th className="py-2 text-right">Receita</th><th className="py-2 text-right">Margem</th><th className="py-2 text-right">% Acum.</th></tr></thead>
+                      <thead>
+                        <tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700">
+                          <th className="py-2">Cl.</th>
+                          <th className="py-2">Produto / Categoria</th>
+                          <th className="py-2 text-right"><button type="button" onClick={() => toggleAbcSort('stock_qty')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Estoque <ArrowUpDown size={11} /></button></th>
+                          <th className="py-2 text-right"><button type="button" onClick={() => toggleAbcSort('coverage_days')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Giro <ArrowUpDown size={11} /></button></th>
+                          <th className="py-2 text-right"><button type="button" onClick={() => toggleAbcSort('qty')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Qtd <ArrowUpDown size={11} /></button></th>
+                          <th className="py-2 text-right"><button type="button" onClick={() => toggleAbcSort('revenue')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Receita <ArrowUpDown size={11} /></button></th>
+                          <th className="py-2 text-right"><button type="button" onClick={() => toggleAbcSort('margin_pct')} className="inline-flex cursor-pointer items-center gap-1 hover:text-[color:var(--sll-b-brand)]">Margem <ArrowUpDown size={11} /></button></th>
+                          <th className="py-2 text-right">% Acum.</th>
+                        </tr>
+                      </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {abcSlice.map((item) => (
                           <tr key={item.sku}>
                             <td className="py-2"><span className={cn('inline-flex h-5 w-5 items-center justify-center rounded text-[10px] font-black', item.abc_class === 'A' ? 'bg-emerald-100 text-emerald-700' : item.abc_class === 'B' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600')}>{item.abc_class}</span></td>
-                            <td className="py-2 font-semibold">{item.name}<span className="block text-[10px] font-mono text-slate-400">{item.sku}</span></td>
-                            <td className="py-2 text-right">{item.stock_qty}</td>
+                            <td className="py-2">
+                              <div className="flex items-center gap-2.5">
+                                <ProdThumb url={item.image_url} name={item.name} />
+                                <div>
+                                  <p className="font-semibold">{item.name}</p>
+                                  <p className="text-[10px] text-slate-400"><span className="font-mono">{item.sku}</span>{item.category ? ` · ${item.category}` : ''}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className={cn('py-2 text-right font-semibold', item.stock_qty < 0 && 'text-rose-600')}>{item.stock_qty}</td>
+                            <td className="py-2 text-right text-slate-500">{item.coverage_days > 0 ? `${item.coverage_days}d` : '—'}</td>
                             <td className="py-2 text-right">{item.qty}</td>
                             <td className="py-2 text-right font-bold">{brl(item.revenue)}</td>
                             <td className="py-2 text-right text-emerald-600">{pct(item.margin_pct)}</td>
@@ -701,7 +828,7 @@ export default function RelatoriosPage() {
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Custo Parado</th><th className="py-2 text-right">Dias s/ Venda</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {data.dead_stock.map((d) => <tr key={d.sku}><td className="py-2 font-semibold">{d.name}<span className="block text-[10px] font-mono text-slate-400">{d.sku}</span></td><td className="py-2 text-right">{d.stock_qty}</td><td className="py-2 text-right font-bold">{brl(d.stock_value)}</td><td className="py-2 text-right">{d.days_without_sale ?? 'Nunca'}</td></tr>)}
+                      {data.dead_stock.map((d) => <tr key={d.sku}><td className="py-2"><div className="flex items-center gap-2.5"><ProdThumb url={d.image_url} name={d.name} /><div><p className="font-semibold">{d.name}</p><p className="text-[10px] text-slate-400"><span className="font-mono">{d.sku}</span>{d.category ? ` · ${d.category}` : ''}</p></div></div></td><td className="py-2 text-right">{d.stock_qty}</td><td className="py-2 text-right font-bold">{brl(d.stock_value)}</td><td className="py-2 text-right">{d.days_without_sale ?? 'Nunca'}</td></tr>)}
                     </tbody>
                   </table>
                 </div>
@@ -713,7 +840,7 @@ export default function RelatoriosPage() {
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Vendidos</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {data.rupture_risk.map((r) => <tr key={r.sku}><td className="py-2 font-semibold">{r.name}<span className="block text-[10px] font-mono text-slate-400">{r.sku}</span></td><td className="py-2 text-right font-bold text-rose-600">{r.stock_qty}</td><td className="py-2 text-right">{r.qty}</td><td className="py-2 text-right">{brl(r.revenue)}</td></tr>)}
+                      {data.rupture_risk.map((r) => <tr key={r.sku}><td className="py-2"><div className="flex items-center gap-2.5"><ProdThumb url={r.image_url} name={r.name} /><div><p className="font-semibold">{r.name}</p><p className="text-[10px] text-slate-400"><span className="font-mono">{r.sku}</span>{r.category ? ` · ${r.category}` : ''}</p></div></div></td><td className="py-2 text-right font-bold text-rose-600">{r.stock_qty}</td><td className="py-2 text-right">{r.qty}</td><td className="py-2 text-right">{brl(r.revenue)}</td></tr>)}
                     </tbody>
                   </table>
                 </div>
@@ -725,7 +852,19 @@ export default function RelatoriosPage() {
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Receita</th><th className="py-2 text-right">Custo</th><th className="py-2 text-right">Prejuízo</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {data.negative_margin.map((n) => <tr key={n.sku}><td className="py-2 font-semibold">{n.name}<span className="block text-[10px] font-mono text-slate-400">{n.sku}</span></td><td className="py-2 text-right">{brl(n.revenue)}</td><td className="py-2 text-right">{brl(n.cost)}</td><td className="py-2 text-right font-bold text-rose-600">{brl(n.profit)}</td></tr>)}
+                      {data.negative_margin.map((n) => <tr key={n.sku}><td className="py-2"><div className="flex items-center gap-2.5"><ProdThumb url={n.image_url} name={n.name} /><div><p className="font-semibold">{n.name}</p><p className="text-[10px] text-slate-400"><span className="font-mono">{n.sku}</span>{n.category ? ` · ${n.category}` : ''}</p></div></div></td><td className="py-2 text-right">{brl(n.revenue)}</td><td className="py-2 text-right">{brl(n.cost)}</td><td className="py-2 text-right font-bold text-rose-600">{brl(n.profit)}</td></tr>)}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {prodSub === 'estoque_neg' && (
+                <div className={cardCls}>
+                  <h3 className="mb-3 text-sm font-extrabold">Produtos com Estoque Negativo</h3>
+                  <table className="w-full text-xs">
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Produto</th><th className="py-2 text-right">Saldo</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {data.negative_stock.map((n) => <tr key={n.sku}><td className="py-2"><div className="flex items-center gap-2.5"><ProdThumb url={n.image_url} name={n.name} /><div><p className="font-semibold">{n.name}</p><p className="text-[10px] text-slate-400"><span className="font-mono">{n.sku}</span>{n.category ? ` · ${n.category}` : ''}</p></div></div></td><td className="py-2 text-right font-bold text-rose-600">{n.stock_qty}</td></tr>)}
                     </tbody>
                   </table>
                 </div>
