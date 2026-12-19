@@ -1,7 +1,7 @@
 ﻿import { supabase } from '@/lib/supabase';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Loader2, Plug } from 'lucide-react';
+import { ExternalLink, Loader2, Plug } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { disconnectMelhorEnvio, getMelhorEnvioConnection, startMelhorEnvioConnect } from '../services/melhorEnvio';
@@ -46,6 +46,9 @@ type ProviderMeta = {
   logo: string;
   description: string;
   available: boolean;
+  signupUrl?: string;
+  tokenUrl?: string;
+  tokenSteps?: string[];
 };
 
 const PROVIDERS: ProviderMeta[] = [
@@ -55,20 +58,35 @@ const PROVIDERS: ProviderMeta[] = [
     logo: '/assets/platforms/log-melhorenvio.png',
     description: 'Cotação automática de Correios e transportadoras e emissão de etiquetas direto pelo pedido.',
     available: true,
+    signupUrl: 'https://melhorenvio.com.br/',
   },
   {
     key: 'frenet',
     name: 'Frenet',
     logo: '/assets/platforms/log-frenet.png',
     description: 'Gateway de fretes multi-transportadoras e regras personalizadas.',
-    available: false,
+    available: true,
+    signupUrl: 'https://www.frenet.com.br/',
+    tokenUrl: 'https://painel.frenet.com.br/',
+    tokenSteps: [
+      'Acesse sua conta em painel.frenet.com.br.',
+      'No canto superior direito, clique no ícone de usuário e abra Dados Cadastrais.',
+      'Role até Chaves de acesso, copie o Token e cole no campo abaixo.',
+    ],
   },
   {
     key: 'superfrete',
     name: 'SuperFrete',
     logo: '/assets/platforms/log-superfrete.png',
     description: 'Fretes com desconto nos Correios e emissão rápida de etiquetas.',
-    available: false,
+    available: true,
+    signupUrl: 'https://web.superfrete.com/',
+    tokenUrl: 'https://web.superfrete.com/#/integrations/select-integration-platform',
+    tokenSteps: [
+      'Acesse sua conta em web.superfrete.com e vá em Integrações.',
+      'No rodapé da página, em "Tem um site ou app próprio?", clique em Integrar.',
+      'Preencha os dados da loja, clique em Criar token e cole o código abaixo.',
+    ],
   },
   {
     key: 'conectenvios',
@@ -76,9 +94,9 @@ const PROVIDERS: ProviderMeta[] = [
     logo: '/assets/platforms/log-conectenvios.png',
     description: 'Hub de cotação e despacho integrado com transportadoras parceiras.',
     available: false,
+    signupUrl: 'https://www.conectenvios.com.br/',
   },
 ];
-
 export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string; canEdit: boolean }) {
   const [params, setParams] = useSearchParams();
   const [conn, setConn] = useState<MelhorEnvioConnection | null>(null);
@@ -271,7 +289,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                       Não conectado
                     </span>
                   )}
-                  {!p.available && (
+                  {(p.key === 'frenet' || p.key === 'superfrete' || !p.available) && (
                     p.key === 'frenet' || p.key === 'superfrete' ? (
                       getExtra(p.key)?.status === 'connected' ? (
                         <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
@@ -492,6 +510,44 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                 <p className="text-sm text-[color:var(--sll-b-tx-200)]">
                   Conecte seu token da API da <strong>{activeProvider.name}</strong> para comparar preços em paralelo na multi-cotação de frete. O token é criptografado com AES-256 no servidor e nunca fica exposto no navegador.
                 </p>
+
+                {(activeProvider.signupUrl || activeProvider.tokenUrl) && (
+                  <div className="flex flex-wrap gap-2">
+                    {activeProvider.tokenUrl && (
+                      <a
+                        href={activeProvider.tokenUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] px-3 py-1.5 text-xs font-semibold text-[color:var(--sll-b-brand)] hover:opacity-90"
+                      >
+                        <ExternalLink size={13} /> Abrir painel para pegar token
+                      </a>
+                    )}
+                    {activeProvider.signupUrl && (
+                      <a
+                        href={activeProvider.signupUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-xs font-semibold text-[color:var(--sll-b-tx-100)] hover:opacity-90"
+                      >
+                        <ExternalLink size={13} /> Criar conta na {activeProvider.name}
+                      </a>
+                    )}
+                  </div>
+                )}
+
+                {activeProvider.tokenSteps && activeProvider.tokenSteps.length > 0 && (
+                  <div className="rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-3">
+                    <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
+                      Onde pegar o token
+                    </p>
+                    <ol className="list-decimal space-y-1 pl-4 text-xs text-[color:var(--sll-b-tx-200)]">
+                      {activeProvider.tokenSteps.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
 
                 {activeProvider.key === 'superfrete' && (
                   <label className="block space-y-1">

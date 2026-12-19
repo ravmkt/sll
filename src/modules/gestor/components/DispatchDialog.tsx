@@ -1,4 +1,4 @@
-import QRCode from 'qrcode';
+﻿import QRCode from 'qrcode';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Barcode, Check, Copy, ExternalLink, FileUp, Loader2, Printer, QrCode, RefreshCw, Trash2, Wallet, X } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -505,9 +505,20 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   ) : buyFooter ? (
     <>
       <button type="button" onClick={onClose} className={sllBtnGhost}>Cancelar</button>
-      <button type="button" disabled={!canBuy} onClick={() => void buy()} className={sllBtnPrimary}>
-        {buying && <Loader2 size={16} className="animate-spin" />} Comprar etiqueta{chosen ? ` (${brl(chosen.price)})` : ''}
-      </button>
+      {mqSelected && mqSelected.provider !== 'melhor_envio' ? (
+        <a
+          href={mqSelected.provider === 'frenet' ? 'https://painel.frenet.com.br/' : 'https://web.superfrete.com/'}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
+        >
+          Emitir na {mqSelected.provider_label} ({brl(mqSelected.price)})
+        </a>
+      ) : (
+        <button type="button" disabled={!canBuy} onClick={() => void buy()} className={sllBtnPrimary}>
+          {buying && <Loader2 size={16} className="animate-spin" />} Comprar etiqueta{mqSelected ? ` (${brl(mqSelected.price)})` : chosen ? ` (${brl(chosen.price)})` : ''}
+        </button>
+      )}
     </>
   ) : (
     <button type="button" onClick={onClose} className={sllBtnGhost}>Fechar</button>
@@ -872,14 +883,15 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
 
               <SllField label="Serviço *" className="w-full">
                 {info.quote_error && <p className={'mb-1 text-xs ' + errCls}>{info.quote_error}</p>}
-                <select className={sllFieldCls + ' cursor-pointer'} value={serviceId ?? ''} onChange={(e) => setServiceId(Number(e.target.value) || null)}>
-                  {info.options.length === 0 && <option value="">Nenhum serviço disponível</option>}
-                  {info.options.map((o) => (
-                    <option key={o.service_id} value={o.service_id}>
-                      {o.company} {o.name} · {brl(o.price)}{o.days_max ? ` · até ${o.days_max} dia(s)` : ''}{o.service_id === info.service_id ? ' · escolhido na venda' : ''}
-                    </option>
-                  ))}
-                </select>
+                <div className="rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2 text-xs text-[color:var(--sll-b-tx-200)]">
+                  {mqSelected ? (
+                    <span>
+                      Selecionado: <strong className="text-[color:var(--sll-b-tx-100)]">{mqSelected.carrier} · {mqSelected.service_name}</strong> ({mqSelected.provider_label}) · <strong>{brl(mqSelected.price)}</strong>
+                    </span>
+                  ) : (
+                    <span>Selecione uma opção de frete nos cards abaixo.</span>
+                  )}
+                </div>
               </SllField>
 
               <MultiQuotePanel
