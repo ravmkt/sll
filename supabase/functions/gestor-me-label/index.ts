@@ -218,8 +218,8 @@ Deno.serve(async (req) => {
     const action = str(body?.action);
     const storeId = str(body?.store_id);
     const orderId = str(body?.order_id);
-    if (!["quote", "buy", "print", "balance", "topup"].includes(action)) return json({ error: "Ação inválida." }, 400);
-    if (!UUID.test(storeId) || (!["balance", "topup"].includes(action) && !UUID.test(orderId))) return json({ error: "Loja ou pedido inválido." }, 400);
+    if (!["quote", "buy", "print", "balance", "topup", "clear_cart"].includes(action)) return json({ error: "Ação inválida." }, 400);
+    if (!UUID.test(storeId) || (!["balance", "topup", "clear_cart"].includes(action) && !UUID.test(orderId))) return json({ error: "Loja ou pedido inválido." }, 400);
 
     const admin = createClient(supaUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -251,6 +251,35 @@ Deno.serve(async (req) => {
     };
 
     const me = await makeMe(admin, storeId);
+
+    // ---------------- CLEAR_CART (remove itens presos/duplicados no carrinho do Melhor Envio) ----------------
+    if (action === "clear_cart") {
+      const targetKey = digits(body?.invoice_key);
+      const removeAll = Boolean(body?.all);
+      const cartRes = await me.call("/cart", "GET");
+      const list = Array.isArray(cartRes?.data) ? cartRes.data : (Array.isArray(cartRes) ? cartRes : []);
+      let removed = 0;
+      const errors: string[] = [];
+
+      for (const item of list) {
+        const id = str(item?.id);
+        if (!id) continue;
+        const itemKey = digits(item?.invoice?.key ?? item?.options?.invoice?.key);
+        const matches = removeAll || (targetKey && itemKey === targetKey);
+        if (!matches) continue;
+        try {
+          await me.call(`/cart/${id}`, "DELETE");
+          removed++;
+        } catch (e) {
+          errors.push(`${id}: ${(e as Error).message}`);
+        }
+      }
+
+      if (removed === 0 && !removeAll && targetKey && list.length > 0) {
+        return json({ removed: 0, total: list.length, warning: "Não encontrei um item com essa chave exata no carrinho." });
+      }
+      return json({ removed, total: list.length, errors });
+    }
 
     // ---------------- BALANCE (consulta saldo da carteira do lojista) ----------------
     if (action === "balance") {
@@ -466,6 +495,7 @@ Deno.serve(async (req) => {
     } catch (e) {
       const msg = (e as Error).message;
       if (meId) {
+        await me.call(`/cart/${meId}`, "DELETE").catch(() => null);
         await admin.from("gestor_shipment_labels").insert({
           store_id: storeId, order_id: orderId, provider: "melhorenvio", provider_order_id: meId,
           service_id: serviceId, status: "error", error_message: msg.slice(0, 500), created_by: user.id,
@@ -480,6 +510,7 @@ Deno.serve(async (req) => {
     return json({ error: msg }, e instanceof MeApiError ? 502 : 500);
   }
 });
+
 
 
 

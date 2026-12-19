@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ExternalLink, FileUp, Loader2, Printer, RefreshCw, Wallet, X } from 'lucide-react';
+import {  ExternalLink, FileUp, Loader2, Printer, RefreshCw, Wallet, X , Trash2 } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { supabase } from '@/lib/supabase';
@@ -9,7 +9,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import { ExpRow, dispatchOrder } from '../services/expedicao';
 import { brl } from '../services/pedidos';
 import {
-  DocMode, LabelInfo, ShipmentLabel, Volume, buyLabel, getLabelInfo, isValidNfeKey, printLabel,
+  DocMode, LabelInfo, ShipmentLabel, Volume, buyLabel, clearMeCart, getLabelInfo, isValidNfeKey, printLabel,
 } from '../services/etiquetas';
 
 interface Props {
@@ -56,6 +56,8 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   const [buying, setBuying] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [label, setLabel] = useState<ShipmentLabel | null>(null);
+  const [dupCartError, setDupCartError] = useState(false);
+  const [clearingCart, setClearingCart] = useState(false);
   const [walletIssue, setWalletIssue] = useState<{
     balance: number | null;
     required: number | null;
@@ -99,6 +101,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     setInfo(null);
     setLabel(null);
     setWalletIssue(null);
+    setDupCartError(false);
     setServiceId(null);
     setInvoiceKey('');
     setInvoiceXml('');
@@ -182,6 +185,27 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   const chosen = info?.options.find((o) => o.service_id === serviceId) || null;
   const canBuy = !!chosen && volOk(volume) && (docMode === 'declaration' || keyOk) && (info?.missing.length ?? 1) === 0 && !buying;
 
+  async function handleClearCart(all = false) {
+    if (!storeId) return;
+    setClearingCart(true);
+    try {
+      const r = await clearMeCart(storeId, keyDigits, all);
+      if (r.removed > 0) {
+        showSuccess(`${r.removed} item(ns) removido(s) do carrinho do Melhor Envio.`);
+        setDupCartError(false);
+      } else if (r.warning) {
+        showError(r.warning);
+      } else {
+        showSuccess('Carrinho do Melhor Envio já está vazio.');
+        setDupCartError(false);
+      }
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setClearingCart(false);
+    }
+  }
+
   async function buy() {
     if (!row || !storeId || !serviceId) return;
     setBuying(true);
@@ -192,7 +216,9 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
       onDone();
     } catch (e) {
       const msg = (e as Error).message || '';
-      if (/saldo.*insuficiente|insufficient.*balance/i.test(msg)) {
+      if (/j[aá]\s+est[aá]\s+em\s+outro\s+item\s+do\s+seu\s+carrinho|envio\s+duplicado/i.test(msg)) {
+        setDupCartError(true);
+      } else if (/saldo.*insuficiente|insufficient.*balance/i.test(msg)) {
         const nums = Array.from(msg.matchAll(/R\$\s*([\d.,]+)/gi)).map((m) => {
           const raw = m[1];
           return raw.includes(',') ? Number(raw.replace(/\./g, '').replace(',', '.')) : Number(raw);
@@ -296,6 +322,33 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
 
           {!loadingInfo && info && !label && (
             <>
+              {dupCartError && (
+                <div className="space-y-2.5 rounded-xl border border-amber-300/80 bg-amber-50/70 p-3.5 text-xs dark:border-amber-700/60 dark:bg-amber-950/30">
+                  <p className="font-bold text-amber-900 dark:text-amber-200">
+                    Esta chave de NF-e já ficou salva em um item pendente no carrinho do Melhor Envio.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={clearingCart}
+                      onClick={() => void handleClearCart(false)}
+                      className={sllBtnPrimary + ' !py-2 !text-xs'}
+                    >
+                      {clearingCart ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                      Limpar chave do carrinho
+                    </button>
+                    <button
+                      type="button"
+                      disabled={clearingCart}
+                      onClick={() => void handleClearCart(true)}
+                      className={sllBtnGhost + ' !py-2 !text-xs'}
+                    >
+                      Esvaziar carrinho inteiro
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {walletIssue && (
                 <div className="space-y-3 rounded-xl border border-amber-300/80 bg-amber-50/70 p-4 text-xs dark:border-amber-700/60 dark:bg-amber-950/30">
                   <div className="flex items-start gap-2.5">
@@ -349,6 +402,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
                       disabled={!canBuy}
                       onClick={() => {
                         setWalletIssue(null);
+    setDupCartError(false);
                         void buy();
                       }}
                       className={sllBtnGhost + ' !py-2 !text-xs'}
@@ -477,5 +531,6 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     </SllModal>
   );
 }
+
 
 

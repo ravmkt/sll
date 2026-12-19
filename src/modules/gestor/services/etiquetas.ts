@@ -89,3 +89,12 @@ export async function buyLabel(p: {
 export function printLabel(storeId: string, orderId: string): Promise<{ url: string; tracking_code: string | null; warning: string | null }> {
   return invoke({ action: 'print', store_id: storeId, order_id: orderId });
 }
+
+export function clearMeCart(
+  storeId: string,
+  invoiceKey?: string,
+  all = false,
+): Promise<{ removed: number; total: number; warning?: string }> {
+  return invoke({ action: 'clear_cart', store_id: storeId, invoice_key: invoiceKey || '', all });
+}
+
