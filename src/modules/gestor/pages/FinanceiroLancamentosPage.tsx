@@ -1,6 +1,6 @@
 ﻿import { maskDocument } from '../utils/privacy';
 import { ShowMigratedToggle, useShowMigrated } from '../context/ShowMigratedContext';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
