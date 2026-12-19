@@ -386,6 +386,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     try {
       const res = await runMultiQuote({
         store_id: storeId,
+        order_id: row.id,
         from_zip: fromZip,
         to_zip: toZip,
         weight_kg: v.weight,
