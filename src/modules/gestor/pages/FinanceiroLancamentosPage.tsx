@@ -526,7 +526,13 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     let legadoCents = 0;
 
     for (const item of lans) {
-      const valCents = Math.round((Number(item.valor_documento) || 0) * 100);
+      const docCents = Math.round((Number(item.valor_documento) || 0) * 100);
+      const chave = resolverStatusChave(item.situacao, item.data_vencimento);
+      const pagoRaw = Number(item.valor_pago);
+      const valCents =
+        (chave === 'pago' || chave === 'cancelado') && Number.isFinite(pagoRaw) && pagoRaw > 0
+          ? Math.round(pagoRaw * 100)
+          : docCents;
       if (isLegacyLan(item as any)) {
         legadoQtd += 1;
         legadoCents += valCents;
