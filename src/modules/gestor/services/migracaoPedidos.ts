@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+﻿import { supabase } from '@/lib/supabase';
 import { parseCsv, toNumber } from './migracaoImport';
 
 const sb: any = supabase;
@@ -362,6 +362,13 @@ export async function importPedidos(
       const discount = g.discount ?? 0;
       const subtotal = Math.max(0, total - shipping + discount);
       const paidLike = ['paid', 'processing', 'shipped', 'delivered'].includes(g.status);
+      const fulfillmentStatus =
+        g.status === 'delivered' ? 'delivered'
+        : g.status === 'shipped' ? 'shipped'
+        : g.status === 'processing' ? 'separating'
+        : g.status === 'paid' ? 'paid'
+        : g.status === 'cancelled' ? 'cancelled'
+        : 'pending';
 
       const shippingAddress = g.city || g.state || g.zip
         ? { zip: g.zip || null, city: g.city || null, state: g.state || null, street: null, number: null }
@@ -376,6 +383,7 @@ export async function importPedidos(
           customer_id: customerId,
           channel: plataforma === 'generica' ? 'manual' : plataforma,
           status: g.status,
+          fulfillment_status: fulfillmentStatus,
           payment_status: paidLike ? 'paid' : 'pending',
           payment_method: g.paymentMethod || null,
           subtotal,
