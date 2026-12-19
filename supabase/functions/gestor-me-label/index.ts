@@ -218,8 +218,8 @@ Deno.serve(async (req) => {
     const action = str(body?.action);
     const storeId = str(body?.store_id);
     const orderId = str(body?.order_id);
-    if (!["quote", "buy", "print"].includes(action)) return json({ error: "Ação inválida." }, 400);
-    if (!UUID.test(storeId) || !UUID.test(orderId)) return json({ error: "Loja ou pedido inválido." }, 400);
+    if (!["quote", "buy", "print", "balance", "topup"].includes(action)) return json({ error: "Ação inválida." }, 400);
+    if (!UUID.test(storeId) || (!["balance", "topup"].includes(action) && !UUID.test(orderId))) return json({ error: "Loja ou pedido inválido." }, 400);
 
     const admin = createClient(supaUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -234,10 +234,14 @@ Deno.serve(async (req) => {
     if (!role) return json({ error: "Sem acesso a esta loja." }, 403);
     if (action !== "quote" && role === "vendedor") return json({ error: "Seu perfil não pode comprar etiquetas." }, 403);
 
-    const { data: order } = await admin.from("orders")
-      .select("id, number, customer_id, subtotal, total, shipping_address, shipping_service_id, tracking_code, invoice_key")
-      .eq("id", orderId).eq("store_id", storeId).maybeSingle();
-    if (!order) return json({ error: "Pedido não encontrado nesta loja." }, 404);
+    const order = ["balance", "topup"].includes(action)
+      ? null
+      : (await admin.from("orders")
+          .select("id, number, customer_id, subtotal, total, shipping_address, shipping_service_id, tracking_code, invoice_key")
+          .eq("id", orderId).eq("store_id", storeId).maybeSingle()).data;
+    if (!["balance", "topup"].includes(action) && !order) {
+      return json({ error: "Pedido não encontrado nesta loja." }, 404);
+    }
 
     const latestLabel = async (status?: string) => {
       let q = admin.from("gestor_shipment_labels").select(LABEL_COLS).eq("store_id", storeId).eq("order_id", orderId);
@@ -247,6 +251,42 @@ Deno.serve(async (req) => {
     };
 
     const me = await makeMe(admin, storeId);
+
+    // ---------------- BALANCE (consulta saldo da carteira do lojista) ----------------
+    if (action === "balance") {
+      try {
+        const bal = await me.call("/balance", "GET");
+        return json({
+          env: me.env,
+          balance: Number(bal?.balance ?? 0),
+          reserved: Number(bal?.reserved ?? 0),
+          debts: Number(bal?.debts ?? 0),
+        });
+      } catch (e) {
+        const status = (e as MeApiError).status ?? 500;
+        return json({ error: (e as Error).message, code: status === 403 ? "missing_scope" : "balance_error" }, status === 403 ? 403 : 502);
+      }
+    }
+
+    // ---------------- TOPUP (recarga Pix/boleto via Melhor Envio) ----------------
+    if (action === "topup") {
+      const value = round(Number(body?.value ?? 0), 2);
+      const slug = body?.slug === "boleto" ? "boleto" : "pix";
+      if (!Number.isFinite(value) || value < 1) {
+        return json({ error: "Informe um valor de recarga válido (mínimo R$ 1,00)." }, 400);
+      }
+      try {
+        const res = await me.call("/balance", "POST", {
+          gateway: "yapay-transparente",
+          slug,
+          value,
+        });
+        return json({ env: me.env, slug, value, data: res });
+      } catch (e) {
+        const status = (e as MeApiError).status ?? 500;
+        return json({ error: (e as Error).message, code: status === 403 ? "missing_scope" : "topup_error" }, status === 403 ? 403 : 502);
+      }
+    }
 
     // ---------------- PRINT ----------------
     if (action === "print") {
@@ -435,5 +475,6 @@ Deno.serve(async (req) => {
     return json({ error: msg }, e instanceof MeApiError ? 502 : 500);
   }
 });
+
 
 
