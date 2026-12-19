@@ -805,6 +805,21 @@ export const NOAH_RULES_CATALOG: NoahRuleDefinition[] = [
           onAction: () => ctx.goTab('decisao'),
         };
       }
+      if (ctx.includeLegacy) {
+        return {
+          kindOverride: 'atencao',
+          title: 'Ponto de equilíbrio indisponível com histórico migrado ativo',
+          summary: 'Desligue "Histórico migrado" para calcular o ritmo mensal real e comparar com o ponto de equilíbrio.',
+          baseLabel: 'Histórico acumulado (incl. migrado) + premissas',
+          n: k.orders_count,
+          impactMonthly: 0,
+          confidence: 0,
+          suspectData: true,
+          suspectReason: 'Ritmo mensal não pode ser estimado sobre histórico acumulado/migrado.',
+          valueSnapshot: 0,
+          onAction: () => ctx.goTab('decisao'),
+        };
+      }
       const be = ctx.fixedCostMonth / contribPct;
       const runRate = (k.revenue / Math.max(1, ctx.periodDays)) * 30;
       const above = runRate >= be;
