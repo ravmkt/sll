@@ -388,7 +388,7 @@ export function buildNoahInsightsBundle(inp: BuildNoahInput): NoahInsightsResult
       summary: hit.summary,
       metrics: hit.metrics,
       formula: rule.formula,
-      baseLabel: hit.baseLabel,
+      baseLabel: inp.includeLegacy ? String(hit.baseLabel || '').replace(/Período\s+\d+d/gi, 'Histórico acumulado') : hit.baseLabel,
       n: hit.n,
       coveragePct: hit.coveragePct,
       includeLegacy: inp.includeLegacy,
