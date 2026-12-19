@@ -98,3 +98,15 @@ export function clearMeCart(
   return invoke({ action: 'clear_cart', store_id: storeId, invoice_key: invoiceKey || '', all });
 }
 
+export function getMeBalance(storeId: string): Promise<{ env: string; balance: number; reserved: number; debts: number }> {
+  return invoke({ action: 'balance', store_id: storeId });
+}
+
+export function topupMeBalance(
+  storeId: string,
+  value: number,
+  slug: 'pix' | 'boleto' = 'pix',
+): Promise<{ env: string; slug: 'pix' | 'boleto'; value: number; data: Record<string, any> }> {
+  return invoke({ action: 'topup', store_id: storeId, value, slug });
+}
+
