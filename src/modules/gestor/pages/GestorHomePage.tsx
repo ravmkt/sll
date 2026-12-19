@@ -957,16 +957,26 @@ export default function GestorHomePage() {
               Mostrar histórico migrado
             </label>
           </div>
-          <div className="flex items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
+          <div
+            className={
+              includeLegacy
+                ? 'flex items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1 opacity-60'
+                : 'flex items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1'
+            }
+            title={includeLegacy ? 'Filtro de período desabilitado enquanto o histórico migrado (acumulado) estiver ativo' : undefined}
+          >
             {PERIOD_OPTIONS.map((opt) => (
               <button
                 key={opt.days}
                 type="button"
+                disabled={includeLegacy}
                 onClick={() => setDays(opt.days)}
                 className={
-                  days === opt.days
-                    ? 'cursor-pointer rounded-lg bg-[color:var(--sll-b-brand)] px-2.5 py-1 text-xs font-bold text-white'
-                    : 'cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  includeLegacy
+                    ? 'cursor-not-allowed rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-400 dark:text-slate-500'
+                    : days === opt.days
+                      ? 'cursor-pointer rounded-lg bg-[color:var(--sll-b-brand)] px-2.5 py-1 text-xs font-bold text-white'
+                      : 'cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'
                 }
               >
                 {opt.label}
@@ -1205,6 +1215,7 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
 
 

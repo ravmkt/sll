@@ -1,4 +1,4 @@
-﻿import { useShowMigrated } from '../context/ShowMigratedContext';
+import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -1157,7 +1157,21 @@ export default function RelatoriosPage() {
       </div>
 
       <SllFilterBar>
-        <SllPeriodFilter value={period} onChange={setPeriod} />
+        {includeLegacy ? (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            title="Filtro de período desabilitado enquanto o histórico migrado (acumulado) estiver ativo"
+          >
+            <div className="pointer-events-none select-none opacity-45 grayscale">
+              <SllPeriodFilter value={period} onChange={setPeriod} />
+            </div>
+            <span className="rounded-lg border border-amber-300/70 bg-amber-50/70 px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-300">
+              Histórico acumulado (filtro suspenso)
+            </span>
+          </div>
+        ) : (
+          <SllPeriodFilter value={period} onChange={setPeriod} />
+        )}
         <SllField label="Canal" className="w-44">
           <select className={sllFieldCls} value={channel} onChange={(e) => setChannel(e.target.value)}>
             <option value="">Todos</option>
@@ -2962,6 +2976,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 

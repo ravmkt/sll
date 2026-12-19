@@ -51,7 +51,15 @@ export function DreAnnualForecastCard({
     setLoading(true);
     try {
       const res = await loadAnnualDreForecast(storeId, year, includeLegacy, defaults);
-      setRows(res.rows);
+      const nextRows =
+        includeLegacy && !res.hasSavedRows
+          ? res.rows.map((r) => ({
+              ...r,
+              prev_receita: 0,
+              prev_despesas_fixas: 0,
+            }))
+          : res.rows;
+      setRows(nextRows);
       setHasSaved(res.hasSavedRows);
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar previsibilidade anual.');
@@ -222,9 +230,16 @@ export function DreAnnualForecastCard({
 
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <BaseBadge
-            source={hasSaved ? `Ano ${year} (salvo)` : `Ano ${year} (prévia inicial)`}
+            source={
+              hasSaved
+                ? `Ano ${year} (salvo)`
+                : includeLegacy
+                  ? 'Histórico acumulado (prévia suspensa)'
+                  : `Ano ${year} (prévia inicial)`
+            }
             n={computed.totals.real_orders}
             includeLegacy={includeLegacy}
+            tone={!hasSaved && includeLegacy ? 'warn' : undefined}
           />
           <select
             value={year}
@@ -262,6 +277,11 @@ export function DreAnnualForecastCard({
           <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
         </div>
       ) : (
+        {includeLegacy && !hasSaved && (
+          <div className="mb-3 rounded-xl border border-amber-300/70 bg-amber-50/70 px-3.5 py-2.5 text-[11px] font-medium text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-300">
+            Pré-preenchimento automático suspenso com histórico migrado ativo. Os campos de Receita Prevista ficaram zerados para você digitar sua meta mensal manualmente — desligue &quot;Histórico migrado&quot; para gerar uma prévia inicial pela base recente.
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1160px] text-xs">
             <thead>
@@ -343,7 +363,9 @@ export function DreAnnualForecastCard({
                       : 'text-rose-600',
                   )}
                 >
-                  {brl(computed.totals.real_receita - computed.totals.prev_receita)}
+                  {computed.totals.prev_receita > 0
+                    ? brl(computed.totals.real_receita - computed.totals.prev_receita)
+                    : '—'}
                 </td>
               </tr>
 
@@ -501,3 +523,4 @@ export function DreAnnualForecastCard({
     </div>
   );
 }
+
