@@ -59,7 +59,7 @@ const ALIASES: Record<string, string[]> = {
   order_total: ['total pedido', 'total do pedido', 'total venda', 'total da venda', 'total', 'valor total'],
   shipping: ['valor frete pedido', 'frete', 'valor frete', 'valor do frete'],
   discount: ['valor desconto pedido', 'desconto', 'valor desconto', 'valor do desconto'],
-  status: ['situacao', 'status', 'status pedido'],
+  status: ['situacao', 'situacao do pedido', 'situacao pedido', 'status', 'status pedido', 'status do pedido', 'status venda', 'status da venda', 'situacao venda', 'situacao da venda'],
   payment_method: ['forma pagamento', 'forma de pagamento', 'pagamento'],
   tracking: ['rastreamento', 'codigo rastreamento', 'codigo de rastreamento'],
   city: ['cidade entrega', 'cidade comprador', 'cidade', 'municipio'],
@@ -103,7 +103,7 @@ const STATUS_MAP: [string, string][] = [
   ['entregue', 'delivered'],
   ['concluido', 'delivered'],
   ['concluida', 'delivered'],
-  ['finalizado', 'delivered'],
+  ['finalizad', 'delivered'],
 ];
 
 function mapStatus(raw: string): string {
@@ -252,11 +252,17 @@ export function readPedidosCsv(
 }
 
 /** Importa pedidos e itens. Nao duplica (external_id plataforma-numero), mas preenche cliente faltante em pedidos existentes. */
+export interface PedidoImportOptions {
+  /** Pedidos anteriores a essa data ISO (não cancelados) entram como 'delivered' (histórico). */
+  cutoffBeforeIso?: string | null;
+}
+
 export async function importPedidos(
   storeId: string,
   plataforma: 'bling' | 'tiny' | 'generica',
   groups: ParsedPedidoGroup[],
   onProgress: (done: number, total: number) => void,
+  opts?: PedidoImportOptions,
 ): Promise<PedidoImportResult> {
   const res: PedidoImportResult = { created: 0, skipped: 0, items_created: 0, errors: [] };
 
@@ -361,13 +367,20 @@ export async function importPedidos(
       const shipping = g.shipping ?? 0;
       const discount = g.discount ?? 0;
       const subtotal = Math.max(0, total - shipping + discount);
-      const paidLike = ['paid', 'processing', 'shipped', 'delivered'].includes(g.status);
+      const isOldHistorical = Boolean(
+        opts?.cutoffBeforeIso &&
+        g.orderDate &&
+        g.orderDate < opts.cutoffBeforeIso &&
+        g.status !== 'cancelled',
+      );
+      const effectiveStatus = isOldHistorical ? 'delivered' : g.status;
+      const paidLike = ['paid', 'processing', 'shipped', 'delivered'].includes(effectiveStatus);
       const fulfillmentStatus =
-        g.status === 'delivered' ? 'delivered'
-        : g.status === 'shipped' ? 'shipped'
-        : g.status === 'processing' ? 'separating'
-        : g.status === 'paid' ? 'paid'
-        : g.status === 'cancelled' ? 'cancelled'
+        effectiveStatus === 'delivered' ? 'delivered'
+        : effectiveStatus === 'shipped' ? 'shipped'
+        : effectiveStatus === 'processing' ? 'separating'
+        : effectiveStatus === 'paid' ? 'paid'
+        : effectiveStatus === 'cancelled' ? 'cancelled'
         : 'pending';
 
       const shippingAddress = g.city || g.state || g.zip
@@ -382,7 +395,7 @@ export async function importPedidos(
           external_id: g.externalId,
           customer_id: customerId,
           channel: plataforma === 'generica' ? 'manual' : plataforma,
-          status: g.status,
+          status: effectiveStatus,
           fulfillment_status: fulfillmentStatus,
           payment_status: paidLike ? 'paid' : 'pending',
           payment_method: g.paymentMethod || null,
@@ -396,9 +409,9 @@ export async function importPedidos(
           source_module: 'migracao',
           created_at: g.orderDate || undefined,
           paid_at: paidLike ? g.orderDate : null,
-          shipped_at: ['shipped', 'delivered'].includes(g.status) ? g.orderDate : null,
-          delivered_at: g.status === 'delivered' ? g.orderDate : null,
-          canceled_at: g.status === 'cancelled' ? g.orderDate : null,
+          shipped_at: ['shipped', 'delivered'].includes(effectiveStatus) ? g.orderDate : null,
+          delivered_at: effectiveStatus === 'delivered' ? g.orderDate : null,
+          canceled_at: effectiveStatus === 'cancelled' ? g.orderDate : null,
         })
         .select('id')
         .single();
