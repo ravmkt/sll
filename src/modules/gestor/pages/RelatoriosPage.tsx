@@ -1317,7 +1317,7 @@ export default function RelatoriosPage() {
                   <SllField label="Custo fixo mensal (R$)*" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth} onChange={(e) => setFixedCostMonth(Math.max(0, Number(e.target.value) || 0))} /></SllField>
                   <SllField label="Alíquota de imposto (%)" className="w-40"><input type="number" step="0.5" className={sllFieldCls} value={taxRatePct} onChange={(e) => setTaxRatePct(Math.max(0, Number(e.target.value) || 0))} /></SllField>
                   <SllField label="Meta / Orçamento mensal (R$)*" className="w-48"><input type="number" className={sllFieldCls} value={budgetMonth} onChange={(e) => setBudgetMonth(Math.max(1, Number(e.target.value) || 1))} /></SllField>
-                  <span className="self-end rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">{hasSavedPremises ? "Premissas carregadas de Financeiro > Custos e orçamento (editáveis aqui para simulação)." : "* Preencha com os seus números ou cadastre em Financeiro > Custos e orçamento."}</span>
+                  <span className="self-end rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">{hasSavedPremises ? "Premissas carregadas de Financeiro > Custos e orçamento (confira valores padrão antes de decidir)." : "Premissa não confirmada — valores padrão (R$ 15.000 / R$ 50.000 / 10%). Cadastre em Financeiro > Custos e orçamento."}</span>
                 </div>
                 <div className="grid gap-4 lg:grid-cols-2">
                   <table className="w-full text-xs">

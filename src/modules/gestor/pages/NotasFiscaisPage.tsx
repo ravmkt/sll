@@ -512,7 +512,7 @@ export default function NotasFiscaisPage() {
     <div className="space-y-5">
       <SllPageHeader
         title="Notas Fiscais"
-        subtitle="Controle das notas fiscais dos pedidos."
+        subtitle="Controle manual e importação XML das notas fiscais dos pedidos."
         actions={
           <>
             {canCreate && (
