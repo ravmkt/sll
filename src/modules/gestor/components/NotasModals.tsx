@@ -11,6 +11,8 @@ import {
   onlyDigits, registerManual, saveSettings, settingsToForm, validateAccessKey, validateReason,
 } from '../services/notas';
 import type { NfDetail, NfInutilizada, NfItem, NfManualForm, NfSettingsForm, NfStatus } from '../services/notas';
+import { PAYMENT_LABEL, customerName, getOrder, pick } from '../services/pedidos';
+import type { OrderDetail } from '../services/pedidos';
 import {
   isStoredXml, nfXmlDownloadUrl, parseNfeXml, removeNfXml, uploadNfXml, validateXmlFile,
 } from '../services/notasXml';
@@ -76,13 +78,26 @@ export function NotaDetailModal({ notaId, canEdit, onClose, onChanged }: {
   notaId: string; canEdit: boolean; onClose: () => void; onChanged: () => void;
 }) {
   const [d, setD] = useState<NfDetail | null>(null);
+  const [ordDetail, setOrdDetail] = useState<OrderDetail | null>(null);
   const [cancel, setCancel] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let on = true;
-    getNota(notaId).then((r) => { if (on) setD(r); }).catch((e) => { showError(msg(e)); onClose(); });
+    getNota(notaId)
+      .then((r) => {
+        if (!on) return;
+        setD(r);
+        if (r.nota.order_id) {
+          getOrder(r.nota.order_id)
+            .then((od) => { if (on) setOrdDetail(od); })
+            .catch(() => { if (on) setOrdDetail(null); });
+        } else {
+          setOrdDetail(null);
+        }
+      })
+      .catch((e) => { showError(msg(e)); onClose(); });
     return () => { on = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notaId]);
@@ -163,6 +178,54 @@ export function NotaDetailModal({ notaId, canEdit, onClose, onChanged }: {
             {n.reject_reason && <p className="mt-3 text-sm font-semibold text-red-600">Rejeição: {n.reject_reason}</p>}
             {n.cancel_reason && <p className="mt-3 text-sm font-semibold text-slate-600 dark:text-slate-300">Cancelamento: {n.cancel_reason}</p>}
           </div>
+
+          {ordDetail && (() => {
+            const ord = ordDetail.order;
+            const cust = ordDetail.customer;
+            const a = (ord?.shipping_address && typeof ord.shipping_address === 'object' ? ord.shipping_address : {}) as Record<string, any>;
+            const street = String(a.street || cust?.street || '').trim();
+            const number = String(a.number || cust?.number || '').trim();
+            const comp = String(a.complement || cust?.complement || '').trim();
+            const district = String(a.neighborhood || a.district || cust?.district || '').trim();
+            const city = String(a.city || cust?.city || '').trim();
+            const uf = String(a.uf || a.state || cust?.state || '').trim().toUpperCase();
+            const zip = String(a.zip_code || a.zipcode || a.zip || cust?.zip || '').trim();
+            const line1 = [street, number].filter(Boolean).join(', ') + (comp ? ` - ${comp}` : '');
+            const line2 = [district, [city, uf].filter(Boolean).join('/')].filter(Boolean).join(' · ');
+            const addrLines = [line1, line2, zip ? `CEP: ${zip}` : ''].filter(Boolean);
+            const freightTxt = [ord.shipping_provider, ord.shipping_service].filter(Boolean).join(' · ') || 'Não informado';
+            return (
+              <Card title={`Pedido vinculado #${String(pick(ord, 'number', 'external_id') ?? '-')}`}>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
+                  <Info label="Cliente">{customerName(ord, cust)}</Info>
+                  <Info label="Contato">{[pick(cust, 'phone', 'whatsapp'), pick(cust, 'email')].filter(Boolean).join(' · ') || '-'}</Info>
+                  <Info label="Pagamento">{`${ord.payment_method || '-'} (${PAYMENT_LABEL[ord.payment_status] || ord.payment_status || '-'})`}</Info>
+                  <Info label="Frete escolhido">{`${freightTxt}${Number(ord.shipping_cost ?? 0) > 0 ? ` (${brl(ord.shipping_cost)})` : ''}`}</Info>
+                </div>
+                <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-3 dark:border-slate-700 sm:grid-cols-2">
+                  <Info label="Endereço de entrega">
+                    {addrLines.length > 0 ? addrLines.map((ln, idx) => <div key={idx} className="font-normal">{ln}</div>) : 'Sem endereço cadastrado.'}
+                  </Info>
+                  <Info label="Observação do pedido">
+                    <span className="whitespace-pre-wrap font-normal">{ord.internal_note || 'Nenhuma observação.'}</span>
+                  </Info>
+                </div>
+                {ordDetail.items.length > 0 && (
+                  <div className="border-t border-slate-100 pt-3 dark:border-slate-700">
+                    <div className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">Resumo do pedido ({ordDetail.items.length} item(ns))</div>
+                    <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-200">
+                      {ordDetail.items.map((it, idx) => (
+                        <li key={String(it.id ?? idx)} className="flex items-center justify-between gap-2">
+                          <span className="truncate">{it.qty}x {String(pick(it, 'name', 'title', 'product_name') ?? '-')} {it.sku ? `(${it.sku})` : ''}</span>
+                          <span className="shrink-0 font-semibold">{brl(pick(it, 'unit_price', 'price'))}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </Card>
+            );
+          })()}
 
           <div>
             <h3 className="mb-2 text-sm font-bold text-slate-800 dark:text-slate-100">Itens</h3>

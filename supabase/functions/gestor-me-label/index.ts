@@ -184,8 +184,10 @@ function buildParties(company: any, customer: any, order: any, docMode: string) 
   return { from, to, missing };
 }
 
+const toList = (data: any): any[] => (Array.isArray(data) ? data : data && typeof data === "object" ? [data] : []);
+
 const mapOptions = (data: any) =>
-  (Array.isArray(data) ? data : [])
+  toList(data)
     .filter((s: any) => !s.error && (s.custom_price ?? s.price) != null)
     .map((s: any) => ({
       service_id: Number(s.id),
@@ -296,23 +298,36 @@ Deno.serve(async (req) => {
     const volume = body?.volume ? parseVol(body.volume) : computed.volume;
     if (!volume) return json({ error: "Peso e medidas do volume devem ser maiores que zero." }, 400);
 
-    const quoteOptions = async () => {
+    const quoteOptionsWithErrors = async () => {
       const data = await me.call("/shipment/calculate", "POST", {
         from: { postal_code: parties.from.postal_code },
         to: { postal_code: parties.to.postal_code },
         package: volume,
         options: { receipt: false, own_hand: false, insurance_value: round(Number(order.subtotal ?? 0)) },
       });
-      return mapOptions(data);
+      const options = mapOptions(data);
+      const errors = toList(data)
+        .filter((s: any) => s?.error)
+        .map((s: any) => `${s.company?.name ?? ""} ${s.name ?? ""}: ${s.error}`.trim());
+      return { options, errors };
     };
+    const quoteOptions = async () => (await quoteOptionsWithErrors()).options;
 
     if (action === "quote") {
       let options: any[] = [];
       let quoteError: string | null = null;
       if (parties.from.postal_code.length === 8 && parties.to.postal_code.length === 8) {
-        try { options = await quoteOptions(); } catch (e) { quoteError = (e as Error).message; }
+        try {
+          const res = await quoteOptionsWithErrors();
+          options = res.options;
+          if (options.length === 0 && res.errors.length > 0) {
+            quoteError = [...new Set(res.errors)].slice(0, 4).join(" | ");
+          } else if (options.length === 0) {
+            quoteError = `Nenhum serviço retornado para ${parties.from.postal_code} → ${parties.to.postal_code}.`;
+          }
+        } catch (e) { quoteError = (e as Error).message; }
       } else {
-        quoteError = "CEP de origem ou destino inválido.";
+        quoteError = `CEP de origem (${parties.from.postal_code || "vazio"}) ou destino (${parties.to.postal_code || "vazio"}) inválido.`;
       }
       const purchased = await latestLabel("purchased");
       return json({
@@ -420,3 +435,5 @@ Deno.serve(async (req) => {
     return json({ error: msg }, e instanceof MeApiError ? 502 : 500);
   }
 });
+
+

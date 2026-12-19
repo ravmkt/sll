@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { FileText, Loader2, Plus, RotateCcw } from 'lucide-react';
+import { FileText, Loader2, Pencil, Plus, RotateCcw, Save } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllTable } from '@/components/sll/SllTable';
@@ -58,6 +58,21 @@ const Card = ({ title, children, tone }: { title: string; children: ReactNode; t
   </section>
 );
 
+function formatAddr(o: Record<string, any> | null | undefined, c: Record<string, any> | null | undefined): string[] {
+  const a = (o?.shipping_address && typeof o.shipping_address === 'object' ? o.shipping_address : {}) as Record<string, any>;
+  const street = String(a.street || c?.street || '').trim();
+  const number = String(a.number || c?.number || '').trim();
+  const comp = String(a.complement || c?.complement || '').trim();
+  const district = String(a.neighborhood || a.district || c?.district || '').trim();
+  const city = String(a.city || c?.city || '').trim();
+  const uf = String(a.uf || a.state || c?.state || '').trim().toUpperCase();
+  const zip = String(a.zip_code || a.zipcode || a.zip || c?.zip || '').trim();
+  const line1 = [street, number].filter(Boolean).join(', ') + (comp ? ` - ${comp}` : '');
+  const line2 = [district, [city, uf].filter(Boolean).join('/')].filter(Boolean).join(' · ');
+  const line3 = zip ? `CEP: ${zip}` : '';
+  return [line1, line2, line3].filter(Boolean);
+}
+
 const Pill = ({ children }: { children: ReactNode }) => (
   <span className="inline-flex rounded-full border border-slate-300 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:border-slate-600 dark:text-slate-300">{children}</span>
 );
@@ -78,6 +93,22 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
   const [nfRegister, setNfRegister] = useState(false);
   const [nfView, setNfView] = useState<string | null>(null);
   const [reopenOpen, setReopenOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editForm, setEditForm] = useState({
+    payment_method: '',
+    shipping_provider: '',
+    shipping_service: '',
+    internal_note: '',
+    receiver: '',
+    zip_code: '',
+    street: '',
+    number: '',
+    complement: '',
+    neighborhood: '',
+    city: '',
+    uf: '',
+  });
 
   const canSeeNf = allow('notas_fiscais', 'ver');
   const canCreateNf = allow('notas_fiscais', 'criar');
@@ -108,6 +139,23 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
       setTracking(d.order.tracking_code || '');
       setTrackingUrl(d.order.tracking_url || '');
       setNote(d.order.internal_note || '');
+      const a = (d.order.shipping_address && typeof d.order.shipping_address === 'object' ? d.order.shipping_address : {}) as Record<string, any>;
+      const c = d.customer || {};
+      setEditForm({
+        payment_method: String(d.order.payment_method || ''),
+        shipping_provider: String(d.order.shipping_provider || ''),
+        shipping_service: String(d.order.shipping_service || ''),
+        internal_note: String(d.order.internal_note || ''),
+        receiver: String(a.receiver || c.name || ''),
+        zip_code: String(a.zip_code || a.zipcode || a.zip || c.zip || ''),
+        street: String(a.street || c.street || ''),
+        number: String(a.number || c.number || ''),
+        complement: String(a.complement || c.complement || ''),
+        neighborhood: String(a.neighborhood || a.district || c.district || ''),
+        city: String(a.city || c.city || ''),
+        uf: String(a.uf || a.state || c.state || '').toUpperCase().slice(0, 2),
+      });
+      setEditOpen(false);
       setCancelOpen(false);
       setRestock(!d.order.restocked_at);
       setReason('');
@@ -133,6 +181,44 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
       showError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveEdit() {
+    if (!orderId) return;
+    setEditSaving(true);
+    try {
+      const { error } = await sb.rpc('gestor_order_update', {
+        p_store: storeId,
+        p_order: orderId,
+        p_patch: {
+          payment_method: editForm.payment_method,
+          shipping_provider: editForm.shipping_provider,
+          shipping_service: editForm.shipping_service,
+          internal_note: editForm.internal_note,
+          shipping_address: {
+            receiver: editForm.receiver.trim() || null,
+            zip_code: editForm.zip_code.trim() || null,
+            zipcode: editForm.zip_code.trim() || null,
+            street: editForm.street.trim() || null,
+            number: editForm.number.trim() || null,
+            complement: editForm.complement.trim() || null,
+            neighborhood: editForm.neighborhood.trim() || null,
+            city: editForm.city.trim() || null,
+            uf: editForm.uf.trim().toUpperCase().slice(0, 2) || null,
+            state: editForm.uf.trim().toUpperCase().slice(0, 2) || null,
+          },
+        },
+      });
+      if (error) throw new Error(error.message);
+      showSuccess('Pedido atualizado.');
+      setEditOpen(false);
+      await load();
+      onChanged();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setEditSaving(false);
     }
   }
 
@@ -212,21 +298,102 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
               <span className="ml-auto text-lg font-extrabold text-slate-800 dark:text-white">{brl(data.paid_total ?? (Number(o.total || 0) + Number(o.interest_total || 0)))}</span>
             </div>
 
-            <Card title="Cliente e pagamento">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cliente</div>
-                  <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{customerName(o, data.customer)}</div>
-                  <div className="text-xs text-slate-500">
-                    {[pick(data.customer, 'email'), pick(data.customer, 'phone', 'whatsapp')].filter(Boolean).join(' · ')}
+            <Card title="Cliente, entrega e pagamento">
+              {!editOpen ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cliente</div>
+                      <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{customerName(o, data.customer)}</div>
+                      <div className="text-xs text-slate-500">
+                        {[pick(data.customer, 'document', 'cpf_cnpj'), pick(data.customer, 'email'), pick(data.customer, 'phone', 'whatsapp')].filter(Boolean).join(' · ') || '-'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pagamento e frete</div>
+                      <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{o.payment_method || '-'}</div>
+                      <div className="text-xs text-slate-500">
+                        Frete: {[o.shipping_provider, o.shipping_service].filter(Boolean).join(' · ') || 'Não informado'}
+                        {Number(o.shipping_cost ?? 0) > 0 ? ` (${brl(o.shipping_cost)})` : ''}
+                      </div>
+                      <div className="text-xs text-slate-500">Criado em {fmtDate(pick(o, 'created_at', 'ordered_at'))}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 border-t border-slate-100 pt-3 dark:border-slate-700 sm:grid-cols-2">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Endereço de entrega</div>
+                      {formatAddr(o, data.customer).length > 0 ? (
+                        <div className="mt-0.5 space-y-0.5 text-xs text-slate-700 dark:text-slate-200">
+                          {formatAddr(o, data.customer).map((ln, idx) => <div key={idx}>{ln}</div>)}
+                        </div>
+                      ) : (
+                        <div className="mt-0.5 text-xs text-slate-400">Sem endereço cadastrado.</div>
+                      )}
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Observação</div>
+                      <div className="mt-0.5 whitespace-pre-wrap text-xs text-slate-700 dark:text-slate-200">
+                        {o.internal_note || 'Nenhuma observação.'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {!canceled && allow('pedidos', 'editar') && (
+                    <div className="flex justify-end border-t border-slate-100 pt-3 dark:border-slate-700">
+                      <button type="button" onClick={() => setEditOpen(true)} className={sllBtnGhost + ' !px-3 !py-1.5 !text-xs'}>
+                        <Pencil size={13} /> Editar pedido
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <SllField label="Forma de pagamento">
+                      <input className={sllFieldCls} value={editForm.payment_method} onChange={(e) => setEditForm((f) => ({ ...f, payment_method: e.target.value }))} />
+                    </SllField>
+                    <SllField label="Transportadora">
+                      <input className={sllFieldCls} value={editForm.shipping_provider} onChange={(e) => setEditForm((f) => ({ ...f, shipping_provider: e.target.value }))} />
+                    </SllField>
+                    <SllField label="Serviço de frete">
+                      <input className={sllFieldCls} value={editForm.shipping_service} onChange={(e) => setEditForm((f) => ({ ...f, shipping_service: e.target.value }))} />
+                    </SllField>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                    <SllField label="CEP">
+                      <input className={sllFieldCls} value={editForm.zip_code} onChange={(e) => setEditForm((f) => ({ ...f, zip_code: e.target.value }))} />
+                    </SllField>
+                    <SllField label="Rua" className="sm:col-span-2">
+                      <input className={sllFieldCls} value={editForm.street} onChange={(e) => setEditForm((f) => ({ ...f, street: e.target.value }))} />
+                    </SllField>
+                    <SllField label="Número">
+                      <input className={sllFieldCls} value={editForm.number} onChange={(e) => setEditForm((f) => ({ ...f, number: e.target.value }))} />
+                    </SllField>
+                    <SllField label="Complemento">
+                      <input className={sllFieldCls} value={editForm.complement} onChange={(e) => setEditForm((f) => ({ ...f, complement: e.target.value }))} />
+                    </SllField>
+                    <SllField label="Bairro">
+                      <input className={sllFieldCls} value={editForm.neighborhood} onChange={(e) => setEditForm((f) => ({ ...f, neighborhood: e.target.value }))} />
+                    </SllField>
+                    <SllField label="Cidade">
+                      <input className={sllFieldCls} value={editForm.city} onChange={(e) => setEditForm((f) => ({ ...f, city: e.target.value }))} />
+                    </SllField>
+                    <SllField label="UF">
+                      <input className={sllFieldCls} maxLength={2} value={editForm.uf} onChange={(e) => setEditForm((f) => ({ ...f, uf: e.target.value.toUpperCase() }))} />
+                    </SllField>
+                  </div>
+                  <SllField label="Observação interna">
+                    <textarea rows={2} className={sllFieldCls} value={editForm.internal_note} onChange={(e) => setEditForm((f) => ({ ...f, internal_note: e.target.value }))} />
+                  </SllField>
+                  <div className="flex justify-end gap-2">
+                    <button type="button" disabled={editSaving} onClick={() => setEditOpen(false)} className={sllBtnGhost + ' !px-3 !py-1.5 !text-xs'}>Cancelar</button>
+                    <button type="button" disabled={editSaving} onClick={() => void saveEdit()} className={sllBtnPrimary + ' !px-3 !py-1.5 !text-xs'}>
+                      {editSaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Salvar alterações
+                    </button>
                   </div>
                 </div>
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pagamento</div>
-                  <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{o.payment_method || '-'}</div>
-                  <div className="text-xs text-slate-500">Criado em {fmtDate(pick(o, 'created_at', 'ordered_at'))}</div>
-                </div>
-              </div>
+              )}
             </Card>
 
             <Card title="Valores">
