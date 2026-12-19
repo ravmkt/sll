@@ -927,7 +927,7 @@ export default function GestorHomePage() {
         {overview.legacy_bridge && overview.legacy_bridge.legacy_orders > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-[11px] text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
             <span>
-              <strong>Ponte {days}D (mesma regra de Relatórios):</strong>{' '}
+              <strong>{includeLegacy ? 'Ponte acumulado' : `Ponte D`} (mesma regra de Relatórios):</strong>{' '}
               Base atual: <strong>{money(overview.legacy_bridge.native_revenue)}</strong> ({overview.legacy_bridge.native_orders} ped.) ·{' '}
               Migrado: <strong>{money(overview.legacy_bridge.legacy_revenue)}</strong> ({overview.legacy_bridge.legacy_orders.toLocaleString('pt-BR')} ped.) ·{' '}
               Total geral: <strong>{money(overview.legacy_bridge.total_revenue_all)}</strong> ({overview.legacy_bridge.total_orders_all.toLocaleString('pt-BR')} ped.)
