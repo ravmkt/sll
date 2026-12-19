@@ -336,7 +336,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
                       href={
                         info.env === 'sandbox'
                           ? 'https://sandbox.melhorenvio.com.br/painel/carteira'
-                          : 'https://melhorenvio.com.br/painel/carteira'
+                          : 'https://app.melhorenvio.com.br/melhor-carteira'
                       }
                       target="_blank"
                       rel="noopener noreferrer"
@@ -477,4 +477,5 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     </SllModal>
   );
 }
+
 
