@@ -16,6 +16,29 @@ const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString('pt-BR
 
 type IntegrationKey = 'melhorenvio' | 'frenet' | 'superfrete' | 'conectenvios';
 
+interface ShippingIntegrationMeta {
+  id: string;
+  provider: string;
+  environment: 'production' | 'sandbox';
+  status: string;
+  is_active: boolean;
+  is_default: boolean;
+}
+
+async function invokeShippingManage<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke('shipping-integrations-manage', { body });
+  if (error) {
+    let msg = error.message || 'Erro ao comunicar com o servidor.';
+    try {
+      const b = await error.context?.json?.();
+      if (b?.error) msg = String(b.error);
+    } catch { /* sem corpo JSON */ }
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(String(data.error));
+  return data as T;
+}
+
 type ProviderMeta = {
   key: IntegrationKey;
   name: string;
@@ -63,6 +86,80 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
   const [confirming, setConfirming] = useState(false);
   const [origin, setOrigin] = useState<OriginStatus | null>(null);
   const [selected, setSelected] = useState<IntegrationKey | null>(null);
+  const [extraIntegrations, setExtraIntegrations] = useState<ShippingIntegrationMeta[]>([]);
+  const [extraToken, setExtraToken] = useState('');
+  const [extraEnv, setExtraEnv] = useState<'production' | 'sandbox'>('production');
+  const [extraBusy, setExtraBusy] = useState(false);
+
+  const loadExtras = useCallback(async () => {
+    if (!storeId) return;
+    try {
+      const res = await invokeShippingManage<{ integrations: ShippingIntegrationMeta[] }>({
+        action: 'list',
+        store_id: storeId,
+      });
+      setExtraIntegrations(res.integrations ?? []);
+    } catch { /* mantém lista atual */ }
+  }, [storeId]);
+
+  useEffect(() => {
+    void loadExtras();
+  }, [loadExtras]);
+
+  const getExtra = (key: IntegrationKey) =>
+    extraIntegrations.find((r) => r.provider === key) ?? null;
+
+  async function saveExtra(provider: 'superfrete' | 'frenet') {
+    const token = extraToken.trim();
+    if (token.length < 8) {
+      showError('Cole um token válido antes de salvar.');
+      return;
+    }
+    setExtraBusy(true);
+    try {
+      await invokeShippingManage({
+        action: 'upsert',
+        store_id: storeId,
+        provider,
+        environment: provider === 'frenet' ? 'production' : extraEnv,
+        token,
+      });
+      setExtraToken('');
+      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : 'Frenet'} conectado com segurança.`);
+      await loadExtras();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setExtraBusy(false);
+    }
+  }
+
+  async function setExtraDefault(provider: 'superfrete' | 'frenet') {
+    setExtraBusy(true);
+    try {
+      await invokeShippingManage({ action: 'set_default', store_id: storeId, provider });
+      showSuccess('Integradora padrão atualizada para cálculo de economia.');
+      await loadExtras();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setExtraBusy(false);
+    }
+  }
+
+  async function disconnectExtra(provider: 'superfrete' | 'frenet') {
+    setExtraBusy(true);
+    try {
+      await invokeShippingManage({ action: 'disconnect', store_id: storeId, provider });
+      setConfirming(false);
+      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : 'Frenet'} desconectado.`);
+      await loadExtras();
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setExtraBusy(false);
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -154,7 +251,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
               <button
                 key={p.key}
                 type="button"
-                onClick={() => { setConfirming(false); setSelected(p.key); }}
+                onClick={() => { setConfirming(false); setExtraToken(''); const ex = getExtra(p.key); setExtraEnv(ex?.environment === 'sandbox' ? 'sandbox' : 'production'); setSelected(p.key); }}
                 className={innerGatewayCardCls + (!p.available ? ' opacity-85' : '')}
               >
                 <div className="flex w-full justify-end">
@@ -174,9 +271,35 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                     </span>
                   )}
                   {!p.available && (
-                    <span className="rounded-full border border-[color:var(--sll-b-card-bd)] px-3 py-0.5 text-xs font-medium text-[color:var(--sll-text-muted)]">
-                      Em breve
-                    </span>
+                    {p.key === 'frenet' || p.key === 'superfrete' ? (
+
+                      getExtra(p.key)?.status === 'connected' ? (
+
+                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+
+                          Conectado
+
+                        </span>
+
+                      ) : (
+
+                        <span className="rounded-full border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
+
+                          Não conectado
+
+                        </span>
+
+                      )
+
+                    ) : (
+
+                      <span className="rounded-full border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
+
+                        Em breve
+
+                      </span>
+
+                    )}
                   )}
                 </div>
 
@@ -238,7 +361,49 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   )}
                 </div>
               </div>
-            ) : (
+            ) : activeProvider.key === 'frenet' || activeProvider.key === 'superfrete' ? (() => {
+              const ex = getExtra(activeProvider.key);
+              const isConn = ex?.status === 'connected';
+              const pKey = activeProvider.key;
+              return (
+                <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                  <button type="button" className={sllBtnGhost} disabled={extraBusy} onClick={() => { setSelected(null); setConfirming(false); }}>
+                    Fechar
+                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isConn && !confirming && (
+                      <button type="button" className={sllBtnGhost} disabled={!canEdit || extraBusy} onClick={() => setConfirming(true)}>
+                        Desconectar
+                      </button>
+                    )}
+                    {isConn && confirming && (
+                      <>
+                        <button type="button" className={sllBtnGhost} disabled={extraBusy} onClick={() => setConfirming(false)}>
+                          Cancelar
+                        </button>
+                        <button type="button" className={sllBtnPrimary} disabled={!canEdit || extraBusy} onClick={() => void disconnectExtra(pKey)}>
+                          {extraBusy && <Loader2 size={15} className="animate-spin" />} Confirmar desconexão
+                        </button>
+                      </>
+                    )}
+                    {isConn && !ex?.is_default && !confirming && (
+                      <button type="button" className={sllBtnGhost} disabled={!canEdit || extraBusy} onClick={() => void setExtraDefault(pKey)}>
+                        Definir como padrão
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={sllBtnPrimary}
+                      disabled={!canEdit || extraBusy || extraToken.trim().length < 8}
+                      onClick={() => void saveExtra(pKey)}
+                    >
+                      {extraBusy && <Loader2 size={15} className="animate-spin" />}
+                      {isConn ? 'Atualizar token' : `Conectar ${activeProvider.name}`}
+                    </button>
+                  </div>
+                </div>
+              );
+            })() : (
               <button type="button" onClick={() => setSelected(null)} className={sllBtnPrimary}>
                 Fechar
               </button>
@@ -266,7 +431,22 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                     <span className="rounded-full bg-[color:var(--sll-surface-2)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-text)]">
                       Sandbox
                     </span>
-                  )}
+                  )}                  {(activeProvider.key === 'frenet' || activeProvider.key === 'superfrete') && (() => {
+                    const ex = getExtra(activeProvider.key);
+                    const isConn = ex?.status === 'connected';
+                    return (
+                      <>
+                        <span className={'rounded-full px-2.5 py-0.5 text-[11px] font-bold ' + (isConn ? 'bg-emerald-100 text-emerald-800' : 'bg-[color:var(--sll-surface-2)] text-[color:var(--sll-text-muted)]')}>
+                          {isConn ? 'Conectado' : 'Não conectado'}
+                        </span>
+                        {ex?.is_default && (
+                          <span className="rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
+                            Padrão (economia)
+                          </span>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
                 <p className="sll-caption mt-1">{activeProvider.description}</p>
               </div>
@@ -320,6 +500,48 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   </section>
                 )}
               </>
+            ) : activeProvider.key === 'frenet' || activeProvider.key === 'superfrete' ? (
+              <section className="space-y-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+                <p className="text-sm text-[color:var(--sll-b-tx-200)]">
+                  Conecte seu token da API da <strong>{activeProvider.name}</strong> para comparar preços em paralelo na multi-cotação de frete. O token é criptografado com AES-256 no servidor e nunca fica exposto no navegador.
+                </p>
+
+                {activeProvider.key === 'superfrete' && (
+                  <label className="block space-y-1">
+                    <span className="text-xs font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Ambiente</span>
+                    <select
+                      value={extraEnv}
+                      disabled={!canEdit || extraBusy}
+                      onChange={(e) => setExtraEnv(e.target.value as 'production' | 'sandbox')}
+                      className="w-full rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-sm text-[color:var(--sll-b-tx-100)]"
+                    >
+                      <option value="production">Produção</option>
+                      <option value="sandbox">Sandbox (testes)</option>
+                    </select>
+                  </label>
+                )}
+
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
+                    {getExtra(activeProvider.key)?.status === 'connected' ? 'Atualizar token (opcional)' : 'Token da API *'}
+                  </span>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    disabled={!canEdit || extraBusy}
+                    value={extraToken}
+                    onChange={(e) => setExtraToken(e.target.value)}
+                    placeholder={
+                      getExtra(activeProvider.key)?.status === 'connected'
+                        ? '•••••••••••••••• (cole para substituir)'
+                        : activeProvider.key === 'superfrete'
+                          ? 'Painel SuperFrete → Integrações → API'
+                          : 'Painel Frenet → Dados Cadastrais → Token'
+                    }
+                    className="w-full rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-sm text-[color:var(--sll-b-tx-100)]"
+                  />
+                </label>
+              </section>
             ) : (
               <section className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
                 <p className="text-sm text-[color:var(--sll-b-tx-200)]">

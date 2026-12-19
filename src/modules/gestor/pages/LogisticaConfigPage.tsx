@@ -12,7 +12,6 @@ import type { CepRange, ShippingOptionRow, ShippingOptionsData } from '../servic
 import FretePlanilhaCard from '../components/FretePlanilhaCard';
 import FreteGratisCard from '../components/FreteGratisCard';
 import MelhorEnvioCard from '../components/MelhorEnvioCard';
-import ShippingIntegrationsCard from '../components/ShippingIntegrationsCard';
 import FretesVinculosCard from '../components/FretesVinculosCard';
 import FreteRestricoesCard from '../components/FreteRestricoesCard';
 import FreteRegrasGeraisCard from '../components/FreteRegrasGeraisCard';
@@ -527,7 +526,6 @@ export default function LogisticaConfigPage() {
       {/* ABA 2: INTEGRAÇÕES */}
       <div className={activeTab === 'integracoes' ? 'space-y-4' : 'hidden'}>
         {storeId && <MelhorEnvioCard storeId={storeId} canEdit={canEdit} />}
-      {storeId && <ShippingIntegrationsCard storeId={storeId} canEdit={canEdit} />}
       </div>
 
       {/* ABA 3: VÍNCULOS (EXPEDIÇÃO) */}
