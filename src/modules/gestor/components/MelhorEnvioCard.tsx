@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Loader2, Plug } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -271,35 +271,21 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                     </span>
                   )}
                   {!p.available && (
-                    {p.key === 'frenet' || p.key === 'superfrete' ? (
-
+                    p.key === 'frenet' || p.key === 'superfrete' ? (
                       getExtra(p.key)?.status === 'connected' ? (
-
                         <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-
                           Conectado
-
                         </span>
-
                       ) : (
-
                         <span className="rounded-full border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
-
                           Não conectado
-
                         </span>
-
                       )
-
                     ) : (
-
                       <span className="rounded-full border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
-
                         Em breve
-
                       </span>
-
-                    )}
+                    )
                   )}
                 </div>
 
