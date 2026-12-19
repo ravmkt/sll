@@ -58,22 +58,45 @@ export function useShowMigrated() {
 }
 
 export function ShowMigratedToggle({ compact = false }: { compact?: boolean }) {
-  const { showMigrated, setShowMigrated } = useShowMigrated();
+  const { showMigrated, toggleShowMigrated } = useShowMigrated();
   return (
-    <label
+    <button
+      type="button"
+      role="switch"
+      aria-checked={showMigrated}
+      onClick={toggleShowMigrated}
       title="Controla a exibição do histórico migrado (Bling/Legado) em Financeiro, Expedição e alertas"
       className={[
-        'inline-flex cursor-pointer select-none items-center gap-2 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)] text-[color:var(--sll-text)] transition-colors hover:border-[color:var(--sll-b-brand-border)]',
-        compact ? 'px-2 py-1.5 text-[11px] font-semibold' : 'px-3 py-1.5 text-xs font-semibold',
+        'inline-flex cursor-pointer select-none items-center gap-2 rounded-full border transition-colors',
+        compact ? 'px-2.5 py-1 text-[11px] font-semibold' : 'px-3 py-1.5 text-xs font-semibold',
+        showMigrated
+          ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
+          : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)] text-[color:var(--sll-text-muted)]',
       ].join(' ')}
     >
-      <input
-        type="checkbox"
-        checked={showMigrated}
-        onChange={(e) => setShowMigrated(e.target.checked)}
-        className="h-3.5 w-3.5 cursor-pointer accent-[color:var(--sll-b-brand)]"
+      <span
+        className={[
+          'h-2 w-2 shrink-0 rounded-full',
+          showMigrated ? 'bg-[color:var(--sll-b-brand)]' : 'bg-[color:var(--sll-text-muted)]/60',
+        ].join(' ')}
       />
-      <span className="truncate">Mostrar histórico migrado</span>
-    </label>
+      <span className="truncate whitespace-nowrap">
+        {showMigrated ? 'Histórico migrado ativo' : 'Histórico migrado desligado'}
+      </span>
+      <span
+        aria-hidden="true"
+        className={[
+          'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
+          showMigrated ? 'bg-[color:var(--sll-b-brand)]' : 'bg-[color:var(--sll-b-card-bd)]',
+        ].join(' ')}
+      >
+        <span
+          className={[
+            'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform',
+            showMigrated ? 'translate-x-4' : 'translate-x-0.5',
+          ].join(' ')}
+        />
+      </span>
+    </button>
   );
 }
