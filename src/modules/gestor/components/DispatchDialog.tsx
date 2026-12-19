@@ -168,7 +168,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
                 const parsed = parseNfeXml(txt);
                 if (parsed?.accessKey) setInvoiceKey(parsed.accessKey);
               }
-            } catch { /* sem xml baixavel */ }
+            } catch (e) { /* sem xml baixavel */ }
           }
         })
         .finally(() => setLoadingXml(false));
@@ -210,7 +210,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
 
   function changeMode(m: DocMode) {
     setDocMode(m);
-    try { localStorage.setItem(`${DOC_KEY}.${storeId}`, m); } catch { /* sem storage */ }
+    try { localStorage.setItem(`${DOC_KEY}.${storeId}`, m); } catch (e) { /* sem storage */ }
     void loadInfo(m, volOk(toVolume(vol)) ? toVolume(vol) : undefined);
   }
 
@@ -258,7 +258,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
           setTopupResult(null);
           setWalletIssue(null);
         }
-      } catch {
+      } catch (e) {
         // Silencioso durante polling
       }
     };
@@ -348,7 +348,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
       setCopiedCode(true);
       showSuccess('Código copiado!');
       window.setTimeout(() => setCopiedCode(false), 2500);
-    } catch {
+    } catch (e) {
       showError('Não foi possível copiar automaticamente.');
     }
   }
@@ -374,11 +374,11 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     const toZip = String(row.address?.zip_code ?? row.address?.zipcode ?? '').replace(/\D/g, '');
     const v = toVolume(vol);
     if (!volOk(v)) return;
-    if (fromZip.length !== 8 || toZip.length !== 8) {
+    if (toZip.length !== 8) {
       setMqErrors([{
         provider: 'multiquote',
         provider_label: 'Multi-cotação',
-        message: `CEP inválido ou ausente (origem: ${fromZip || 'vazio'}, destino: ${toZip || 'vazio'}).`,
+        message: `CEP de destino inválido ou ausente (${toZip || 'vazio'}).`,
       }]);
       return;
     }
@@ -407,15 +407,15 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
         }
         return (res.quotes ?? []).find((q) => q.recommended) ?? (res.quotes ?? [])[0] ?? null;
       });
-    } catch {
-      setMqErrors([{ provider: 'multiquote', provider_label: 'Multi-cotação', message: 'Não foi possível consultar todas as integradoras agora.' }]);
+    } catch (e) {
+      setMqErrors([{ provider: 'multiquote', provider_label: 'Multi-cotação', message: (e as Error)?.message || 'Não foi possível consultar todas as integradoras agora.' }]);
     } finally {
       setMqLoading(false);
     }
   }, [row, storeId, fromZip, vol]);
 
   useEffect(() => {
-    if (!row || !storeId || fromZip.length !== 8) return;
+    if (!row || !storeId) return;
     if (!volOk(toVolume(vol))) return;
     void loadMultiQuote(false);
   }, [row?.id, storeId, fromZip, vol.weight, vol.length, vol.width, vol.height]);

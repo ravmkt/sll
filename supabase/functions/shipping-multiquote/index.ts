@@ -457,8 +457,19 @@ Deno.serve(async (req) => {
       insurance_value: round(Math.max(0, Number(body?.insurance_value ?? 0)), 2),
     };
 
+    const admin = createClient(supaUrl, serviceKey);
+
+    if (input.from_zip.length !== 8) {
+      const { data: company } = await admin
+        .from("gestor_company")
+        .select("zip")
+        .eq("store_id", storeId)
+        .maybeSingle();
+      input.from_zip = digits(company?.zip);
+    }
+
     if (input.from_zip.length !== 8 || input.to_zip.length !== 8) {
-      return json({ error: "CEP de origem e destino devem ter 8 dígitos." }, 400);
+      return json({ error: `CEP de origem (${input.from_zip || "vazio"}) ou destino (${input.to_zip || "vazio"}) inválido.` }, 400);
     }
     if (
       !Number.isFinite(input.weight_kg) || input.weight_kg <= 0 ||
@@ -468,8 +479,6 @@ Deno.serve(async (req) => {
     ) {
       return json({ error: "Peso e dimensões devem ser maiores que zero." }, 400);
     }
-
-    const admin = createClient(supaUrl, serviceKey);
 
     const { data: integrations, error: intErr } = await admin
       .from("shipping_integrations")
