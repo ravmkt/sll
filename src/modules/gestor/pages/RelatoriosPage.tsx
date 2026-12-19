@@ -1087,11 +1087,7 @@ export default function RelatoriosPage() {
           subtitle=""
         />
         <div className="flex flex-wrap items-center gap-2 print:hidden">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-xs font-bold text-[color:var(--sll-text)]">
-            <input type="checkbox" checked={includeLegacy} onChange={(e) => setIncludeLegacy(e.target.checked)} className="h-3.5 w-3.5 cursor-pointer accent-[color:var(--sll-b-brand)]" />
-            Mostrar histórico migrado
-          </label>
-          <button type="button" onClick={() => setNoahCfgOpen(true)} className={sllBtnGhost}><HelpCircle size={15} /> Regras do Noah ({resolvedRules.filter((r) => r.enabled).length}/34)</button>
+                    <button type="button" onClick={() => setNoahCfgOpen(true)} className={sllBtnGhost}><HelpCircle size={15} /> Regras do Noah ({resolvedRules.filter((r) => r.enabled).length}/34)</button>
           {Object.keys(dismissedTips).length > 0 && (
             <button type="button" onClick={resetDismissed} className={sllBtnGhost}>
               Mostrar dicas ({Object.keys(dismissedTips).length})
