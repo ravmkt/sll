@@ -1,4 +1,4 @@
-import { AlertTriangle, Database } from 'lucide-react';
+﻿import { AlertTriangle, Database } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface BaseBadgeProps {
@@ -24,7 +24,7 @@ export function BaseBadge({
 }: BaseBadgeProps) {
   const parts: string[] = [source];
   if (typeof includeLegacy === 'boolean') {
-    parts.push(includeLegacy ? 'com migrado' : 'sem migrado');
+    parts.push(includeLegacy ? 'base atual + histórico migrado' : 'base atual');
   }
   if (typeof n === 'number' && Number.isFinite(n)) {
     parts.push(`n=${n.toLocaleString('pt-BR')}`);
@@ -54,7 +54,7 @@ export function BaseBadge({
           className="inline-flex items-center gap-1 rounded-full border border-rose-300/80 bg-rose-50 px-2 py-0.5 text-[10px] font-bold leading-tight text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/40 dark:text-rose-300"
         >
           <AlertTriangle size={10} className="shrink-0" />
-          <span>Dado suspeito</span>
+          <span>valor suspeito/premissa não confirmada</span>
         </span>
       )}
     </span>

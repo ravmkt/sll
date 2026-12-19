@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Download, FileText, Loader2, Presentation } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -170,7 +170,7 @@ export function PresentationModal({
         </label>
 
         <p className="text-[11px] text-[color:var(--sll-text-muted)]">
-          Escopo atual: <strong>{periodBr.label}</strong> · <strong>{includeLegacy ? 'COM migrado' : 'SEM migrado'}</strong> · <strong>{data.kpis.orders_count} pedido(s)</strong>.
+          Escopo atual: <strong>{periodBr.label}</strong> · <strong>{includeLegacy ? 'Base atual + migrado' : 'Base atual'}</strong> · <strong>{data.kpis.orders_count} pedido(s)</strong>.
         </p>
       </div>
     </SllModal>

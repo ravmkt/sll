@@ -1,3 +1,4 @@
+﻿import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { KeyboardEvent } from 'react';
@@ -301,6 +302,7 @@ export default function ExpedicaoPage() {
   }, [search]);
 
   const range = useMemo(() => periodRange(period), [period]);
+  const { showMigrated } = useShowMigrated();
 
     const reload = useCallback(async (silent = false) => {
     if (!storeId) { setLoading(false); return; }
@@ -318,7 +320,7 @@ export default function ExpedicaoPage() {
             .not('paid_at', 'is', null)
             .is('canceled_at', null)
             .in('fulfillment_status', ['shipped', 'out_for_delivery'])
-            .lt('updated_at', sevenDaysAgo),
+            .lt('updated_at', sevenDaysAgo).or(showMigrated ? 'id.not.is.null' : 'source_module.is.null,source_module.neq.migracao'),
         ]);
         const delayedIds = new Set(((delayedIdsRes.data ?? []) as { id: string }[]).map((x) => String(x.id)));
         const merged = [...(shippedRes.rows as Row[]), ...(outRes.rows as Row[])].filter((x) =>
@@ -392,8 +394,30 @@ export default function ExpedicaoPage() {
         list = filteredByStatus.slice(start, start + EXP_PAGE_SIZE);
         r = { ...r, total: filteredByStatus.length, rows: list };
       }
+      let visibleTotal = r.total;
+      if (!showMigrated && list.length > 0) {
+        const pageIds = list.map((x) => x.id);
+        const legIds = new Set<string>();
+        for (let i = 0; i < pageIds.length; i += 200) {
+          const slice = pageIds.slice(i, i + 200);
+          const { data: origRows } = await sb
+            .from('orders')
+            .select('id, source_module')
+            .eq('store_id', storeId)
+            .in('id', slice);
+          for (const od of origRows ?? []) {
+            if (String(od.source_module ?? '').trim().toLowerCase() === 'migracao') {
+              legIds.add(String(od.id));
+            }
+          }
+        }
+        if (legIds.size > 0) {
+          list = list.filter((x) => !legIds.has(String(x.id)));
+          visibleTotal = Math.max(0, r.total - legIds.size);
+        }
+      }
       setRows(list);
-      setTotal(r.total);
+      setTotal(visibleTotal);
       setCounts(r.counts || {}); setCarrierList(r.carriers ?? []);
       setSelected((prev) => (silent ? new Set([...prev].filter((id) => list.some((x) => x.id === id))) : new Set()));
       if (scanRef.current) {
@@ -408,7 +432,7 @@ export default function ExpedicaoPage() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [storeId, stage, statusFilter, orderStatuses, query, page, carrier, range.from, range.to, alertaParam]);
+  }, [storeId, stage, statusFilter, orderStatuses, query, page, carrier, range.from, range.to, alertaParam, showMigrated]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
 

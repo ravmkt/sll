@@ -1,4 +1,4 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { CheckCircle2, FileText, Printer, AlertTriangle } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 
@@ -73,7 +73,7 @@ export function PdfExportPreviewModal({
           <p className="text-[color:var(--sll-text)]"><strong>Aba:</strong> {tabLabel}</p>
           <p className="text-[color:var(--sll-text)]"><strong>Período:</strong> {periodLabel}</p>
           <p className="text-[color:var(--sll-text)]">
-            <strong>Base:</strong> {includeLegacy ? 'COM histórico migrado (Bling/Legado)' : 'SEM histórico migrado (somente nativo)'} · <strong>n = {ordersCount.toLocaleString('pt-BR')}</strong> pedido(s)
+            <strong>Base:</strong> {includeLegacy ? 'Base atual + histórico migrado (Bling/Legado)' : 'Somente base atual'} · <strong>n = {ordersCount.toLocaleString('pt-BR')}</strong> pedido(s)
           </p>
           <p className="text-[color:var(--sll-text)]">
             <strong>Filtros ativos:</strong> {filters.length > 0 ? filters.join(' | ') : 'Nenhum filtro extra'}

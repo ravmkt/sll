@@ -1,4 +1,4 @@
-import PptxGenJS from 'pptxgenjs';
+﻿import PptxGenJS from 'pptxgenjs';
 import { jsPDF } from 'jspdf';
 import { supabase } from '@/lib/supabase';
 import type { Reports360Data } from './relatorios';
@@ -236,7 +236,7 @@ export async function generateRelatoriosPptx(inp: PresentationInput): Promise<vo
   ]);
   const ctx = computeSlideContext(inp);
   const k = ctx.k;
-  const baseFooter = `Período: ${period.label} · n=${k.orders_count} ped. · ${inp.includeLegacy ? 'COM migrado' : 'SEM migrado'}`;
+  const baseFooter = `Período: ${period.label} · n=${k.orders_count} ped. · ${inp.includeLegacy ? 'Base atual + migrado' : 'Base atual'}`;
 
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_16x9';
@@ -291,7 +291,7 @@ export async function generateRelatoriosPptx(inp: PresentationInput): Promise<vo
   s1.addText('APRESENTAÇÃO EXECUTIVA', { x: 0.65, y: 1.78, w: 8.6, h: 0.35, fontSize: 12, bold: true, color: '38BDF8' });
   s1.addText(branding.name, { x: 0.65, y: 2.15, w: 8.6, h: 0.85, fontSize: 34, bold: true, color: 'FFFFFF' });
   s1.addText(`Período: ${period.label}`, { x: 0.65, y: 3.1, w: 8.6, h: 0.35, fontSize: 15, color: 'E2E8F0' });
-  s1.addText(`Público: ${AUDIENCE_LABEL[inp.audience]} · n = ${k.orders_count} pedidos (${inp.includeLegacy ? 'COM migrado' : 'SEM migrado'})`, {
+  s1.addText(`Público: ${AUDIENCE_LABEL[inp.audience]} · n = ${k.orders_count} pedidos (${inp.includeLegacy ? 'Base atual + migrado' : 'Base atual'})`, {
     x: 0.65, y: 3.5, w: 8.6, h: 0.35, fontSize: 11.5, color: '94A3B8',
   });
   if (ctx.isSocios && ctx.hasSuspectBase) {
@@ -481,7 +481,7 @@ export async function generateRelatoriosSlidesPdf(inp: PresentationInput): Promi
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(...muted);
-    doc.text(`Período: ${period.label} · n=${k.orders_count} ped. · ${inp.includeLegacy ? 'COM migrado' : 'SEM migrado'}`, W / 2, H - 7, { align: 'center' });
+    doc.text(`Período: ${period.label} · n=${k.orders_count} ped. · ${inp.includeLegacy ? 'Base atual + migrado' : 'Base atual'}`, W / 2, H - 7, { align: 'center' });
     doc.text(`Slide ${n} de ${TOTAL_SLIDES}`, W - 14, H - 7, { align: 'right' });
   };
 
@@ -564,7 +564,7 @@ export async function generateRelatoriosSlidesPdf(inp: PresentationInput): Promi
   doc.text(`Período: ${period.label}`, 22, 91);
   doc.setFontSize(10);
   doc.setTextColor(148, 163, 184);
-  doc.text(`Público: ${AUDIENCE_LABEL[inp.audience]} · n=${k.orders_count} pedido(s) (${inp.includeLegacy ? 'COM migrado' : 'SEM migrado'})`, 22, 100);
+  doc.text(`Público: ${AUDIENCE_LABEL[inp.audience]} · n=${k.orders_count} pedido(s) (${inp.includeLegacy ? 'Base atual + migrado' : 'Base atual'})`, 22, 100);
   if (ctx.isSocios && ctx.hasSuspectBase) {
     doc.setFillColor(69, 10, 10);
     doc.roundedRect(14, 118, W - 28, 14, 2, 2, 'F');

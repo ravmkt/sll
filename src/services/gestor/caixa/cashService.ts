@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+﻿import { supabase } from '@/lib/supabase';
 import type {
   CashExpenseCategory,
   CashMovement,
@@ -68,23 +68,36 @@ export async function listCashSessions(params: {
   status?: string;
   limit?: number;
 }): Promise<CashSession[]> {
-  let query = supabase
-    .from('gestor_cash_sessions')
-    .select('*')
-    .eq('store_id', params.storeId)
-    .order('opened_at', { ascending: false })
-    .limit(params.limit ?? 60);
+  const PAGE_SIZE = 500;
+  const maxRows = params.limit && params.limit > 0 ? params.limit : Infinity;
+  const all: CashSession[] = [];
+  let from = 0;
 
-  if (params.registerId && params.registerId !== 'all') {
-    query = query.eq('register_id', params.registerId);
-  }
-  if (params.status && params.status !== 'all') {
-    query = query.eq('status', params.status);
+  while (all.length < maxRows) {
+    const batchSize = Number.isFinite(maxRows) ? Math.min(PAGE_SIZE, maxRows - all.length) : PAGE_SIZE;
+    let query = supabase
+      .from('gestor_cash_sessions')
+      .select('*')
+      .eq('store_id', params.storeId)
+      .order('opened_at', { ascending: false })
+      .range(from, from + batchSize - 1);
+
+    if (params.registerId && params.registerId !== 'all') {
+      query = query.eq('register_id', params.registerId);
+    }
+    if (params.status && params.status !== 'all') {
+      query = query.eq('status', params.status);
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    const rows = (data ?? []) as CashSession[];
+    all.push(...rows);
+    if (rows.length < batchSize) break;
+    from += batchSize;
   }
 
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
-  return (data ?? []) as CashSession[];
+  return all;
 }
 
 export async function getCashSessionSummary(sessionId: string): Promise<CashSessionSummary> {

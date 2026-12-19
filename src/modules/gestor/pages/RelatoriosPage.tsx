@@ -1,3 +1,4 @@
+﻿import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -211,7 +212,7 @@ export default function RelatoriosPage() {
   const [stateUf, setStateUf] = useState('');
   const [payment, setPayment] = useState('');
   const [seller, setSeller] = useState('');
-  const [includeLegacy, setIncludeLegacy] = useState(false);
+  const { showMigrated: includeLegacy, setShowMigrated: setIncludeLegacy } = useShowMigrated();
 
   const [geoView, setGeoView] = useState<GeoView>('regiao');
   const [prodSub, setProdSub] = useState<ProdSub>('abc');

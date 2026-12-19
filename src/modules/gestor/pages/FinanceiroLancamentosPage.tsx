@@ -1,3 +1,4 @@
+﻿import { ShowMigratedToggle, useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -200,6 +201,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   const { storeId } = useLoja();
   const [lans, setLans] = useState<Lan[]>([]);
   const [loading, setLoading] = useState(true);
+  const { showMigrated } = useShowMigrated();
+  const isLegacyLan = (l: { origem?: string | null }) => { const o = String(l.origem ?? '').trim().toLowerCase(); return o === 'bling' || o === 'migracao' || o === 'legado' || o === 'tiny'; };
   const [saving, setSaving] = useState(false);
 
   const [categorias, setCategorias] = useState<string[]>(() => categoriasPadraoPorTipo(tipo));
@@ -302,15 +305,32 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     }
     setLoading(true);
     try {
-      const { data, error } = await sb
-        .from('gestor_fin_lancamentos')
-        .select(
-          'id, external_id, pessoa_nome, pessoa_doc, data_emissao, data_vencimento, data_liquidacao, valor_documento, valor_previsto, valor_pago, diferenca_valor, situacao, numero_documento, categoria, conta_financeira, historico, recorrencia_tipo, recorrencia_parcela, recorrencia_total'
-        )
-        .eq('store_id', storeId)
-        .eq('tipo', tipo)
-        .order('data_vencimento', { ascending: false, nullsFirst: false })
-        .limit(2000);
+      // Busca todo o universo em lotes de 1000 (zero truncamento silencioso)
+      const PAGE_SIZE = 1000;
+      const allRows: any[] = [];
+      let from = 0;
+      let fetchErr: { message: string } | null = null;
+      while (true) {
+        const { data: batch, error: batchErr } = await sb
+          .from('gestor_fin_lancamentos')
+          .select(
+            'id, external_id, origem, pessoa_nome, pessoa_doc, data_emissao, data_vencimento, data_liquidacao, valor_documento, valor_previsto, valor_pago, diferenca_valor, situacao, numero_documento, categoria, conta_financeira, historico, recorrencia_tipo, recorrencia_parcela, recorrencia_total'
+          )
+          .eq('store_id', storeId)
+          .eq('tipo', tipo)
+          .order('data_vencimento', { ascending: false, nullsFirst: false })
+          .range(from, from + PAGE_SIZE - 1);
+        if (batchErr) {
+          fetchErr = batchErr;
+          break;
+        }
+        const rows = batch || [];
+        allRows.push(...rows);
+        if (rows.length < PAGE_SIZE) break;
+        from += PAGE_SIZE;
+      }
+      const data = allRows;
+      const error = fetchErr;
       if (error) {
         showError('Falha ao carregar lançamentos: ' + error.message);
         setLans([]);
@@ -353,7 +373,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
 
   // Alertas de contas vencidas e contas a vencer nos próximos 15 dias
   const alertaVencidas = useMemo(() => {
-    const itens = lans.filter((l) => resolverStatusChave(l.situacao, l.data_vencimento) === 'vencido');
+    const itens = lans.filter((l) => (showMigrated || !isLegacyLan(l as any)) && resolverStatusChave(l.situacao, l.data_vencimento) === 'vencido');
     const total = itens.reduce((acc, item) => acc + (Number(item.valor_documento) || 0), 0);
     return { qtd: itens.length, total };
   }, [lans]);
@@ -387,6 +407,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     const limite15d = addDiasIso(hoje, 15);
 
     const lista = lans.filter((l) => {
+      if (!showMigrated && isLegacyLan(l as any)) return false;
       const chaveSt = resolverStatusChave(l.situacao, l.data_vencimento);
 
       if (somenteProximos15Dias) {
@@ -443,26 +464,59 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         ) * fator
       );
     });
-  }, [lans, statusFiltro, somenteProximos15Dias, periodo, busca, sortCol, sortDir]);
+  }, [lans, showMigrated, statusFiltro, somenteProximos15Dias, periodo, busca, sortCol, sortDir]);
 
   const totais = useMemo(() => {
-    let aberto = 0;
-    let liquidado = 0;
-    let soma = 0;
+    let abertoCents = 0;
+    let liquidadoCents = 0;
 
     for (const item of filtradosEOrdenados) {
-      const val = Number(item.valor_documento) || 0;
-      soma += val;
+      const valCents = Math.round((Number(item.valor_documento) || 0) * 100);
       const chave = resolverStatusChave(item.situacao, item.data_vencimento);
       if (chave === 'pago' || chave === 'cancelado') {
-        liquidado += Number(item.valor_pago) || val;
+        const pagoRaw = Number(item.valor_pago);
+        const pagoCents = Number.isFinite(pagoRaw) && pagoRaw > 0 ? Math.round(pagoRaw * 100) : valCents;
+        liquidadoCents += pagoCents;
       } else {
-        aberto += val;
+        abertoCents += valCents;
       }
     }
 
-    return { aberto, liquidado, soma, qtd: filtradosEOrdenados.length };
+    const somaCents = abertoCents + liquidadoCents;
+    return {
+      aberto: abertoCents / 100,
+      liquidado: liquidadoCents / 100,
+      soma: somaCents / 100,
+      qtd: filtradosEOrdenados.length,
+    };
   }, [filtradosEOrdenados]);
+
+  const resumoUniverso = useMemo(() => {
+    let atualQtd = 0;
+    let atualCents = 0;
+    let legadoQtd = 0;
+    let legadoCents = 0;
+
+    for (const item of lans) {
+      const valCents = Math.round((Number(item.valor_documento) || 0) * 100);
+      if (isLegacyLan(item as any)) {
+        legadoQtd += 1;
+        legadoCents += valCents;
+      } else {
+        atualQtd += 1;
+        atualCents += valCents;
+      }
+    }
+
+    return {
+      atualQtd,
+      atualTotal: atualCents / 100,
+      legadoQtd,
+      legadoTotal: legadoCents / 100,
+      totalQtd: atualQtd + legadoQtd,
+      totalGeral: (atualCents + legadoCents) / 100,
+    };
+  }, [lans]);
 
   const abrirNovo = () => {
     setForm(formVazio(categorias[0] || 'Operacional'));
@@ -1091,6 +1145,21 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
           <p className="mt-0.5 text-xs text-[color:var(--sll-text-muted)]">{totais.qtd} lançamento(s)</p>
         </div>
       </div>
+      {resumoUniverso.totalQtd > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)] px-3.5 py-2 text-xs text-[color:var(--sll-text-muted)]">
+          <span>
+            <strong className="text-[color:var(--sll-text)]">Base atual:</strong>{' '}
+            {brl(resumoUniverso.atualTotal)} ({resumoUniverso.atualQtd.toLocaleString('pt-BR')} lanç.) ·{' '}
+            <strong className="text-[color:var(--sll-text)]">Histórico migrado:</strong>{' '}
+            {brl(resumoUniverso.legadoTotal)} ({resumoUniverso.legadoQtd.toLocaleString('pt-BR')} lanç.) ·{' '}
+            <strong className="text-[color:var(--sll-text)]">Total geral:</strong>{' '}
+            {brl(resumoUniverso.totalGeral)} ({resumoUniverso.totalQtd.toLocaleString('pt-BR')} lanç.)
+          </span>
+          <span className="font-semibold text-[color:var(--sll-text)]">
+            {showMigrated ? 'Exibindo base atual + migrado' : 'Exibindo somente base atual'}
+          </span>
+        </div>
+      )}
 
       <SllFilterBar>
         <SllField label="Buscar">

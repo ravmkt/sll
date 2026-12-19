@@ -1,3 +1,4 @@
+﻿import { displayDocument } from '../utils/privacy';
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Printer } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -118,15 +119,8 @@ export default function CommissionReportPage({ storeId, embedded = false }: { st
 
   const cards = useMemo(() => {
     if (!report) return [];
-    if (!search.trim() && statusFilter === 'all') {
-      const t = report.totals;
-      return [
-        { label: 'Pedidos válidos', value: String(t.orders) },
-        { label: 'Vendas (base)', value: brl(t.sales) },
-        { label: 'Comissão', value: brl(t.commission) },
-        { label: 'Cancelados', value: String(t.canceled) },
-      ];
-    }
+    // Totais sempre derivados de filteredRows para garantir fechamento exato cartões × lista.
+
     let orders = 0;
     let sales = 0;
     let commission = 0;

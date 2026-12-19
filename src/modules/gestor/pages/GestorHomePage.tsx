@@ -1,3 +1,4 @@
+﻿import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -214,7 +215,7 @@ export default function GestorHomePage() {
   const { storeId, loading: lojaLoading } = useLoja();
 
   const [days, setDays] = useState(30 as PeriodDays);
-  const [includeLegacy, setIncludeLegacy] = useState(false);
+  const { showMigrated: includeLegacy, setShowMigrated: setIncludeLegacy } = useShowMigrated();
   const [overview, setOverview] = useState(EMPTY_OVERVIEW as DashboardOverview);
   const [lowStock, setLowStock] = useState([] as LowStockRow[]);
   const [opAlerts, setOpAlerts] = useState<{
@@ -921,7 +922,7 @@ export default function GestorHomePage() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-[11px] text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
             <span>
               <strong>Ponte {days}D (mesma regra de Relatórios):</strong>{' '}
-              Sem migrado: <strong>{money(overview.legacy_bridge.native_revenue)}</strong> ({overview.legacy_bridge.native_orders} ped.) ·{' '}
+              Base atual: <strong>{money(overview.legacy_bridge.native_revenue)}</strong> ({overview.legacy_bridge.native_orders} ped.) ·{' '}
               Migrado: <strong>{money(overview.legacy_bridge.legacy_revenue)}</strong> ({overview.legacy_bridge.legacy_orders.toLocaleString('pt-BR')} ped.) ·{' '}
               Total geral: <strong>{money(overview.legacy_bridge.total_revenue_all)}</strong> ({overview.legacy_bridge.total_orders_all.toLocaleString('pt-BR')} ped.)
             </span>

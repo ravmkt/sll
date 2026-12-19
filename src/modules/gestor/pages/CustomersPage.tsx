@@ -1,3 +1,4 @@
+﻿import { maskEmail } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Loader2, Plus, Tags, Upload } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -252,8 +253,8 @@ export default function CustomersPage() {
           <p className="truncate text-sm font-bold text-slate-800 dark:text-white" title={r.name}>
             {r.name}
           </p>
-          <p className="truncate text-[11px] text-slate-400" title={r.email ?? r.phone ?? undefined}>
-            {r.email ?? r.phone ?? '-'}
+          <p className="truncate text-[11px] text-slate-400" title={r.email ? maskEmail(r.email) : r.phone ?? undefined}>
+            {r.email ? maskEmail(r.email) : r.phone ?? '-'}
           </p>
         </div>
       ),

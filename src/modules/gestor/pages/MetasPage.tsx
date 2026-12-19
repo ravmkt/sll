@@ -1,3 +1,4 @@
+﻿import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Pencil, Plus, Target, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -29,7 +30,7 @@ export default function MetasPage() {
   const [sellerId, setSellerId] = useState('');
   const [targetRev, setTargetRev] = useState('');
   const [targetOrd, setTargetOrd] = useState('');
-  const [includeLegacy, setIncludeLegacy] = useState(false);
+  const { showMigrated: includeLegacy, setShowMigrated: setIncludeLegacy } = useShowMigrated();
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -173,7 +174,7 @@ export default function MetasPage() {
                       {g.scope_type === 'loja' ? 'Faturamento Geral da Loja' : g.seller_name}
                     </h3>
                     <p className="text-[11px] text-[color:var(--sll-text-muted)]">
-                      Mês {g.month_ref} · {g.include_legacy ? 'Com histórico migrado' : 'Sem migrado'}
+                      Mês {g.month_ref} · {g.include_legacy ? 'Base atual + histórico migrado' : 'Base atual'}
                     </p>
                   </div>
                   <div className="flex gap-1">

@@ -1,4 +1,4 @@
-import { createPortal } from 'react-dom';
+﻿import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ElementType } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import ForcePasswordChange from './ForcePasswordChange';
 import AccessGuard from './AccessGuard';
 import { GestorAccessProvider, useGestorAccess } from '../hooks/useGestorAccess';
+import { ShowMigratedProvider } from '../context/ShowMigratedContext';
 
 const BASE = '/dashboard/modules/gestor';
 const KEY = 'sll_gestor_sidebar_collapsed';
@@ -324,9 +325,9 @@ function GestorLayoutInner() {
 
 export default function GestorLayout() {
   return (
-    <GestorAccessProvider>
+    <GestorAccessProvider><ShowMigratedProvider>
       <GestorLayoutInner />
-    </GestorAccessProvider>
+    </ShowMigratedProvider></GestorAccessProvider>
   );
 }
 
