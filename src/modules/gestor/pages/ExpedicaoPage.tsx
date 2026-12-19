@@ -1,11 +1,11 @@
-﻿import { maskEmail } from '../utils/privacy';
+import { maskEmail } from '../utils/privacy';
 import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { KeyboardEvent } from 'react';
 import {
   AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Factory, Layers, Mail, MessageCircle, Navigation,
-  PackageCheck, Printer, RefreshCw, Send, StickyNote, Tag, Truck, X,
+  PackageCheck, Printer, RefreshCw, Send, ShoppingCart, StickyNote, Tag, Truck, X,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
@@ -16,6 +16,8 @@ import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal'
 import { showError, showSuccess } from '@/utils/toast';
 import ChannelFavicon, { normChannel } from '../components/ChannelFavicon';
 import DispatchDialog from '../components/DispatchDialog';
+import { MeCartModal } from '../components/MeCartModal';
+import { listMeCart } from '../services/etiquetas';
 import { brl, fmtDate } from '../services/pedidos';
 import {
   EXP_PAGE_SIZE, advanceOrders, cityUf, listExpedicao,
@@ -255,6 +257,8 @@ export default function ExpedicaoPage() {
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [dispatchRow, setDispatchRow] = useState<Row | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
   const [carrier, setCarrier] = useState(''); const [period, setPeriod] = useState<PeriodValue>(PERIOD_ALL); const [carrierList, setCarrierList] = useState<string[]>([]);
   const [printOpen, setPrintOpen] = useState(false);
   const [printDoc, setPrintDoc] = useState<PrintDoc>(() => loadPrintPref().doc);
@@ -441,6 +445,15 @@ export default function ExpedicaoPage() {
   }, [storeId, stage, statusFilter, orderStatuses, query, page, carrier, range.from, range.to, alertaParam, showMigrated]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
+
+  useEffect(() => {
+    if (!storeId || !canEdit) return;
+    let alive = true;
+    listMeCart(storeId)
+      .then((r) => { if (alive) setCartCount(r.items.length); })
+      .catch(() => { /* silencioso se Melhor Envio nao estiver conectado */ });
+    return () => { alive = false; };
+  }, [storeId, canEdit]);
 
   // Contagem real por order_status_id para o filtro de Status
   const loadStatusCounts = useCallback(async () => {
@@ -1023,6 +1036,16 @@ export default function ExpedicaoPage() {
               <Tag size={16} /> Emitir etiqueta
             </button>
           )}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => setCartOpen(true)}
+              className={sllBtnGhost}
+            >
+              <ShoppingCart size={16} className="shrink-0" />
+              <span>Carrinho{cartCount > 0 ? ` (${cartCount})` : ''}</span>
+            </button>
+          )}
           <button
             type="button"
             disabled={visible.length === 0}
@@ -1296,9 +1319,18 @@ export default function ExpedicaoPage() {
       </SllModal>
 
       <DispatchDialog row={dispatchRow} onClose={() => setDispatchRow(null)} onDone={() => void reload()} />
+      {storeId && (
+        <MeCartModal
+          open={cartOpen}
+          storeId={storeId}
+          onClose={() => setCartOpen(false)}
+          onChanged={setCartCount}
+        />
+      )}
     </div>
   );
 }
+
 
 
 

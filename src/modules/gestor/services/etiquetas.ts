@@ -110,3 +110,28 @@ export function topupMeBalance(
   return invoke({ action: 'topup', store_id: storeId, value, slug });
 }
 
+export interface MeCartItem {
+  id: string;
+  protocol: string;
+  service_id: number;
+  service_name: string;
+  recipient_name: string;
+  recipient_city: string;
+  invoice_key: string;
+  price: number;
+  status: string;
+  created_at: string;
+}
+
+export function listMeCart(storeId: string): Promise<{ items: MeCartItem[]; total: number; env: string }> {
+  return invoke({ action: 'list_cart', store_id: storeId });
+}
+
+export function removeMeCartItem(storeId: string, itemId: string): Promise<{ ok: boolean; removed: string }> {
+  return invoke({ action: 'remove_cart_item', store_id: storeId, item_id: itemId });
+}
+
+export function checkoutMeCart(storeId: string, itemIds: string[]): Promise<{ ok: boolean; orders: string[] }> {
+  return invoke({ action: 'checkout_cart', store_id: storeId, item_ids: itemIds });
+}
+

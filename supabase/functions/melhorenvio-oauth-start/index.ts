@@ -16,6 +16,7 @@ const SCOPES = [
   "cart-read",
   "cart-write",
   "users-read",
+  "transactions-read",
 ];
 
 const cors = {

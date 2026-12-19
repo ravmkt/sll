@@ -218,7 +218,7 @@ Deno.serve(async (req) => {
     const action = str(body?.action);
     const storeId = str(body?.store_id);
     const orderId = str(body?.order_id);
-    if (!["quote", "buy", "print", "balance", "topup", "clear_cart"].includes(action)) return json({ error: "Ação inválida." }, 400);
+    if (!["quote", "buy", "print", "balance", "topup", "clear_cart", "list_cart", "remove_cart_item", "checkout_cart"].includes(action)) return json({ error: "Ação inválida." }, 400);
     if (!UUID.test(storeId) || (!["balance", "topup", "clear_cart"].includes(action) && !UUID.test(orderId))) return json({ error: "Loja ou pedido inválido." }, 400);
 
     const admin = createClient(supaUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -234,12 +234,13 @@ Deno.serve(async (req) => {
     if (!role) return json({ error: "Sem acesso a esta loja." }, 403);
     if (action !== "quote" && role === "vendedor") return json({ error: "Seu perfil não pode comprar etiquetas." }, 403);
 
-    const order = ["balance", "topup"].includes(action)
-      ? null
-      : (await admin.from("orders")
+    const needsOrder = !["balance", "topup", "clear_cart"].includes(action);
+    const order = needsOrder
+      ? (await admin.from("orders")
           .select("id, number, customer_id, subtotal, total, shipping_address, shipping_service_id, tracking_code, invoice_key")
-          .eq("id", orderId).eq("store_id", storeId).maybeSingle()).data;
-    if (!["balance", "topup"].includes(action) && !order) {
+          .eq("id", orderId).eq("store_id", storeId).maybeSingle()).data
+      : null;
+    if (needsOrder && !order) {
       return json({ error: "Pedido não encontrado nesta loja." }, 404);
     }
 
@@ -251,6 +252,48 @@ Deno.serve(async (req) => {
     };
 
     const me = await makeMe(admin, storeId);
+
+    // ---------------- LIST_CART ----------------
+    if (action === "list_cart") {
+      const cartRes = await me.call("/cart", "GET");
+      const raw = Array.isArray(cartRes?.data) ? cartRes.data : (Array.isArray(cartRes) ? cartRes : []);
+      const items = raw.map((it: any) => ({
+        id: str(it?.id),
+        protocol: str(it?.protocol),
+        service_id: Number(it?.service_id ?? it?.service?.id ?? 0),
+        service_name: [
+          str(it?.service?.company?.name ?? it?.company?.name),
+          str(it?.service?.name ?? it?.service_name),
+        ].filter(Boolean).join(" ") || "Serviço",
+        recipient_name: str(it?.to?.name) || "Destinatário",
+        recipient_city: [str(it?.to?.city), str(it?.to?.state_abbr)].filter(Boolean).join("/"),
+        invoice_key: digits(it?.invoice?.key ?? it?.options?.invoice?.key),
+        price: Number(it?.price ?? it?.final_price ?? 0),
+        status: str(it?.status) || "pending",
+        created_at: str(it?.created_at),
+      })).filter((x: any) => x.id);
+      const total = items.reduce((s: number, x: any) => s + (Number.isFinite(x.price) ? x.price : 0), 0);
+      return json({ items, total: round(total, 2), env: me.env });
+    }
+
+    // ---------------- REMOVE_CART_ITEM ----------------
+    if (action === "remove_cart_item") {
+      const itemId = str(body?.item_id);
+      if (!itemId) return json({ error: "item_id inválido." }, 400);
+      await me.call(`/cart/${itemId}`, "DELETE");
+      return json({ ok: true, removed: itemId });
+    }
+
+    // ---------------- CHECKOUT_CART ----------------
+    if (action === "checkout_cart") {
+      const ids = Array.isArray(body?.item_ids)
+        ? body.item_ids.map((x: any) => str(x)).filter(Boolean)
+        : [];
+      if (ids.length === 0) return json({ error: "Selecione ao menos uma etiqueta para pagar." }, 400);
+      const checkout = await me.call("/shipment/checkout", "POST", { orders: ids });
+      const generated = await me.call("/shipment/generate", "POST", { orders: ids }).catch(() => null);
+      return json({ ok: true, orders: ids, checkout, generated });
+    }
 
     // ---------------- CLEAR_CART (remove itens presos/duplicados no carrinho do Melhor Envio) ----------------
     if (action === "clear_cart") {
@@ -510,6 +553,8 @@ Deno.serve(async (req) => {
     return json({ error: msg }, e instanceof MeApiError ? 502 : 500);
   }
 });
+
+
 
 
 
