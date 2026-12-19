@@ -198,6 +198,10 @@ const statusBadgeStyle = (chave: StatusChave) => {
   };
 };
 
+type FinCacheEntry = { lans: Lan[]; updatedAt: number };
+const FIN_CACHE = new Map<string, FinCacheEntry>();
+const FIN_PAGE_SIZE = 50;
+
 export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'receber' }) {
   const { storeId } = useLoja();
   const [lans, setLans] = useState<Lan[]>([]);
@@ -228,6 +232,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
 
   const [sortCol, setSortCol] = useState<SortCol>('vencimento');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [pagina, setPagina] = useState(1);
 
   const [formOpen, setFormOpen] = useState(false);
   const [form, setForm] = useState<FormState>(() => formVazio('Operacional'));
@@ -304,8 +309,20 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       setLoading(false);
       return;
     }
-    setLoading(true);
-    setLans([]);
+    const cacheKey = `${storeId}:${tipo}`;
+    const cached = FIN_CACHE.get(cacheKey);
+    if (cached && cached.lans.length > 0) {
+      setLans(cached.lans);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      setLans([]);
+    }
+    void sb.rpc('gestor_fin_summary', {
+      p_store: storeId,
+      p_tipo: tipo,
+      p_include_legacy: showMigrated,
+    });
     try {
       // Busca todo o universo em lotes de 1000 (zero truncamento silencioso)
       const PAGE_SIZE = 1000;
@@ -338,6 +355,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         setLans([]);
       } else {
         const listaBanco = (data || []) as Lan[];
+        FIN_CACHE.set(`${storeId}:${tipo}`, { lans: listaBanco, updatedAt: Date.now() });
         setLans((prev) => {
           const anexosMap = new Map<string, AnexoMeta | null>();
           for (const item of prev) {
@@ -393,6 +411,12 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     const total = itens.reduce((acc, item) => acc + (Number(item.valor_documento) || 0), 0);
     return { qtd: itens.length, total };
   }, [lans, showMigrated]);
+
+  useEffect(() => {
+    setPagina(1);
+  }, [tipo, storeId, busca, periodo, statusFiltro, somenteProximos15Dias, showMigrated, sortCol, sortDir]);
+
+  const totalPaginas = Math.max(1, Math.ceil(filtradosEOrdenados.length / FIN_PAGE_SIZE));
 
   const alternarOrdem = (col: SortCol) => {
     if (sortCol === col) {
@@ -1304,7 +1328,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
                 </td>
               </tr>
             ) : (
-              filtradosEOrdenados.map((item) => {
+              filtradosEOrdenados.slice((pagina - 1) * FIN_PAGE_SIZE, pagina * FIN_PAGE_SIZE).map((item) => {
                 const chaveSt = resolverStatusChave(item.situacao, item.data_vencimento);
                 const rotuloSt = statusRotulo(chaveSt);
                 return (
@@ -1425,6 +1449,24 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             )}
           </tbody>
         </table>
+        {filtradosEOrdenados.length > FIN_PAGE_SIZE && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--sll-b-card-bd)] px-4 py-3 text-xs text-[color:var(--sll-text-muted)]">
+            <span>
+              Mostrando{' '}
+              <strong className="text-[color:var(--sll-text)]">
+                {((pagina - 1) * FIN_PAGE_SIZE + 1).toLocaleString('pt-BR')}–{Math.min(pagina * FIN_PAGE_SIZE, filtradosEOrdenados.length).toLocaleString('pt-BR')}
+              </strong>{' '}de{' '}
+              <strong className="text-[color:var(--sll-text)]">
+                {filtradosEOrdenados.length.toLocaleString('pt-BR')}
+              </strong>{' '}lançamentos
+            </span>
+            <div className="flex items-center gap-2">
+              <button type="button" disabled={pagina <= 1} onClick={() => setPagina((p) => Math.max(1, p - 1))} className="cursor-pointer rounded-lg border border-[color:var(--sll-b-card-bd)] px-3 py-1.5 font-semibold text-[color:var(--sll-text)] transition-colors hover:border-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40">Anterior</button>
+              <span className="tabular-nums font-semibold text-[color:var(--sll-text)]">{pagina} / {totalPaginas}</span>
+              <button type="button" disabled={pagina >= totalPaginas} onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))} className="cursor-pointer rounded-lg border border-[color:var(--sll-b-card-bd)] px-3 py-1.5 font-semibold text-[color:var(--sll-text)] transition-colors hover:border-[color:var(--sll-b-brand)] disabled:cursor-not-allowed disabled:opacity-40">Próxima</button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modal Nova / Editar Conta a Pagar com Anexo de Documento */}
