@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+﻿import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
@@ -135,3 +135,78 @@ export function checkoutMeCart(storeId: string, itemIds: string[]): Promise<{ ok
   return invoke({ action: 'checkout_cart', store_id: storeId, item_ids: itemIds });
 }
 
+export interface UnifiedLabelRow extends ShipmentLabel {
+  store_id: string;
+  order_id: string;
+  provider: string;
+  protocol?: string | null;
+  order_number?: number | string | null;
+  customer_name?: string;
+  baseline_provider?: string | null;
+  baseline_price?: number | null;
+  savings_amount?: number | null;
+  created_at?: string | null;
+}
+
+async function invokeShippingLabel<T>(body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await sb.functions.invoke('shipping-label-manage', { body });
+  if (error) {
+    let msg = String(error.message || 'Erro ao gerenciar etiquetas.');
+    try {
+      const b = await error.context?.json?.();
+      if (b?.error) msg = String(b.error);
+    } catch { /* corpo nao e JSON */ }
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(String(data.error));
+  return data as T;
+}
+
+export async function buySuperFreteLabel(p: {
+  storeId: string;
+  orderId: string;
+  serviceId: number;
+  serviceName: string;
+  price: number;
+  docMode: DocMode;
+  invoiceKey: string;
+  volume: Volume;
+  baselineProvider?: string | null;
+  baselinePrice?: number | null;
+  savingsAmount?: number | null;
+}): Promise<UnifiedLabelRow> {
+  const r = await invokeShippingLabel<{ label: UnifiedLabelRow }>({
+    action: 'buy_superfrete',
+    store_id: p.storeId,
+    order_id: p.orderId,
+    service_id: p.serviceId,
+    service_name: p.serviceName,
+    price: p.price,
+    doc_mode: p.docMode,
+    invoice_key: p.invoiceKey,
+    volume: p.volume,
+    baseline_provider: p.baselineProvider ?? null,
+    baseline_price: p.baselinePrice ?? null,
+    savings_amount: p.savingsAmount ?? null,
+  });
+  return r.label;
+}
+
+export function listUnifiedLabels(storeId: string, limit = 100): Promise<{ labels: UnifiedLabelRow[] }> {
+  return invokeShippingLabel<{ labels: UnifiedLabelRow[] }>({
+    action: 'list_labels',
+    store_id: storeId,
+    limit,
+  });
+}
+
+export function batchPrintLabels(
+  storeId: string,
+  labelIds: string[],
+): Promise<{ results: Array<{ id: string; provider: string; url: string | null; tracking_code: string | null; error?: string }> }> {
+  return invokeShippingLabel({
+    action: 'batch_print',
+    store_id: storeId,
+    label_ids: labelIds,
+  });
+}

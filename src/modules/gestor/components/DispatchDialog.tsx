@@ -17,7 +17,7 @@ import {
 } from '../services/shippingMultiQuote';
 import { brl } from '../services/pedidos';
 import {
-  DocMode, LabelInfo, ShipmentLabel, Volume, buyLabel, clearMeCart, getLabelInfo, getMeBalance, isValidNfeKey, printLabel, topupMeBalance,
+  DocMode, LabelInfo, ShipmentLabel, Volume, buyLabel, buySuperFreteLabel, clearMeCart, getLabelInfo, getMeBalance, isValidNfeKey, printLabel, topupMeBalance,
 } from '../services/etiquetas';
 
 interface Props {
@@ -421,10 +421,31 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     void loadMultiQuote(false);
   }, [row?.id, storeId, fromZip, vol.weight, vol.length, vol.width, vol.height]);
   async function buy() {
-    if (!row || !storeId || !serviceId) return;
+    if (!row || !storeId) return;
+    const isSuperFrete = mqSelected?.provider === 'superfrete';
+    if (!isSuperFrete && !serviceId) return;
     setBuying(true);
     try {
-      const l = await buyLabel({ storeId, orderId: row.id, serviceId, docMode, invoiceKey: keyDigits, invoiceXml: invoiceXml || undefined, volume });
+      let l: ShipmentLabel;
+      if (isSuperFrete && mqSelected) {
+        const sfServiceId = Number(mqSelected.service_code);
+        if (!Number.isInteger(sfServiceId) || sfServiceId < 1) {
+          throw new Error('Serviço da SuperFrete inválido. Recote o frete.');
+        }
+        l = await buySuperFreteLabel({
+          storeId,
+          orderId: row.id,
+          serviceId: sfServiceId,
+          serviceName: `${mqSelected.carrier} ${mqSelected.service_name}`.trim(),
+          price: mqSelected.price,
+          docMode,
+          invoiceKey: keyDigits,
+          volume,
+          baselineProvider: mqBaseline,
+        });
+      } else {
+        l = await buyLabel({ storeId, orderId: row.id, serviceId: serviceId!, docMode, invoiceKey: keyDigits, invoiceXml: invoiceXml || undefined, volume });
+      }
       setLabel(l);
       if (mqSelected) {
         void logSelectedQuote({
@@ -466,6 +487,12 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     const w = window.open('', '_blank');
     setPrinting(true);
     try {
+      if (label?.label_url) {
+        if (w) w.location.href = label.label_url; else window.open(label.label_url, '_blank');
+        showSuccess('Etiqueta aberta para impressão.');
+        onDone();
+        return;
+      }
       const r = await printLabel(storeId, row.id);
       if (w) w.location.href = r.url; else window.open(r.url, '_blank');
       if (r.warning) showError(r.warning); else showSuccess('Etiqueta gerada. Pedido marcado como enviado.');
@@ -505,17 +532,22 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   ) : buyFooter ? (
     <>
       <button type="button" onClick={onClose} className={sllBtnGhost}>Cancelar</button>
-      {mqSelected && mqSelected.provider !== 'melhor_envio' ? (
+      {mqSelected && mqSelected.provider === 'frenet' ? (
         <a
-          href={mqSelected.provider === 'frenet' ? 'https://painel.frenet.com.br/' : 'https://web.superfrete.com/'}
+          href="https://painel.frenet.com.br/"
           target="_blank"
           rel="noopener noreferrer"
           className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
         >
-          Emitir na {mqSelected.provider_label} ({brl(mqSelected.price)})
+          Emitir na Frenet ({brl(mqSelected.price)})
         </a>
       ) : (
-        <button type="button" disabled={!canBuy} onClick={() => void buy()} className={sllBtnPrimary}>
+        <button
+          type="button"
+          disabled={buying || (mqSelected?.provider === 'superfrete' ? (!volOk(volume) || (docMode === 'invoice' && !keyOk)) : !canBuy)}
+          onClick={() => void buy()}
+          className={sllBtnPrimary}
+        >
           {buying && <Loader2 size={16} className="animate-spin" />} Comprar etiqueta{mqSelected ? ` (${brl(mqSelected.price)})` : chosen ? ` (${brl(chosen.price)})` : ''}
         </button>
       )}
