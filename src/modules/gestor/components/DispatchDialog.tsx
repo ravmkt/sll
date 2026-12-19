@@ -71,6 +71,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     raw: Record<string, any>;
   } | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [pixModalOpen, setPixModalOpen] = useState(false);
   const [walletIssue, setWalletIssue] = useState<{
     balance: number | null;
     required: number | null;
@@ -115,6 +116,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     setLabel(null);
     setWalletIssue(null);
     setTopupResult(null);
+    setPixModalOpen(false);
     setTopupErr('');
     setTopupMethod('pix');
     setCopiedCode(false);
@@ -236,6 +238,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
         setWalletIssue((cur) => (cur ? { ...cur, balance: bal, missing: miss } : cur));
         if (target > 0 && bal >= target) {
           showSuccess(`Saldo confirmado (${brl(bal)}). Você já pode comprar a etiqueta!`);
+          setPixModalOpen(false);
           setTopupResult(null);
           setWalletIssue(null);
         }
@@ -298,14 +301,24 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
         inner.payment?.url ??
         null;
 
+      const codeStr = copyCode ? String(copyCode) : null;
+      const finalQrImg =
+        qrImg ||
+        (topupMethod === 'pix' && codeStr
+          ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(codeStr)}`
+          : null);
+
       setTopupResult({
         slug: topupMethod,
         value: res.value,
-        qrImg,
-        copyCode: copyCode ? String(copyCode) : null,
+        qrImg: finalQrImg,
+        copyCode: codeStr,
         linkUrl: linkUrl ? String(linkUrl) : null,
         raw: inner,
       });
+      if (topupMethod === 'pix' && (finalQrImg || codeStr)) {
+        setPixModalOpen(true);
+      }
     } catch (e) {
       setTopupErr((e as Error).message || 'Não foi possível gerar a recarga agora.');
     } finally {
@@ -407,8 +420,8 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   ) : (
     <button type="button" onClick={onClose} className={sllBtnGhost}>Fechar</button>
   );
-
   return (
+    <>
     <SllModal
       open={!!row}
       onOpenChange={(o) => { if (!o) onClose(); }}
@@ -590,40 +603,56 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
                         </span>
                       </div>
 
-                      {topupResult.qrImg && (
-                        <div className="flex justify-center py-2">
-                          <img src={topupResult.qrImg} alt="QR Code Pix" className="h-44 w-44 rounded-lg border border-slate-200 bg-white p-2" />
-                        </div>
-                      )}
-
-                      {topupResult.copyCode && (
-                        <div className="flex items-center gap-2">
-                          <input
-                            readOnly
-                            value={topupResult.copyCode}
-                            className={sllFieldCls + ' !h-9 font-mono text-[11px]'}
-                          />
+                                            {topupResult.slug === 'pix' ? (
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => void handleCopyCode(topupResult.copyCode!)}
-                            className={sllBtnGhost + ' !h-9 shrink-0 !px-3 !text-xs'}
+                            onClick={() => setPixModalOpen(true)}
+                            className={sllBtnPrimary + ' !py-2 !text-xs'}
                           >
-                            {copiedCode ? <Check size={14} /> : <Copy size={14} />}
-                            {copiedCode ? 'Copiado' : 'Copiar'}
+                            <QrCode size={14} /> Ver QR Code do Pix
                           </button>
+                          {topupResult.copyCode && (
+                            <button
+                              type="button"
+                              onClick={() => void handleCopyCode(topupResult.copyCode!)}
+                              className={sllBtnGhost + ' !py-2 !text-xs'}
+                            >
+                              {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                              {copiedCode ? 'Copiado' : 'Copiar chave'}
+                            </button>
+                          )}
                         </div>
-                      )}
-
-                      {topupResult.linkUrl && (
-                        <a
-                          href={topupResult.linkUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={sllBtnPrimary + ' !py-2 !text-xs'}
-                        >
-                          <ExternalLink size={14} />
-                          {topupResult.slug === 'pix' ? 'Abrir página do Pix' : 'Abrir boleto'}
-                        </a>
+                      ) : (
+                        <>
+                          {topupResult.copyCode && (
+                            <div className="flex items-center gap-2">
+                              <input
+                                readOnly
+                                value={topupResult.copyCode}
+                                className={sllFieldCls + ' !h-9 font-mono text-[11px]'}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => void handleCopyCode(topupResult.copyCode!)}
+                                className={sllBtnGhost + ' !h-9 shrink-0 !px-3 !text-xs'}
+                              >
+                                {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                                {copiedCode ? 'Copiado' : 'Copiar'}
+                              </button>
+                            </div>
+                          )}
+                          {topupResult.linkUrl && (
+                            <a
+                              href={topupResult.linkUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className={sllBtnPrimary + ' !py-2 !text-xs'}
+                            >
+                              <ExternalLink size={14} /> Abrir boleto
+                            </a>
+                          )}
+                        </>
                       )}
 
                       <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -776,8 +805,68 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
         </div>
       )}
     </SllModal>
+
+    <SllModal
+      open={pixModalOpen && !!topupResult && topupResult.slug === 'pix'}
+      onOpenChange={(o) => { if (!o) setPixModalOpen(false); }}
+      title={`Pagar Pix · ${topupResult ? brl(topupResult.value) : ''}`}
+      size="sm"
+      footer={
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--sll-b-brand)]">
+            <Loader2 size={13} className="animate-spin" /> Aguardando pagamento...
+          </span>
+          <button type="button" onClick={() => setPixModalOpen(false)} className={sllBtnGhost}>
+            Fechar
+          </button>
+        </div>
+      }
+    >
+      {topupResult && (
+        <div className="space-y-4 text-center">
+          <p className="text-xs text-[color:var(--sll-text-muted)]">
+            Escaneie o QR Code no app do seu banco ou copie a chave abaixo. O saldo cai direto na sua conta do <strong>Melhor Envio</strong>.
+          </p>
+
+          {topupResult.qrImg && (
+            <div className="flex justify-center">
+              <img
+                src={topupResult.qrImg}
+                alt="QR Code Pix"
+                className="h-56 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-sm"
+              />
+            </div>
+          )}
+
+          {topupResult.copyCode && (
+            <div className="space-y-2 text-left">
+              <label className="block text-[11px] font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
+                Pix Copia e Cola
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  readOnly
+                  value={topupResult.copyCode}
+                  className={sllFieldCls + ' !h-10 font-mono text-xs'}
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleCopyCode(topupResult.copyCode!)}
+                  className={sllBtnPrimary + ' !h-10 shrink-0 !px-3.5 !text-xs'}
+                >
+                  {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                  {copiedCode ? 'Copiado' : 'Copiar'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </SllModal>
+  </>
   );
 }
+
 
 
 
