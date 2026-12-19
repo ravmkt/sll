@@ -21,7 +21,7 @@ export function BeforeSellingChecklistCard({ storeId }: { storeId: string | null
     const run = async () => {
       const [budgetsRes, nfCfgRes, nfMaxRes, chRes, catRes, stockRes] = await Promise.all([
         sb.from('gestor_fin_cost_budgets').select('id', { count: 'exact', head: true }).eq('store_id', storeId),
-        sb.from('gestor_nf_settings').select('serie, next_number').eq('store_id', storeId).order('serie', { ascending: true }).limit(1).maybeSingle(),
+        sb.from('gestor_nf_settings').select('serie, next_number, mode').eq('store_id', storeId).order('serie', { ascending: true }).limit(1).maybeSingle(),
         sb.from('gestor_nf_notas').select('number').eq('store_id', storeId).order('number', { ascending: false }).limit(1).maybeSingle(),
         sb.from('gestor_channels').select('channel', { count: 'exact', head: true }).eq('store_id', storeId),
         sb.from('gestor_fin_categories').select('id', { count: 'exact', head: true }).eq('store_id', storeId),
@@ -32,7 +32,9 @@ export function BeforeSellingChecklistCard({ storeId }: { storeId: string | null
 
       const nextNf = Number(nfCfgRes.data?.next_number ?? 0);
       const maxNf = Number(nfMaxRes.data?.number ?? 0);
-      const nfOk = !!nfCfgRes.data && nextNf > maxNf && nextNf >= 1;
+      const nfMode = String((nfCfgRes.data as any)?.mode ?? 'manual');
+      const nfIsProvider = nfMode === 'provedor';
+      const nfOk = !!nfCfgRes.data && nfIsProvider && nextNf > maxNf && nextNf >= 1;
 
       setItems([
         {
@@ -45,7 +47,7 @@ export function BeforeSellingChecklistCard({ storeId }: { storeId: string | null
         {
           key: 'nf',
           label: 'Número de NF-e',
-          hint: nfCfgRes.data ? `Próximo: #${nextNf} (maior emitida: #${maxNf})` : 'Configure série e próximo número.',
+          hint: nfCfgRes.data ? (nfIsProvider ? `Próximo: #${nextNf} (maior emitida: #${maxNf})` : `Modo manual / XML · Próximo: #${nextNf} (maior: #${maxNf})`) : 'Configure série e próximo número.',
           to: '/dashboard/modules/gestor/configuracoes/notas-fiscais',
           done: nfOk,
         },

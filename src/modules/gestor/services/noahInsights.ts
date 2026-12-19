@@ -1,4 +1,4 @@
-import {
+﻿import {
   NOAH_RULES_CATALOG,
   type NoahRuleContext,
   type NoahRuleDefinition,
@@ -429,11 +429,23 @@ export function buildNoahInsightsBundle(inp: BuildNoahInput): NoahInsightsResult
       baseTip.suppressImpact = true;
       baseTip.impactMonthly = 0;
     }
-    // 4) Quando histórico migrado está ativo, nenhuma dica exibe "/mês" como certeza se vier de qualidade/estoque
-    if (inp.includeLegacy && [14, 15, 16, 17, 25].includes(rule.ruleNumber)) {
-      baseTip.suspectData = true;
-      baseTip.suspectReason = baseTip.suspectReason || 'Amostra inclui dados migrados ainda não conferidos.';
-      baseTip.suppressImpact = true;
+    // 4) Quando histórico migrado está ativo, nenhuma dica exibe "/mês" inflado ou manchete de encalhados
+    if (inp.includeLegacy) {
+      if (rule.ruleNumber === 15) {
+        baseTip.kind = 'atencao';
+        baseTip.suspectData = true;
+        baseTip.suspectReason = baseTip.suspectReason || 'Amostra inclui dados migrados/saldo elevado ainda não conferidos.';
+        baseTip.suppressImpact = true;
+        baseTip.impactMonthly = 0;
+        baseTip.title = `Qualidade de dado: conferir ${hit.n} SKU(s) com saldo elevado`;
+      } else if (baseTip.impactMonthly > 0) {
+        baseTip.suppressImpact = true;
+        baseTip.impactMonthly = 0;
+        if ([14, 16, 17, 25].includes(rule.ruleNumber)) {
+          baseTip.suspectData = true;
+          baseTip.suspectReason = baseTip.suspectReason || 'Amostra inclui dados migrados ainda não conferidos.';
+        }
+      }
     }
 
     const enriched = enrichTip(baseTip, inp);
