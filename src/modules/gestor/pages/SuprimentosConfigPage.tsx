@@ -1,3 +1,4 @@
+﻿import { maskDocument } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -1540,7 +1541,7 @@ export default function SuprimentosConfigPage() {
                     <option value="">Selecione um fornecedor cadastrado...</option>
                     {registeredSuppliers.map((sup) => (
                       <option key={sup.id} value={sup.id}>
-                        {sup.name} {sup.document ? `(${sup.document})` : ''}
+                        {sup.name} {sup.document ? `(${maskDocument(sup.document)})` : ''}
                       </option>
                     ))}
                   </select>

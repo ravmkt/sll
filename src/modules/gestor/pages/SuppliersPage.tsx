@@ -1,3 +1,4 @@
+﻿import { maskDocument, maskEmail } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Mail, MessageCircle, Pencil, Plus , Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -111,11 +112,11 @@ export default function SuppliersPage() {
       render: (s) => (
         <>
           <p className={`text-sm font-bold ${s.active ? 'text-slate-800 dark:text-white' : 'text-slate-400 line-through'}`}>{s.name}</p>
-          <p className="text-[11px] text-slate-400">{s.legal_name && s.legal_name !== s.name ? s.legal_name : (s.email ?? (s.phone ? fmtPhone(s.phone) : '-'))}</p>
+          <p className="text-[11px] text-slate-400">{s.legal_name && s.legal_name !== s.name ? s.legal_name : (s.email ? maskEmail(s.email) : (s.phone ? fmtPhone(s.phone) : '-'))}</p>
         </>
       ),
     },
-    { key: 'doc', sortKey: 'document', header: 'CNPJ / CPF', render: (s) => <span className="font-mono text-slate-500">{fmtDoc(s.document)}</span> },
+    { key: 'doc', sortKey: 'document', header: 'CNPJ / CPF', render: (s) => <span className="font-mono text-slate-500">{maskDocument(s.document)}</span> },
     { key: 'city', header: 'Cidade / UF', render: (s) => <span className="text-slate-500">{[s.city, s.state].filter(Boolean).join('/') || '-'}</span> },
     {
       key: 'contact', sortKey: 'contact_name', header: 'Contato',

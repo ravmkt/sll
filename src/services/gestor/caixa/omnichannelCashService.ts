@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+﻿import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
@@ -211,27 +211,54 @@ export async function loadOmnichannelCashSnapshot(params: {
   const { storeId, period, startDate, endDate, channelFilter, paymentFilter } = params;
   const { startIso, endIso, label: periodLabel } = resolvePeriodRange(period, startDate, endDate);
 
-  let ordersQuery = sb
-    .from('orders')
-    .select('id,store_id,number,channel,external_id,status,payment_status,payment_method,total,source_module,paid_at,canceled_at,created_at,cash_session_id')
-    .eq('store_id', storeId)
-    .gte('created_at', startIso)
-    .order('created_at', { ascending: false })
-    .limit(1000);
+  // Busca todo o universo de pedidos e sessões em lotes (zero truncamento silencioso)
+  const fetchAllOrders = async () => {
+    const PAGE = 1000;
+    const all: any[] = [];
+    let from = 0;
+    while (true) {
+      let q = sb
+        .from('orders')
+        .select('id,store_id,number,channel,external_id,status,payment_status,payment_method,total,source_module,paid_at,canceled_at,created_at,cash_session_id')
+        .eq('store_id', storeId)
+        .gte('created_at', startIso)
+        .order('created_at', { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (endIso) q = q.lte('created_at', endIso);
+      const { data, error } = await q;
+      if (error) return { data: null, error };
+      const rows = data || [];
+      all.push(...rows);
+      if (rows.length < PAGE) break;
+      from += PAGE;
+    }
+    return { data: all, error: null };
+  };
 
-  if (endIso) {
-    ordersQuery = ordersQuery.lte('created_at', endIso);
-  }
+  const fetchAllSessions = async () => {
+    const PAGE = 500;
+    const all: any[] = [];
+    let from = 0;
+    while (true) {
+      const { data, error } = await sb
+        .from('gestor_cash_sessions')
+        .select('id,store_id,channel,status,opened_at,closed_at,opening_amount,expected_amount,counted_amount,difference,close_note')
+        .eq('store_id', storeId)
+        .order('opened_at', { ascending: false })
+        .range(from, from + PAGE - 1);
+      if (error) return { data: null, error };
+      const rows = data || [];
+      all.push(...rows);
+      if (rows.length < PAGE) break;
+      from += PAGE;
+    }
+    return { data: all, error: null };
+  };
 
   const [channelsRes, ordersRes, sessionsRes] = await Promise.all([
     sb.from('gestor_channels').select('channel,label').eq('store_id', storeId),
-    ordersQuery,
-    sb
-      .from('gestor_cash_sessions')
-      .select('id,store_id,channel,status,opened_at,closed_at,opening_amount,expected_amount,counted_amount,difference,close_note')
-      .eq('store_id', storeId)
-      .order('opened_at', { ascending: false })
-      .limit(50),
+    fetchAllOrders(),
+    fetchAllSessions(),
   ]);
 
   if (ordersRes.error) throw new Error(ordersRes.error.message);

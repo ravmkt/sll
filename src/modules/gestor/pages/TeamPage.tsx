@@ -1,3 +1,4 @@
+﻿import { maskEmail } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Copy, KeyRound, Loader2, Mail, Pencil, Plus, Settings2, Store as StoreIcon, Wand2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -308,7 +309,7 @@ export default function TeamPage() {
       key: 'name', sortKey: 'name', header: 'Usuário',
       render: (m) => (
         <>
-          <p className="text-sm font-bold text-slate-800 dark:text-white">{m.display_name || m.email}</p>
+          <p className="text-sm font-bold text-slate-800 dark:text-white">{m.display_name || maskEmail(m.email)}</p>
           <p className="text-[11px] text-slate-400">{[m.email, m.phone].filter(Boolean).join(' · ') || '-'}</p>
         </>
       ),

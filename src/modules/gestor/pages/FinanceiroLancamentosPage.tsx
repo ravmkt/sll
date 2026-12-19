@@ -1,4 +1,5 @@
-﻿import { ShowMigratedToggle, useShowMigrated } from '../context/ShowMigratedContext';
+﻿import { maskDocument } from '../utils/privacy';
+import { ShowMigratedToggle, useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -838,7 +839,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       </div>
       <div class="box">
         <div class="label">CPF / CNPJ</div>
-        <div class="value">${esc(item.pessoa_doc)}</div>
+        <div class="value">${esc(maskDocument(item.pessoa_doc))}</div>
       </div>
       <div class="box">
         <div class="label">Documento</div>
@@ -968,7 +969,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     </div>
     <div class="box">
       <div class="label">CPF / CNPJ</div>
-      <div class="value">${esc(item.pessoa_doc)}</div>
+      <div class="value">${esc(maskDocument(item.pessoa_doc))}</div>
     </div>
     <div class="box">
       <div class="label">Documento</div>
