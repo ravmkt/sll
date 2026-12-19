@@ -516,7 +516,7 @@ export default function TeamPage() {
       <SllModal
         open={!!emailFor}
         onOpenChange={(v) => { if (!v && !saving) setEmailFor(null); }}
-        title={`Alterar e-mail de ${emailFor?.display_name || emailFor?.email || ''}`}
+        title={`Alterar e-mail de ${emailFor?.display_name || (emailFor?.email ? maskEmail(emailFor.email) : '')}`}
         size="md"
         footer={(
           <>
@@ -545,7 +545,7 @@ export default function TeamPage() {
       <SllModal
         open={!!resetFor}
         onOpenChange={(v) => { if (!v && !saving) setResetFor(null); }}
-        title={`Redefinir senha de ${resetFor?.display_name || resetFor?.email || ''}`}
+        title={`Redefinir senha de ${resetFor?.display_name || (resetFor?.email ? maskEmail(resetFor.email) : '')}`}
         size="md"
         footer={(
           <>

@@ -278,6 +278,7 @@ export default function ExpedicaoPage() {
   const searchBox = useRef<HTMLDivElement>(null);
   const scanRef = useRef<string | null>(null);
   const scanHandler = useRef<(r: Row) => void>(() => undefined);
+  const reloadReqRef = useRef(0);
 
   const canEdit = allow('expedicao', 'editar'); const rowStage = (r: Row): Stage => (stage === 'all' ? (r.stage ?? 'pending') : stage);
 
@@ -306,6 +307,7 @@ export default function ExpedicaoPage() {
   const { showMigrated } = useShowMigrated();
 
     const reload = useCallback(async (silent = false) => {
+    const reqId = ++reloadReqRef.current;
     if (!storeId) { setLoading(false); return; }
     if (!silent) setLoading(true);
     try {
@@ -365,10 +367,11 @@ export default function ExpedicaoPage() {
         const allRows: Row[] = [...list];
         if (r.total > EXP_PAGE_SIZE) {
           const maxPages = Math.min(20, Math.ceil(r.total / EXP_PAGE_SIZE));
-          for (let p = 1; p < maxPages; p++) {
-            const nextRes = await listExpedicao(storeId, effectiveStage, query, p, { from: range.from, to: range.to, carrier });
-            allRows.push(...(nextRes.rows as Row[]));
-          }
+          const pagePromises = Array.from({ length: maxPages - 1 }, (_, i) =>
+            listExpedicao(storeId, effectiveStage, query, i + 1, { from: range.from, to: range.to, carrier })
+          );
+          const nextPages = await Promise.all(pagePromises);
+          for (const nextRes of nextPages) allRows.push(...(nextRes.rows as Row[]));
         }
         const ids = allRows.map((x) => x.id);
         const idToStatus = new Map<string, string | null>();
@@ -418,6 +421,7 @@ export default function ExpedicaoPage() {
     visibleTotal = Math.max(0, r.total - (totalMigrado ?? legIds.size));
         }
       }
+      if (reqId !== reloadReqRef.current) return;
       setRows(list);
       setTotal(visibleTotal);
       setCounts(r.counts || {}); setCarrierList(r.carriers ?? []);
@@ -432,7 +436,7 @@ export default function ExpedicaoPage() {
       console.error('[Gestor]', e);
       if (!silent) showError('Erro ao carregar a expedição.');
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && reqId === reloadReqRef.current) setLoading(false);
     }
   }, [storeId, stage, statusFilter, orderStatuses, query, page, carrier, range.from, range.to, alertaParam, showMigrated]);
 
@@ -921,7 +925,7 @@ export default function ExpedicaoPage() {
             </button>
             <button
               type="button"
-              title={phone ? `Enviar dados do envio por WhatsApp (${r.customer_phone})` : 'Enviar dados do envio por WhatsApp'}
+              title={phone ? 'Enviar dados do envio por WhatsApp' : 'Cliente sem WhatsApp cadastrado'}
               aria-label="Enviar dados do envio por WhatsApp"
               onClick={() => setSendRow({ ...r, stage: rs })}
               className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-emerald-600 transition-colors hover:bg-emerald-500/10 dark:text-emerald-400"
@@ -1194,7 +1198,7 @@ export default function ExpedicaoPage() {
               </button>
             </div>
             <p className="text-xs text-[color:var(--sll-b-tx-400)]">
-              {waPhone(sendRow.customer_phone) ? `WhatsApp: ${sendRow.customer_phone}` : 'Cliente sem WhatsApp cadastrado.'}
+              {waPhone(sendRow.customer_phone) ? 'WhatsApp cadastrado no pedido.' : 'Cliente sem WhatsApp cadastrado.'}
               {' · '}
               {String(sendRow.customer_email ?? '').trim() ? `E-mail: ${maskEmail(sendRow.customer_email)}` : 'Cliente sem e-mail cadastrado.'}
             </p>

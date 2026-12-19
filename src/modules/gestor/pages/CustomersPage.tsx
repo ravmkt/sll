@@ -253,7 +253,7 @@ export default function CustomersPage() {
           <p className="truncate text-sm font-bold text-slate-800 dark:text-white" title={r.name}>
             {r.name}
           </p>
-          <p className="truncate text-[11px] text-slate-400" title={r.email ? maskEmail(r.email) : r.phone ?? undefined}>
+          <p className="truncate text-[11px] text-slate-400" title={r.email ? maskEmail(r.email) : undefined}>
             {r.email ? maskEmail(r.email) : r.phone ?? '-'}
           </p>
         </div>
