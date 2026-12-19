@@ -1,4 +1,4 @@
-import type { Reports360Data } from './relatorios';
+﻿import type { Reports360Data } from './relatorios';
 import type { NoahTip, NoahTipKind } from '../components/DicaDoNoahCard';
 
 export type NoahTab = NoahTip['tab'];
@@ -1132,7 +1132,7 @@ export const NOAH_RULES_CATALOG: NoahRuleDefinition[] = [
         summary: `${brl(k.legacy_revenue_in_range)} do Bling/Legado estão somados. Toda dica afetada exibe o selo "com migrado".`,
         baseLabel: `Período ${ctx.periodDays}d`,
         n: k.legacy_in_range,
-        impactMonthly: 999999,
+        impactMonthly: undefined,
         confidence: 1,
         valueSnapshot: k.legacy_in_range,
         onAction: () => ctx.goTab('geral'),

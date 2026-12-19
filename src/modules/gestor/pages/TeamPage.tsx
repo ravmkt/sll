@@ -310,7 +310,7 @@ export default function TeamPage() {
       render: (m) => (
         <>
           <p className="text-sm font-bold text-slate-800 dark:text-white">{m.display_name || maskEmail(m.email)}</p>
-          <p className="text-[11px] text-slate-400">{[m.email, m.phone].filter(Boolean).join(' · ') || '-'}</p>
+          <p className="text-[11px] text-slate-400">{[m.email ? maskEmail(m.email) : null, m.phone].filter(Boolean).join(' · ') || '-'}</p>
         </>
       ),
     },
