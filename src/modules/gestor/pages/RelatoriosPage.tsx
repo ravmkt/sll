@@ -195,6 +195,16 @@ function RfvTreemapContent(props: any) {
   );
 }
 
+type ReportsCacheEntry = {
+  rep: any;
+  mem: CommissionMember[];
+  costsList: any[];
+  taxCfg: any;
+  overruns3m: BudgetOverrun3m[];
+  stPay: GeoPaymentsBundle;
+  updatedAt: number;
+};
+const REPORTS_CACHE = new Map<string, ReportsCacheEntry>();
 export default function RelatoriosPage() {
   const navigate = useNavigate();
   const { storeId, loading: lojaLoading } = useLoja();
@@ -289,7 +299,26 @@ export default function RelatoriosPage() {
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
-    setLoading(true);
+    const cacheKey = JSON.stringify([
+      storeId, range.from ?? null, range.to ?? null,
+      channel, stateUf, payment, seller, includeLegacy,
+    ]);
+    const cached = REPORTS_CACHE.get(cacheKey);
+    if (cached) {
+      setData(cached.rep);
+      setMembers(cached.mem);
+      setGeoPayments(cached.stPay);
+      setBudgetOverruns3m(cached.overruns3m);
+      const cachedCosts = cached.costsList.filter((c: any) => c.ativo).reduce((a: number, b: any) => a + b.valor_previsto, 0);
+      if (cachedCosts > 0 || (cached.taxCfg && cached.taxCfg.aliquota_imposto_pct > 0)) {
+        if (cachedCosts > 0) setFixedCostMonth(cachedCosts);
+        if (cached.taxCfg && cached.taxCfg.aliquota_imposto_pct > 0) setTaxRatePct(cached.taxCfg.aliquota_imposto_pct);
+        setHasSavedPremises(true);
+      }
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const [rep, mem, costsList, taxCfg, overruns3m, stPay] = await Promise.all([
         getReports360(storeId, {
@@ -305,6 +334,7 @@ export default function RelatoriosPage() {
           channel, state: stateUf, payment, seller, includeLegacy,
         }).catch(() => ({ geral: null, by_region: {}, by_state: {}, by_city: {} } as GeoPaymentsBundle)),
       ]);
+      REPORTS_CACHE.set(cacheKey, { rep, mem, costsList, taxCfg, overruns3m, stPay, updatedAt: Date.now() });
       setData(rep);
       setMembers(mem);
       setGeoPayments(stPay);
