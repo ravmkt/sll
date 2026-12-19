@@ -1193,17 +1193,13 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       )}
 
       <SllFilterBar>
-        <SllField label="Buscar">
-          <SllSearch
+        <SllSearch
             value={busca}
             onChange={setBusca}
             placeholder={`${labelPessoa}, documento ou categoria...`}
           />
-        </SllField>
 
-        <SllField label="Período">
-          <SllPeriodFilter value={periodo} onChange={setPeriodo} />
-        </SllField>
+        <SllPeriodFilter value={periodo} onChange={setPeriodo} />
 
         <SllField label="Status">
           <select
