@@ -17,6 +17,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import ChannelFavicon, { normChannel } from '../components/ChannelFavicon';
 import DispatchDialog from '../components/DispatchDialog';
 import { MeCartModal } from '../components/MeCartModal';
+import UnifiedLabelsModal from '../components/UnifiedLabelsModal';
 import { listMeCart } from '../services/etiquetas';
 import { brl, fmtDate } from '../services/pedidos';
 import {
@@ -224,6 +225,7 @@ const methodColors: Record<string, string> = {};
 export default function ExpedicaoPage() {
   const { can: allow } = useGestorAccess();
   const { storeId, loading: lojaLoading } = useLoja();
+  const [unifiedOpen, setUnifiedOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const alertaParam = searchParams.get('alerta');
   const [stage, setStage] = useState<Stage>(() =>
@@ -1037,7 +1039,16 @@ export default function ExpedicaoPage() {
             </button>
           )}
           {canEdit && (
-            <button
+            <>
+          <>
+          <button
+            type="button"
+            onClick={() => setUnifiedOpen(true)}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-3 text-xs font-semibold text-[color:var(--sll-b-tx-100)] transition hover:border-[color:var(--sll-b-brand)]"
+          >
+            <Printer size={14} /> Etiquetas em lote
+          </button>
+          <button
               type="button"
               onClick={() => setCartOpen(true)}
               className={sllBtnGhost}
@@ -1045,6 +1056,8 @@ export default function ExpedicaoPage() {
               <ShoppingCart size={16} className="shrink-0" />
               <span>Carrinho{cartCount > 0 ? ` (${cartCount})` : ''}</span>
             </button>
+          </>
+          </>
           )}
           <button
             type="button"
@@ -1320,12 +1333,15 @@ export default function ExpedicaoPage() {
 
       <DispatchDialog row={dispatchRow} onClose={() => setDispatchRow(null)} onDone={() => void reload()} />
       {storeId && (
-        <MeCartModal
+        <>
+          <MeCartModal
           open={cartOpen}
           storeId={storeId}
           onClose={() => setCartOpen(false)}
           onChanged={setCartCount}
         />
+          <UnifiedLabelsModal open={unifiedOpen} storeId={storeId} onClose={() => setUnifiedOpen(false)} />
+        </>
       )}
     </div>
   );
