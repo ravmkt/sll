@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Loader2, Printer } from 'lucide-react';
+import { ExternalLink, Loader2, Printer, RefreshCw, Wallet } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { useLoja } from '@/contexts/LojaContext';
@@ -50,6 +50,12 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   const [buying, setBuying] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [label, setLabel] = useState<ShipmentLabel | null>(null);
+  const [walletIssue, setWalletIssue] = useState<{
+    balance: number | null;
+    required: number | null;
+    missing: number | null;
+    rawMessage: string;
+  } | null>(null);
 
   // Manual
   const [provider, setProvider] = useState('');
@@ -86,6 +92,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     setTab('label');
     setInfo(null);
     setLabel(null);
+    setWalletIssue(null);
     setServiceId(null);
     setInvoiceKey('');
     const saved = (typeof localStorage !== 'undefined' && localStorage.getItem(`${DOC_KEY}.${storeId}`)) as DocMode | null;
@@ -119,7 +126,19 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
       showSuccess(`Etiqueta comprada para o pedido #${row.number}.`);
       onDone();
     } catch (e) {
-      showError((e as Error).message);
+      const msg = (e as Error).message || '';
+      if (/saldo.*insuficiente|insufficient.*balance/i.test(msg)) {
+        const nums = Array.from(msg.matchAll(/R\$\s*([\d.,]+)/gi)).map((m) => {
+          const raw = m[1];
+          return raw.includes(',') ? Number(raw.replace(/\./g, '').replace(',', '.')) : Number(raw);
+        });
+        const bal = Number.isFinite(nums[0]) ? nums[0] : null;
+        const req = Number.isFinite(nums[1]) ? nums[1] : (chosen?.price ?? null);
+        const miss = bal != null && req != null ? Math.max(0, Math.ceil(req - bal)) : null;
+        setWalletIssue({ balance: bal, required: req, missing: miss, rawMessage: msg });
+      } else {
+        showError(msg);
+      }
     } finally {
       setBuying(false);
     }
@@ -212,6 +231,69 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
 
           {!loadingInfo && info && !label && (
             <>
+              {walletIssue && (
+                <div className="space-y-3 rounded-xl border border-amber-300/80 bg-amber-50/70 p-4 text-xs dark:border-amber-700/60 dark:bg-amber-950/30">
+                  <div className="flex items-start gap-2.5">
+                    <Wallet size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-bold text-amber-900 dark:text-amber-200">
+                        Saldo insuficiente na sua carteira do Melhor Envio
+                      </p>
+                      <p className="text-amber-800 dark:text-amber-300">
+                        O saldo recarregado cai diretamente na <strong>sua conta do Melhor Envio</strong>.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 rounded-lg border border-amber-200/80 bg-[color:var(--sll-b-bg-0)] p-2.5 text-center dark:border-amber-800/50">
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-[color:var(--sll-text-muted)]">Saldo atual</div>
+                      <div className="mt-0.5 text-sm font-black text-[color:var(--sll-text)]">
+                        {walletIssue.balance != null ? brl(walletIssue.balance) : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-[color:var(--sll-text-muted)]">Etiqueta</div>
+                      <div className="mt-0.5 text-sm font-black text-[color:var(--sll-text)]">
+                        {walletIssue.required != null ? brl(walletIssue.required) : (chosen ? brl(chosen.price) : '—')}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] font-bold uppercase text-[color:var(--sll-text-muted)]">Falta</div>
+                      <div className="mt-0.5 text-sm font-black text-rose-600 dark:text-rose-400">
+                        {walletIssue.missing != null ? brl(walletIssue.missing) : '—'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <a
+                      href={
+                        info.env === 'sandbox'
+                          ? 'https://sandbox.melhorenvio.com.br/painel/carteira'
+                          : 'https://melhorenvio.com.br/painel/carteira'
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={sllBtnPrimary + ' !py-2 !text-xs'}
+                    >
+                      <ExternalLink size={14} /> Abrir Melhor Carteira
+                    </a>
+                    <button
+                      type="button"
+                      disabled={!canBuy}
+                      onClick={() => {
+                        setWalletIssue(null);
+                        void buy();
+                      }}
+                      className={sllBtnGhost + ' !py-2 !text-xs'}
+                    >
+                      <RefreshCw size={14} /> Já recarreguei, tentar comprar
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {info.missing.length > 0 && (
                 <div className={'rounded-xl border border-red-300 p-3 dark:border-red-500/40 ' + errCls}>
                   Complete antes de comprar: {info.missing.join('; ')}.
