@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {  ExternalLink, FileUp, Loader2, Printer, RefreshCw, Wallet, X , Trash2 } from 'lucide-react';
+import { Barcode, Check, Copy, ExternalLink, FileUp, Loader2, Printer, QrCode, RefreshCw, Trash2, Wallet, X } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { supabase } from '@/lib/supabase';
@@ -9,7 +9,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import { ExpRow, dispatchOrder } from '../services/expedicao';
 import { brl } from '../services/pedidos';
 import {
-  DocMode, LabelInfo, ShipmentLabel, Volume, buyLabel, clearMeCart, getLabelInfo, isValidNfeKey, printLabel,
+  DocMode, LabelInfo, ShipmentLabel, Volume, buyLabel, clearMeCart, getLabelInfo, getMeBalance, isValidNfeKey, printLabel, topupMeBalance,
 } from '../services/etiquetas';
 
 interface Props {
@@ -58,6 +58,19 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   const [label, setLabel] = useState<ShipmentLabel | null>(null);
   const [dupCartError, setDupCartError] = useState(false);
   const [clearingCart, setClearingCart] = useState(false);
+  const [topupAmount, setTopupAmount] = useState('');
+  const [topupMethod, setTopupMethod] = useState<'pix' | 'boleto'>('pix');
+  const [topupBusy, setTopupBusy] = useState(false);
+  const [topupErr, setTopupErr] = useState('');
+  const [topupResult, setTopupResult] = useState<{
+    slug: 'pix' | 'boleto';
+    value: number;
+    qrImg: string | null;
+    copyCode: string | null;
+    linkUrl: string | null;
+    raw: Record<string, any>;
+  } | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [walletIssue, setWalletIssue] = useState<{
     balance: number | null;
     required: number | null;
@@ -101,6 +114,10 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     setInfo(null);
     setLabel(null);
     setWalletIssue(null);
+    setTopupResult(null);
+    setTopupErr('');
+    setTopupMethod('pix');
+    setCopiedCode(false);
     setDupCartError(false);
     setServiceId(null);
     setInvoiceKey('');
@@ -206,6 +223,107 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     }
   }
 
+  useEffect(() => {
+    if (!row || !storeId || !walletIssue || !topupResult) return;
+    const target = walletIssue.required ?? chosen?.price ?? 0;
+    let alive = true;
+    const poll = async () => {
+      try {
+        const b = await getMeBalance(storeId);
+        if (!alive) return;
+        const bal = Number(b.balance ?? 0);
+        const miss = target > 0 ? Math.max(0, Math.ceil(target - bal)) : 0;
+        setWalletIssue((cur) => (cur ? { ...cur, balance: bal, missing: miss } : cur));
+        if (target > 0 && bal >= target) {
+          showSuccess(`Saldo confirmado (${brl(bal)}). Você já pode comprar a etiqueta!`);
+          setTopupResult(null);
+          setWalletIssue(null);
+        }
+      } catch {
+        // Silencioso durante polling
+      }
+    };
+    const id = window.setInterval(() => { void poll(); }, 5000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, [row, storeId, walletIssue, topupResult, chosen]);
+
+  async function handleGenerateTopup() {
+    if (!storeId) return;
+    const parsedVal = Number(String(topupAmount).replace(/\./g, '').replace(',', '.'));
+    if (!Number.isFinite(parsedVal) || parsedVal < 1) {
+      setTopupErr('Informe um valor válido (mínimo R$ 1,00).');
+      return;
+    }
+    setTopupBusy(true);
+    setTopupErr('');
+    setCopiedCode(false);
+    try {
+      const res = await topupMeBalance(storeId, Math.round(parsedVal * 100) / 100, topupMethod);
+      const d = (res?.data && typeof res.data === 'object' ? res.data : {}) as Record<string, any>;
+      const inner = (d.data && typeof d.data === 'object' ? d.data : d) as Record<string, any>;
+
+      const rawQr =
+        inner.qrcode_base64 ??
+        inner.qr_code_base64 ??
+        inner.qrcode_image ??
+        inner.qrcode ??
+        inner.qr_code ??
+        inner.payment?.qrcode ??
+        null;
+      const qrImg =
+        typeof rawQr === 'string' && (/^data:image\//i.test(rawQr) || /^https?:\/\//i.test(rawQr))
+          ? rawQr
+          : typeof rawQr === 'string' && rawQr.length > 200
+            ? `data:image/png;base64,${rawQr}`
+            : null;
+
+      const copyCode =
+        inner.pix_code ??
+        inner.copy_paste ??
+        inner.digitable ??
+        inner.digitable_line ??
+        inner.barcode ??
+        inner.payload ??
+        inner.emv ??
+        inner.payment?.pix_code ??
+        (typeof inner.qrcode === 'string' && !/^https?:\/\//i.test(inner.qrcode) && inner.qrcode.length < 400 ? inner.qrcode : null) ??
+        null;
+
+      const linkUrl =
+        inner.redirect ??
+        inner.url ??
+        inner.payment_url ??
+        inner.link ??
+        inner.boleto_url ??
+        inner.payment?.url ??
+        null;
+
+      setTopupResult({
+        slug: topupMethod,
+        value: res.value,
+        qrImg,
+        copyCode: copyCode ? String(copyCode) : null,
+        linkUrl: linkUrl ? String(linkUrl) : null,
+        raw: inner,
+      });
+    } catch (e) {
+      setTopupErr((e as Error).message || 'Não foi possível gerar a recarga agora.');
+    } finally {
+      setTopupBusy(false);
+    }
+  }
+
+  async function handleCopyCode(txt: string) {
+    try {
+      await navigator.clipboard.writeText(txt);
+      setCopiedCode(true);
+      showSuccess('Código copiado!');
+      window.setTimeout(() => setCopiedCode(false), 2500);
+    } catch {
+      showError('Não foi possível copiar automaticamente.');
+    }
+  }
+
   async function buy() {
     if (!row || !storeId || !serviceId) return;
     setBuying(true);
@@ -227,6 +345,9 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
         const req = Number.isFinite(nums[1]) ? nums[1] : (chosen?.price ?? null);
         const miss = bal != null && req != null ? Math.max(0, Math.ceil(req - bal)) : null;
         setWalletIssue({ balance: bal, required: req, missing: miss, rawMessage: msg });
+        setTopupAmount(String(miss != null && miss > 0 ? miss : Math.ceil(chosen?.price ?? 50)));
+        setTopupResult(null);
+        setTopupErr('');
       } else {
         showError(msg);
       }
@@ -384,32 +505,158 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <a
-                      href={
-                        info.env === 'sandbox'
-                          ? 'https://sandbox.melhorenvio.com.br/painel/carteira'
-                          : 'https://app.melhorenvio.com.br/melhor-carteira'
-                      }
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={sllBtnPrimary + ' !py-2 !text-xs'}
-                    >
-                      <ExternalLink size={14} /> Abrir Melhor Carteira
-                    </a>
-                    <button
-                      type="button"
-                      disabled={!canBuy}
-                      onClick={() => {
-                        setWalletIssue(null);
-    setDupCartError(false);
-                        void buy();
-                      }}
-                      className={sllBtnGhost + ' !py-2 !text-xs'}
-                    >
-                      <RefreshCw size={14} /> Já recarreguei, tentar comprar
-                    </button>
-                  </div>
+                  {!topupResult ? (
+                    <div className="space-y-2.5 rounded-lg border border-amber-200/80 bg-[color:var(--sll-b-bg-0)] p-3 dark:border-amber-800/50">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setTopupMethod('pix')}
+                          className={pillCls(topupMethod === 'pix') + ' !h-8 !text-xs'}
+                        >
+                          <QrCode size={13} className="mr-1" /> Pix (cai na hora)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setTopupMethod('boleto')}
+                          className={pillCls(topupMethod === 'boleto') + ' !h-8 !text-xs'}
+                        >
+                          <Barcode size={13} className="mr-1" /> Boleto
+                        </button>
+                      </div>
+
+                      {topupMethod === 'boleto' && (
+                        <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                          Aviso: boletos costumam levar de 1 a 3 dias úteis para compensar no Melhor Envio.
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-end gap-2">
+                        <SllField label="Valor da recarga (R$)" className="w-36">
+                          <input
+                            className={sllFieldCls + ' !h-9'}
+                            inputMode="decimal"
+                            value={topupAmount}
+                            onChange={(e) => setTopupAmount(e.target.value)}
+                          />
+                        </SllField>
+                        <div className="flex gap-1.5">
+                          {[50, 100, 200].map((v) => (
+                            <button
+                              key={v}
+                              type="button"
+                              onClick={() => setTopupAmount(String(v))}
+                              className="h-9 cursor-pointer rounded-lg border border-slate-200 px-2.5 text-xs font-bold text-slate-700 hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] dark:border-slate-700 dark:text-slate-200"
+                            >
+                              R$ {v}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {topupErr && <p className={errCls + ' !text-xs'}>{topupErr}</p>}
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          disabled={topupBusy}
+                          onClick={() => void handleGenerateTopup()}
+                          className={sllBtnPrimary + ' !py-2 !text-xs'}
+                        >
+                          {topupBusy ? <Loader2 size={14} className="animate-spin" /> : topupMethod === 'pix' ? <QrCode size={14} /> : <Barcode size={14} />}
+                          {topupMethod === 'pix' ? 'Gerar Pix para recarregar' : 'Gerar boleto'}
+                        </button>
+                        <a
+                          href={
+                            info.env === 'sandbox'
+                              ? 'https://sandbox.melhorenvio.com.br/painel/carteira'
+                              : 'https://app.melhorenvio.com.br/melhor-carteira'
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={sllBtnGhost + ' !py-2 !text-xs'}
+                        >
+                          <ExternalLink size={14} /> Abrir Melhor Carteira
+                        </a>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-0)] p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[color:var(--sll-text)]">
+                          {topupResult.slug === 'pix' ? 'Pix gerado' : 'Boleto gerado'} · {brl(topupResult.value)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[color:var(--sll-b-brand)]">
+                          <Loader2 size={12} className="animate-spin" /> Aguardando confirmação...
+                        </span>
+                      </div>
+
+                      {topupResult.qrImg && (
+                        <div className="flex justify-center py-2">
+                          <img src={topupResult.qrImg} alt="QR Code Pix" className="h-44 w-44 rounded-lg border border-slate-200 bg-white p-2" />
+                        </div>
+                      )}
+
+                      {topupResult.copyCode && (
+                        <div className="flex items-center gap-2">
+                          <input
+                            readOnly
+                            value={topupResult.copyCode}
+                            className={sllFieldCls + ' !h-9 font-mono text-[11px]'}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyCode(topupResult.copyCode!)}
+                            className={sllBtnGhost + ' !h-9 shrink-0 !px-3 !text-xs'}
+                          >
+                            {copiedCode ? <Check size={14} /> : <Copy size={14} />}
+                            {copiedCode ? 'Copiado' : 'Copiar'}
+                          </button>
+                        </div>
+                      )}
+
+                      {topupResult.linkUrl && (
+                        <a
+                          href={topupResult.linkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={sllBtnPrimary + ' !py-2 !text-xs'}
+                        >
+                          <ExternalLink size={14} />
+                          {topupResult.slug === 'pix' ? 'Abrir página do Pix' : 'Abrir boleto'}
+                        </a>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => { setTopupResult(null); setTopupErr(''); }}
+                          className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                        >
+                          Alterar valor / forma
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!canBuy}
+                          onClick={() => { setWalletIssue(null); setTopupResult(null); void buy(); }}
+                          className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                        >
+                          <RefreshCw size={13} /> Já paguei, tentar comprar
+                        </button>
+                        <a
+                          href={
+                            info.env === 'sandbox'
+                              ? 'https://sandbox.melhorenvio.com.br/painel/carteira'
+                              : 'https://app.melhorenvio.com.br/melhor-carteira'
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={sllBtnGhost + ' !py-1.5 !text-xs'}
+                        >
+                          <ExternalLink size={13} /> Abrir Melhor Carteira
+                        </a>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -531,6 +778,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     </SllModal>
   );
 }
+
 
 
 
