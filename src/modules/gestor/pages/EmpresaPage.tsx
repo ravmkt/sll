@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ImagePlus, Loader2, Search, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
+import StoreEmailSettingsCard from '../components/StoreEmailSettingsCard';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -297,6 +298,7 @@ export default function EmpresaPage() {
           {txt('UF', 'state', '', { max: 2 })}
         </div>
       </Card>
+          {storeId && <StoreEmailSettingsCard storeId={storeId} canEdit={canEdit} />}
     </div>
   );
 }

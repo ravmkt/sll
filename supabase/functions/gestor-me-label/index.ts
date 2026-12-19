@@ -392,6 +392,20 @@ Deno.serve(async (req) => {
       } else if (!tracking) {
         warning = "Etiqueta pronta. O código de rastreio ainda não foi liberado; imprima novamente em alguns minutos.";
       }
+      if (tracking) {
+        const fnUrl = `${Deno.env.get("SUPABASE_URL") ?? ""}/functions/v1/store-email-manage`;
+        const authHdr = req.headers.get("Authorization") ?? "";
+        void fetch(fnUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: authHdr },
+          body: JSON.stringify({
+            action: "send_tracking",
+            store_id: storeId,
+            order_id: orderId,
+            tracking_code: tracking,
+          }),
+        }).catch(() => null);
+      }
       return json({ url, tracking_code: tracking, warning });
     }
 
