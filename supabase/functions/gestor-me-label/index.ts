@@ -219,7 +219,7 @@ Deno.serve(async (req) => {
     const storeId = str(body?.store_id);
     const orderId = str(body?.order_id);
     if (!["quote", "buy", "print", "balance", "topup", "clear_cart", "list_cart", "remove_cart_item", "checkout_cart"].includes(action)) return json({ error: "Ação inválida." }, 400);
-    if (!UUID.test(storeId) || (!["balance", "topup", "clear_cart"].includes(action) && !UUID.test(orderId))) return json({ error: "Loja ou pedido inválido." }, 400);
+    const CART_NO_ORDER = ["balance", "topup", "clear_cart", "list_cart", "remove_cart_item", "checkout_cart"]; if (!UUID.test(storeId) || (!CART_NO_ORDER.includes(action) && !UUID.test(orderId))) return json({ error: "Loja ou pedido inválido." }, 400);
 
     const admin = createClient(supaUrl, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -234,7 +234,7 @@ Deno.serve(async (req) => {
     if (!role) return json({ error: "Sem acesso a esta loja." }, 403);
     if (action !== "quote" && role === "vendedor") return json({ error: "Seu perfil não pode comprar etiquetas." }, 403);
 
-    const needsOrder = !["balance", "topup", "clear_cart"].includes(action);
+    const needsOrder = !["balance", "topup", "clear_cart", "list_cart", "remove_cart_item", "checkout_cart"].includes(action);
     const order = needsOrder
       ? (await admin.from("orders")
           .select("id, number, customer_id, subtotal, total, shipping_address, shipping_service_id, tracking_code, invoice_key")
@@ -553,6 +553,7 @@ Deno.serve(async (req) => {
     return json({ error: msg }, e instanceof MeApiError ? 502 : 500);
   }
 });
+
 
 
 
