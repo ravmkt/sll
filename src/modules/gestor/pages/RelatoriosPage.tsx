@@ -28,6 +28,7 @@ import {
 import { BaseBadge } from '../components/BaseBadge';
 import { DicaDoNoahCard, type NoahTip, type NoahTipKind } from '../components/DicaDoNoahCard';
 import { NoahCompactStrip } from '../components/NoahCompactStrip';
+import { ShippingSavingsCard } from '../components/ShippingSavingsCard';
 import { NoahTipModal } from '../components/NoahTipModal';
 import { PresentationModal } from '../components/PresentationModal';
 import { PdfExportPreviewModal } from '../components/PdfExportPreviewModal';
@@ -1099,13 +1100,16 @@ export default function RelatoriosPage() {
   };
 
   const renderTipsStrip = (list: NoahTip[], _cols?: string) => (
-    <NoahCompactStrip
-      tips={list}
-      totalCount={noahBundle.allActive.length}
-      onSelectTip={(t) => setSelectedTip(t)}
-      contextLabel={tabNoahContext[tab]}
-      onViewAll={() => setTab('dicas')}
-    />
+    <div className="space-y-3">
+      {storeId && <ShippingSavingsCard storeId={storeId} days={30} />}
+      <NoahCompactStrip
+        tips={list}
+        totalCount={noahBundle.allActive.length}
+        onSelectTip={(t) => setSelectedTip(t)}
+        contextLabel={tabNoahContext[tab]}
+        onViewAll={() => setTab('dicas')}
+      />
+    </div>
   );
 
   return (

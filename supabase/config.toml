@@ -55,3 +55,5 @@ verify_jwt = false
 [functions.gestor-cloud-backup]
 verify_jwt = false
 
+[functions.shipping-multiquote]
+verify_jwt = false
