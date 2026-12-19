@@ -67,17 +67,17 @@ export function ShowMigratedToggle({ compact = false }: { compact?: boolean }) {
       onClick={toggleShowMigrated}
       title="Controla a exibição do histórico migrado (Bling/Legado) em Financeiro, Expedição e alertas"
       className={[
-        'inline-flex cursor-pointer select-none items-center gap-2 rounded-full border transition-colors',
+        'inline-flex cursor-pointer select-none items-center gap-2 rounded-full border outline-none transition-colors focus:outline-none focus-visible:ring-2',
         compact ? 'px-2.5 py-1 text-[11px] font-semibold' : 'px-3 py-1.5 text-xs font-semibold',
         showMigrated
-          ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-          : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)] text-[color:var(--sll-text-muted)]',
+          ? 'border-emerald-500/40 bg-emerald-50 text-emerald-700 focus-visible:ring-emerald-500/40 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-300'
+          : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)] text-[color:var(--sll-text-muted)] focus-visible:ring-[color:var(--sll-b-brand)]/40',
       ].join(' ')}
     >
       <span
         className={[
           'h-2 w-2 shrink-0 rounded-full',
-          showMigrated ? 'bg-[color:var(--sll-b-brand)]' : 'bg-[color:var(--sll-text-muted)]/60',
+          showMigrated ? 'bg-emerald-500' : 'bg-[color:var(--sll-text-muted)]/60',
         ].join(' ')}
       />
       <span className="truncate whitespace-nowrap">
@@ -87,7 +87,7 @@ export function ShowMigratedToggle({ compact = false }: { compact?: boolean }) {
         aria-hidden="true"
         className={[
           'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
-          showMigrated ? 'bg-[color:var(--sll-b-brand)]' : 'bg-[color:var(--sll-b-card-bd)]',
+          showMigrated ? 'bg-emerald-500' : 'bg-[color:var(--sll-b-card-bd)]',
         ].join(' ')}
       >
         <span
