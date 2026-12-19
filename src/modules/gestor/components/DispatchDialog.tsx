@@ -8,6 +8,13 @@ import { useLoja } from '@/contexts/LojaContext';
 import { isStoredXml, nfXmlDownloadUrl, parseNfeXml, validateXmlFile } from '../services/notasXml';
 import { showError, showSuccess } from '@/utils/toast';
 import { ExpRow, dispatchOrder } from '../services/expedicao';
+import { MultiQuotePanel, quoteKey } from './MultiQuotePanel';
+import {
+  logSelectedQuote,
+  runMultiQuote,
+  type NormalizedQuote,
+  type ProviderQuoteError,
+} from '../services/shippingMultiQuote';
 import { brl } from '../services/pedidos';
 import {
   DocMode, LabelInfo, ShipmentLabel, Volume, buyLabel, clearMeCart, getLabelInfo, getMeBalance, isValidNfeKey, printLabel, topupMeBalance,
@@ -54,6 +61,14 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   const [loadingXml, setLoadingXml] = useState(false);
   const [serviceId, setServiceId] = useState<number | null>(null);
   const [vol, setVol] = useState<VolText>({ weight: '', length: '', width: '', height: '' });
+  const [mqQuotes, setMqQuotes] = useState<NormalizedQuote[]>([]);
+  const [mqErrors, setMqErrors] = useState<ProviderQuoteError[]>([]);
+  const [mqLoading, setMqLoading] = useState(false);
+  const [mqCached, setMqCached] = useState(false);
+  const [mqExpiresAt, setMqExpiresAt] = useState<string | null>(null);
+  const [mqBaseline, setMqBaseline] = useState<string | null>(null);
+  const [mqSelected, setMqSelected] = useState<NormalizedQuote | null>(null);
+  const [fromZip, setFromZip] = useState<string>('');
   const [buying, setBuying] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [label, setLabel] = useState<ShipmentLabel | null>(null);
@@ -338,12 +353,73 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     }
   }
 
+  useEffect(() => {
+    let alive = true;
+    if (!storeId) return;
+    supabase
+      .from('gestor_company')
+      .select('zip')
+      .eq('store_id', storeId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!alive) return;
+        const z = String(data?.zip ?? '').replace(/\D/g, '');
+        setFromZip(z);
+      });
+    return () => { alive = false; };
+  }, [storeId]);
+
+  const loadMultiQuote = useCallback(async (forceRefresh = false) => {
+    if (!row || !storeId) return;
+    const toZip = String(row.address?.zip_code ?? row.address?.zipcode ?? '').replace(/\D/g, '');
+    const v = toVolume(vol);
+    if (fromZip.length !== 8 || toZip.length !== 8 || !volOk(v)) return;
+    setMqLoading(true);
+    try {
+      const res = await runMultiQuote({
+        store_id: storeId,
+        from_zip: fromZip,
+        to_zip: toZip,
+        weight_kg: v.weight,
+        length_cm: v.length,
+        width_cm: v.width,
+        height_cm: v.height,
+        insurance_value: Number(row.total ?? 0),
+        force_refresh: forceRefresh,
+      });
+      setMqQuotes(res.quotes ?? []);
+      setMqErrors(res.errors ?? []);
+      setMqCached(Boolean(res.cached));
+      setMqExpiresAt(res.expires_at ?? null);
+      setMqBaseline(res.baseline_provider ?? null);
+      setMqSelected((cur) => {
+        if (cur) {
+          const match = (res.quotes ?? []).find((q) => quoteKey(q) === quoteKey(cur));
+          if (match) return match;
+        }
+        return (res.quotes ?? []).find((q) => q.recommended) ?? (res.quotes ?? [])[0] ?? null;
+      });
+    } catch {
+      setMqErrors([{ provider: 'multiquote', provider_label: 'Multi-cotação', message: 'Não foi possível consultar todas as integradoras agora.' }]);
+    } finally {
+      setMqLoading(false);
+    }
+  }, [row, storeId, fromZip, vol]);
   async function buy() {
     if (!row || !storeId || !serviceId) return;
     setBuying(true);
     try {
       const l = await buyLabel({ storeId, orderId: row.id, serviceId, docMode, invoiceKey: keyDigits, invoiceXml: invoiceXml || undefined, volume });
       setLabel(l);
+      if (mqSelected) {
+        void logSelectedQuote({
+          store_id: storeId,
+          order_id: row.id,
+          shipment_label_id: l.id,
+          quote: mqSelected,
+          rule_applied: 'manual',
+        });
+      }
       showSuccess(`Etiqueta comprada para o pedido #${row.number}.`);
       onDone();
     } catch (e) {
@@ -773,7 +849,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
                     </SllField>
                   ))}
                 </div>
-                <button type="button" disabled={!volOk(volume)} onClick={() => void loadInfo(docMode, volume)}
+                <button type="button" disabled={!volOk(volume)} onClick={() => { void loadInfo(docMode, volume); void loadMultiQuote(true); }}
                   className="mt-2 cursor-pointer text-sm font-semibold text-[color:var(--sll-b-brand)] hover:underline disabled:cursor-not-allowed disabled:opacity-50">
                   Recalcular fretes
                 </button>
@@ -790,6 +866,23 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
                   ))}
                 </select>
               </SllField>
+
+              <MultiQuotePanel
+                quotes={mqQuotes}
+                errors={mqErrors}
+                selectedKey={mqSelected ? quoteKey(mqSelected) : null}
+                onSelect={(q) => {
+                  setMqSelected(q);
+                  if (q.provider === 'melhor_envio' && Number(q.service_code) > 0) {
+                    setServiceId(Number(q.service_code));
+                  }
+                }}
+                onRefresh={() => void loadMultiQuote(true)}
+                loading={mqLoading}
+                cached={mqCached}
+                expiresAt={mqExpiresAt}
+                baselineProvider={mqBaseline}
+              />
             </>
           )}
         </div>
