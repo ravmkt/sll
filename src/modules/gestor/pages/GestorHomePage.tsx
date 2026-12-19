@@ -828,7 +828,10 @@ export default function GestorHomePage() {
                 Controle de caixa
               </Link>
             </div>
-            <p className="mt-2 text-2xl font-black text-[color:var(--sll-success)]">
+            <p className="mt-1 text-[11px] text-[color:var(--sll-text-muted)]">
+              Vencidos e a vencer hoje · {includeLegacy ? 'base atual + migrado' : 'somente base atual'}
+            </p>
+            <p className="mt-1.5 text-2xl font-black text-[color:var(--sll-success)]">
               {loading ? '—' : money(overview.fin_today.receivable - overview.fin_today.payable)}
             </p>
             <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
