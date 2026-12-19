@@ -1,3 +1,4 @@
+﻿import { maskDocument } from '../utils/privacy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowDownCircle, ArrowRight, ArrowUpCircle, CheckCircle2, FileUp, HelpCircle,
@@ -638,7 +639,7 @@ export default function MigracaoPage() {
                 {tipo === 'fornecedores' && (fornRows || []).slice(0, 10).map((r, i) => (
                   <tr key={i} className="border-t border-slate-100 dark:border-slate-800">
                     <td className="max-w-48 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.name}</td>
-                    <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.document}</td>
+                    <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{maskDocument(r.f.document)}</td>
                     <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.contact_name}</td>
                     <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.phone}</td>
                     <td className="max-w-32 truncate px-3 py-1.5 text-slate-600 dark:text-slate-300">{r.f.city}</td>

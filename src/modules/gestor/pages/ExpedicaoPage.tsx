@@ -1,4 +1,5 @@
-﻿import { useShowMigrated } from '../context/ShowMigratedContext';
+﻿import { maskEmail } from '../utils/privacy';
+import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { KeyboardEvent } from 'react';
@@ -1194,7 +1195,7 @@ export default function ExpedicaoPage() {
             <p className="text-xs text-[color:var(--sll-b-tx-400)]">
               {waPhone(sendRow.customer_phone) ? `WhatsApp: ${sendRow.customer_phone}` : 'Cliente sem WhatsApp cadastrado.'}
               {' · '}
-              {String(sendRow.customer_email ?? '').trim() ? `E-mail: ${sendRow.customer_email}` : 'Cliente sem e-mail cadastrado.'}
+              {String(sendRow.customer_email ?? '').trim() ? `E-mail: ${maskEmail(sendRow.customer_email)}` : 'Cliente sem e-mail cadastrado.'}
             </p>
             <SllField label="Mensagem" className="w-full">
               <textarea className={sllFieldCls} rows={6} value={sendMsg} onChange={(e) => setSendMsg(e.target.value)} />

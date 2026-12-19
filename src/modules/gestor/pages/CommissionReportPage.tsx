@@ -1,4 +1,5 @@
-﻿import { displayDocument } from '../utils/privacy';
+﻿import { useGestorAccess } from '../hooks/useGestorAccess';
+import { displayDocument } from '../utils/privacy';
 import { useEffect, useMemo, useState } from 'react';
 import { Loader2, Printer } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -392,7 +393,7 @@ export default function CommissionReportPage({ storeId, embedded = false }: { st
 
       <div class="info-grid">
         <div class="box"><div class="label">Cliente</div><div class="value">${esc(ex?.customer_name || '-')}</div></div>
-        <div class="box"><div class="label">CPF / CNPJ</div><div class="value">${esc(ex?.customer_doc || '-')}</div></div>
+        <div class="box"><div class="label">CPF / CNPJ</div><div class="value">${esc(displayDocument(ex?.customer_doc, false))}</div></div>
       </div>
 
       <table>

@@ -1,3 +1,4 @@
+﻿import { maskEmail } from '../utils/privacy';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, Save } from 'lucide-react';
 import { listSellerRules, saveSellerRules, type SellerRule, type SellerRulePatch } from '../services/pdvComissao';
@@ -128,7 +129,7 @@ export default function SellerRulesCard({ storeId }: { storeId: string }) {
                 >
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-[color:var(--sll-b-tx-800)]">{r.name}{!r.active ? ' (inativo)' : ''}</p>
-                    {r.email && <p className="truncate text-[11px] text-[color:var(--sll-b-tx-500)]">{r.email}</p>}
+                    {r.email && <p className="truncate text-[11px] text-[color:var(--sll-b-tx-500)]">{maskEmail(r.email)}</p>}
                   </div>
                   <span className={'rounded-full px-2 py-0.5 text-[11px] font-semibold ' + (n > 0 ? 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]' : 'bg-[color:var(--sll-b-bg-50)] text-[color:var(--sll-b-tx-500)]')}>
                     {n > 0 ? 'Regras próprias (' + n + ')' : 'Herda da loja'}
