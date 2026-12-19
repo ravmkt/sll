@@ -93,7 +93,7 @@ const STATUS_MAP: [string, string][] = [
   ['vendido', 'paid'],
   ['pago', 'paid'],
   ['aprovado', 'paid'],
-  ['atendido', 'processing'],
+  ['atendido', 'delivered'],
   ['preparacao', 'processing'],
   ['em separacao', 'processing'],
   ['preparando envio', 'processing'],
