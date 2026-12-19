@@ -416,7 +416,6 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     setPagina(1);
   }, [tipo, storeId, busca, periodo, statusFiltro, somenteProximos15Dias, showMigrated, sortCol, sortDir]);
 
-  const totalPaginas = Math.max(1, Math.ceil(filtradosEOrdenados.length / FIN_PAGE_SIZE));
 
   const alternarOrdem = (col: SortCol) => {
     if (sortCol === col) {
@@ -517,6 +516,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       qtd: filtradosEOrdenados.length,
     };
   }, [filtradosEOrdenados]);
+
+  const totalPaginas = Math.max(1, Math.ceil(filtradosEOrdenados.length / FIN_PAGE_SIZE));
 
   const resumoUniverso = useMemo(() => {
     let atualQtd = 0;
