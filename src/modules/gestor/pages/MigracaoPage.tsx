@@ -540,33 +540,7 @@ export default function MigracaoPage() {
               <p className="mt-0.5 text-xs text-slate-500">
                 Registros já existentes não são duplicados. A importação roda em segundo plano.
               </p>
-            </div>
-            <button
-              type="button"
-              disabled={bgTask.ativa}
-              onClick={handleImport}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2.5 text-sm font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)] disabled:opacity-50"
-            >
-              {bgTask.ativa ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />}
-              {bgTask.ativa ? 'Importação em andamento...' : `Importar ${totalRegistros} registro(s)`}
-            </button>
-          </div>
 
-          {tipo === 'produtos' && (
-            <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800/40">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-                  Se o SKU já existir no catálogo:
-                </label>
-                <select
-                  className={`${sllFieldCls} mt-1.5`}
-                  value={modoConflito}
-                  onChange={(e) => setModoConflito(e.target.value as ModoConflitoSku)}
-                >
-                  <option value="ignorar">Ignorar (não importar nem alterar o existente)</option>
-                  <option value="atualizar">Atualizar dados do produto existente</option>
-                </select>
-              </div>
         {tipo === 'pedidos' && (
           <div className="mt-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)] p-3">
             <label className="block text-xs font-bold text-[color:var(--sll-text)]">
@@ -594,6 +568,33 @@ export default function MigracaoPage() {
             </div>
           </div>
         )}
+            </div>
+            <button
+              type="button"
+              disabled={bgTask.ativa}
+              onClick={handleImport}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2.5 text-sm font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)] disabled:opacity-50"
+            >
+              {bgTask.ativa ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />}
+              {bgTask.ativa ? 'Importação em andamento...' : `Importar ${totalRegistros} registro(s)`}
+            </button>
+          </div>
+
+          {tipo === 'produtos' && (
+            <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 sm:grid-cols-2 dark:border-slate-700 dark:bg-slate-800/40">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Se o SKU já existir no catálogo:
+                </label>
+                <select
+                  className={`${sllFieldCls} mt-1.5`}
+                  value={modoConflito}
+                  onChange={(e) => setModoConflito(e.target.value as ModoConflitoSku)}
+                >
+                  <option value="ignorar">Ignorar (não importar nem alterar o existente)</option>
+                  <option value="atualizar">Atualizar dados do produto existente</option>
+                </select>
+              </div>
               <div className="flex flex-col justify-center">
                 <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
                   <input
