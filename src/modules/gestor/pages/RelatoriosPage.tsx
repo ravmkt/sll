@@ -613,6 +613,7 @@ export default function RelatoriosPage() {
   }, [k, dre, fin]);
 
   const purchaseSuggestions = useMemo(() => {
+    if (includeLegacy) return [];
     const days = Math.max(1, k.period_days || 30);
     return data.abc_curve
       .map((item) => {
@@ -631,9 +632,10 @@ export default function RelatoriosPage() {
       .filter((x) => x.suggestedQty > 0)
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 12);
-  }, [data.abc_curve, k.period_days, leadTimeDays, targetCoverDays]);
+  }, [data.abc_curve, k.period_days, leadTimeDays, targetCoverDays, includeLegacy]);
 
   const forecastSeries = useMemo(() => {
+    if (includeLegacy) return [];
     const base = data.daily_series.slice(-14);
     const avg = base.length > 0 ? base.reduce((a, b) => a + Number(b.revenue || 0), 0) / base.length : 0;
     return [7, 14, 21, 30].map((d) => ({
@@ -642,7 +644,7 @@ export default function RelatoriosPage() {
       base: Math.round(avg * d),
       otimista: Math.round(avg * d * 1.15),
     }));
-  }, [data.daily_series]);
+  }, [data.daily_series, includeLegacy]);
 
   // === DICAS DO NOAH (CATÁLOGO DE 33 REGRAS) ===
   const noahBundle = useMemo(
@@ -1362,12 +1364,20 @@ export default function RelatoriosPage() {
                         <span>Ponto de Equilíbrio Mensal</span>
                         <span>{dre.breakeven ? brl(dre.breakeven) : 'Indisponível'}</span>
                       </div>
-                      <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                        <div className={cn('h-full rounded-full', dre.breakevenPct >= 100 ? 'bg-emerald-500' : 'bg-amber-500')} style={{ width: `${dre.breakevenPct}%` }} />
-                      </div>
-                      <p className="mt-1.5 text-[11px] text-[color:var(--sll-text-muted)]">
-                        Projeção no ritmo atual: <strong>{brl(dre.monthRunRate)}/mês</strong> ({pct((dre.monthRunRate / budgetMonth) * 100)} do orçamento de {brl(budgetMonth)}).
-                      </p>
+                      {includeLegacy ? (
+                        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
+                          Projeção mensal indisponível com histórico migrado ativo. Desligue &quot;Histórico migrado&quot; para comparar o ritmo real com o ponto de equilíbrio.
+                        </p>
+                      ) : (
+                        <>
+                          <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                            <div className={cn('h-full rounded-full', dre.breakevenPct >= 100 ? 'bg-emerald-500' : 'bg-amber-500')} style={{ width: `${dre.breakevenPct}%` }} />
+                          </div>
+                          <p className="mt-1.5 text-[11px] text-[color:var(--sll-text-muted)]">
+                            Projeção no ritmo atual: <strong>{brl(dre.monthRunRate)}/mês</strong> ({pct((dre.monthRunRate / budgetMonth) * 100)} do orçamento de {brl(budgetMonth)}).
+                          </p>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1378,7 +1388,7 @@ export default function RelatoriosPage() {
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5">
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">2. Fluxo de Caixa Projetado (30 / 60 / 90d)</h3>
                     <div className="flex items-center gap-1.5 print:hidden">
-                      <BaseBadge source="Ritmo atual + premissas" includeLegacy={includeLegacy} />
+                      <BaseBadge source={includeLegacy ? 'Histórico acumulado (projeção suspensa)' : 'Ritmo atual + premissas'} includeLegacy={includeLegacy} />
                       <button
                         type="button"
                         onClick={() => {
@@ -1403,31 +1413,39 @@ export default function RelatoriosPage() {
                       </button>
                     </div>
                   </div>
-                  {cashProjection.hasNeg && (
-                    <p className="mb-2 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
-                      Alerta: projeção negativa detectada. Revise prazo de recebimento e custos fixos.
-                    </p>
+                  {includeLegacy ? (
+                    <div className="flex h-52 items-center justify-center rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-center text-xs font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
+                      Fluxo projetado (30 / 60 / 90d) desabilitado com histórico migrado ativo para não projetar receita acumulada como ritmo mensal real.
+                    </div>
+                  ) : (
+                    <>
+                      {cashProjection.hasNeg && (
+                        <p className="mb-2 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/40 dark:text-rose-300">
+                          Alerta: projeção negativa detectada. Revise prazo de recebimento e custos fixos.
+                        </p>
+                      )}
+                      <div className="h-52">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={cashProjection.rows}>
+                            <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
+                            <XAxis dataKey="horizon" tick={{ fontSize: 11 }} />
+                            <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
+                            <Tooltip formatter={(v: any) => brl(Number(v))} />
+                            <Legend />
+                            <Bar dataKey="inflows" name="Entradas est." fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} />
+                            <Bar dataKey="outflows" name="Saídas est." fill="var(--sll-danger, rgb(239 68 68))" radius={[6, 6, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </>
                   )}
-                  <div className="h-52">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={cashProjection.rows}>
-                        <CartesianGrid strokeDasharray="3 3" opacity={0.3} />
-                        <XAxis dataKey="horizon" tick={{ fontSize: 11 }} />
-                        <YAxis tickFormatter={brlShort} tick={{ fontSize: 11 }} />
-                        <Tooltip formatter={(v: any) => brl(Number(v))} />
-                        <Legend />
-                        <Bar dataKey="inflows" name="Entradas est." fill="var(--sll-success, rgb(16 185 129))" radius={[6, 6, 0, 0]} />
-                        <Bar dataKey="outflows" name="Saídas est." fill="var(--sll-danger, rgb(239 68 68))" radius={[6, 6, 0, 0]} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </div>
                 </div>
 
                 <div id="card-decisao-previsao" className={cardCls}>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5">
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">3. Previsão de Vendas (Faixa ±15%)</h3>
                     <div className="flex items-center gap-1.5 print:hidden">
-                      <BaseBadge source="Média últimos 14 dias" n={Math.min(14, data.daily_series.length)} includeLegacy={includeLegacy} />
+                      <BaseBadge source={includeLegacy ? 'Histórico acumulado (previsão suspensa)' : 'Média últimos 14 dias'} n={Math.min(14, data.daily_series.length)} includeLegacy={includeLegacy} />
                       <button
                         type="button"
                         onClick={() => {
@@ -1452,6 +1470,11 @@ export default function RelatoriosPage() {
                       </button>
                     </div>
                   </div>
+                  {includeLegacy && (
+                    <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
+                      Previsão de vendas (±15%) suspensa com histórico migrado ativo. Desligue &quot;Histórico migrado&quot; para projetar pela média real recente.
+                    </p>
+                  )}
                   <div className="h-52">
                     <ResponsiveContainer width="100%" height="100%">
                       <LineChart data={forecastSeries}>

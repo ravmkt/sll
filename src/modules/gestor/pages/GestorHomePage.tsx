@@ -940,7 +940,7 @@ export default function GestorHomePage() {
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Valor faturado ({days}d)</p>
+                <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">{includeLegacy ? 'Valor faturado (histórico acumulado)' : `Valor faturado (${days}d)`}</p>
                 <p className="mt-1 text-2xl font-black text-[color:var(--sll-text)]">
                   {loading ? '—' : money(overview.period_kpis.revenue)}
                 </p>
@@ -970,7 +970,7 @@ export default function GestorHomePage() {
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Quantidade de pedidos ({days}d)</p>
+                <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">{includeLegacy ? 'Quantidade de pedidos (histórico acumulado)' : `Quantidade de pedidos (${days}d)`}</p>
                 <p className="mt-1 text-2xl font-black text-[color:var(--sll-text)]">
                   {loading ? '—' : `${overview.period_kpis.orders_count.toLocaleString('pt-BR')} pedidos`}
                 </p>
