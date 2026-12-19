@@ -459,6 +459,19 @@ Deno.serve(async (req) => {
 
     const admin = createClient(supaUrl, serviceKey);
 
+    const orderId = str(body?.order_id);
+    if (orderId && UUID.test(orderId)) {
+      const { data: ord } = await admin
+        .from("orders")
+        .select("subtotal")
+        .eq("id", orderId)
+        .eq("store_id", storeId)
+        .maybeSingle();
+      if (ord?.subtotal != null) {
+        input.insurance_value = round(Math.max(0, Number(ord.subtotal)), 2);
+      }
+    }
+
     if (input.from_zip.length !== 8) {
       const { data: company } = await admin
         .from("gestor_company")

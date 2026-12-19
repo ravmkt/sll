@@ -9,6 +9,7 @@ export type ShippingProvider =
 
 export interface MultiQuoteInput {
   store_id: string;
+  order_id?: string;
   from_zip: string;
   to_zip: string;
   weight_kg: number;
