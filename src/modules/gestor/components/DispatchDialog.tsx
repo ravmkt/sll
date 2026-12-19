@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Barcode, Check, Copy, ExternalLink, FileUp, Loader2, Printer, QrCode, RefreshCw, Trash2, Wallet, X } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -305,7 +306,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
       const finalQrImg =
         qrImg ||
         (topupMethod === 'pix' && codeStr
-          ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(codeStr)}`
+          ? await QRCode.toDataURL(codeStr, { width: 240, margin: 1, errorCorrectionLevel: 'M' }).catch(() => null)
           : null);
 
       setTopupResult({

@@ -1,3 +1,4 @@
+import QRCode from 'qrcode';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Barcode,
@@ -330,7 +331,7 @@ export function MeCartModal({
       const finalQrImg =
         qrImg ||
         (topupMethod === 'pix' && codeStr
-          ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(codeStr)}`
+          ? await QRCode.toDataURL(codeStr, { width: 240, margin: 1, errorCorrectionLevel: 'M' }).catch(() => null)
           : null);
 
       setTopupResult({
