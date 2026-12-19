@@ -520,20 +520,28 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
 
                   {!topupResult ? (
                     <div className="space-y-2.5 rounded-lg border border-amber-200/80 bg-[color:var(--sll-b-bg-0)] p-3 dark:border-amber-800/50">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800/80">
                         <button
                           type="button"
                           onClick={() => setTopupMethod('pix')}
-                          className={pillCls(topupMethod === 'pix') + ' !h-8 !text-xs'}
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                            topupMethod === 'pix'
+                              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100'
+                              : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                          }`}
                         >
-                          <QrCode size={13} className="mr-1" /> Pix (cai na hora)
+                          <QrCode size={13} /> Pix (cai na hora)
                         </button>
                         <button
                           type="button"
                           onClick={() => setTopupMethod('boleto')}
-                          className={pillCls(topupMethod === 'boleto') + ' !h-8 !text-xs'}
+                          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                            topupMethod === 'boleto'
+                              ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100'
+                              : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                          }`}
                         >
-                          <Barcode size={13} className="mr-1" /> Boleto
+                          <Barcode size={13} /> Boleto
                         </button>
                       </div>
 
@@ -576,7 +584,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
                           className={sllBtnPrimary + ' !py-2 !text-xs'}
                         >
                           {topupBusy ? <Loader2 size={14} className="animate-spin" /> : topupMethod === 'pix' ? <QrCode size={14} /> : <Barcode size={14} />}
-                          {topupMethod === 'pix' ? 'Gerar Pix para recarregar' : 'Gerar boleto'}
+                          {topupMethod === 'pix' ? 'Gerar Pix' : 'Gerar boleto'}
                         </button>
                         <a
                           href={
@@ -866,6 +874,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   </>
   );
 }
+
 
 
 
