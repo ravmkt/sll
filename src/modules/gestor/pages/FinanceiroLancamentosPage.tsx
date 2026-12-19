@@ -304,6 +304,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       return;
     }
     setLoading(true);
+    setLans([]);
     try {
       // Busca todo o universo em lotes de 1000 (zero truncamento silencioso)
       const PAGE_SIZE = 1000;
@@ -376,12 +377,13 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     const itens = lans.filter((l) => (showMigrated || !isLegacyLan(l as any)) && resolverStatusChave(l.situacao, l.data_vencimento) === 'vencido');
     const total = itens.reduce((acc, item) => acc + (Number(item.valor_documento) || 0), 0);
     return { qtd: itens.length, total };
-  }, [lans]);
+  }, [lans, showMigrated]);
 
   const alerta15Dias = useMemo(() => {
     const hoje = hojeIso();
     const limite15d = addDiasIso(hoje, 15);
     const itens = lans.filter((l) => {
+      if (!showMigrated && isLegacyLan(l as any)) return false;
       const st = resolverStatusChave(l.situacao, l.data_vencimento);
       if (st === 'pago' || st === 'cancelado' || st === 'vencido') return false;
       const venc = (l.data_vencimento || '').slice(0, 10);
@@ -389,7 +391,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     });
     const total = itens.reduce((acc, item) => acc + (Number(item.valor_documento) || 0), 0);
     return { qtd: itens.length, total };
-  }, [lans]);
+  }, [lans, showMigrated]);
 
   const alternarOrdem = (col: SortCol) => {
     if (sortCol === col) {
@@ -1155,9 +1157,12 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             <strong className="text-[color:var(--sll-text)]">Total geral:</strong>{' '}
             {brl(resumoUniverso.totalGeral)} ({resumoUniverso.totalQtd.toLocaleString('pt-BR')} lanç.)
           </span>
-          <span className="font-semibold text-[color:var(--sll-text)]">
-            {showMigrated ? 'Exibindo base atual + migrado' : 'Exibindo somente base atual'}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="font-semibold text-[color:var(--sll-text)]">
+              {showMigrated ? 'Exibindo base atual + migrado' : 'Exibindo somente base atual'}
+            </span>
+            <ShowMigratedToggle compact />
+          </div>
         </div>
       )}
 

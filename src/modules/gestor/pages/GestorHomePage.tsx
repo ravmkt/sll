@@ -897,7 +897,7 @@ export default function GestorHomePage() {
             <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Desempenho e produtos mais vendidos</h2>
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-2.5 py-1 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
               <input type="checkbox" checked={includeLegacy} onChange={(e) => setIncludeLegacy(e.target.checked)} className="h-3.5 w-3.5 cursor-pointer accent-[color:var(--sll-b-brand)]" />
-              Incluir migrado (Bling)
+              Mostrar histórico migrado
             </label>
           </div>
           <div className="flex items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
