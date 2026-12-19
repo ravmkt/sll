@@ -1,4 +1,4 @@
-/* SLL - TOKENS VISUAIS. Unica fonte de verdade de cores, raios e logos.
+﻿/* SLL - TOKENS VISUAIS. Unica fonte de verdade de cores, raios e logos.
    Modulos NUNCA usam hex ou azul/sky do Tailwind: usam estas variaveis. */
 :root {
   --sll-bg: #f8fafc;
@@ -298,3 +298,27 @@
    - Card de aviso (WarnBanner): rounded-2xl border border-amber-200/60 bg-amber-50/50 p-4 text-xs font-medium text-amber-900
    - Rodape: botoes em pilula (rounded-2xl px-5 py-2.5 text-xs font-bold), primario bg-[color:var(--sll-b-brand)] text-white
    ========================================================================== */
+
+/* sll-global-focus-override */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible),
+[role="switch"]:focus:not(:focus-visible),
+[role="tab"]:focus:not(:focus-visible),
+input:focus:not(:focus-visible),
+select:focus:not(:focus-visible),
+textarea:focus:not(:focus-visible) {
+  outline: none;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="switch"]:focus-visible,
+[role="tab"]:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--sll-b-brand) 45%, transparent);
+  outline-offset: 2px;
+}
