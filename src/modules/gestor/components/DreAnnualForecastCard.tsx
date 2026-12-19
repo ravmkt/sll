@@ -339,29 +339,31 @@ export function DreAnnualForecastCard({
                   Desvio (Real − Previsto)
                 </td>
                 {computed.enriched.map((r) => {
-                  const hasReal = r.real_receita > 0;
+                  const hasComparison = r.real_receita > 0 && r.prev_receita > 0;
                   return (
                     <td
                       key={r.month}
                       className={cn(
                         'px-1.5 py-1.5 text-right text-[11px] font-semibold tabular-nums',
-                        !hasReal
+                        !hasComparison
                           ? 'text-[color:var(--sll-text-muted)]'
                           : r.diffReceita >= 0
                             ? 'text-emerald-600'
                             : 'text-rose-600',
                       )}
                     >
-                      {hasReal ? `${r.diffReceita >= 0 ? '+' : ''}${brl(r.diffReceita)}` : '—'}
+                      {hasComparison ? `${r.diffReceita >= 0 ? '+' : ''}${brl(r.diffReceita)}` : '—'}
                     </td>
                   );
                 })}
                 <td
                   className={cn(
                     'pl-2 py-1.5 text-right font-bold tabular-nums',
-                    computed.totals.real_receita - computed.totals.prev_receita >= 0
-                      ? 'text-emerald-600'
-                      : 'text-rose-600',
+                    computed.totals.prev_receita <= 0
+                      ? 'text-[color:var(--sll-text-muted)]'
+                      : computed.totals.real_receita - computed.totals.prev_receita >= 0
+                        ? 'text-emerald-600'
+                        : 'text-rose-600',
                   )}
                 >
                   {computed.totals.prev_receita > 0
@@ -524,5 +526,6 @@ export function DreAnnualForecastCard({
     </div>
   );
 }
+
 
 
