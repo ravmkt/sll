@@ -340,11 +340,9 @@ export default function RelatoriosPage() {
       setGeoPayments(stPay);
       setBudgetOverruns3m(overruns3m);
       const activeCosts = costsList.filter((c) => c.ativo).reduce((a, b) => a + b.valor_previsto, 0);
-      if (activeCosts > 0 || (taxCfg && taxCfg.aliquota_imposto_pct > 0)) {
-        if (activeCosts > 0) setFixedCostMonth(activeCosts);
-        if (taxCfg && taxCfg.aliquota_imposto_pct > 0) setTaxRatePct(taxCfg.aliquota_imposto_pct);
-        setHasSavedPremises(true);
-      }
+      if (activeCosts > 0) setFixedCostMonth(activeCosts);
+      if (taxCfg && taxCfg.aliquota_imposto_pct > 0) setTaxRatePct(taxCfg.aliquota_imposto_pct);
+      setHasSavedPremises(activeCosts > 0);
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar relatórios.');
     } finally {
@@ -1317,7 +1315,7 @@ export default function RelatoriosPage() {
                   <SllField label="Custo fixo mensal (R$)*" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth} onChange={(e) => setFixedCostMonth(Math.max(0, Number(e.target.value) || 0))} /></SllField>
                   <SllField label="Alíquota de imposto (%)" className="w-40"><input type="number" step="0.5" className={sllFieldCls} value={taxRatePct} onChange={(e) => setTaxRatePct(Math.max(0, Number(e.target.value) || 0))} /></SllField>
                   <SllField label="Meta / Orçamento mensal (R$)*" className="w-48"><input type="number" className={sllFieldCls} value={budgetMonth} onChange={(e) => setBudgetMonth(Math.max(1, Number(e.target.value) || 1))} /></SllField>
-                  <span className="self-end rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">{hasSavedPremises ? "Premissas carregadas de Financeiro > Custos e orçamento (confira valores padrão antes de decidir)." : "Premissa não confirmada — valores padrão (R$ 15.000 / R$ 50.000 / 10%). Cadastre em Financeiro > Custos e orçamento."}</span>
+                  <span className="self-end rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">{hasSavedPremises ? "Premissas carregadas de Financeiro > Custos e orçamento (confira valores padrão antes de decidir)." : "Premissa não confirmada — 0 custos cadastrados (usando padrão). Cadastre em Financeiro > Custos e orçamento."}</span>
                 </div>
                 <div className="grid gap-4 lg:grid-cols-2">
                   <table className="w-full text-xs">

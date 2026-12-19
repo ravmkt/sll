@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import {
   ArrowDown, ChevronDown, ChevronRight, ChevronUp, Download, History, List, ListTree, Loader2,
@@ -713,7 +713,7 @@ export default function StockPage() {
         {/* Linha 2: Sub-barra idêntica à aba Produtos */}
         <div className="flex flex-col items-center justify-between gap-3 rounded-xl bg-slate-50 p-3 dark:bg-[#111524] sm:flex-row">
           <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-slate-500">
-            <span>{filtered.length.toLocaleString('pt-BR')} {filtered.length === 1 ? 'produto encontrado' : 'produtos encontrados'}</span>
+            <span>{filtered.length.toLocaleString('pt-BR')} {filtered.length === 1 ? 'produto encontrado' : 'produtos encontrados'} <span className="text-[11px] font-normal text-slate-400">· Produtos inativos sem variação cadastrada ficam fora do Estoque.</span></span>
             {sel.size > 0 && (
               <>
                 <span className="rounded-full bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] px-3 py-0.5 text-[color:var(--sll-b-brand)]">

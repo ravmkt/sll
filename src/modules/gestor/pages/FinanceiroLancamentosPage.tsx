@@ -205,9 +205,10 @@ const FIN_PAGE_SIZE = 50;
 export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'receber' }) {
   const { storeId } = useLoja();
   const [lans, setLans] = useState<Lan[]>([]);
+  const loadReqRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const { showMigrated } = useShowMigrated();
-  const isLegacyLan = (l: { origem?: string | null }) => { const o = String(l.origem ?? '').trim().toLowerCase(); return o === 'bling' || o === 'migracao' || o === 'legado' || o === 'tiny'; };
+  const isLegacyLan = (l: { origem?: string | null; external_id?: string | null }) => { const ext = String(l.external_id ?? '').trim().toLowerCase(); if (ext.startsWith('manual-')) return false; const o = String(l.origem ?? '').trim().toLowerCase(); return o === 'bling' || o === 'migracao' || o === 'legado' || o === 'tiny'; };
   const [saving, setSaving] = useState(false);
 
   const [categorias, setCategorias] = useState<string[]>(() => categoriasPadraoPorTipo(tipo));
@@ -305,6 +306,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
   };
 
   const carregar = useCallback(async () => {
+    const reqId = ++loadReqRef.current;
     if (!storeId) {
       setLoading(false);
       return;
@@ -355,7 +357,8 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         setLans([]);
       } else {
         const listaBanco = (data || []) as Lan[];
-        FIN_CACHE.set(`${storeId}:${tipo}`, { lans: listaBanco, updatedAt: Date.now() });
+        if (reqId !== loadReqRef.current) return;
+      FIN_CACHE.set(`${storeId}:${tipo}`, { lans: listaBanco, updatedAt: Date.now() });
         setLans((prev) => {
           const anexosMap = new Map<string, AnexoMeta | null>();
           for (const item of prev) {
