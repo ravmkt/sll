@@ -13,7 +13,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import ForcePasswordChange from './ForcePasswordChange';
 import AccessGuard from './AccessGuard';
 import { GestorAccessProvider, useGestorAccess } from '../hooks/useGestorAccess';
-import { ShowMigratedProvider } from '../context/ShowMigratedContext';
+import { ShowMigratedProvider, ShowMigratedToggle } from '../context/ShowMigratedContext';
 
 const BASE = '/dashboard/modules/gestor';
 const KEY = 'sll_gestor_sidebar_collapsed';
@@ -239,7 +239,7 @@ function GestorLayoutInner() {
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 font-sans text-slate-800" style={{ paddingTop: 'calc(var(--trial-h, 0px) + var(--notice-h, 0px))' }}>
       <ForcePasswordChange />
-      <TopBar />
+      <TopBar actions={<ShowMigratedToggle compact />} />
       <div className="flex flex-1">
         <aside
           className={`sticky top-[calc(var(--trial-h,0px)_+_3.5rem)] h-[calc(100vh_-_var(--trial-h,0px)_-_3.5rem)] shrink-0 self-start border-r border-slate-200 bg-white transition-all duration-300 ease-in-out flex flex-col z-20 ${

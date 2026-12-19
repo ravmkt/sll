@@ -1187,7 +1187,6 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             <span className="font-semibold text-[color:var(--sll-text)]">
               {showMigrated ? 'Exibindo base atual + migrado' : 'Exibindo somente base atual'}
             </span>
-            <ShowMigratedToggle compact />
           </div>
         </div>
       )}
