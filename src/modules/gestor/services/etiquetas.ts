@@ -75,11 +75,13 @@ export function getLabelInfo(storeId: string, orderId: string, docMode: DocMode,
 }
 
 export async function buyLabel(p: {
-  storeId: string; orderId: string; serviceId: number; docMode: DocMode; invoiceKey: string; volume: Volume;
+  storeId: string; orderId: string; serviceId: number; docMode: DocMode; invoiceKey: string; invoiceXml?: string | null; volume: Volume;
 }): Promise<ShipmentLabel> {
   const r = await invoke<{ label: ShipmentLabel }>({
     action: 'buy', store_id: p.storeId, order_id: p.orderId, service_id: p.serviceId,
-    doc_mode: p.docMode, invoice_key: p.invoiceKey, volume: p.volume,
+    doc_mode: p.docMode, invoice_key: p.invoiceKey,
+    ...(p.invoiceXml ? { invoice_xml: p.invoiceXml } : {}),
+    volume: p.volume,
   });
   return r.label;
 }

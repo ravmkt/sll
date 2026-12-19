@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ExternalLink, Loader2, Printer, RefreshCw, Wallet } from 'lucide-react';
+import { ExternalLink, FileUp, Loader2, Printer, RefreshCw, Wallet, X } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { supabase } from '@/lib/supabase';
 import { useLoja } from '@/contexts/LojaContext';
+import { isStoredXml, nfXmlDownloadUrl, parseNfeXml, validateXmlFile } from '../services/notasXml';
 import { showError, showSuccess } from '@/utils/toast';
 import { ExpRow, dispatchOrder } from '../services/expedicao';
 import { brl } from '../services/pedidos';
@@ -45,6 +47,10 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   const [infoError, setInfoError] = useState('');
   const [docMode, setDocMode] = useState<DocMode>('invoice');
   const [invoiceKey, setInvoiceKey] = useState('');
+  const [invoiceXml, setInvoiceXml] = useState('');
+  const [xmlName, setXmlName] = useState('');
+  const [xmlFromSystem, setXmlFromSystem] = useState(false);
+  const [loadingXml, setLoadingXml] = useState(false);
   const [serviceId, setServiceId] = useState<number | null>(null);
   const [vol, setVol] = useState<VolText>({ weight: '', length: '', width: '', height: '' });
   const [buying, setBuying] = useState(false);
@@ -95,6 +101,40 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     setWalletIssue(null);
     setServiceId(null);
     setInvoiceKey('');
+    setInvoiceXml('');
+    setXmlName('');
+    setXmlFromSystem(false);
+    if (storeId && row.id) {
+      setLoadingXml(true);
+      (supabase as any)
+        .from('gestor_nf_notas')
+        .select('number, serie, access_key, xml_url')
+        .eq('store_id', storeId)
+        .eq('order_id', row.id)
+        .neq('status', 'cancelada')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .then(async ({ data: nfRows }: any) => {
+          const nf = nfRows?.[0];
+          if (!nf) return;
+          if (nf.access_key) setInvoiceKey((cur) => cur || String(nf.access_key));
+          if (nf.xml_url) {
+            try {
+              const dl = isStoredXml(nf.xml_url) ? await nfXmlDownloadUrl(nf.xml_url) : String(nf.xml_url);
+              const resp = await fetch(dl);
+              if (resp.ok) {
+                const txt = await resp.text();
+                setInvoiceXml(txt);
+                setXmlName(`NF-e ${nf.number}/s${nf.serie} (Gestor)`);
+                setXmlFromSystem(true);
+                const parsed = parseNfeXml(txt);
+                if (parsed?.accessKey) setInvoiceKey(parsed.accessKey);
+              }
+            } catch { /* sem xml baixavel */ }
+          }
+        })
+        .finally(() => setLoadingXml(false));
+    }
     const saved = (typeof localStorage !== 'undefined' && localStorage.getItem(`${DOC_KEY}.${storeId}`)) as DocMode | null;
     const mode: DocMode = saved === 'declaration' ? 'declaration' : 'invoice';
     setDocMode(mode);
@@ -104,6 +144,31 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     setUrl(row.tracking_url || '');
     void loadInfo(mode);
   }, [row, storeId, loadInfo]);
+
+  async function handlePickXml(file: File | undefined) {
+    if (!file) return;
+    const bad = validateXmlFile(file);
+    if (bad) { showError(bad); return; }
+    try {
+      const txt = await file.text();
+      const parsed = parseNfeXml(txt);
+      if (!parsed) {
+        showError('Não consegui ler os dados deste XML. Confira se é uma NF-e válida.');
+        return;
+      }
+      setInvoiceXml(txt);
+      setXmlName(file.name);
+      setXmlFromSystem(false);
+      if (parsed.accessKey) {
+        setInvoiceKey(parsed.accessKey);
+        showSuccess('XML anexado e chave da NF-e preenchida automaticamente.');
+      } else {
+        showSuccess('XML anexado. Confira a chave da NF-e.');
+      }
+    } catch (e) {
+      showError((e as Error).message || 'Erro ao ler o arquivo XML.');
+    }
+  }
 
   function changeMode(m: DocMode) {
     setDocMode(m);
@@ -121,7 +186,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     if (!row || !storeId || !serviceId) return;
     setBuying(true);
     try {
-      const l = await buyLabel({ storeId, orderId: row.id, serviceId, docMode, invoiceKey: keyDigits, volume });
+      const l = await buyLabel({ storeId, orderId: row.id, serviceId, docMode, invoiceKey: keyDigits, invoiceXml: invoiceXml || undefined, volume });
       setLabel(l);
       showSuccess(`Etiqueta comprada para o pedido #${row.number}.`);
       onDone();
@@ -308,13 +373,54 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
               </SllField>
 
               {docMode === 'invoice' && (
-                <SllField label="Chave da NF-e (44 dígitos) *" className="w-full">
-                  <input className={sllFieldCls} value={invoiceKey} inputMode="numeric" maxLength={60}
-                    onChange={(e) => setInvoiceKey(e.target.value)} placeholder="Somente números" />
-                  {keyDigits.length > 0 && !keyOk && (
-                    <p className={'mt-1 text-xs ' + errCls}>Chave inválida ({keyDigits.length}/44 dígitos ou dígito verificador incorreto).</p>
-                  )}
-                </SllField>
+                <div className="space-y-2.5">
+                  <SllField label="XML da NF-e (opcional p/ Correios · obrigatório p/ Azul Cargo)" className="w-full">
+                    {loadingXml ? (
+                      <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-xs text-slate-500 dark:border-slate-700">
+                        <Loader2 size={14} className="animate-spin text-[color:var(--sll-b-brand)]" /> Verificando nota no Gestor...
+                      </div>
+                    ) : invoiceXml ? (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-3 py-2 text-xs">
+                        <span className="flex min-w-0 items-center gap-2 font-semibold text-slate-800 dark:text-slate-100">
+                          <FileUp size={15} className="shrink-0 text-[color:var(--sll-b-brand)]" />
+                          <span className="truncate">{xmlName || 'XML anexado'}</span>
+                          {xmlFromSystem && (
+                            <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                              Do Gestor
+                            </span>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          title="Remover XML"
+                          onClick={() => { setInvoiceXml(''); setXmlName(''); setXmlFromSystem(false); }}
+                          className="cursor-pointer rounded p-1 text-slate-500 hover:bg-white/60 hover:text-rose-600"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-[color:var(--sll-b-bg-0)] px-3 py-3 text-xs font-semibold text-slate-600 transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)] dark:border-slate-700 dark:text-slate-300">
+                        <FileUp size={15} className="text-[color:var(--sll-b-brand)]" />
+                        <span>Anexar arquivo XML da NF-e (preenche a chave automaticamente)</span>
+                        <input
+                          type="file"
+                          accept=".xml,text/xml,application/xml"
+                          className="hidden"
+                          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void handlePickXml(f); }}
+                        />
+                      </label>
+                    )}
+                  </SllField>
+
+                  <SllField label={invoiceXml ? 'Chave da NF-e (lida do XML)' : 'Chave da NF-e (44 dígitos) *'} className="w-full">
+                    <input className={sllFieldCls} value={invoiceKey} inputMode="numeric" maxLength={60}
+                      onChange={(e) => setInvoiceKey(e.target.value)} placeholder="Somente números ou anexe o XML acima" />
+                    {keyDigits.length > 0 && !keyOk && (
+                      <p className={'mt-1 text-xs ' + errCls}>Chave inválida ({keyDigits.length}/44 dígitos ou dígito verificador incorreto).</p>
+                    )}
+                  </SllField>
+                </div>
               )}
 
               <div>
@@ -371,3 +477,4 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     </SllModal>
   );
 }
+

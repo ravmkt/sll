@@ -391,7 +391,12 @@ Deno.serve(async (req) => {
     const serviceId = Number(body?.service_id);
     if (!Number.isInteger(serviceId) || serviceId < 1) return json({ error: "Escolha o serviço de envio." }, 400);
 
-    const invoiceKey = digits(body?.invoice_key);
+    const invoiceXml = str(body?.invoice_xml);
+    let invoiceKey = digits(body?.invoice_key);
+    if (!invoiceKey && invoiceXml) {
+      const mCh = invoiceXml.match(/<chNFe>\s*(\d{44})\s*<\/chNFe>/i) || invoiceXml.match(/Id="NFe(\d{44})"/i);
+      if (mCh) invoiceKey = mCh[1];
+    }
     if (docMode === "invoice" && !validNfeKey(invoiceKey)) {
       return json({ error: "Chave da NF-e inválida (44 dígitos com dígito verificador correto)." }, 422);
     }
@@ -421,7 +426,7 @@ Deno.serve(async (req) => {
         own_hand: false,
         reverse: false,
         non_commercial: docMode === "declaration",
-        ...(docMode === "invoice" ? { invoice: { key: invoiceKey } } : {}),
+        ...(docMode === "invoice" ? { invoice: { key: invoiceKey, ...(invoiceXml ? { xml_content: invoiceXml } : {}) } } : {}),
         platform: "SLL Hub",
         tags: [{ tag: `Pedido #${order.number}`, url: null }],
       },
@@ -475,6 +480,7 @@ Deno.serve(async (req) => {
     return json({ error: msg }, e instanceof MeApiError ? 502 : 500);
   }
 });
+
 
 
 
