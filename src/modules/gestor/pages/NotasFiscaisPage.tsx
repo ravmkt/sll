@@ -1,3 +1,4 @@
+﻿import { maskDocument } from '../utils/privacy';
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, FileText, Loader2, MessageCircle, Plus, Printer, Settings } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -457,7 +458,7 @@ export default function NotasFiscaisPage() {
       render: (n) => (
         <div>
           <div className="font-semibold text-[color:var(--sll-p-text)]">{n.recipient_name || '-'}</div>
-          <div className="text-[11px] text-[color:var(--sll-b-tx-400)]">{n.recipient_document ? fmtDoc(n.recipient_document) : ''}</div>
+          <div className="text-[11px] text-[color:var(--sll-b-tx-400)]">{n.recipient_document ? maskDocument(n.recipient_document) : ''}</div>
         </div>
       ),
     },
@@ -491,7 +492,7 @@ export default function NotasFiscaisPage() {
             </button>
             <button
               type="button"
-              title={phone ? `Enviar por WhatsApp (${phone})` : 'Enviar por WhatsApp para o cliente'}
+              title={phone ? 'Enviar por WhatsApp (cadastrado)' : 'Enviar por WhatsApp para o cliente'}
               aria-label="Enviar por WhatsApp"
               disabled={whatsLoadingId === n.id}
               onClick={() => void handleWhatsapp(n)}

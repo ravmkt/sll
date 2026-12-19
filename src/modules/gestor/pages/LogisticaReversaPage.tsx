@@ -1,3 +1,4 @@
+﻿import { maskDocument } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -938,7 +939,7 @@ export default function LogisticaReversaPage() {
                       </td>
                       <td className="px-2 py-3">
                         <p className="font-semibold text-[color:var(--sll-text)]">{r.customer_name}</p>
-                        {r.customer_document && <p className="text-xs text-[color:var(--sll-muted)]">{r.customer_document}</p>}
+                        {r.customer_document && <p className="text-xs text-[color:var(--sll-muted)]">{maskDocument(r.customer_document)}</p>}
                       </td>
                       <td className="px-2 py-3">
                         <p className="text-xs font-semibold text-[color:var(--sll-text)]">{REASON_LABELS[r.reason_type]}</p>
