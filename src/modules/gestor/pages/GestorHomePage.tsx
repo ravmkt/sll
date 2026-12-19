@@ -996,7 +996,7 @@ export default function GestorHomePage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Top 5 SKUs mais vendidos</p>
-                <p className="mt-0.5 text-xs text-slate-500">Ranking por quantidade vendida nos últimos {days} dias</p>
+                <p className="mt-0.5 text-xs text-slate-500">{includeLegacy ? 'Ranking por quantidade vendida (histórico acumulado)' : `Ranking por quantidade vendida nos últimos ${days} dias`}</p>
               </div>
               <Link to="/dashboard/modules/gestor/relatorios" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
                 Relatórios
