@@ -373,7 +373,15 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     if (!row || !storeId) return;
     const toZip = String(row.address?.zip_code ?? row.address?.zipcode ?? '').replace(/\D/g, '');
     const v = toVolume(vol);
-    if (fromZip.length !== 8 || toZip.length !== 8 || !volOk(v)) return;
+    if (!volOk(v)) return;
+    if (fromZip.length !== 8 || toZip.length !== 8) {
+      setMqErrors([{
+        provider: 'multiquote',
+        provider_label: 'Multi-cotação',
+        message: `CEP inválido ou ausente (origem: ${fromZip || 'vazio'}, destino: ${toZip || 'vazio'}).`,
+      }]);
+      return;
+    }
     setMqLoading(true);
     try {
       const res = await runMultiQuote({
@@ -405,6 +413,12 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
       setMqLoading(false);
     }
   }, [row, storeId, fromZip, vol]);
+
+  useEffect(() => {
+    if (!row || !storeId || fromZip.length !== 8) return;
+    if (!volOk(toVolume(vol))) return;
+    void loadMultiQuote(false);
+  }, [row?.id, storeId, fromZip, vol.weight, vol.length, vol.width, vol.height]);
   async function buy() {
     if (!row || !storeId || !serviceId) return;
     setBuying(true);
