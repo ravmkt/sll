@@ -166,6 +166,7 @@ export default function MigracaoPage() {
   const [plataforma, setPlataforma] = useState<PlataformaMigracao>('generica');
   const [modoConflito, setModoConflito] = useState<ModoConflitoSku>('ignorar');
   const [incluirInativos, setIncluirInativos] = useState(false);
+  const [cutoffDate, setCutoffDate] = useState('');
 
   const [fornRows, setFornRows] = useState<ParsedSupplier[] | null>(null);
   const [pedGroups, setPedGroups] = useState<ParsedPedidoGroup[] | null>(null);
@@ -356,6 +357,7 @@ export default function MigracaoPage() {
     const snapOpcoes = { modoConflito, incluirInativos };
     const snapForn = fornRows;
     const snapPed = pedGroups;
+      const snapCutoff = cutoffDate;
     const snapNF = nfRows;
     const snapSaldos = saldosRows;
     const snapFin = finRows;
@@ -368,7 +370,7 @@ export default function MigracaoPage() {
         return { criados: r.created, atualizados: 0, ignorados: r.skipped, erros: r.errors.map((e) => `${e.ref}: ${e.msg}`) };
       }
       if (tabAtual === 'pedidos') {
-        const r = await importPedidos(storeId, snapPlat, snapPed ?? [], onProgress);
+        const r = await importPedidos(storeId, snapPlat, snapPed ?? [], onProgress, { cutoffBeforeIso: snapCutoff ? new Date(snapCutoff + 'T00:00:00Z').toISOString() : null });
         return { criados: r.created, atualizados: 0, ignorados: r.skipped, erros: r.errors.map((e) => `${e.ref}: ${e.msg}`) };
       }
       if (tabAtual === 'nfs') {
@@ -565,6 +567,33 @@ export default function MigracaoPage() {
                   <option value="atualizar">Atualizar dados do produto existente</option>
                 </select>
               </div>
+        {tipo === 'pedidos' && (
+          <div className="mt-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-1)] p-3">
+            <label className="block text-xs font-bold text-[color:var(--sll-text)]">
+              Data de corte para histórico (opcional)
+            </label>
+            <p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">
+              Pedidos não cancelados anteriores a essa data entram como <strong>Entregue</strong> (histórico) para não poluir a Expedição.
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                value={cutoffDate}
+                onChange={(e) => setCutoffDate(e.target.value)}
+                className="rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-3 py-1.5 text-xs text-[color:var(--sll-text)]"
+              />
+              {cutoffDate && (
+                <button
+                  type="button"
+                  onClick={() => setCutoffDate('')}
+                  className="cursor-pointer text-xs font-semibold text-[color:var(--sll-text-muted)] hover:text-[color:var(--sll-text)]"
+                >
+                  Limpar data
+                </button>
+              )}
+            </div>
+          </div>
+        )}
               <div className="flex flex-col justify-center">
                 <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
                   <input
