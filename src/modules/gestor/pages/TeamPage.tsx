@@ -435,7 +435,7 @@ export default function TeamPage() {
               <SllField label="Nome *"><input className={sllFieldCls} value={form.name} onChange={(e) => set('name', e.target.value)} /></SllField>
               <SllField label="E-mail *">
                 <div className="flex gap-2">
-                  <input className={sllFieldCls} type="email" value={form.email} disabled={!!editing} onChange={(e) => set('email', e.target.value)} />
+                  <input className={sllFieldCls} type={editing ? 'text' : 'email'} value={editing ? (form.email ? maskEmail(form.email) : '') : form.email} disabled={!!editing} onChange={(e) => set('email', e.target.value)} />
                   {editing && (
                     <button type="button" title="Alterar e-mail" aria-label="Alterar e-mail" onClick={() => { setOpen(false); setEmailFor(editing); setNewEmail(''); }} className={sllBtnGhost + ' shrink-0 !px-3 !py-2'}><Mail size={15} /></button>
                   )}
@@ -528,7 +528,7 @@ export default function TeamPage() {
         )}
       >
         <div className="space-y-3">
-          <SllField label="E-mail atual"><input className={sllFieldCls} value={emailFor?.email || ''} disabled readOnly /></SllField>
+          <SllField label="E-mail atual"><input className={sllFieldCls} value={emailFor?.email ? maskEmail(emailFor.email) : ''} disabled readOnly /></SllField>
           <SllField label="Novo e-mail *">
             <input
               className={sllFieldCls} type="email" autoFocus value={newEmail} placeholder="novo@email.com"

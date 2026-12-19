@@ -361,7 +361,7 @@ export default function RelatoriosPage() {
   const fin = data.finance.summary;
   const cm = data.customers_metrics;
 
-  const periodBase = period.preset === '30' && (k.period_days === 31 || k.period_days === 30) ? `Últimos 30d (${k.period_days}d incl. hoje)` : `Período ${k.period_days || 30}d`;
+  const periodBase = includeLegacy ? 'Histórico acumulado (incl. migrado)' : (period.preset === '30' && (k.period_days === 31 || k.period_days === 30) ? `Últimos 30d (${k.period_days}d incl. hoje)` : `Período ${k.period_days || 30}d`);
   const hasPlaceholderStock = ss.total_stock_value >= 300000 && k.revenue < 50000;
 
   const rfvScore = (r: RfvCustomer) => Math.round(((Number(r.r_score) + Number(r.f_score) + Number(r.m_score)) / 15) * 100);

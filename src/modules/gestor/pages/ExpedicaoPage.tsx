@@ -225,7 +225,7 @@ export default function ExpedicaoPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const alertaParam = searchParams.get('alerta');
   const [stage, setStage] = useState<Stage>(() =>
-    alertaParam === 'atraso' ? 'shipped' : alertaParam === 'aguardando_envio' ? 'all' : 'pending'
+    alertaParam === 'atraso' ? 'shipped' : alertaParam === 'aguardando_envio' ? 'all' : 'all'
   );
 
   useEffect(() => {
@@ -242,7 +242,7 @@ export default function ExpedicaoPage() {
     const next = new URLSearchParams(searchParams);
     next.delete('alerta');
     setSearchParams(next, { replace: true });
-    setStage('pending');
+    setStage('all');
     setPage(0);
   };
   const [search, setSearch] = useState('');
