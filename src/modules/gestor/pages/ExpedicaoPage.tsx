@@ -451,7 +451,8 @@ export default function ExpedicaoPage() {
         .select('order_status_id, fulfillment_status, shipping_service, payment_status')
         .eq('store_id', storeId)
         .not('paid_at', 'is', null)
-        .is('canceled_at', null);
+        .is('canceled_at', null)
+        .or(showMigrated ? 'id.not.is.null' : 'source_module.is.null,source_module.neq.migracao');
       const map: Record<string, number> = { all: (data ?? []).length };
       for (const r of data ?? []) {
         const rs = (r.fulfillment_status || 'pending') as string;
@@ -467,7 +468,7 @@ export default function ExpedicaoPage() {
     } catch {
       /* mantém contagem anterior */
     }
-  }, [storeId, orderStatuses]);
+  }, [storeId, orderStatuses, showMigrated]);
 
   useEffect(() => {
     if (orderStatuses.length > 0) void loadStatusCounts();
