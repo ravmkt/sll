@@ -414,7 +414,8 @@ export default function ExpedicaoPage() {
         }
         if (legIds.size > 0) {
           list = list.filter((x) => !legIds.has(String(x.id)));
-          visibleTotal = Math.max(0, r.total - legIds.size);
+          const { count: totalMigrado } = await sb.from('orders').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('source_module', 'migracao');
+    visibleTotal = Math.max(0, r.total - (totalMigrado ?? legIds.size));
         }
       }
       setRows(list);

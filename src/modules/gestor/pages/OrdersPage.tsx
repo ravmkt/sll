@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FileText, Loader2, Printer, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -88,6 +88,10 @@ const ORIGIN_META: Record<string, { label: string; cls: string }> = {
     label: 'Loja Online',
     cls: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
   },
+  migracao: {
+    label: 'Migrado',
+    cls: 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30',
+  },
 };
 
 function OriginCell({ r }: { r: Row }) {
@@ -101,6 +105,7 @@ function OriginCell({ r }: { r: Row }) {
     : srcMod === 'pdv_whatsapp' ? 'whatsapp'
     : srcMod === 'pdv_evento' ? 'evento'
     : srcMod === 'pdv' ? 'balcao'
+    : (srcMod === 'migracao' || srcMod === 'bling' || srcMod === 'legado' || srcMod === 'tiny') ? 'migracao'
     : '';
 
   const key = fromModule || rawOrigin || (!isPdv && ch ? 'online' : 'balcao');
