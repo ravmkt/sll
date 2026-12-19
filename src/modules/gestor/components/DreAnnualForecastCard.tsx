@@ -272,16 +272,17 @@ export function DreAnnualForecastCard({
         </div>
       </div>
 
+      {includeLegacy && !hasSaved && (
+        <div className="mb-3 rounded-xl border border-amber-300/70 bg-amber-50/70 px-3.5 py-2.5 text-[11px] font-medium text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-300">
+          Pré-preenchimento automático suspenso com histórico migrado ativo. Os campos de Receita Prevista ficaram zerados para você digitar sua meta mensal manualmente — desligue &quot;Histórico migrado&quot; para gerar uma prévia inicial pela base recente.
+        </div>
+      )}
+
       {loading ? (
         <div className="flex justify-center py-8">
           <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
         </div>
       ) : (
-        {includeLegacy && !hasSaved && (
-          <div className="mb-3 rounded-xl border border-amber-300/70 bg-amber-50/70 px-3.5 py-2.5 text-[11px] font-medium text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-300">
-            Pré-preenchimento automático suspenso com histórico migrado ativo. Os campos de Receita Prevista ficaram zerados para você digitar sua meta mensal manualmente — desligue &quot;Histórico migrado&quot; para gerar uma prévia inicial pela base recente.
-          </div>
-        )}
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1160px] text-xs">
             <thead>
@@ -523,4 +524,5 @@ export function DreAnnualForecastCard({
     </div>
   );
 }
+
 
