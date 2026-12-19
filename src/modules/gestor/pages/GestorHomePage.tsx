@@ -1,9 +1,9 @@
-﻿import { BeforeSellingChecklistCard } from '../components/BeforeSellingChecklistCard';
+import { BeforeSellingChecklistCard } from '../components/BeforeSellingChecklistCard';
 import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertCircle, AlertTriangle, ArrowUpRight, Bell, CheckCircle2, ChevronLeft, ChevronRight, Clock, Eye, EyeOff,
+  AlertCircle, AlertTriangle, ArrowUpRight, Bell, Boxes, CheckCircle2, ChevronLeft, ChevronRight, Clock, Eye, EyeOff,
   FileText, Loader2, PackageX, Plug, RefreshCw, ServerCrash, ShieldAlert, ShoppingCart,
   Store, TrendingUp, Truck,
 } from 'lucide-react';
@@ -13,6 +13,7 @@ import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { Badge } from '@/components/ui/badge';
 import { showError } from '@/utils/toast';
 import { LowStockRow, listLowStock } from '../services/cadastros';
+import { fmtQty } from '../services/suprimentosConfig';
 import { listReverseLogistics } from '../services/logisticaReversa';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import GestorBannerCarousel from '../components/GestorBannerCarousel';
@@ -219,6 +220,15 @@ export default function GestorHomePage() {
   const { showMigrated: includeLegacy, setShowMigrated: setIncludeLegacy } = useShowMigrated();
   const [overview, setOverview] = useState(EMPTY_OVERVIEW as DashboardOverview);
   const [lowStock, setLowStock] = useState([] as LowStockRow[]);
+  const [lowSupplies, setLowSupplies] = useState<{
+    id: string;
+    name: string;
+    sku: string | null;
+    unit: string;
+    current_stock: number;
+    min_stock: number;
+  }[]>([]);
+  const [criticalTab, setCriticalTab] = useState<'produtos' | 'suprimentos'>('produtos');
   const [opAlerts, setOpAlerts] = useState<{
     toShipCount: number;
     delayedShipmentsCount: number;
@@ -256,9 +266,18 @@ export default function GestorHomePage() {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const [ovRes, stockRows] = await Promise.all([
+      const canSeeSupplies = can('estoque', 'ver') || can('configuracoes', 'ver');
+      const [ovRes, stockRows, suppliesRes] = await Promise.all([
         sb.rpc('gestor_dashboard_overview', { p_store: storeId, p_days: days, p_include_legacy: includeLegacy }),
         can('estoque', 'ver') ? listLowStock(storeId).catch(() => [] as LowStockRow[]) : Promise.resolve([] as LowStockRow[]),
+        canSeeSupplies
+          ? sb
+              .from('gestor_supplies')
+              .select('id,name,sku,unit,current_stock,min_stock')
+              .eq('store_id', storeId)
+              .eq('active', true)
+              .order('current_stock', { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (ovRes.error) throw new Error(ovRes.error.message);
       const d = (ovRes.data ?? {}) as Partial<DashboardOverview>;
@@ -274,6 +293,21 @@ export default function GestorHomePage() {
         cert_valid_until: d.cert_valid_until ?? null,
       });
       setLowStock(stockRows);
+      if (suppliesRes && !suppliesRes.error && Array.isArray(suppliesRes.data)) {
+        const crit = suppliesRes.data
+          .map((r: any) => ({
+            id: String(r.id),
+            name: String(r.name || ''),
+            sku: r.sku ?? null,
+            unit: String(r.unit || 'un'),
+            current_stock: Number(r.current_stock ?? 0),
+            min_stock: Number(r.min_stock ?? 0),
+          }))
+          .filter((r: any) => r.current_stock <= r.min_stock);
+        setLowSupplies(crit);
+      } else {
+        setLowSupplies([]);
+      }
 
       const sevenDaysAgo = new Date(Date.now() - 7 * 86400000).toISOString();
       const [toShipRes, delayedRes, channelsSyncRes, reverseRes] = await Promise.allSettled([
@@ -528,8 +562,25 @@ export default function GestorHomePage() {
       });
     }
 
+    if (lowSupplies.length > 0) {
+      const zeroCount = lowSupplies.filter((s) => s.current_stock <= 0).length;
+      const belowCount = lowSupplies.length - zeroCount;
+      const detailParts: string[] = [];
+      if (zeroCount > 0) detailParts.push(`${zeroCount} esgotado(s)`);
+      if (belowCount > 0) detailParts.push(`${belowCount} no/abaixo do mínimo`);
+      items.push({
+        id: 'low-supplies',
+        tone: zeroCount > 0 ? 'danger' : 'warning',
+        title: `${lowSupplies.length} insumo(s) em alerta de estoque`,
+        detail: `${detailParts.join(' e ')}. Reposição necessária para não travar a produção.`,
+        to: '/dashboard/modules/gestor/config-suprimentos',
+        cta: 'Repor',
+        icon: Boxes,
+      });
+    }
+
     return items;
-  }, [opAlerts, overview.nf_today, overview.cert_status]);
+  }, [opAlerts, overview.nf_today, overview.cert_status, lowSupplies]);
 
   const alertsTrackRef = useRef<HTMLDivElement | null>(null);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
@@ -1032,47 +1083,110 @@ export default function GestorHomePage() {
             )}
           </div>
 
-          {/* Estoque Crítico */}
+          {/* Estoque Crítico (Produtos + Suprimentos) */}
           {can('estoque', 'ver') && (
             <div className="flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
               <div>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4 text-amber-500" />
                     <h3 className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Estoque crítico</h3>
-                    <Badge variant={lowStock.length ? 'destructive' : 'secondary'}>{lowStock.length}</Badge>
+                    <Badge variant={lowStock.length + lowSupplies.length > 0 ? 'destructive' : 'secondary'}>
+                      {lowStock.length + lowSupplies.length}
+                    </Badge>
                   </div>
-                  <Link to="/dashboard/modules/gestor/produtos?aba=estoque" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
-                    Ajustar saldo
+                  <Link
+                    to={criticalTab === 'produtos' ? '/dashboard/modules/gestor/produtos?aba=estoque' : '/dashboard/modules/gestor/config-suprimentos'}
+                    className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+                  >
+                    {criticalTab === 'produtos' ? 'Ajustar saldo' : 'Repor suprimentos'}
                   </Link>
+                </div>
+
+                <div className="mt-3 flex items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setCriticalTab('produtos')}
+                    className={
+                      criticalTab === 'produtos'
+                        ? 'flex-1 cursor-pointer rounded-lg bg-[color:var(--sll-b-brand)] px-2.5 py-1 text-[11px] font-bold text-white'
+                        : 'flex-1 cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[color:var(--sll-text-muted)] hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }
+                  >
+                    Produtos ({lowStock.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCriticalTab('suprimentos')}
+                    className={
+                      criticalTab === 'suprimentos'
+                        ? 'flex-1 cursor-pointer rounded-lg bg-[color:var(--sll-b-brand)] px-2.5 py-1 text-[11px] font-bold text-white'
+                        : 'flex-1 cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[color:var(--sll-text-muted)] hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }
+                  >
+                    Suprimentos ({lowSupplies.length})
+                  </button>
                 </div>
 
                 {loading ? (
                   <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-slate-400" /></div>
-                ) : lowStock.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-10 text-center">
+                ) : criticalTab === 'produtos' ? (
+                  lowStock.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-8 text-center">
+                      <CheckCircle2 size={24} className="mb-1.5 text-emerald-500" />
+                      <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nenhuma variação abaixo do mínimo.</p>
+                    </div>
+                  ) : (
+                    <div className="mt-3 max-h-48 overflow-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-slate-100 text-left text-[11px] text-slate-400 dark:border-slate-800">
+                            <th className="py-2 font-semibold">Produto / SKU</th>
+                            <th className="py-2 text-right font-semibold">Saldo</th>
+                            <th className="py-2 text-right font-semibold">Mín.</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {lowStock.slice(0, 8).map((r) => (
+                            <tr key={r.variant_id}>
+                              <td className="py-2 pr-2">
+                                <p className="truncate font-semibold text-slate-700 dark:text-slate-200">{r.product_name}</p>
+                                <p className="text-[10px] text-slate-400">{r.sku}</p>
+                              </td>
+                              <td className={`py-2 text-right font-bold ${r.stock <= 0 ? 'text-rose-600' : 'text-amber-600'}`}>{r.stock}</td>
+                              <td className="py-2 text-right text-slate-400">{r.min_stock}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )
+                ) : lowSupplies.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-8 text-center">
                     <CheckCircle2 size={24} className="mb-1.5 text-emerald-500" />
-                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nenhuma variação abaixo do mínimo.</p>
+                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nenhum suprimento abaixo do mínimo.</p>
                   </div>
                 ) : (
                   <div className="mt-3 max-h-48 overflow-auto">
                     <table className="w-full text-xs">
                       <thead>
                         <tr className="border-b border-slate-100 text-left text-[11px] text-slate-400 dark:border-slate-800">
-                          <th className="py-2 font-semibold">Produto / SKU</th>
+                          <th className="py-2 font-semibold">Insumo / Código</th>
                           <th className="py-2 text-right font-semibold">Saldo</th>
                           <th className="py-2 text-right font-semibold">Mín.</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {lowStock.slice(0, 8).map((r) => (
-                          <tr key={r.variant_id}>
+                        {lowSupplies.slice(0, 8).map((s) => (
+                          <tr key={s.id}>
                             <td className="py-2 pr-2">
-                              <p className="truncate font-semibold text-slate-700 dark:text-slate-200">{r.product_name}</p>
-                              <p className="text-[10px] text-slate-400">{r.sku}</p>
+                              <p className="truncate font-semibold text-slate-700 dark:text-slate-200">{s.name}</p>
+                              <p className="text-[10px] text-slate-400">{s.sku || 'Sem código'}</p>
                             </td>
-                            <td className={`py-2 text-right font-bold ${r.stock <= 0 ? 'text-rose-600' : 'text-amber-600'}`}>{r.stock}</td>
-                            <td className="py-2 text-right text-slate-400">{r.min_stock}</td>
+                            <td className={`py-2 text-right font-bold ${s.current_stock <= 0 ? 'text-rose-600' : 'text-amber-600'}`}>
+                              {fmtQty(s.current_stock, s.unit)}
+                            </td>
+                            <td className="py-2 text-right text-slate-400">{fmtQty(s.min_stock, s.unit)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -1082,7 +1196,7 @@ export default function GestorHomePage() {
               </div>
 
               <p className="mt-3 border-t border-slate-100 pt-2.5 text-[11px] text-slate-400 dark:border-slate-800">
-                Variações zeradas ou abaixo do estoque mínimo configurado.
+                Variações de produtos e suprimentos zerados ou abaixo do estoque mínimo configurado.
               </p>
             </div>
           )}
@@ -1091,6 +1205,7 @@ export default function GestorHomePage() {
     </div>
   );
 }
+
 
 
 
