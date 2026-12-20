@@ -18,7 +18,7 @@ const digits = (v: unknown) => String(v ?? "").replace(/\D/g, "");
 const str = (v: unknown) => String(v ?? "").trim();
 const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
-const PROVIDER_TIMEOUT_MS = 4500;
+const PROVIDER_TIMEOUT_MS = 12000;
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutos
 
 export interface QuoteInput {
@@ -385,30 +385,22 @@ function applyBaselineAndRecommendation(
 ): NormalizedQuote[] {
   if (!quotes.length) return quotes;
 
-  const baselinePool = defaultProvider
-    ? quotes.filter((q) => q.provider === defaultProvider)
-    : [];
-
+  // Compara cada cotação com o maior preço da mesma categoria (mesma transportadora + serviço)
   for (const q of quotes) {
-    if (!baselinePool.length) continue;
-
-    // 1. Mesmo carrier + service na integradora padrão
-    const exactMatch = baselinePool.find(
-      (b) => normText(b.carrier) === normText(q.carrier) && normText(b.service_name) === normText(q.service_name),
+    const sameCategory = quotes.filter(
+      (b) =>
+        normText(b.carrier) === normText(q.carrier) &&
+        normText(b.service_name) === normText(q.service_name),
     );
-    // 2. Fallback honesto: serviço comparável na padrão com prazo igual ou menor/próximo (±1 dia)
-    const comparable =
-      exactMatch ??
-      baselinePool
-        .filter((b) => Math.abs(b.delivery_days - q.delivery_days) <= 1)
-        .sort((a, b) => a.price - b.price)[0] ??
-      null;
 
-    if (comparable) {
-      q.baseline_provider = comparable.provider;
-      q.baseline_service_name = `${comparable.carrier} ${comparable.service_name}`.trim();
-      q.baseline_price = comparable.price;
-      q.savings_amount = round(comparable.price - q.price, 2);
+    if (sameCategory.length < 2) continue;
+
+    const maxInCategory = [...sameCategory].sort((a, b) => b.price - a.price)[0];
+    if (maxInCategory && maxInCategory.price > q.price) {
+      q.baseline_provider = maxInCategory.provider;
+      q.baseline_service_name = `${maxInCategory.carrier} ${maxInCategory.service_name}`.trim();
+      q.baseline_price = maxInCategory.price;
+      q.savings_amount = round(maxInCategory.price - q.price, 2);
     }
   }
 

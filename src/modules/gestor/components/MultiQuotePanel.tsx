@@ -223,7 +223,7 @@ export function MultiQuotePanel({
                     </div>
                     {q.baseline_price != null && q.savings_amount != null && q.savings_amount > 0 && (
                       <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                        Economia de {brl(q.savings_amount)} vs. padrão
+                        Economia de até {brl(q.savings_amount)} na categoria
                       </div>
                     )}
                   </div>
@@ -239,8 +239,8 @@ export function MultiQuotePanel({
           <Sparkles size={14} className="shrink-0" />
           <span>
             {selectedQuote.savings_amount > 0
-              ? `Você economiza ${brl(selectedQuote.savings_amount)} comparado à sua integradora padrão (${baselineProvider || selectedQuote.baseline_provider}).`
-              : `Opção selecionada está ${brl(Math.abs(selectedQuote.savings_amount))} ${selectedQuote.savings_amount === 0 ? 'igual à' : 'acima da'} sua integradora padrão.`}
+              ? `Você economiza até ${brl(selectedQuote.savings_amount)} comparado ao maior preço da mesma categoria (${selectedQuote.baseline_provider}).`
+              : `Opção selecionada é a de maior preço desta categoria.`}
           </span>
         </div>
       )}
