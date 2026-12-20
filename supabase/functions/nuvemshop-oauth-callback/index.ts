@@ -6,7 +6,7 @@ const TOKEN_URL = "https://www.tiendanube.com/apps/authorize/token";
 const USER_AGENT = "SLL Hub ERP (suporte@sllhub.com.br)";
 
 const back = (status: "connected" | "error", msg?: string) => {
-  const u = new URL(`${HUB}/gestor/configuracoes/integracoes`);
+  const u = new URL(`${HUB}/dashboard/modules/gestor/integracoes`);
   u.searchParams.set("nuvemshop", status);
   if (msg) u.searchParams.set("message", msg);
   return Response.redirect(u.toString(), 302);
