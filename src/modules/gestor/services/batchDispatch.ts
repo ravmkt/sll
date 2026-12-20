@@ -64,6 +64,38 @@ export async function optimizeBatchOrders(
   const results: BatchOrderQuoteResult[] = [];
   for (const order of orders) {
     const tier = inferServiceTier(order.shipping_service);
+    const svcNorm = String(order.shipping_service ?? '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    if (svcNorm.includes('retirada') || svcNorm.includes('balcao')) {
+      results.push({
+        order,
+        tier,
+        quotes: [],
+        selected: null,
+        downgradeApproved: false,
+        removed: true,
+        error: 'Pedido de retirada — não precisa de etiqueta de frete.',
+      });
+      continue;
+    }
+
+    const toZipDigits = String(order.to_zip ?? '').replace(/\D/g, '');
+    if (toZipDigits.length !== 8) {
+      results.push({
+        order,
+        tier,
+        quotes: [],
+        selected: null,
+        downgradeApproved: false,
+        removed: false,
+        error: `CEP de destino inválido ou ausente (${toZipDigits || 'vazio'}).`,
+      });
+      continue;
+    }
+
     try {
       const res = await runMultiQuote({
         store_id: storeId,
