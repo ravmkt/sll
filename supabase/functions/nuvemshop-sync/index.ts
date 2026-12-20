@@ -292,22 +292,34 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        const payload = {
+        const hasMultipleVars = pVars.length > 1;
+        const usedValues = new Set<string>();
+        const payload: Record<string, any> = {
           name: { pt: String(p.name ?? "").trim() || "Produto sem nome" },
           description: { pt: String(p.description ?? p.short_description ?? "").trim() },
           published: true,
+          ...(hasMultipleVars ? { attributes: [{ pt: "Variação" }] } : {}),
           variants:
             pVars.length > 0
-              ? pVars.map((v) => ({
-                  sku: v.sku ? String(v.sku).trim() : undefined,
-                  price: Number(v.sale_price ?? v.price ?? p.price ?? 0).toFixed(2),
-                  stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
-                  stock_management: true,
-                  weight: v.weight_g ? (Number(v.weight_g) / 1000).toFixed(3) : undefined,
-                  width: v.width_cm ? Number(v.width_cm).toFixed(2) : undefined,
-                  height: v.height_cm ? Number(v.height_cm).toFixed(2) : undefined,
-                  depth: v.length_cm ? Number(v.length_cm).toFixed(2) : undefined,
-                }))
+              ? pVars.map((v, idx) => {
+                  let valLabel = String(v.sku ?? "").trim() || `Opção ${idx + 1}`;
+                  if (usedValues.has(valLabel.toLowerCase())) {
+                    valLabel = `${valLabel}-${idx + 1}`;
+                  }
+                  usedValues.add(valLabel.toLowerCase());
+
+                  return {
+                    sku: v.sku ? String(v.sku).trim() : undefined,
+                    price: Number(v.sale_price ?? v.price ?? p.price ?? 0).toFixed(2),
+                    stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
+                    stock_management: true,
+                    weight: v.weight_g ? (Number(v.weight_g) / 1000).toFixed(3) : undefined,
+                    width: v.width_cm ? Number(v.width_cm).toFixed(2) : undefined,
+                    height: v.height_cm ? Number(v.height_cm).toFixed(2) : undefined,
+                    depth: v.length_cm ? Number(v.length_cm).toFixed(2) : undefined,
+                    ...(hasMultipleVars ? { values: [{ pt: valLabel }] } : {}),
+                  };
+                })
               : [
                   {
                     price: Number(p.price ?? 0).toFixed(2),
