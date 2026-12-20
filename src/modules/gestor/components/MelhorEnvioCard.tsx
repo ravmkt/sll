@@ -402,12 +402,12 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   )}
                 </div>
 
-                <div className="my-3 flex h-24 w-full items-center justify-center">
+                <div className="my-2 flex h-24 w-full items-center justify-center p-1">
                   <img
                     src={p.logo}
                     alt={p.name}
                     className={
-                      'max-h-20 w-auto max-w-[16rem] object-contain ' +
+                      'h-full max-h-20 w-full max-w-[92%] object-contain ' +
                       (!p.available ? 'grayscale opacity-75' : '')
                     }
                   />
@@ -511,11 +511,11 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
         >
           <div className="space-y-4">
             <section className="flex items-center gap-4 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
-              <div className="flex h-12 w-40 shrink-0 items-center justify-center rounded-lg border border-[color:var(--sll-b-bd-200)] bg-white px-3 py-2">
+              <div className="flex h-16 w-44 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[color:var(--sll-b-bd-200)] bg-white p-1.5">
                 <img
                   src={activeProvider.logo}
                   alt={activeProvider.name}
-                  className="max-h-8 w-auto max-w-full object-contain"
+                  className="h-full w-full object-contain"
                 />
               </div>
               <div className="min-w-0 flex-1">
