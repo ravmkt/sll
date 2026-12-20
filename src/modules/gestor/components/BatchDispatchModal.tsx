@@ -46,20 +46,18 @@ export default function BatchDispatchModal({
       setLoadErr(null);
       setSummary(null);
       try {
-        const [{ data: storeRow, error: sErr }, { data: ordersData, error: oErr }] = await Promise.all([
-          supabase.from('stores').select('*').eq('id', storeId).maybeSingle(),
+        const [{ data: companyRow, error: cErr }, { data: ordersData, error: oErr }] = await Promise.all([
+          supabase.from('gestor_company').select('zip').eq('store_id', storeId).maybeSingle(),
           supabase
             .from('orders')
             .select('id, number, channel, customer_id, shipping_service, shipping_address, total')
             .eq('store_id', storeId)
             .in('id', orderIds),
         ]);
-        if (sErr) throw new Error(`Loja: ${sErr.message}`);
+        if (cErr) throw new Error(`Empresa: ${cErr.message}`);
         if (oErr) throw new Error(`Pedidos: ${oErr.message}`);
 
-        const fromZip = String(
-          (storeRow as any)?.zip ?? (storeRow as any)?.address?.zip ?? '',
-        ).replace(/\D/g, '');
+        const fromZip = String((companyRow as any)?.zip ?? '').replace(/\D/g, '');
         if (fromZip.length !== 8) {
           throw new Error('Configure o CEP de origem da loja em Configurações antes de otimizar o lote.');
         }
@@ -78,7 +76,7 @@ export default function BatchDispatchModal({
 
         const candidates: BatchOrderCandidate[] = (ordersData ?? []).map((o: any) => {
           const addr = o.shipping_address ?? {};
-          const toZip = String(addr.zipcode ?? addr.zip ?? addr.postal_code ?? '').replace(/\D/g, '');
+          const toZip = String(addr.zip_code ?? addr.zipcode ?? addr.zip ?? addr.postal_code ?? '').replace(/\D/g, '');
           return {
             id: o.id,
             number: o.number,
