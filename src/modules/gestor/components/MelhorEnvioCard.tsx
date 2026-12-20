@@ -402,12 +402,12 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   )}
                 </div>
 
-                <div className="my-2 flex h-24 w-full items-center justify-center p-1">
+                <div className="my-3 flex h-24 w-full items-center justify-center px-6 py-4">
                   <img
                     src={p.logo}
                     alt={p.name}
                     className={
-                      'h-full max-h-20 w-full max-w-[92%] object-contain ' +
+                      'max-h-12 w-auto max-w-[10.5rem] object-contain ' +
                       (!p.available ? 'grayscale opacity-75' : '')
                     }
                   />
