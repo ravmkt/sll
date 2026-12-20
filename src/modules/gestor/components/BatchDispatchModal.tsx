@@ -39,36 +39,27 @@ const formatQuoteLabel = (q: {
 
 function ProviderLogo({ provider, label }: { provider: string; label?: string }) {
   const p = provider.toLowerCase();
-  if (p.includes('melhor')) {
+  const src = p.includes('melhor')
+    ? '/assets/platforms/log-melhorenvio.png'
+    : p.includes('frenet')
+      ? '/assets/platforms/log-frenet.png'
+      : p.includes('superfrete') || p.includes('super_frete')
+        ? '/assets/platforms/log-superfrete.png'
+        : p.includes('freterapido') || p.includes('frete_rapido')
+          ? '/assets/platforms/log-freterapido.png'
+          : null;
+
+  if (src) {
     return (
-      <span
-        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#0071F3] text-[9px] font-black tracking-tight text-white shadow-sm"
-        title={label || 'Melhor Envio'}
-      >
-        ME
-      </span>
+      <img
+        src={src}
+        alt={label || provider}
+        title={label || provider}
+        className="h-5 w-5 shrink-0 rounded-md object-contain bg-white border border-slate-200/80 p-0.5"
+      />
     );
   }
-  if (p.includes('frenet')) {
-    return (
-      <span
-        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#00B2A9] text-[10px] font-black text-white shadow-sm"
-        title={label || 'Frenet'}
-      >
-        F
-      </span>
-    );
-  }
-  if (p.includes('superfrete') || p.includes('super_frete')) {
-    return (
-      <span
-        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#00C853] text-[9px] font-black tracking-tight text-white shadow-sm"
-        title={label || 'SuperFrete'}
-      >
-        SF
-      </span>
-    );
-  }
+
   return (
     <span
       className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600"
