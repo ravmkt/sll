@@ -320,7 +320,7 @@ export default function ChannelsConfigPage() {
                         onClick={() => setSyncFor(ch.channel)}
                         className={sllBtnGhost}
                       >
-                        <span className="inline-flex items-center gap-1.5"><RefreshCw size={15} /> Sincronizar agora</span>
+                        <span className="inline-flex items-center gap-1.5"><RefreshCw size={15} /> Importar / Exportar</span>
                       </button>
                     )}
                     <button type="button" onClick={() => setInstallFor(ch.channel)} className={sllBtnGhost}>
