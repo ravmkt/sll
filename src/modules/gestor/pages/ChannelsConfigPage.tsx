@@ -333,6 +333,10 @@ export default function ChannelsConfigPage() {
           </section>
 
           <div className={cn('grid items-stretch gap-4', physical ? 'md:grid-cols-2' : 'grid-cols-1')}>
+            {!physical && (
+              <ChannelSyncHistoryCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
+            )}
+
             <Card icon={<Package size={18} />} title="Depósito" hint="De onde sai o estoque das vendas deste canal.">
               <WarehouseSelect
                 storeId={storeId}
@@ -399,10 +403,9 @@ export default function ChannelsConfigPage() {
 
           {!physical && (
             <div className="space-y-4" data-sll="status-map">
-              <div className="mt-2">
+              <div className="mt-2 space-y-4">
                 <ChannelPaymentMapCard storeId={storeId} channel={ch.channel} label={tabLabel(ch)} canEdit={canEdit} />
-            <ChannelPaymentReviewCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
-            <ChannelSyncHistoryCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
+                <ChannelPaymentReviewCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
               </div>
               <div className="mt-2">
                 <Card
