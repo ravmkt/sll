@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Code2, Loader2, Plug, Trash2 } from 'lucide-react';
+import { CheckCircle2, Code2, ExternalLink, Loader2, Plug, Trash2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -38,6 +38,7 @@ async function invokeFn<T>(fn: string, body: Record<string, unknown>): Promise<T
 export default function NuvemshopConnectCard({ storeId, canEdit = true, onChanged }: Props) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [oauthBusy, setOauthBusy] = useState(false);
   const [scriptBusy, setScriptBusy] = useState(false);
   const [conn, setConn] = useState<NsConnection | null>(null);
   const [nsStoreId, setNsStoreId] = useState('');
@@ -61,6 +62,22 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
   useEffect(() => {
     void load();
   }, [load]);
+
+  const handleOAuthConnect = async () => {
+    setOauthBusy(true);
+    try {
+      const res = await invokeFn<{ url?: string }>('nuvemshop-oauth-start', {
+        store_id: storeId,
+      });
+      if (!res?.url) {
+        throw new Error('O servidor não retornou a URL de autorização da Nuvemshop.');
+      }
+      window.location.href = res.url;
+    } catch (e) {
+      showError((e as Error).message);
+      setOauthBusy(false);
+    }
+  };
 
   const handleConnect = async () => {
     const idDigits = nsStoreId.replace(/\D/g, '');
@@ -136,7 +153,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
 
   return (
     <div className="space-y-4">
-      {conn ? (
+      {conn && conn.status === 'connected' ? (
         <>
           <section className="space-y-3 rounded-xl border border-[color:var(--sll-success)] bg-[color:color-mix(in_srgb,var(--sll-success)_8%,transparent)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -214,56 +231,82 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
           </section>
         </>
       ) : (
-        <section className="space-y-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4">
-          <div className="flex items-start gap-2">
-            <Plug size={16} className="mt-0.5 shrink-0 text-[color:var(--sll-b-brand)]" />
-            <p className="text-xs text-[color:var(--sll-text-muted)]">
-              Informe o <strong>ID da loja</strong> e o <strong>Access Token</strong> da sua conta Nuvemshop (aplicativo sob medida ou token gerado na API). As credenciais ficam protegidas no servidor e nunca são expostas no navegador.
-            </p>
-          </div>
+        <div className="space-y-3">
+          <section className="space-y-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4">
+            <div className="flex items-start gap-2">
+              <Plug size={16} className="mt-0.5 shrink-0 text-[color:var(--sll-b-brand)]" />
+              <div>
+                <p className="text-sm font-bold text-[color:var(--sll-text)]">
+                  Conexão rápida via Nuvemshop (OAuth)
+                </p>
+                <p className="mt-0.5 text-xs text-[color:var(--sll-text-muted)]">
+                  Você será redirecionado para a Nuvemshop para autorizar o aplicativo <strong>SLL Hub</strong> com um clique. Isso libera o Gestor (ERP), <strong>Vidlytics</strong>, <strong>Stream &amp; Sell</strong> e <strong>Pulse</strong>.
+                </p>
+              </div>
+            </div>
 
-          <label className="block space-y-1">
-            <span className="text-xs font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
-              ID da loja Nuvemshop *
-            </span>
-            <input
-              type="text"
-              inputMode="numeric"
-              disabled={!canEdit || busy}
-              value={nsStoreId}
-              onChange={(e) => setNsStoreId(e.target.value)}
-              placeholder="Ex.: 1234567"
-              className="w-full rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-sm text-[color:var(--sll-b-tx-100)]"
-            />
-          </label>
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                disabled={!canEdit || oauthBusy || busy}
+                onClick={() => void handleOAuthConnect()}
+                className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
+              >
+                {oauthBusy ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />}
+                Conectar com Nuvemshop
+              </button>
+            </div>
+          </section>
 
-          <label className="block space-y-1">
-            <span className="text-xs font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
-              Access Token *
-            </span>
-            <input
-              type="password"
-              autoComplete="new-password"
-              disabled={!canEdit || busy}
-              value={accessToken}
-              onChange={(e) => setAccessToken(e.target.value)}
-              placeholder="Cole o Access Token da Nuvemshop"
-              className="w-full rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-sm text-[color:var(--sll-b-tx-100)]"
-            />
-          </label>
+          <details className="rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-3">
+            <summary className="cursor-pointer text-xs font-semibold text-[color:var(--sll-text-muted)]">
+              Ou conectar manualmente com ID da loja e Access Token
+            </summary>
+            <div className="mt-3 space-y-3">
+              <label className="block space-y-1">
+                <span className="text-xs font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
+                  ID da loja Nuvemshop *
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  disabled={!canEdit || busy || oauthBusy}
+                  value={nsStoreId}
+                  onChange={(e) => setNsStoreId(e.target.value)}
+                  placeholder="Ex.: 1234567"
+                  className="w-full rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-sm text-[color:var(--sll-b-tx-100)]"
+                />
+              </label>
 
-          <div className="flex justify-end pt-1">
-            <button
-              type="button"
-              disabled={!canEdit || busy || !nsStoreId.replace(/\D/g, '') || accessToken.trim().length < 10}
-              onClick={() => void handleConnect()}
-              className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
-            >
-              {busy && <Loader2 size={14} className="animate-spin" />}
-              Conectar Nuvemshop
-            </button>
-          </div>
-        </section>
+              <label className="block space-y-1">
+                <span className="text-xs font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">
+                  Access Token *
+                </span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  disabled={!canEdit || busy || oauthBusy}
+                  value={accessToken}
+                  onChange={(e) => setAccessToken(e.target.value)}
+                  placeholder="Cole o Access Token da Nuvemshop"
+                  className="w-full rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-sm text-[color:var(--sll-b-tx-100)]"
+                />
+              </label>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={!canEdit || busy || oauthBusy || !nsStoreId.replace(/\D/g, '') || accessToken.trim().length < 10}
+                  onClick={() => void handleConnect()}
+                  className={sllBtnGhost + ' inline-flex items-center gap-1.5'}
+                >
+                  {busy && <Loader2 size={14} className="animate-spin" />}
+                  Conectar com token
+                </button>
+              </div>
+            </div>
+          </details>
+        </div>
       )}
     </div>
   );
