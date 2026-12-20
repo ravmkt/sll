@@ -421,6 +421,7 @@ export default function BatchDispatchModal({
         batch_id: batchId,
         store_id: storeId,
         order_id: r.order.id,
+        channel: r.order.channel || 'manual',
         provider: r.selected!.provider,
         service_id: String(r.selected!.service_code ?? ''),
         service_name: formatQuoteLabel(r.selected!),
