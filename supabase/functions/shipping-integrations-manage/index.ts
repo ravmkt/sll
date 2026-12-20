@@ -13,11 +13,15 @@ const json = (data: unknown, status = 200) =>
   });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const ALLOWED_PROVIDERS = new Set(["superfrete", "frenet"]);
+const ALLOWED_PROVIDERS = new Set(["superfrete", "frenet", "freterapido", "intelipost", "smartenvios", "mandae"]);
 const PROVIDER_LABELS: Record<string, string> = {
   melhor_envio: "Melhor Envio",
   superfrete: "SuperFrete",
   frenet: "Frenet",
+  freterapido: "Frete Rápido",
+  intelipost: "Intelipost",
+  smartenvios: "SmartEnvios",
+  mandae: "Mandaê",
 };
 
 Deno.serve(async (req) => {
@@ -78,7 +82,7 @@ Deno.serve(async (req) => {
       const token = String(body?.token ?? "").trim();
 
       if (!ALLOWED_PROVIDERS.has(provider)) {
-        return json({ error: "Provedor inválido. Use superfrete ou frenet." }, 400);
+        return json({ error: "Provedor inválido. Use superfrete, frenet, freterapido, intelipost, smartenvios ou mandae." }, 400);
       }
       if (token.length < 8) {
         return json({ error: "Informe um token válido." }, 400);
@@ -101,7 +105,7 @@ Deno.serve(async (req) => {
         const { error: updErr } = await admin
           .from("shipping_integrations")
           .update({
-            environment: provider === "frenet" ? "production" : environment,
+            environment: provider === "superfrete" || provider === "mandae" ? environment : "production",
             label: PROVIDER_LABELS[provider] ?? provider,
             status: "connected",
             is_active: true,
@@ -117,7 +121,7 @@ Deno.serve(async (req) => {
           .insert({
             store_id: storeId,
             provider,
-            environment: provider === "frenet" ? "production" : environment,
+            environment: provider === "superfrete" || provider === "mandae" ? environment : "production",
             label: PROVIDER_LABELS[provider] ?? provider,
             status: "connected",
             is_active: true,
