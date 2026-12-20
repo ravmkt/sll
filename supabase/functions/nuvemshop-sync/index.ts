@@ -223,6 +223,121 @@ Deno.serve(async (req) => {
     const nsId = String(conn.nuvemshop_store_id);
     const token = String(conn.access_token);
 
+    if (body?.action === "export_products") {
+      const dryRunExport = body?.dry_run !== false;
+      const limit = Math.min(Math.max(Number(body?.limit ?? 100), 1), 500);
+      const onlyIds: string[] = Array.isArray(body?.product_ids) ? body.product_ids.map(String) : [];
+
+      let prodQuery = admin
+        .from("products")
+        .select("id, name, short_description, description, price")
+        .eq("store_id", storeId)
+        .order("id")
+        .limit(limit);
+
+      if (onlyIds.length > 0) {
+        prodQuery = prodQuery.in("id", onlyIds);
+      }
+
+      const { data: prods, error: pErr } = await prodQuery;
+      if (pErr) return json({ error: pErr.message }, 500);
+
+      const prodIds = (prods ?? []).map((p: any) => p.id);
+      const varsByProd = new Map<string, any[]>();
+      if (prodIds.length > 0) {
+        const { data: vars } = await admin
+          .from("product_variants")
+          .select("id, product_id, sku, price, sale_price, stock, weight_g, width_cm, height_cm, length_cm")
+          .eq("store_id", storeId)
+          .in("product_id", prodIds);
+        for (const v of (vars ?? []) as any[]) {
+          const list = varsByProd.get(v.product_id) ?? [];
+          list.push(v);
+          varsByProd.set(v.product_id, list);
+        }
+      }
+
+      // Buscar produtos ja existentes na Nuvemshop para evitar duplicar SKU
+      const existingNs = await nsFetch(nsId, token, "/products?per_page=200").catch(() => []);
+      const existingSkus = new Set<string>();
+      for (const ep of (Array.isArray(existingNs) ? existingNs : []) as any[]) {
+        for (const ev of (ep?.variants ?? []) as any[]) {
+          if (ev?.sku) existingSkus.add(String(ev.sku).trim().toLowerCase());
+        }
+      }
+
+      let wouldCreate = 0;
+      let created = 0;
+      let skipped = 0;
+      const errors: Array<{ product_id: string; message: string }> = [];
+
+      for (const p of (prods ?? []) as any[]) {
+        const pVars = varsByProd.get(p.id) ?? [];
+        const hasExistingSku = pVars.some(
+          (v) => v?.sku && existingSkus.has(String(v.sku).trim().toLowerCase()),
+        );
+        if (hasExistingSku) {
+          skipped++;
+          continue;
+        }
+
+        if (dryRunExport) {
+          wouldCreate++;
+          continue;
+        }
+
+        const payload = {
+          name: { pt: String(p.name ?? "").trim() || "Produto sem nome" },
+          description: { pt: String(p.description ?? p.short_description ?? "").trim() },
+          published: true,
+          variants:
+            pVars.length > 0
+              ? pVars.map((v) => ({
+                  sku: v.sku ? String(v.sku).trim() : undefined,
+                  price: Number(v.sale_price ?? v.price ?? p.price ?? 0).toFixed(2),
+                  stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
+                  stock_management: true,
+                  weight: v.weight_g ? (Number(v.weight_g) / 1000).toFixed(3) : undefined,
+                  width: v.width_cm ? Number(v.width_cm).toFixed(2) : undefined,
+                  height: v.height_cm ? Number(v.height_cm).toFixed(2) : undefined,
+                  depth: v.length_cm ? Number(v.length_cm).toFixed(2) : undefined,
+                }))
+              : [
+                  {
+                    price: Number(p.price ?? 0).toFixed(2),
+                    stock: 0,
+                    stock_management: true,
+                  },
+                ],
+        };
+
+        try {
+          await nsFetch(nsId, token, "/products", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          created++;
+        } catch (err) {
+          errors.push({
+            product_id: String(p.id),
+            message: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+
+      return json({
+        ok: true,
+        action: "export_products",
+        dry_run: dryRunExport,
+        total_scanned: (prods ?? []).length,
+        would_create: wouldCreate,
+        created_count: created,
+        skipped_existing_sku: skipped,
+        errors_count: errors.length,
+        errors: errors.slice(0, 10),
+      });
+    }
+
     const [products, orders, carriers] = await Promise.all([
       nsFetch(nsId, token, "/products?per_page=50").catch(() => []),
       nsFetch(nsId, token, "/orders?per_page=50&status=any").catch(() => []),
