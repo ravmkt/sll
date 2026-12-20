@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Activity, AlertTriangle, CheckCircle2, Loader2, RefreshCw, Zap } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import PlatformConnectCard from '@/components/configuracoes/PlatformConnectCard';
+import NuvemshopConnectCard from '@/components/configuracoes/NuvemshopConnectCard';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import ChannelLogo from './ChannelLogo';
@@ -24,6 +25,8 @@ const POLL_MS = 8000;
 
 export default function ChannelInstallModal({ storeId, channel, label, canEdit = false, onChanged, onClose }: Props) {
   const isYampi = channel === 'yampi';
+  const isNuvemshop = channel === 'nuvemshop';
+  const isNative = isYampi || isNuvemshop;
   const [installed, setInstalled] = useState<boolean | null>(null);
   const [forced, setForced] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -72,17 +75,17 @@ export default function ChannelInstallModal({ storeId, channel, label, canEdit =
     }
   };
 
-  const showForce = !isYampi && installed === false && canEdit;
+  const showForce = !isNative && installed === false && canEdit;
 
   return (
     <SllModal
       open
       onOpenChange={(v) => { if (!v) onClose(); }}
       title={isYampi ? 'Yampi' : `${label} (via GTM)`}
-      size={isYampi ? 'md' : 'lg'}
+      size={isNative ? 'md' : 'lg'}
       footer={(
         <>
-          {!isYampi && (
+          {!isNative && (
             <button type="button" disabled={checking || forcing} onClick={() => void check()} className={sllBtnGhost}>
               {checking ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}Verificar agora
             </button>
@@ -112,6 +115,8 @@ export default function ChannelInstallModal({ storeId, channel, label, canEdit =
 
         {isYampi ? (
           <PlatformConnectCard storeId={storeId} />
+        ) : isNuvemshop ? (
+          <NuvemshopConnectCard storeId={storeId} canEdit={canEdit} onChanged={onChanged} />
         ) : installed === null ? (
           <div className="flex justify-center py-6"><Loader2 size={20} className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
         ) : installed ? (
