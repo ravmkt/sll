@@ -174,13 +174,19 @@ function normalizePayment(order: any, storeRules: Record<string, NormalizedMetho
   };
 }
 
-async function nsFetch(nsStoreId: string, token: string, path: string) {
+async function nsFetch(nsStoreId: string, token: string, path: string, init?: RequestInit) {
+  const headers: Record<string, string> = {
+    Authentication: `bearer ${token}`,
+    "User-Agent": "SLL Hub (contato@sllhub.com.br)",
+    Accept: "application/json",
+    ...((init?.headers as Record<string, string>) ?? {}),
+  };
+  if (init?.body && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
   const res = await fetch(`https://api.nuvemshop.com.br/v1/${nsStoreId}${path}`, {
-    headers: {
-      Authentication: `bearer ${token}`,
-      "User-Agent": "SLL Hub (contato@sllhub.com.br)",
-      Accept: "application/json",
-    },
+    ...init,
+    headers,
   });
   if (!res.ok) {
     const txt = (await res.text().catch(() => "")).slice(0, 250);
@@ -317,6 +323,7 @@ Deno.serve(async (req) => {
             body: JSON.stringify(payload),
           });
           created++;
+          await new Promise((r) => setTimeout(r, 350));
         } catch (err) {
           errors.push({
             product_id: String(p.id),
