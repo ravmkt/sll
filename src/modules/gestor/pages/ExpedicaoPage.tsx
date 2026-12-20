@@ -1346,6 +1346,13 @@ export default function ExpedicaoPage() {
           onChanged={setCartCount}
         />
           <UnifiedLabelsModal open={unifiedOpen} storeId={storeId} onClose={() => setUnifiedOpen(false)} />
+          <BatchDispatchModal
+            open={batchOpen}
+            onOpenChange={setBatchOpen}
+            storeId={storeId}
+            orderIds={[...selected]}
+            onCompleted={() => setSelected(new Set())}
+          />
         </>
       )}
     </div>
