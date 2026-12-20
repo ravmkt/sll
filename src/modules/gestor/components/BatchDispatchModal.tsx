@@ -724,8 +724,18 @@ export default function BatchDispatchModal({
               <p className="text-xs font-bold text-emerald-900">
                 Pix de {brl(pixData.value)} aguardando pagamento...
               </p>
-              {pixData.qrImage && (
-                <img src={pixData.qrImage} alt="QR Code Pix" className="mx-auto h-44 w-44 rounded-lg border border-slate-200 bg-white p-2" />
+              {(pixData.qrImage || pixData.pixCode) && (
+                <img
+                  src={
+                    pixData.qrImage
+                      ? (pixData.qrImage.startsWith('http') || pixData.qrImage.startsWith('data:')
+                          ? pixData.qrImage
+                          : `data:image/png;base64,${pixData.qrImage}`)
+                      : `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(pixData.pixCode)}`
+                  }
+                  alt="QR Code Pix"
+                  className="mx-auto h-44 w-44 rounded-lg border border-slate-200 bg-white p-2"
+                />
               )}
               {pixData.pixCode && (
                 <div className="flex items-center gap-2 rounded-lg border border-[color:var(--sll-border)] bg-white p-2 text-left">

@@ -117,7 +117,15 @@ export async function requestProviderPixTopup(
   const pixCode = String(
     inner.pix_code ?? inner.payment?.pix_code ?? inner.digitable ?? inner.qr_code ?? '',
   ).trim();
-  const qrImage = inner.qr_code_image ?? inner.payment?.qr_code_image ?? null;
+  const rawQr =
+    inner.qr_code_image ??
+    inner.qr_code_base64 ??
+    inner.qr_code_url ??
+    inner.payment?.qr_code_image ??
+    inner.payment?.qr_code_base64 ??
+    inner.payment?.qr_code_url ??
+    null;
+  const qrImage = rawQr ? String(rawQr) : null;
 
   return { pixCode, qrImage: qrImage ? String(qrImage) : null, value: Number(res.value ?? amount) };
 }
