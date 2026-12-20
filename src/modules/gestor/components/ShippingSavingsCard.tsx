@@ -8,6 +8,7 @@ interface ShippingSavingsCardProps {
   days?: number;
   compact?: boolean;
   showLink?: boolean;
+  variant?: 'banner' | 'home';
 }
 
 const brl = (v: number) =>
@@ -18,12 +19,15 @@ export function ShippingSavingsCard({
   days = 30,
   compact = false,
   showLink = true,
+  variant = 'banner',
 }: ShippingSavingsCardProps) {
   const [summary, setSummary] = useState<RealShippingSavingsSummary | null>(null);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
     if (!storeId) return;
+    setLoading(true);
     const since = new Date(Date.now() - days * 86400_000).toISOString();
     getRealShippingSavings(storeId, since)
       .then((s) => {
@@ -31,11 +35,57 @@ export function ShippingSavingsCard({
       })
       .catch(() => {
         if (active) setSummary(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
   }, [storeId, days]);
+
+  const sameValue = summary ? Math.abs(summary.total_max - summary.total_min) < 0.01 : true;
+
+  if (variant === 'home') {
+    const count = summary?.count ?? 0;
+    return (
+      <div className="flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">
+              Economia de frete ({days}d)
+            </p>
+            <p className="mt-1 text-2xl font-black text-[color:var(--sll-text)]">
+              {loading
+                ? '—'
+                : !summary || count === 0
+                  ? brl(0)
+                  : sameValue
+                    ? brl(summary.total_max)
+                    : `${brl(summary.total_min)} a ${brl(summary.total_max)}`}
+            </p>
+            <p className="mt-1 text-xs text-[color:var(--sll-text-muted)]">
+              {loading
+                ? 'Carregando...'
+                : count === 0
+                  ? `Nenhuma etiqueta gerada nos últimos ${days} dias`
+                  : `${count.toLocaleString('pt-BR')} ${count === 1 ? 'etiqueta gerada' : 'etiquetas geradas'}`}
+            </p>
+          </div>
+          <TrendingDown size={18} className="shrink-0 text-[color:var(--sll-b-brand)]" />
+        </div>
+
+        <div className="mt-3 pt-2 border-t border-[color:var(--sll-b-card-bd)]/60">
+          <Link
+            to="/dashboard/modules/gestor/relatorios?aba=fretes"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+          >
+            Ver relatório completo <ArrowRight size={13} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (!summary || summary.count === 0) {
     return (
@@ -60,8 +110,6 @@ export function ShippingSavingsCard({
       </div>
     );
   }
-
-  const sameValue = Math.abs(summary.total_max - summary.total_min) < 0.01;
 
   return (
     <div className="rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-4">

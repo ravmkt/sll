@@ -1216,7 +1216,7 @@ export default function GestorHomePage() {
 
       {storeId && (
         <section>
-          <ShippingSavingsCard storeId={storeId} days={30} compact showLink />
+          <ShippingSavingsCard storeId={storeId} days={days} variant="home" />
         </section>
       )}
     </div>
