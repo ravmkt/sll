@@ -81,7 +81,12 @@ export async function runMultiQuote(input: MultiQuoteInput): Promise<MultiQuoteR
     body: input,
   });
   if (error) {
-    throw new Error(error.message || 'Erro ao executar multi-cotação de frete.');
+    let realMsg = error.message || 'Erro ao executar multi-cotação de frete.';
+    try {
+      const body = await (error as any)?.context?.json?.();
+      if (body?.error) realMsg = String(body.error);
+    } catch { /* mantém mensagem padrão */ }
+    throw new Error(realMsg);
   }
   return data as MultiQuoteResponse;
 }
