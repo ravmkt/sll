@@ -7,6 +7,12 @@ import {
 } from './etiquetas';
 import { runMultiQuote } from './shippingMultiQuote';
 
+export const FRENET_ONECLICK_ENABLED =
+  String((import.meta as any)?.env?.VITE_FRENET_ONECLICK_ENABLED ?? '').toLowerCase() === 'true';
+
+export type TopupResponse =
+  | { kind: 'pix'; pixCode: string; qrImage: string | null; value: number }
+  | { kind: 'mercadopago'; preferenceId: string; checkoutUrl: string | null; value: number };
 export type WalletStatus = {
   provider: string;
   label: string;
@@ -86,6 +92,44 @@ export async function checkBatchWallets(
       continue;
     }
 
+    if (p === 'frenet' && FRENET_ONECLICK_ENABLED) {
+      try {
+        const { data, error } = await supabase.functions.invoke('shipping-label-manage', {
+          body: { action: 'frenet_wallet', store_id: storeId },
+        });
+        if (error) throw new Error(error.message);
+        const bal = Number((data as any)?.available_balance ?? (data as any)?.balance ?? 0);
+        const miss = Math.max(0, Number((g.subtotal - bal).toFixed(2)));
+        out.push({
+          provider: g.provider,
+          label: g.label || 'Frenet',
+          subtotal: g.subtotal,
+          balance: bal,
+          missing: miss,
+          minRecharge: 10,
+          supportsWalletCheck: true,
+          supportsPixTopup: true,
+          message:
+            miss > 0
+              ? `Faltam ${brl(miss)} na sua carteira da Frenet (recarga via Mercado Pago).`
+              : `Saldo suficiente na sua carteira da Frenet (${brl(bal)}).`,
+        });
+      } catch (e) {
+        out.push({
+          provider: g.provider,
+          label: g.label || 'Frenet',
+          subtotal: g.subtotal,
+          balance: null,
+          missing: g.subtotal,
+          minRecharge: 10,
+          supportsWalletCheck: true,
+          supportsPixTopup: true,
+          message: e instanceof Error ? e.message : 'Não foi possível consultar o saldo da Frenet (getwalletasync).',
+        });
+      }
+      continue;
+    }
+
     out.push({
       provider: g.provider,
       label: g.label || g.provider,
@@ -95,7 +139,10 @@ export async function checkBatchWallets(
       minRecharge: 0,
       supportsWalletCheck: false,
       supportsPixTopup: false,
-      message: `A carteira de ${g.label || g.provider} não expõe saldo/Pix automático via API neste fluxo.`,
+      message:
+        p === 'frenet'
+          ? 'Saldo gerenciado direto na integradora. Emissão interna aguardando liberação Oneclick na Frenet.'
+          : `Saldo gerenciado direto na integradora (${g.label || g.provider}).`,
     });
   }
 
@@ -106,10 +153,32 @@ export async function requestProviderPixTopup(
   storeId: string,
   provider: string,
   amount: number,
-): Promise<{ pixCode: string; qrImage: string | null; value: number }> {
+): Promise<TopupResponse> {
   const p = provider.toLowerCase();
+
+  if (p === 'frenet') {
+    if (!FRENET_ONECLICK_ENABLED) {
+      throw new Error('Recarga via Mercado Pago (PreferenceId) aguardando liberação do acesso Whitelabel/Oneclick na Frenet.');
+    }
+    const { data, error } = await supabase.functions.invoke('shipping-label-manage', {
+      body: { action: 'frenet_topup', store_id: storeId, value: amount },
+    });
+    if (error) throw new Error(error.message);
+    const preferenceId = String((data as any)?.PreferenceId ?? (data as any)?.preference_id ?? '').trim();
+    const checkoutUrl = (data as any)?.init_point ?? (data as any)?.checkout_url ?? null;
+    if (!preferenceId && !checkoutUrl) {
+      throw new Error('A Frenet não retornou o PreferenceId do Mercado Pago.');
+    }
+    return {
+      kind: 'mercadopago',
+      preferenceId,
+      checkoutUrl: checkoutUrl ? String(checkoutUrl) : null,
+      value: amount,
+    };
+  }
+
   if (p !== 'melhorenvio' && p !== 'melhor_envio') {
-    throw new Error('Recarga Pix guiada disponível apenas para carteiras com API de recarga conectada (Melhor Envio).');
+    throw new Error('Recarga guiada disponível apenas para carteiras com API conectada.');
   }
 
   const res = await topupMeBalance(storeId, amount, 'pix');
@@ -127,7 +196,7 @@ export async function requestProviderPixTopup(
     null;
   const qrImage = rawQr ? String(rawQr) : null;
 
-  return { pixCode, qrImage: qrImage ? String(qrImage) : null, value: Number(res.value ?? amount) };
+  return { kind: 'pix', pixCode, qrImage, value: Number(res.value ?? amount) };
 }
 
 export async function listPendingBatches(storeId: string): Promise<PendingBatchRow[]> {
@@ -341,7 +410,52 @@ export async function executeBatchItem(params: {
     return { status: 'emitted', labelId, trackingCode };
   }
 
-  const msg = `Compra automática via lote ainda não conectada para ${item.provider}.`;
+  if (provider === 'frenet' && FRENET_ONECLICK_ENABLED) {
+    const { data, error } = await supabase.functions.invoke('shipping-label-manage', {
+      body: {
+        action: 'buy_frenet',
+        store_id: storeId,
+        order_id: item.order_id,
+        service_code: item.service_id ?? item.service_code,
+        idempotency_key: idemKey,
+      },
+    });
+    if (error) {
+      const msg = error.message || 'Erro ao emitir etiqueta via Frenet Oneclick.';
+      await (supabase as any)
+        .from('gestor_dispatch_batch_items')
+        .update({ status: 'paused_balance', pause_reason: msg })
+        .eq('id', item.id);
+      return { status: 'paused_balance', message: msg };
+    }
+    const labelId = String((data as any)?.id ?? (data as any)?.shipment_id ?? '');
+    const trackingCode = String((data as any)?.tracking ?? (data as any)?.tracking_code ?? '');
+    await (supabase as any)
+      .from('gestor_dispatch_batch_items')
+      .update({
+        status: 'emitted',
+        label_id: labelId || null,
+        tracking_code: trackingCode || null,
+        actual_price: quotedPrice,
+        pause_reason: null,
+      })
+      .eq('id', item.id);
+
+    if (trackingCode) {
+      await supabase.functions.invoke('channel-tracking-push', {
+        body: { store_id: storeId, order_id: item.order_id, tracking_code: trackingCode },
+      }).catch(() => {});
+      await supabase.functions.invoke('store-email-manage', {
+        body: { action: 'send_tracking', store_id: storeId, order_id: item.order_id, tracking_code: trackingCode },
+      }).catch(() => {});
+    }
+
+    return { status: 'emitted', labelId, trackingCode };
+  }
+
+  const msg = provider === 'frenet'
+    ? 'Frenet: emissão interna aguardando liberação Oneclick na conta (finalize este pedido direto no painel da Frenet).'
+    : `Compra automática via lote ainda não conectada para ${item.provider}.`;
   await (supabase as any)
     .from('gestor_dispatch_batch_items')
     .update({ status: 'paused_balance', pause_reason: msg })
