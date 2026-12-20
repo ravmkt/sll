@@ -229,6 +229,120 @@ Deno.serve(async (req) => {
     const nsId = String(conn.nuvemshop_store_id);
     const token = String(conn.access_token);
 
+    if (body?.action === "export_customers") {
+      const dryRunCust = body?.dry_run !== false;
+      const offset = Math.max(Number(body?.offset ?? 0), 0);
+      const limit = Math.min(Math.max(Number(body?.limit ?? (dryRunCust ? 100 : 10)), 1), 500);
+
+      const { count: totalCustomersInStore } = await admin
+        .from("customers")
+        .select("id", { count: "exact", head: true })
+        .eq("store_id", storeId);
+
+      const { data: custs, error: cErr } = await admin
+        .from("customers")
+        .select("id, name, email, phone, document, zip, street, number, complement, district, city, state, notes")
+        .eq("store_id", storeId)
+        .order("id")
+        .range(offset, offset + limit - 1);
+
+      if (cErr) return json({ error: cErr.message }, 500);
+
+      // Buscar e-mails ja existentes na Nuvemshop para evitar duplicidade
+      const existingEmails = new Set<string>();
+      for (let page = 1; page <= 5; page++) {
+        const pageData = await nsFetch(nsId, token, `/customers?per_page=200&page=${page}`).catch(() => []);
+        if (!Array.isArray(pageData) || pageData.length === 0) break;
+        for (const ec of pageData as any[]) {
+          if (ec?.email) existingEmails.add(String(ec.email).trim().toLowerCase());
+        }
+        if (pageData.length < 200) break;
+      }
+
+      let wouldCreate = 0;
+      let created = 0;
+      let skippedExisting = 0;
+      let skippedNoEmail = 0;
+      const errors: Array<{ customer_id: string; message: string }> = [];
+
+      for (const c of (custs ?? []) as any[]) {
+        const email = String(c.email ?? "").trim().toLowerCase();
+        if (!email || !email.includes("@")) {
+          skippedNoEmail++;
+          continue;
+        }
+        if (existingEmails.has(email)) {
+          skippedExisting++;
+          continue;
+        }
+
+        if (dryRunCust) {
+          wouldCreate++;
+          continue;
+        }
+
+        const docDigits = String(c.document ?? "").replace(/\D/g, "");
+        const hasAddress = Boolean(String(c.street ?? "").trim() || String(c.zip ?? "").trim());
+
+        const payload: Record<string, any> = {
+          name: String(c.name ?? "").trim() || email.split("@")[0],
+          email,
+          phone: c.phone ? String(c.phone).trim() : undefined,
+          identification: docDigits || undefined,
+          note: c.notes ? String(c.notes).trim() : undefined,
+          send_email_invite: false,
+          ...(hasAddress
+            ? {
+                addresses: [
+                  {
+                    address: String(c.street ?? "").trim(),
+                    number: String(c.number ?? "").trim() || "S/N",
+                    floor: c.complement ? String(c.complement).trim() : undefined,
+                    locality: c.district ? String(c.district).trim() : undefined,
+                    city: String(c.city ?? "").trim(),
+                    province: String(c.state ?? "").trim(),
+                    zipcode: String(c.zip ?? "").replace(/\D/g, ""),
+                    country: "BR",
+                  },
+                ],
+              }
+            : {}),
+        };
+
+        try {
+          await nsFetch(nsId, token, "/customers", {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          existingEmails.add(email);
+          created++;
+          await new Promise((r) => setTimeout(r, 150));
+        } catch (err) {
+          errors.push({
+            customer_id: String(c.id),
+            message: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+
+      return json({
+        ok: true,
+        action: "export_customers",
+        dry_run: dryRunCust,
+        total_customers_in_store: Number(totalCustomersInStore ?? 0),
+        total_scanned: (custs ?? []).length,
+        would_create: wouldCreate,
+        created_count: created,
+        skipped_existing: skippedExisting,
+        skipped_no_email: skippedNoEmail,
+        errors_count: errors.length,
+        errors: errors.slice(0, 10),
+        offset,
+        next_offset: offset + (custs ?? []).length,
+        has_more: (custs ?? []).length === limit,
+      });
+    }
+
     if (body?.action === "export_products") {
       const dryRunExport = body?.dry_run !== false;
       const { count: totalProductsInStore } = await admin
