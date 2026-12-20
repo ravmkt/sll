@@ -13,6 +13,21 @@ import {
   type BatchOrderQuoteResult,
 } from '../services/batchDispatch';
 
+const formatQuoteLabel = (q: {
+  provider_label: string;
+  carrier?: string | null;
+  service_name: string;
+  delivery_days: number;
+  price: number;
+}) => {
+  const carrier = String(q.carrier ?? '').trim();
+  const svc = String(q.service_name ?? '').trim();
+  const cNorm = carrier.toLowerCase();
+  const sNorm = svc.toLowerCase();
+  const showCarrier = carrier && !sNorm.includes(cNorm);
+  const fullSvc = showCarrier ? `${carrier} ${svc}` : svc;
+  return `${q.provider_label} · ${fullSvc} (${q.delivery_days}d) — ${brl(q.price)}`;
+};
 const brl = (v: number) =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -334,7 +349,7 @@ export default function BatchDispatchModal({
                       <option value="">Selecionar opção...</option>
                       {r.quotes.map((q) => (
                         <option key={`${q.provider}:${q.service_code}`} value={`${q.provider}:${q.service_code}`}>
-                          {q.provider_label} · {q.service_name} ({q.delivery_days}d) — {brl(q.price)}
+                          {formatQuoteLabel(q)}
                         </option>
                       ))}
                     </select>
