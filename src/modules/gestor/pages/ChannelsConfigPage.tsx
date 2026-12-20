@@ -556,7 +556,7 @@ export default function ChannelsConfigPage() {
           storeId={storeId}
           channel={syncFor}
           channelLabel={syncFor === 'yampi' ? 'Yampi' : syncFor === 'nuvemshop' ? 'Nuvemshop' : syncFor}
-          onSynced={() => { setSyncFor(null); void reload(); }}
+          onSynced={() => { setSyncFor(null); void load(); }}
         />
       )}
     </div>
