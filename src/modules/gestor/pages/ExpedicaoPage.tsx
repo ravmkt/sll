@@ -18,6 +18,7 @@ import OrderDetailDialog from '../components/OrderDetailDialog';
 import { MeCartModal } from '../components/MeCartModal';
 import UnifiedLabelsModal from '../components/UnifiedLabelsModal';
 import BatchDispatchModal from '../components/BatchDispatchModal';
+import PendingBatchesModal from '../components/PendingBatchesModal';
 import { listMeCart } from '../services/etiquetas';
 import { brl, fmtDate } from '../services/pedidos';
 import {
@@ -260,6 +261,7 @@ export default function ExpedicaoPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
+  const [pendingOpen, setPendingOpen] = useState(false);
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const [dispatchRow, setDispatchRow] = useState<Row | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -1077,6 +1079,9 @@ export default function ExpedicaoPage() {
           >
             <Printer size={14} /> Etiquetas em lote
           </button>
+          <button type="button" onClick={() => setPendingOpen(true)} className={sllBtnGhost + ' inline-flex items-center gap-1.5'}>
+            Lotes pendentes
+          </button>
           <button type="button" disabled={selected.size === 0} onClick={() => setBatchOpen(true)} className={sllBtnPrimary + ' inline-flex items-center gap-1.5 disabled:opacity-50'}>
             Otimizar e preparar lote ({selected.size})
           </button>
@@ -1373,6 +1378,7 @@ export default function ExpedicaoPage() {
           onChanged={setCartCount}
         />
           <UnifiedLabelsModal open={unifiedOpen} storeId={storeId} onClose={() => setUnifiedOpen(false)} />
+          <PendingBatchesModal open={pendingOpen} onOpenChange={setPendingOpen} storeId={storeId} />
           <OrderDetailDialog
             storeId={storeId}
             orderId={detailOrderId}
@@ -1384,7 +1390,8 @@ export default function ExpedicaoPage() {
             onOpenChange={setBatchOpen}
             storeId={storeId}
             orderIds={[...selected]}
-            onCompleted={() => setSelected(new Set())}
+            onCompleted={() => { setSelected(new Set()); void reload(); }}
+            onOpenUnifiedPrint={() => setUnifiedOpen(true)}
           />
         </>
       )}
