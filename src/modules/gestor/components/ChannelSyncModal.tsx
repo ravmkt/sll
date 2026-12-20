@@ -220,7 +220,23 @@ export default function ChannelSyncModal({
         }
       }
 
-      setLastBatchId(!dryRun && data?.batch_id ? String(data.batch_id) : null);
+      if (!dryRun && data?.batch_id) {
+        const bId = String(data.batch_id);
+        setLastBatchId(bId);
+        await (supabase as any).rpc('gestor_register_sync_batch', {
+          p_store: storeId,
+          p_channel: 'nuvemshop',
+          p_batch_id: bId,
+          p_created_count: Number(data?.created_count ?? 0),
+          p_updated_count: Number(data?.updated_count ?? 0),
+          p_errors_count: Number(data?.errors_count ?? 0),
+          p_payments_normalized: Number(data?.payments_normalized ?? 0),
+          p_payments_review_queued: Number(data?.payments_review_queued ?? 0),
+          p_legacy_missing_details: Number(data?.legacy_missing_details ?? 0),
+        });
+      } else {
+        setLastBatchId(null);
+      }
       setResults(items);
       setPhase(dryRun ? 'preview' : 'done');
     } catch (e) {
@@ -315,7 +331,21 @@ export default function ChannelSyncModal({
             if (selected.payments) items.push({ key: 'payments', label: 'Formas de pagamento', status: 'error', detail: msg });
           } else {
             const od = oRes.data;
-            if (od?.batch_id) setLastBatchId(String(od.batch_id));
+            if (od?.batch_id) {
+              const bId = String(od.batch_id);
+              setLastBatchId(bId);
+              await (supabase as any).rpc('gestor_register_sync_batch', {
+                p_store: storeId,
+                p_channel: 'yampi',
+                p_batch_id: bId,
+                p_created_count: Number(od?.ok ?? 0),
+                p_updated_count: 0,
+                p_errors_count: Number(od?.failed ?? 0),
+                p_payments_normalized: Number(od?.payments_normalized ?? 0),
+                p_payments_review_queued: Number(od?.payments_review_queued ?? 0),
+                p_legacy_missing_details: Number(od?.legacy_missing_details ?? 0),
+              });
+            }
             const ok = Number(od?.ok ?? 0);
             const fail = Number(od?.failed ?? 0);
             const more = !od?.done ? ` (lote 1/${od?.total_pages ?? 1})` : '';

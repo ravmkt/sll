@@ -28,6 +28,7 @@ import ChannelUsersCard from '../components/ChannelUsersCard';
 import WarehouseSelect from '../components/WarehouseSelect';
 import ChannelPaymentMapCard from '../components/ChannelPaymentMapCard';
 import ChannelPaymentReviewCard from '../components/ChannelPaymentReviewCard';
+import ChannelSyncHistoryCard from '../components/ChannelSyncHistoryCard';
 import ChannelInstallModal from '../components/ChannelInstallModal';
 import ChannelSyncModal from '../components/ChannelSyncModal';
 import DeleteChannelModal from '../components/DeleteChannelModal';
@@ -401,6 +402,7 @@ export default function ChannelsConfigPage() {
               <div className="mt-2">
                 <ChannelPaymentMapCard storeId={storeId} channel={ch.channel} label={tabLabel(ch)} canEdit={canEdit} />
             <ChannelPaymentReviewCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
+            <ChannelSyncHistoryCard storeId={storeId} channel={ch.channel} canEdit={canEdit} />
               </div>
               <div className="mt-2">
                 <Card
