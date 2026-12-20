@@ -16,6 +16,7 @@ import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal'
 import { showError, showSuccess } from '@/utils/toast';
 import ChannelFavicon, { normChannel } from '../components/ChannelFavicon';
 import DispatchDialog from '../components/DispatchDialog';
+import OrderDetailDialog from '../components/OrderDetailDialog';
 import { MeCartModal } from '../components/MeCartModal';
 import UnifiedLabelsModal from '../components/UnifiedLabelsModal';
 import BatchDispatchModal from '../components/BatchDispatchModal';
@@ -261,6 +262,7 @@ export default function ExpedicaoPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
+  const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
   const [dispatchRow, setDispatchRow] = useState<Row | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
@@ -869,10 +871,15 @@ export default function ExpedicaoPage() {
             : 'border-[color:var(--sll-b-card-bd)] text-[color:var(--sll-b-tx-400)]';
         return (
           <div className="flex flex-col items-center gap-1">
-            <span className="inline-flex items-center gap-1 font-bold text-[color:var(--sll-p-text)]">
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setDetailOrderId(r.id); }}
+              title="Abrir resumo e editar pedido"
+              className="inline-flex items-center gap-1 font-bold text-[color:var(--sll-p-text)] hover:text-[#0094EB] hover:underline cursor-pointer"
+            >
               #{r.number}
               {r.internal_note && <span title={r.internal_note} className="text-[color:var(--sll-warning)]"><StickyNote size={14} /></span>}
-            </span>
+            </button>
             {h != null && <span className={'rounded-full border px-2 py-0.5 text-[10px] font-bold ' + tone} title={fmtDate(r.paid_at || r.created_at)}>{ageLabel(h)}</span>}
             {h == null && <span className="text-[11px] text-[color:var(--sll-b-tx-400)]">{fmtDate(r.paid_at || r.created_at)}</span>}
           </div>
@@ -1370,6 +1377,12 @@ export default function ExpedicaoPage() {
           onChanged={setCartCount}
         />
           <UnifiedLabelsModal open={unifiedOpen} storeId={storeId} onClose={() => setUnifiedOpen(false)} />
+          <OrderDetailDialog
+            storeId={storeId}
+            orderId={detailOrderId}
+            onClose={() => setDetailOrderId(null)}
+            onChanged={() => void reload()}
+          />
           <BatchDispatchModal
             open={batchOpen}
             onOpenChange={setBatchOpen}
