@@ -24,8 +24,9 @@ import MeiosPagamentoPage from './MeiosPagamentoPage';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
 import ShippingIntegrationsCard from '../components/ShippingIntegrationsCard';
+import { SocialIntegrationsCard } from '@/components/integracao/SocialIntegrationsCard';
 
-type CategoriaTab = 'plataformas' | 'marketplaces' | 'gateways' | 'logistica' | 'whatsapp';
+type CategoriaTab = 'plataformas' | 'marketplaces' | 'gateways' | 'logistica' | 'whatsapp' | 'redes';
 type InstallInfo = { required: boolean; installed: boolean; method: string | null };
 
 const MARKETPLACE_KEYS = new Set(['mercadolivre', 'mercado_livre', 'shopee', 'tiktok', 'amazon', 'magalu', 'shein']);
@@ -103,7 +104,7 @@ export default function IntegracoesPage() {
   const [params, setParams] = useSearchParams();
   const rawTab = params.get('categoria') as CategoriaTab | null;
   const activeTab: CategoriaTab =
-    rawTab && ['plataformas', 'marketplaces', 'gateways', 'logistica', 'whatsapp'].includes(rawTab)
+    rawTab && ['plataformas', 'marketplaces', 'gateways', 'logistica', 'whatsapp', 'redes'].includes(rawTab)
       ? rawTab
       : 'plataformas';
 
@@ -247,6 +248,7 @@ export default function IntegracoesPage() {
     { key: 'gateways', label: 'Gateways de Pagamento', icon: CreditCard },
     { key: 'logistica', label: 'Logística', icon: Truck },
     { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+    { key: 'redes', label: 'Redes Sociais', icon: Smartphone },
   ];
 
   const renderChannelCard = (ch: ChannelRow, categoryLabel: string) => {
@@ -328,7 +330,7 @@ export default function IntegracoesPage() {
     <div className="space-y-5">
       <SllPageHeader
         title="Integrações"
-        subtitle="Gerencie em um só lugar suas plataformas de e-commerce, marketplaces, gateways de pagamento e conexão com WhatsApp."
+        subtitle="Gerencie em um só lugar suas plataformas de e-commerce, marketplaces, gateways de pagamento, logística, WhatsApp e redes sociais."
         actions={
           (activeTab === 'plataformas' || activeTab === 'marketplaces') && cfg?.can_edit ? (
             <button type="button" onClick={() => setAddOpen(true)} className={sllBtnPrimary}>
@@ -560,6 +562,13 @@ export default function IntegracoesPage() {
       )}
 
       {/* CATEGORIA 4: CONEXÃO COM WHATSAPP */}
+      {/* CATEGORIA 6: REDES SOCIAIS */}
+      {activeTab === 'redes' && (
+        <div className="space-y-4">
+          <SocialIntegrationsCard />
+        </div>
+      )}
+
       {activeTab === 'whatsapp' && (
         <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-6 shadow-sm">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--sll-border)] pb-4">
