@@ -1,4 +1,4 @@
-﻿import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ExternalLink, Loader2, Plug } from 'lucide-react';
@@ -15,7 +15,30 @@ const innerGatewayCardCls =
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleDateString('pt-BR') : '—');
 
-type IntegrationKey = 'melhorenvio' | 'frenet' | 'superfrete' | 'conectenvios';
+type TokenProviderKey = 'frenet' | 'superfrete' | 'freterapido' | 'intelipost' | 'smartenvios' | 'mandae';
+type IntegrationKey = 'melhorenvio' | TokenProviderKey | 'conectenvios';
+
+const TOKEN_PROVIDER_KEYS = new Set<string>([
+  'frenet',
+  'superfrete',
+  'freterapido',
+  'intelipost',
+  'smartenvios',
+  'mandae',
+]);
+
+function isTokenProvider(key: IntegrationKey): key is TokenProviderKey {
+  return TOKEN_PROVIDER_KEYS.has(key);
+}
+
+const PROVIDER_LABELS: Record<TokenProviderKey, string> = {
+  frenet: 'Frenet',
+  superfrete: 'SuperFrete',
+  freterapido: 'Frete Rápido',
+  intelipost: 'Intelipost',
+  smartenvios: 'SmartEnvios',
+  mandae: 'Mandaê',
+};
 
 interface ShippingIntegrationMeta {
   id: string;
@@ -46,8 +69,10 @@ type ProviderMeta = {
   logo: string;
   description: string;
   available: boolean;
+  supportsSandbox?: boolean;
   signupUrl?: string;
   tokenUrl?: string;
+  tokenPlaceholder?: string;
   tokenSteps?: string[];
 };
 
@@ -68,6 +93,7 @@ const PROVIDERS: ProviderMeta[] = [
     available: true,
     signupUrl: 'https://www.frenet.com.br/',
     tokenUrl: 'https://painel.frenet.com.br/',
+    tokenPlaceholder: 'Painel Frenet → Dados Cadastrais → Token',
     tokenSteps: [
       'Acesse sua conta em painel.frenet.com.br.',
       'No canto superior direito, clique no ícone de usuário e abra Dados Cadastrais.',
@@ -80,12 +106,71 @@ const PROVIDERS: ProviderMeta[] = [
     logo: '/assets/platforms/log-superfrete.png',
     description: 'Fretes com desconto nos Correios e emissão rápida de etiquetas.',
     available: true,
+    supportsSandbox: true,
     signupUrl: 'https://web.superfrete.com/',
     tokenUrl: 'https://web.superfrete.com/#/integrations/select-integration-platform',
+    tokenPlaceholder: 'Painel SuperFrete → Integrações → API',
     tokenSteps: [
       'Acesse sua conta em web.superfrete.com e vá em Integrações.',
       'No rodapé da página, em "Tem um site ou app próprio?", clique em Integrar.',
       'Preencha os dados da loja, clique em Criar token e cole o código abaixo.',
+    ],
+  },
+  {
+    key: 'freterapido',
+    name: 'Frete Rápido',
+    logo: '/assets/platforms/log-freterapido.png',
+    description: 'Cotação em tempo real via API v3 com múltiplos contratos e transportadoras.',
+    available: true,
+    signupUrl: 'https://freterapido.com/',
+    tokenPlaceholder: 'Token JWT (Painel Frete Rápido → Integrações → API v3)',
+    tokenSteps: [
+      'Acesse sua conta no painel da Frete Rápido.',
+      'Vá em Integrações → API v3 e gere/copie o seu Token JWT.',
+      'Cole o token no campo abaixo para ativar na multi-cotação.',
+    ],
+  },
+  {
+    key: 'intelipost',
+    name: 'Intelipost',
+    logo: '/assets/platforms/log-Intelipost.png',
+    description: 'Gestão de fretes multi-transportadoras com cotação via API Intelipost.',
+    available: true,
+    signupUrl: 'https://www.intelipost.com.br/',
+    tokenPlaceholder: 'API Key (Painel Intelipost / suporte Intelipost)',
+    tokenSteps: [
+      'Acesse sua conta Intelipost ou solicite a API Key ao suporte.',
+      'Copie a chave (api-key) da sua conta de produção.',
+      'Cole a chave no campo abaixo para ativar na multi-cotação.',
+    ],
+  },
+  {
+    key: 'smartenvios',
+    name: 'SmartEnvios',
+    logo: '/assets/platforms/log-SmartEnvios.png',
+    description: 'Hub de fretes integrado com o Token Embarcador da SmartEnvios.',
+    available: true,
+    signupUrl: 'https://www.smartenvios.com/',
+    tokenPlaceholder: 'Token Embarcador (Painel SmartEnvios → Integrações)',
+    tokenSteps: [
+      'Acesse sua conta no painel da SmartEnvios.',
+      'Entre em Integrações e copie o Token Embarcador.',
+      'Cole o token no campo abaixo para salvar a conexão com segurança.',
+    ],
+  },
+  {
+    key: 'mandae',
+    name: 'Mandaê',
+    logo: '/assets/platforms/log-mandae.png',
+    description: 'API v2 da Mandaê com suporte a Sandbox e Produção.',
+    available: true,
+    supportsSandbox: true,
+    signupUrl: 'https://www.mandae.com.br/',
+    tokenPlaceholder: 'Token da API (Painel Mandaê → Configurações → API)',
+    tokenSteps: [
+      'Acesse sua conta no painel da Mandaê.',
+      'Abra Configurações → API e copie o token de acesso.',
+      'Escolha o ambiente (Produção ou Sandbox) e cole o token abaixo.',
     ],
   },
   {
@@ -97,6 +182,7 @@ const PROVIDERS: ProviderMeta[] = [
     signupUrl: 'https://www.conectenvios.com.br/',
   },
 ];
+
 export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string; canEdit: boolean }) {
   const [params, setParams] = useSearchParams();
   const [conn, setConn] = useState<MelhorEnvioConnection | null>(null);
@@ -128,7 +214,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
   const getExtra = (key: IntegrationKey) =>
     extraIntegrations.find((r) => r.provider === key) ?? null;
 
-  async function saveExtra(provider: 'superfrete' | 'frenet') {
+  async function saveExtra(provider: TokenProviderKey) {
     const token = extraToken.trim();
     if (token.length < 8) {
       showError('Cole um token válido antes de salvar.');
@@ -136,15 +222,16 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
     }
     setExtraBusy(true);
     try {
+      const supportsSandbox = provider === 'superfrete' || provider === 'mandae';
       await invokeShippingManage({
         action: 'upsert',
         store_id: storeId,
         provider,
-        environment: provider === 'frenet' ? 'production' : extraEnv,
+        environment: supportsSandbox ? extraEnv : 'production',
         token,
       });
       setExtraToken('');
-      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : 'Frenet'} conectado com segurança.`);
+      showSuccess(`${PROVIDER_LABELS[provider]} conectado com segurança.`);
       await loadExtras();
     } catch (e) {
       showError((e as Error).message);
@@ -153,7 +240,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
     }
   }
 
-  async function setExtraDefault(provider: 'superfrete' | 'frenet') {
+  async function setExtraDefault(provider: TokenProviderKey) {
     setExtraBusy(true);
     try {
       await invokeShippingManage({ action: 'set_default', store_id: storeId, provider });
@@ -166,12 +253,12 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
     }
   }
 
-  async function disconnectExtra(provider: 'superfrete' | 'frenet') {
+  async function disconnectExtra(provider: TokenProviderKey) {
     setExtraBusy(true);
     try {
       await invokeShippingManage({ action: 'disconnect', store_id: storeId, provider });
       setConfirming(false);
-      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : 'Frenet'} desconectado.`);
+      showSuccess(`${PROVIDER_LABELS[provider]} desconectado.`);
       await loadExtras();
     } catch (e) {
       showError((e as Error).message);
@@ -265,12 +352,20 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
             const isMe = p.key === 'melhorenvio';
             const isConnected = isMe && !!conn && !expired;
             const isExpired = isMe && !!conn && expired;
+            const isTok = isTokenProvider(p.key);
+            const tokConnected = isTok && getExtra(p.key)?.status === 'connected';
 
             return (
               <button
                 key={p.key}
                 type="button"
-                onClick={() => { setConfirming(false); setExtraToken(''); const ex = getExtra(p.key); setExtraEnv(ex?.environment === 'sandbox' ? 'sandbox' : 'production'); setSelected(p.key); }}
+                onClick={() => {
+                  setConfirming(false);
+                  setExtraToken('');
+                  const ex = getExtra(p.key);
+                  setExtraEnv(ex?.environment === 'sandbox' ? 'sandbox' : 'production');
+                  setSelected(p.key);
+                }}
                 className={innerGatewayCardCls + (!p.available ? ' opacity-85' : '')}
               >
                 <div className="flex w-full justify-end">
@@ -289,22 +384,21 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                       Não conectado
                     </span>
                   )}
-                  {(p.key === 'frenet' || p.key === 'superfrete' || !p.available) && (
-                    p.key === 'frenet' || p.key === 'superfrete' ? (
-                      getExtra(p.key)?.status === 'connected' ? (
-                        <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
-                          Conectado
-                        </span>
-                      ) : (
-                        <span className="rounded-full border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
-                          Não conectado
-                        </span>
-                      )
+                  {isTok && (
+                    tokConnected ? (
+                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                        Conectado
+                      </span>
                     ) : (
                       <span className="rounded-full border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
-                        Em breve
+                        Não conectado
                       </span>
                     )
+                  )}
+                  {!p.available && (
+                    <span className="rounded-full border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-2.5 py-0.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
+                      Em breve
+                    </span>
                   )}
                 </div>
 
@@ -366,7 +460,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   )}
                 </div>
               </div>
-            ) : activeProvider.key === 'frenet' || activeProvider.key === 'superfrete' ? (() => {
+            ) : isTokenProvider(activeProvider.key) ? (() => {
               const ex = getExtra(activeProvider.key);
               const isConn = ex?.status === 'connected';
               const pKey = activeProvider.key;
@@ -436,7 +530,8 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                     <span className="rounded-full bg-[color:var(--sll-surface-2)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-text)]">
                       Sandbox
                     </span>
-                  )}                  {(activeProvider.key === 'frenet' || activeProvider.key === 'superfrete') && (() => {
+                  )}
+                  {isTokenProvider(activeProvider.key) && (() => {
                     const ex = getExtra(activeProvider.key);
                     const isConn = ex?.status === 'connected';
                     return (
@@ -505,7 +600,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   </section>
                 )}
               </>
-            ) : activeProvider.key === 'frenet' || activeProvider.key === 'superfrete' ? (
+            ) : isTokenProvider(activeProvider.key) ? (
               <section className="space-y-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
                 <p className="text-sm text-[color:var(--sll-b-tx-200)]">
                   Conecte seu token da API da <strong>{activeProvider.name}</strong> para comparar preços em paralelo na multi-cotação de frete. O token é criptografado com AES-256 no servidor e nunca fica exposto no navegador.
@@ -549,7 +644,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   </div>
                 )}
 
-                {activeProvider.key === 'superfrete' && (
+                {activeProvider.supportsSandbox && (
                   <label className="block space-y-1">
                     <span className="text-xs font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Ambiente</span>
                     <select
@@ -577,9 +672,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                     placeholder={
                       getExtra(activeProvider.key)?.status === 'connected'
                         ? '•••••••••••••••• (cole para substituir)'
-                        : activeProvider.key === 'superfrete'
-                          ? 'Painel SuperFrete → Integrações → API'
-                          : 'Painel Frenet → Dados Cadastrais → Token'
+                        : (activeProvider.tokenPlaceholder || 'Cole o token da API')
                     }
                     className="w-full rounded-lg border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)] px-3 py-2 text-sm text-[color:var(--sll-b-tx-100)]"
                   />
