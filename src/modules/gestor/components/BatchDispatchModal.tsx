@@ -13,6 +13,7 @@ import {
 } from '../services/batchDispatch';
 import {
   acquireBatchLock,
+  buildItemIdempotencyKey,
   buildOrdersSignature,
   checkBatchWallets,
   executeBatchItem,
@@ -417,20 +418,25 @@ export default function BatchDispatchModal({
       if (bErr) throw new Error(bErr.message);
       const batchId = String(batchRow.id);
 
-      const itemsPayload = activeRows.map((r) => ({
-        batch_id: batchId,
-        store_id: storeId,
-        order_id: r.order.id,
-        channel: r.order.channel || 'manual',
-        provider: r.selected!.provider,
-        service_id: String(r.selected!.service_code ?? ''),
-        service_name: formatQuoteLabel(r.selected!),
-        price: Number(r.selected!.price ?? 0),
-        quoted_price: Number(r.selected!.price ?? 0),
-        savings_amount: Number(r.selected!.savings_amount ?? 0),
-        to_zip: r.order.to_zip,
-        status: 'pending',
-      }));
+      const itemsPayload = activeRows.map((r) => {
+        const svcCode = String(r.selected!.service_code ?? '');
+        return {
+          batch_id: batchId,
+          store_id: storeId,
+          order_id: r.order.id,
+          channel: r.order.channel || 'manual',
+          provider: r.selected!.provider,
+          service_code: svcCode,
+          service_id: svcCode,
+          service_name: formatQuoteLabel(r.selected!),
+          idempotency_key: buildItemIdempotencyKey(batchId, r.order.id, r.selected!.provider, svcCode),
+          price: Number(r.selected!.price ?? 0),
+          quoted_price: Number(r.selected!.price ?? 0),
+          savings_amount: Number(r.selected!.savings_amount ?? 0),
+          to_zip: r.order.to_zip,
+          status: 'pending',
+        };
+      });
 
       const { data: insertedItems, error: iErr } = await (supabase as any)
         .from('gestor_dispatch_batch_items')
