@@ -7,6 +7,14 @@ export type NormalizedPaymentMethod =
   | 'transfer'
   | 'other';
 
+export type NormalizationSource =
+  | 'structured'
+  | 'store_rule'
+  | 'dictionary'
+  | 'unknown_structured_method'
+  | 'legacy_missing_details'
+  | 'fallback_other';
+
 export const NORMALIZED_METHOD_LABEL: Record<NormalizedPaymentMethod, string> = {
   credit: 'Cartão de crédito',
   debit: 'Cartão de débito',
@@ -31,6 +39,7 @@ export interface NuvemshopOrderPaymentInput {
 export interface NormalizedPaymentResult {
   method: NormalizedPaymentMethod;
   method_label: string;
+  structured_method: string | null;
   raw_payment_name: string;
   raw_pattern: string;
   gateway_name: string | null;
@@ -38,7 +47,7 @@ export interface NormalizedPaymentResult {
   /** null = "parcela não informada" (nunca inferida do texto) */
   installments: number | null;
   installments_label: string;
-  source: 'structured' | 'dictionary' | 'store_rule' | 'fallback_other';
+  source: NormalizationSource;
   needs_review: boolean;
 }
 
@@ -66,7 +75,6 @@ const STRUCTURED_MAP: Record<string, NormalizedPaymentMethod> = {
 };
 
 const DICTIONARY_RULES: Array<{ test: RegExp; method: NormalizedPaymentMethod }> = [
-  // Nuvem Pago, Asaas, Mercado Pago, Pagar.me e variações de checkout/bandeira
   { test: /\bpix\b/, method: 'pix' },
   { test: /\b(boleto|ticket|bank.?slip)\b/, method: 'boleto' },
   { test: /\b(debito|debit)\b/, method: 'debit' },
@@ -87,7 +95,8 @@ export function normalizeNuvemshopPayment(
   storeRules: Record<string, NormalizedPaymentMethod> = {},
 ): NormalizedPaymentResult {
   const details = input.payment_details ?? null;
-  const structuredMethod = cleanPattern(details?.method ?? '');
+  const hasDetailsObj = details !== null && typeof details === 'object';
+  const structuredMethod = cleanPattern(details?.method ?? '') || null;
   const cardBrand = details?.credit_card_company ? String(details.credit_card_company).trim() : null;
   const gatewayName = (input.gateway_name ?? input.gateway ?? null)
     ? String(input.gateway_name ?? input.gateway).trim()
@@ -96,36 +105,90 @@ export function normalizeNuvemshopPayment(
   const rawPaymentName =
     String(input.payment_name ?? '').trim() ||
     [gatewayName, details?.method, cardBrand].filter(Boolean).join(' - ') ||
-    'Não informado';
+    'não informado';
   const rawPattern = cleanPattern(rawPaymentName);
 
   // Parcelas vêm SOMENTE do campo estruturado; sem campo = null ("parcela não informada")
   const installments = parseStructuredInstallments(details?.installments);
   const installments_label = installments === null ? 'parcela não informada' : `${installments}x`;
 
-  // 1) Prioridade máxima: campo estruturado payment_details.method
-  if (structuredMethod && STRUCTURED_MAP[structuredMethod]) {
-    const method = STRUCTURED_MAP[structuredMethod];
+  // 1) Se existe payment_details.method:
+  if (structuredMethod) {
+    if (STRUCTURED_MAP[structuredMethod]) {
+      const method = STRUCTURED_MAP[structuredMethod];
+      return {
+        method,
+        method_label: NORMALIZED_METHOD_LABEL[method],
+        structured_method: structuredMethod,
+        raw_payment_name: rawPaymentName,
+        raw_pattern: rawPattern,
+        gateway_name: gatewayName,
+        card_brand: cardBrand,
+        installments,
+        installments_label,
+        source: 'structured',
+        needs_review: false,
+      };
+    }
+
+    // Regra de loja mapeada manualmente para esse valor novo
+    if (storeRules[structuredMethod]) {
+      const method = storeRules[structuredMethod];
+      return {
+        method,
+        method_label: NORMALIZED_METHOD_LABEL[method],
+        structured_method: structuredMethod,
+        raw_payment_name: rawPaymentName,
+        raw_pattern: structuredMethod,
+        gateway_name: gatewayName,
+        card_brand: cardBrand,
+        installments,
+        installments_label,
+        source: 'store_rule',
+        needs_review: false,
+      };
+    }
+
+    // Valor estruturado desconhecido -> NUNCA chuta pelo texto; vai direto para revisão
     return {
-      method,
-      method_label: NORMALIZED_METHOD_LABEL[method],
+      method: 'other',
+      method_label: NORMALIZED_METHOD_LABEL.other,
+      structured_method: structuredMethod,
       raw_payment_name: rawPaymentName,
-      raw_pattern: rawPattern,
+      raw_pattern: structuredMethod,
       gateway_name: gatewayName,
       card_brand: cardBrand,
       installments,
       installments_label,
-      source: 'structured',
+      source: 'unknown_structured_method',
+      needs_review: true,
+    };
+  }
+
+  // 2) Pedido legado sem payment_details e sem payment_name -> marcado explicitamente "não informado"
+  if (!hasDetailsObj && !String(input.payment_name ?? '').trim()) {
+    return {
+      method: 'other',
+      method_label: 'não informado',
+      structured_method: null,
+      raw_payment_name: 'não informado',
+      raw_pattern: 'nao informado',
+      gateway_name: gatewayName,
+      card_brand: null,
+      installments: null,
+      installments_label: 'parcela não informada',
+      source: 'legacy_missing_details',
       needs_review: false,
     };
   }
 
-  // 2) Regra customizada já mapeada pela loja (fila de revisão)
+  // 3) Fallback quando payment_details vier vazio: regra da loja
   if (rawPattern && storeRules[rawPattern]) {
     const method = storeRules[rawPattern];
     return {
       method,
       method_label: NORMALIZED_METHOD_LABEL[method],
+      structured_method: null,
       raw_payment_name: rawPaymentName,
       raw_pattern: rawPattern,
       gateway_name: gatewayName,
@@ -137,12 +200,13 @@ export function normalizeNuvemshopPayment(
     };
   }
 
-  // 3) Dicionário global pré-cadastrado (gateways + bandeiras + checkout)
+  // 4) Fallback quando payment_details vier vazio: dicionário global
   for (const rule of DICTIONARY_RULES) {
     if (rule.test.test(rawPattern)) {
       return {
         method: rule.method,
         method_label: NORMALIZED_METHOD_LABEL[rule.method],
+        structured_method: null,
         raw_payment_name: rawPaymentName,
         raw_pattern: rawPattern,
         gateway_name: gatewayName,
@@ -155,10 +219,11 @@ export function normalizeNuvemshopPayment(
     }
   }
 
-  // 4) Desconhecido: entra como "other" sem quebrar importação e vai para fila de revisão
+  // 5) Texto desconhecido -> "other" + fila de revisão
   return {
     method: 'other',
     method_label: NORMALIZED_METHOD_LABEL.other,
+    structured_method: null,
     raw_payment_name: rawPaymentName,
     raw_pattern: rawPattern,
     gateway_name: gatewayName,
