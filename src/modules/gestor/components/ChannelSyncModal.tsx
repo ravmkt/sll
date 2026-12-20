@@ -80,6 +80,8 @@ export default function ChannelSyncModal({
     [selected],
   );
   const allChecked = selectedKeys.length === SYNC_OPTIONS.length;
+  const ch = channel.toLowerCase();
+  const supportsPreview = ch === 'nuvemshop' || ch === 'yampi';
 
   const toggle = (key: SyncOptionKey) => {
     setSelected((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -218,12 +220,141 @@ export default function ChannelSyncModal({
         }
       }
 
-      if (!dryRun && data?.batch_id) {
-        setLastBatchId(String(data.batch_id));
-      } else {
-        setLastBatchId(null);
+      setLastBatchId(!dryRun && data?.batch_id ? String(data.batch_id) : null);
+      setResults(items);
+      setPhase(dryRun ? 'preview' : 'done');
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runYampi = async (dryRun: boolean) => {
+    setBusy(true);
+    const items: ResultItem[] = [];
+    try {
+      let syncData: any = null;
+      let syncErr: string | null = null;
+      let probeData: any = null;
+      let probeErr: string | null = null;
+
+      if (selected.products || selected.stock) {
+        const res = await supabase.functions.invoke('yampi-sync', {
+          body: { action: 'sync', store_id: storeId, scope: selectedKeys, dry_run: dryRun },
+        });
+        if (res.error) syncErr = res.error.message || 'Erro ao sincronizar Yampi.';
+        else if (res.data?.error) syncErr = String(res.data.error);
+        else syncData = res.data;
       }
 
+      if (dryRun && (selected.orders || selected.customers)) {
+        const pRes = await supabase.functions.invoke('yampi-import-orders', {
+          body: { action: 'probe', store_id: storeId },
+        });
+        if (pRes.error) probeErr = pRes.error.message || 'Erro ao consultar pedidos da Yampi.';
+        else if (pRes.data?.error) probeErr = String(pRes.data.error);
+        else probeData = pRes.data;
+      }
+
+      if (selected.products) {
+        if (syncErr) {
+          items.push({ key: 'products', label: 'Produtos', status: 'error', detail: syncErr });
+        } else {
+          const prods = Number(syncData?.products ?? 0);
+          const pending = Number(syncData?.pending_jobs ?? 0);
+          const pUpd = Number(syncData?.prices_updated ?? 0);
+          const failed = Number(syncData?.failed ?? 0);
+          items.push({
+            key: 'products',
+            label: dryRun ? 'Produtos (conferência)' : 'Produtos',
+            status: failed > 0 ? 'warn' : 'ok',
+            detail: dryRun
+              ? `${prods} analisado(s) · ${pending} ajuste(s) pendente(s)`
+              : `${prods} sincronizado(s) · ${pUpd} preço(s) atualizado(s)${failed > 0 ? ` · ${failed} falha(s)` : ''}`,
+          });
+        }
+      }
+
+      if (selected.stock) {
+        if (syncErr) {
+          items.push({ key: 'stock', label: 'Estoque', status: 'error', detail: syncErr });
+        } else {
+          const vUpd = Number(syncData?.variants_updated ?? 0);
+          const vAdd = Number(syncData?.variants_added ?? 0);
+          const pending = Number(syncData?.pending_jobs ?? 0);
+          const failed = Number(syncData?.failed ?? 0);
+          items.push({
+            key: 'stock',
+            label: dryRun ? 'Estoque (conferência)' : 'Estoque',
+            status: failed > 0 ? 'warn' : 'ok',
+            detail: dryRun
+              ? `${pending} alteração(ões) detectada(s) no catálogo`
+              : `${vUpd} variação(ões) atualizada(s) · ${vAdd} adicionada(s)`,
+          });
+        }
+      }
+
+      if (selected.orders) {
+        if (dryRun && probeErr) {
+          items.push({ key: 'orders', label: 'Pedidos', status: 'warn', detail: probeErr });
+        } else if (dryRun) {
+          items.push({
+            key: 'orders',
+            label: 'Pedidos (conferência)',
+            status: 'ok',
+            detail: `${Number(probeData?.total_pedidos ?? 0)} encontrado(s) na Yampi`,
+          });
+        } else {
+          items.push({
+            key: 'orders',
+            label: 'Pedidos',
+            status: 'warn',
+            detail: 'Importação via yampi-import-orders (executada em lotes)',
+          });
+        }
+      }
+
+      if (selected.customers) {
+        if (dryRun && probeErr) {
+          items.push({ key: 'customers', label: 'Clientes', status: 'warn', detail: probeErr });
+        } else if (dryRun) {
+          const tc = probeData?.total_clientes;
+          items.push({
+            key: 'customers',
+            label: 'Clientes (conferência)',
+            status: 'ok',
+            detail: tc == null ? 'Vinculados aos pedidos' : `${Number(tc)} encontrado(s) na Yampi`,
+          });
+        } else {
+          items.push({
+            key: 'customers',
+            label: 'Clientes',
+            status: 'warn',
+            detail: 'Sincronizado junto à importação de pedidos',
+          });
+        }
+      }
+
+      if (selected.statuses) {
+        items.push({
+          key: 'statuses',
+          label: 'Status do pedido',
+          status: 'ok',
+          detail: 'Gerenciado via webhook/mapeamento da Yampi',
+        });
+      }
+
+      if (selected.payments) {
+        items.push({
+          key: 'payments',
+          label: 'Formas de pagamento',
+          status: 'warn',
+          detail: 'Normalização na fila de revisão ao importar pedidos',
+        });
+      }
+
+      setLastBatchId(null);
       setResults(items);
       setPhase(dryRun ? 'preview' : 'done');
     } catch (e) {
@@ -239,98 +370,37 @@ export default function ChannelSyncModal({
       return;
     }
 
-    const ch = channel.toLowerCase();
     if (ch === 'nuvemshop') {
-      await runNuvemshop(true); // sempre começa em modo conferência
+      await runNuvemshop(true);
+      return;
+    }
+    if (ch === 'yampi') {
+      await runYampi(true);
       return;
     }
 
     setBusy(true);
-    const items: ResultItem[] = [];
     try {
-      if (ch === 'yampi') {
-        const { data, error } = await supabase.functions.invoke('yampi-sync', {
-          body: { action: 'sync', store_id: storeId, scope: selectedKeys },
+      const items: ResultItem[] = [];
+      for (const opt of SYNC_OPTIONS) {
+        if (!selected[opt.key]) continue;
+        items.push({
+          key: opt.key,
+          label: opt.label,
+          status: 'error',
+          detail: `Sincronização direta ainda não disponível para ${channelLabel}.`,
         });
-        const errMsg = error ? (error.message || 'Erro ao sincronizar Yampi.') : data?.error ? String(data.error) : null;
-        if (errMsg) {
-          for (const opt of SYNC_OPTIONS) {
-            if (!selected[opt.key]) continue;
-            items.push({ key: opt.key, label: opt.label, status: 'error', detail: errMsg });
-          }
-        } else {
-          const prods = Number(data?.products ?? 0);
-          const vUpd = Number(data?.variants_updated ?? 0);
-          const vAdd = Number(data?.variants_added ?? 0);
-          const pUpd = Number(data?.prices_updated ?? 0);
-          const failed = Number(data?.failed ?? 0);
-          if (selected.products) {
-            items.push({
-              key: 'products',
-              label: 'Produtos',
-              status: failed > 0 ? 'warn' : 'ok',
-              detail: `${prods} sincronizado(s) · ${pUpd} preço(s) atualizado(s)${failed > 0 ? ` · ${failed} falha(s)` : ''}`,
-            });
-          }
-          if (selected.stock) {
-            items.push({
-              key: 'stock',
-              label: 'Estoque',
-              status: failed > 0 ? 'warn' : 'ok',
-              detail: `${vUpd} variação(ões) atualizada(s) · ${vAdd} adicionada(s)`,
-            });
-          }
-          if (selected.orders) {
-            items.push({
-              key: 'orders',
-              label: 'Pedidos',
-              status: 'warn',
-              detail: 'Importação via yampi-import-orders (próximo passo: modo conferência)',
-            });
-          }
-          if (selected.customers) {
-            items.push({
-              key: 'customers',
-              label: 'Clientes',
-              status: 'warn',
-              detail: 'Sincronizado junto à importação de pedidos',
-            });
-          }
-          if (selected.statuses) {
-            items.push({
-              key: 'statuses',
-              label: 'Status do pedido',
-              status: 'ok',
-              detail: 'Gerenciado via webhook/mapeamento da Yampi',
-            });
-          }
-          if (selected.payments) {
-            items.push({
-              key: 'payments',
-              label: 'Formas de pagamento',
-              status: 'warn',
-              detail: 'Normalização na fila de revisão ao importar pedidos',
-            });
-          }
-        }
-      } else {
-        for (const opt of SYNC_OPTIONS) {
-          if (!selected[opt.key]) continue;
-          items.push({
-            key: opt.key,
-            label: opt.label,
-            status: 'error',
-            detail: `Sincronização direta ainda não disponível para ${channelLabel}.`,
-          });
-        }
       }
       setResults(items);
       setPhase('done');
-    } catch (e) {
-      showError((e as Error).message);
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleConfirm = async () => {
+    if (ch === 'nuvemshop') await runNuvemshop(false);
+    else if (ch === 'yampi') await runYampi(false);
   };
 
   const handleRollback = async () => {
@@ -385,7 +455,7 @@ export default function ChannelSyncModal({
             <button
               type="button"
               disabled={busy || hasErrors}
-              onClick={() => void runNuvemshop(false)}
+              onClick={() => void handleConfirm()}
               className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
             >
               {busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
@@ -433,7 +503,7 @@ export default function ChannelSyncModal({
                 className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                {channel.toLowerCase() === 'nuvemshop' ? `Conferir (${selectedKeys.length})` : `Sincronizar (${selectedKeys.length})`}
+                {supportsPreview ? `Conferir (${selectedKeys.length})` : `Sincronizar (${selectedKeys.length})`}
               </button>
             </div>
           </div>

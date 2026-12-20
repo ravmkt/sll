@@ -181,7 +181,7 @@ function cleanDesc(s: unknown): string | null {
   return v || null;
 }
 
-async function syncStore(storeId: string, onlyProduct?: string) {
+async function syncStore(storeId: string, onlyProduct?: string, dryRun = false) {
   const started = new Date();
   const { data: claimed } = await admin.from('yampi_connections')
     .update({ syncing_until: new Date(Date.now() + 5 * 60000).toISOString() })
@@ -190,7 +190,7 @@ async function syncStore(storeId: string, onlyProduct?: string) {
     .select(COLS);
   const c = (claimed?.[0] ?? null) as Conn | null;
   if (!c) return null;
-  const s = { products: 0, variants_updated: 0, variants_added: 0, prices_updated: 0, not_found: 0, failed: 0 };
+  const s = { dry_run: dryRun, products: 0, variants_updated: 0, variants_added: 0, prices_updated: 0, not_found: 0, failed: 0, pending_jobs: 0 };
   try {
     const master = c.gestor_master === true; const remote = await fetchRemote(c, storeId, onlyProduct);
         const toks: { ext: string; token: string; url: string; stock: number }[] = [];
@@ -320,6 +320,10 @@ async function syncStore(storeId: string, onlyProduct?: string) {
           });
         }
       }
+    }
+    if (dryRun) {
+      s.pending_jobs = jobs.length;
+      return s;
     }
     for (let i = 0; i < jobs.length; i += 10) await Promise.all(jobs.slice(i, i + 10).map((j) => j()));
         for (let n = 0; n < toks.length; n += 500) {
@@ -924,8 +928,9 @@ Deno.serve(async (req) => {
       return json(r);
     }
     if (body.action === 'sync') {
-      if (!body.product_id && c.webhook_status !== 'ok') await registerWebhook(c);
-      const r = await syncStore(c.store_id, body.product_id ? String(body.product_id) : undefined);
+      const dryRun = body.dry_run === true;
+      if (!dryRun && !body.product_id && c.webhook_status !== 'ok') await registerWebhook(c);
+      const r = await syncStore(c.store_id, body.product_id ? String(body.product_id) : undefined, dryRun);
       if (!r) return json({ error: 'Já existe uma sincronização em andamento. Tente em instantes.' }, 400);
       return json(r);
     }
