@@ -32,7 +32,7 @@ export interface QuoteInput {
 }
 
 export interface NormalizedQuote {
-  provider: "melhor_envio" | "superfrete" | "frenet" | "freterapido" | "conectenvios" | "custom_contract";
+  provider: "melhor_envio" | "superfrete" | "frenet" | "freterapido" | "intelipost" | "conectenvios" | "custom_contract";
   provider_label: string;
   carrier: string;
   service_code: string;
@@ -483,6 +483,90 @@ async function quoteFreteRapido(
     })
     .filter((q) => Number.isFinite(q.price) && q.price > 0);
 }
+async function quoteIntelipost(
+  admin: any,
+  integ: any,
+  storeId: string,
+  input: QuoteInput,
+  expiresAt: string,
+): Promise<NormalizedQuote[]> {
+  const creds = await getDecryptedCredentials(admin, String(integ.id), storeId);
+  const apiKey = str(creds.token);
+  if (!apiKey) throw new Error("API Key da Intelipost ausente.");
+
+  const payload = {
+    origin_zip_code: input.from_zip,
+    destination_zip_code: input.to_zip,
+    products: [
+      {
+        weight: input.weight_kg,
+        cost_of_goods: input.insurance_value > 0 ? input.insurance_value : 1,
+        width: input.width_cm,
+        height: input.height_cm,
+        length: input.length_cm,
+        quantity: 1,
+      },
+    ],
+  };
+
+  const res = await fetchWithTimeout("https://api.intelipost.com.br/api/v1/quote_by_product", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      "api-key": apiKey,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const errMsg =
+      data?.messages?.[0]?.text || data?.message || `Intelipost respondeu ${res.status}.`;
+    throw new Error(errMsg);
+  }
+
+  const options = Array.isArray(data?.content?.delivery_options)
+    ? data.content.delivery_options
+    : [];
+
+  return options
+    .filter((o: any) => o?.final_shipping_cost != null)
+    .map((o: any): NormalizedQuote => {
+      const price = round(Number(o.final_shipping_cost), 2);
+      const originalRaw =
+        o?.provider_shipping_cost != null ? round(Number(o.provider_shipping_cost), 2) : null;
+      const hasPromo =
+        originalRaw != null && Number.isFinite(originalRaw) && originalRaw > price + 0.01;
+      const carrier = str(o?.logistic_provider_name) || "Transportadora";
+      const serviceName =
+        str(o?.delivery_method_name) || str(o?.description) || "Serviço";
+      const days = Math.max(1, Number(o?.delivery_estimate_business_days ?? 1));
+
+      return {
+        provider: "intelipost",
+        provider_label: "Intelipost",
+        carrier,
+        service_code: str(o?.delivery_method_id || serviceName),
+        service_name: serviceName,
+        price,
+        original_price: hasPromo ? originalRaw : null,
+        is_promotional: hasPromo,
+        promo_condition: hasPromo ? "preço promocional — confira condições" : null,
+        delivery_days: days,
+        days_min: days,
+        days_max: days,
+        drop_off_location: inferDropOff(carrier),
+        recommended: false,
+        baseline_provider: null,
+        baseline_service_name: null,
+        baseline_price: null,
+        savings_amount: null,
+        expires_at: expiresAt,
+      };
+    })
+    .filter((q) => Number.isFinite(q.price) && q.price > 0);
+}
 function applyBaselineAndRecommendation(
   quotes: NormalizedQuote[],
   defaultProvider: string | null,
@@ -665,6 +749,12 @@ Deno.serve(async (req) => {
             provider: integ.provider,
             label: integ.label || "Frete Rápido",
             quotes: await quoteFreteRapido(admin, integ, storeId, input, expiresAt),
+          };
+        case "intelipost":
+          return {
+            provider: integ.provider,
+            label: integ.label || "Intelipost",
+            quotes: await quoteIntelipost(admin, integ, storeId, input, expiresAt),
           };
         default:
           throw new Error(`Adapter ${integ.provider} ainda não ativado nesta fase.`);
