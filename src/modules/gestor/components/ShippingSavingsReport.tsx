@@ -130,18 +130,22 @@ export function ShippingSavingsReport({ storeId }: ShippingSavingsReportProps) {
         </div>
       ) : (
         <>
-          <div className="rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-4">
-            <div className="text-xs font-bold uppercase tracking-wide text-[color:var(--sll-b-brand)]">
-              Faixa de economia real no período
-            </div>
-            <div className="mt-1 text-2xl font-black text-[color:var(--sll-text)]">
-              {sameValue
-                ? `Você economizou ${brl(summary.total_max)} com fretes`
-                : `Você economizou de ${brl(summary.total_min)} até ${brl(summary.total_max)} com fretes`}
-            </div>
-            <div className="mt-2 flex flex-wrap gap-4 text-xs text-[color:var(--sll-text-muted)]">
-              <span><strong>{summary.count}</strong> {summary.count === 1 ? 'frete' : 'fretes'}</span>
-              <span>Total pago: <strong>{brl(summary.total_paid)}</strong></span>
+          <div className="flex flex-col justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">
+                  Economia de frete ({preset === 'custom' ? 'período personalizado' : preset === '7d' ? '7d' : preset === '30d' ? '30d' : preset === '90d' ? '90d' : '12m'})
+                </p>
+                <p className="mt-1 text-2xl font-black text-[color:var(--sll-text)]">
+                  {sameValue
+                    ? brl(summary.total_max)
+                    : `${brl(summary.total_min)} a ${brl(summary.total_max)}`}
+                </p>
+                <p className="mt-1 text-xs text-[color:var(--sll-text-muted)]">
+                  {summary.count.toLocaleString('pt-BR')} {summary.count === 1 ? 'etiqueta gerada' : 'etiquetas geradas'} · Total pago: <strong>{brl(summary.total_paid)}</strong>
+                </p>
+              </div>
+              <TrendingDown size={18} className="shrink-0 text-[color:var(--sll-b-brand)]" />
             </div>
           </div>
 
