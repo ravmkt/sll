@@ -499,6 +499,8 @@ export default function ChannelSyncModal({
   };
 
   const [exportErrors, setExportErrors] = useState<Array<{ product_id: string; message: string }>>([]);
+  const [exportTotal, setExportTotal] = useState<number>(0);
+  const [exportProgress, setExportProgress] = useState<string>('');
   const [syncMode, setSyncMode] = useState<'import' | 'export' | 'sync_to_gestor' | 'sync_to_channel'>('import');
   const directionLabel =
     syncMode === 'import'
