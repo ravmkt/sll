@@ -32,6 +32,13 @@ const PROVIDERS = [
     supportsSandbox: false,
     tokenHint: 'Token da API (Painel Frenet → Dados Cadastrais → Token)',
   },
+  {
+    key: 'freterapido' as const,
+    name: 'Frete Rápido',
+    desc: 'Conecte seu token JWT da Frete Rápido (API v3) para cotar em paralelo na Expedição.',
+    supportsSandbox: false,
+    tokenHint: 'Token JWT (Painel Frete Rápido → Integrações → API v3)',
+  },
 ];
 
 async function invokeManage<T>(body: Record<string, unknown>): Promise<T> {
@@ -96,7 +103,7 @@ export default function ShippingIntegrationsCard({
 
   const byProvider = (p: string) => rows.find((r) => r.provider === p) ?? null;
 
-  async function handleSave(provider: 'superfrete' | 'frenet') {
+  async function handleSave(provider: 'superfrete' | 'frenet' | 'freterapido') {
     const token = (tokens[provider] ?? '').trim();
     if (token.length < 8) {
       showError('Cole um token válido antes de salvar.');
@@ -108,11 +115,11 @@ export default function ShippingIntegrationsCard({
         action: 'upsert',
         store_id: storeId,
         provider,
-        environment: provider === 'frenet' ? 'production' : (envs[provider] ?? 'production'),
+        environment: (provider === 'frenet' || provider === 'freterapido') ? 'production' : (envs[provider] ?? 'production'),
         token,
       });
       setTokens((prev) => ({ ...prev, [provider]: '' }));
-      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : 'Frenet'} conectado com segurança.`);
+      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : provider === 'freterapido' ? 'Frete Rápido' : 'Frenet'} conectado com segurança.`);
       await load();
     } catch (e) {
       showError((e as Error).message);
@@ -134,11 +141,11 @@ export default function ShippingIntegrationsCard({
     }
   }
 
-  async function handleDisconnect(provider: 'superfrete' | 'frenet') {
+  async function handleDisconnect(provider: 'superfrete' | 'frenet' | 'freterapido') {
     setSavingProvider(provider);
     try {
       await invokeManage({ action: 'disconnect', store_id: storeId, provider });
-      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : 'Frenet'} desconectado.`);
+      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : provider === 'freterapido' ? 'Frete Rápido' : 'Frenet'} desconectado.`);
       await load();
     } catch (e) {
       showError((e as Error).message);

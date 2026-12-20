@@ -32,7 +32,7 @@ export interface QuoteInput {
 }
 
 export interface NormalizedQuote {
-  provider: "melhor_envio" | "superfrete" | "frenet" | "conectenvios" | "custom_contract";
+  provider: "melhor_envio" | "superfrete" | "frenet" | "freterapido" | "conectenvios" | "custom_contract";
   provider_label: string;
   carrier: string;
   service_code: string;
@@ -50,6 +50,8 @@ export interface NormalizedQuote {
   baseline_service_name: string | null;
   baseline_price: number | null;
   savings_amount: number | null;
+  savings_min_amount?: number | null;
+  savings_max_amount?: number | null;
   expires_at: string;
 }
 
@@ -379,6 +381,108 @@ async function quoteFrenet(
     })
     .filter((q) => Number.isFinite(q.price) && q.price > 0);
 }
+async function quoteFreteRapido(
+  admin: any,
+  integ: any,
+  storeId: string,
+  input: QuoteInput,
+  expiresAt: string,
+): Promise<NormalizedQuote[]> {
+  const creds = await getDecryptedCredentials(admin, String(integ.id), storeId);
+  const token = str(creds.token);
+  if (!token) throw new Error("Token da Frete Rápido ausente.");
+
+  const { data: company } = await admin
+    .from("gestor_company")
+    .select("document")
+    .eq("store_id", storeId)
+    .maybeSingle();
+
+  const cnpj = digits(str(creds.cnpj) || str(company?.document));
+  const platformCode = str(creds.platform_code);
+
+  const payload: Record<string, unknown> = {
+    shipper: {
+      registered_number: cnpj || undefined,
+      ...(platformCode ? { platform_code: platformCode } : {}),
+    },
+    recipient: {
+      type: 0,
+      country: "BRA",
+      zipcode: Number(input.to_zip),
+    },
+    dispatchers: [
+      {
+        registered_number: cnpj || undefined,
+        zipcode: Number(input.from_zip),
+        volumes: [
+          {
+            amount: 1,
+            category: "7",
+            height: input.height_cm / 100,
+            width: input.width_cm / 100,
+            length: input.length_cm / 100,
+            weight: input.weight_kg,
+            unitary_price: input.insurance_value > 0 ? input.insurance_value : 1,
+          },
+        ],
+      },
+    ],
+    simulation_type: [0],
+  };
+
+  const res = await fetchWithTimeout("https://api.freterapido.com/quote/v3/simulate", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    throw new Error(data?.error || data?.message || `Frete Rápido respondeu ${res.status}.`);
+  }
+
+  const dispatchers = Array.isArray(data?.dispatchers) ? data.dispatchers : [];
+  const offers = dispatchers.flatMap((d: any) => (Array.isArray(d?.offers) ? d.offers : []));
+
+  return offers
+    .filter((o: any) => o?.final_price != null)
+    .map((o: any): NormalizedQuote => {
+      const price = round(Number(o.final_price), 2);
+      const originalRaw = o?.cost_price != null ? round(Number(o.cost_price), 2) : null;
+      const hasPromo = originalRaw != null && Number.isFinite(originalRaw) && originalRaw > price + 0.01;
+      const carrier = str(o?.carrier?.name) || "Transportadora";
+      const serviceName = str(o?.service) || str(o?.service_description) || "Serviço";
+      const days = Math.max(1, Number(o?.delivery_time?.days ?? 1));
+
+      return {
+        provider: "freterapido",
+        provider_label: "Frete Rápido",
+        carrier,
+        service_code: str(o?.carrier_reference || o?.service_code || serviceName),
+        service_name: serviceName,
+        price,
+        original_price: hasPromo ? originalRaw : null,
+        is_promotional: hasPromo,
+        promo_condition: hasPromo ? "preço promocional — confira condições" : null,
+        delivery_days: days,
+        days_min: days,
+        days_max: days,
+        drop_off_location: inferDropOff(carrier),
+        recommended: false,
+        baseline_provider: null,
+        baseline_service_name: null,
+        baseline_price: null,
+        savings_amount: null,
+        expires_at: expiresAt,
+      };
+    })
+    .filter((q) => Number.isFinite(q.price) && q.price > 0);
+}
 function applyBaselineAndRecommendation(
   quotes: NormalizedQuote[],
   defaultProvider: string | null,
@@ -395,12 +499,22 @@ function applyBaselineAndRecommendation(
 
     if (sameCategory.length < 2) continue;
 
-    const maxInCategory = [...sameCategory].sort((a, b) => b.price - a.price)[0];
-    if (maxInCategory && maxInCategory.price > q.price) {
-      q.baseline_provider = maxInCategory.provider;
-      q.baseline_service_name = `${maxInCategory.carrier} ${maxInCategory.service_name}`.trim();
-      q.baseline_price = maxInCategory.price;
-      q.savings_amount = round(maxInCategory.price - q.price, 2);
+    const othersHigher = sameCategory
+      .filter((b) => b.price > q.price)
+      .sort((a, b) => a.price - b.price);
+
+    if (othersHigher.length > 0) {
+      const minHigher = othersHigher[0];
+      const maxHigher = othersHigher[othersHigher.length - 1];
+      q.baseline_provider = maxHigher.provider;
+      q.baseline_service_name = `${maxHigher.carrier} ${maxHigher.service_name}`.trim();
+      q.baseline_price = maxHigher.price;
+      q.savings_min_amount = round(minHigher.price - q.price, 2);
+      q.savings_max_amount = round(maxHigher.price - q.price, 2);
+      q.savings_amount = q.savings_max_amount;
+    } else {
+      q.savings_min_amount = 0;
+      q.savings_max_amount = 0;
     }
   }
 
@@ -545,6 +659,12 @@ Deno.serve(async (req) => {
             provider: integ.provider,
             label: integ.label || "Frenet",
             quotes: await quoteFrenet(admin, integ, storeId, input, expiresAt),
+          };
+        case "freterapido":
+          return {
+            provider: integ.provider,
+            label: integ.label || "Frete Rápido",
+            quotes: await quoteFreteRapido(admin, integ, storeId, input, expiresAt),
           };
         default:
           throw new Error(`Adapter ${integ.provider} ainda não ativado nesta fase.`);
