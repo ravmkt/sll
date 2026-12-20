@@ -18,6 +18,7 @@ import ChannelFavicon, { normChannel } from '../components/ChannelFavicon';
 import DispatchDialog from '../components/DispatchDialog';
 import { MeCartModal } from '../components/MeCartModal';
 import UnifiedLabelsModal from '../components/UnifiedLabelsModal';
+import BatchDispatchModal from '../components/BatchDispatchModal';
 import { listMeCart } from '../services/etiquetas';
 import { brl, fmtDate } from '../services/pedidos';
 import {
@@ -258,6 +259,7 @@ export default function ExpedicaoPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [batchOpen, setBatchOpen] = useState(false);
   const [dispatchRow, setDispatchRow] = useState<Row | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
@@ -1048,6 +1050,9 @@ export default function ExpedicaoPage() {
           >
             <Printer size={14} /> Etiquetas em lote
           </button>
+          <button type="button" disabled={selected.size === 0} onClick={() => setBatchOpen(true)} className={sllBtnPrimary + ' inline-flex items-center gap-1.5 disabled:opacity-50'}>
+            Otimizar e preparar lote ({selected.size})
+          </button>
           <button
               type="button"
               onClick={() => setCartOpen(true)}
@@ -1346,6 +1351,7 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
 
 
 
