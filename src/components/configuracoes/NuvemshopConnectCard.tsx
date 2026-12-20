@@ -71,9 +71,21 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
   }, [load]);
 
   const handleRefresh = async () => {
-    await load();
-    await onChanged?.();
-    showSuccess('Status da Nuvemshop atualizado.');
+    setBusy(true);
+    try {
+      const res = await invokeFn<{ products_count?: number; orders_count?: number }>('nuvemshop-sync', {
+        store_id: storeId,
+      });
+      await load();
+      await onChanged?.();
+      showSuccess(
+        `Nuvemshop sincronizada (${res.products_count ?? 0} produtos · ${res.orders_count ?? 0} pedidos).`,
+      );
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleOAuthConnect = async () => {
