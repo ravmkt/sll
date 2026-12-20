@@ -50,7 +50,7 @@ export default function BatchDispatchModal({
           supabase.from('stores').select('*').eq('id', storeId).maybeSingle(),
           supabase
             .from('orders')
-            .select('id, number, channel, customer_name, shipping_service, shipping_address, total')
+            .select('id, number, channel, customer_id, shipping_service, shipping_address, total')
             .eq('store_id', storeId)
             .in('id', orderIds),
         ]);
@@ -64,6 +64,18 @@ export default function BatchDispatchModal({
           throw new Error('Configure o CEP de origem da loja em Configurações antes de otimizar o lote.');
         }
 
+        const customerIds = Array.from(new Set((ordersData ?? []).map((o: any) => o.customer_id).filter(Boolean)));
+        const customerMap = new Map<string, string>();
+        if (customerIds.length > 0) {
+          const { data: custData } = await supabase
+            .from('customers')
+            .select('id, name')
+            .in('id', customerIds);
+          for (const c of (custData ?? []) as any[]) {
+            if (c?.id && c?.name) customerMap.set(String(c.id), String(c.name));
+          }
+        }
+
         const candidates: BatchOrderCandidate[] = (ordersData ?? []).map((o: any) => {
           const addr = o.shipping_address ?? {};
           const toZip = String(addr.zipcode ?? addr.zip ?? addr.postal_code ?? '').replace(/\D/g, '');
@@ -71,7 +83,7 @@ export default function BatchDispatchModal({
             id: o.id,
             number: o.number,
             channel: String(o.channel || 'manual'),
-            customer_name: String(o.customer_name || 'Cliente'),
+            customer_name: String(customerMap.get(String(o.customer_id ?? '')) || 'Cliente'),
             to_zip: toZip,
             shipping_service: o.shipping_service ?? null,
             weight_kg: 0.3,

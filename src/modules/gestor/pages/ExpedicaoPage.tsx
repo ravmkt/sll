@@ -259,6 +259,7 @@ export default function ExpedicaoPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
   const [batchOpen, setBatchOpen] = useState(false);
   const [dispatchRow, setDispatchRow] = useState<Row | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -596,11 +597,34 @@ export default function ExpedicaoPage() {
   const allChecked = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   const someChecked = pageIds.some((id) => selected.has(id));
 
-  const toggle = (id: string) => setSelected((s) => {
-    const n = new Set(s);
-    if (n.has(id)) n.delete(id); else n.add(id);
-    return n;
-  });
+  const toggle = (id: string, shiftKey = false) => {
+    if (shiftKey && lastSelectedId) {
+      const a = pageIds.indexOf(lastSelectedId);
+      const b = pageIds.indexOf(id);
+      if (a !== -1 && b !== -1) {
+        const [start, end] = a < b ? [a, b] : [b, a];
+        const rangeIds = pageIds.slice(start, end + 1);
+        setSelected((prev) => {
+          const next = new Set(prev);
+          const shouldSelect = !prev.has(id);
+          for (const rid of rangeIds) {
+            if (shouldSelect) next.add(rid);
+            else next.delete(rid);
+          }
+          return next;
+        });
+        setLastSelectedId(id);
+        return;
+      }
+    }
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+    setLastSelectedId(id);
+  };
   const toggleAll = () => setSelected(allChecked ? new Set() : new Set(pageIds));
 
   async function advance(status: AdvanceStatus, ids: string[] = [...selected]) {
@@ -830,7 +854,7 @@ export default function ExpedicaoPage() {
       ),
       render: (r) => (
         <label className="flex cursor-pointer items-center justify-center p-1" onClick={(e) => e.stopPropagation()}>
-          <input type="checkbox" className={checkCls} checked={selected.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Selecionar pedido ${r.number}`} />
+          <input type="checkbox" className={checkCls} checked={selected.has(r.id)} onChange={(e) => toggle(r.id, (e.nativeEvent as MouseEvent).shiftKey)} aria-label={`Selecionar pedido ${r.number}`} />
         </label>
       ),
     },
