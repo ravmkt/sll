@@ -487,7 +487,7 @@ export default function IntegracoesPage() {
                   ) : (
                     <div className="flex items-center border-t border-[color:var(--sll-border)] pt-3">
                       <span className={sllBtnPrimary + ' w-full justify-center'}>
-                        {item.native ? 'Conectar {item.label}' : 'Integrar via GTM'}
+                        {item.native ? `Conectar ${item.label}` : 'Integrar via GTM'}
                       </span>
                     </div>
                   )}
