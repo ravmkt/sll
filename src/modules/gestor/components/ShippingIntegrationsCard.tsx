@@ -20,6 +20,7 @@ interface IntegrationRow {
 const PROVIDERS = [
   {
     key: 'superfrete' as const,
+    logo: '/assets/platforms/log-superfrete.png',
     name: 'SuperFrete',
     desc: 'Compare preços de Correios e transportadoras via API oficial da SuperFrete.',
     supportsSandbox: true,
@@ -27,6 +28,7 @@ const PROVIDERS = [
   },
   {
     key: 'frenet' as const,
+    logo: '/assets/platforms/log-frenet.png',
     name: 'Frenet',
     desc: 'Conecte seu token da Frenet para cotar múltiplos contratos e transportadoras.',
     supportsSandbox: false,
@@ -34,6 +36,7 @@ const PROVIDERS = [
   },
   {
     key: 'freterapido' as const,
+    logo: '/assets/platforms/log-freterapido.png',
     name: 'Frete Rápido',
     desc: 'Conecte seu token JWT da Frete Rápido (API v3) para cotar em paralelo na Expedição.',
     supportsSandbox: false,
@@ -41,6 +44,7 @@ const PROVIDERS = [
   },
   {
     key: 'intelipost' as const,
+    logo: '/assets/platforms/log-Intelipost.png',
     name: 'Intelipost',
     desc: 'Conecte sua API Key da Intelipost para cotar múltiplos contratos e transportadoras.',
     supportsSandbox: false,
@@ -48,6 +52,7 @@ const PROVIDERS = [
   },
   {
     key: 'smartenvios' as const,
+    logo: '/assets/platforms/log-SmartEnvios.png',
     name: 'SmartEnvios',
     desc: 'Conecte seu Token Embarcador da SmartEnvios (https://api.smartenvios.com).',
     supportsSandbox: false,
@@ -55,6 +60,7 @@ const PROVIDERS = [
   },
   {
     key: 'mandae' as const,
+    logo: '/assets/platforms/log-mandae.png',
     name: 'Mandaê',
     desc: 'Conecte seu token da API v2 da Mandaê (suporta Sandbox e Produção).',
     supportsSandbox: true,

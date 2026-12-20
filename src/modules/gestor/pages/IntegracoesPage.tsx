@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity, CheckCircle2, CreditCard, Globe, Loader2, MessageCircle,
-  Plus, QrCode, Settings2, ShoppingBag, Smartphone, Store, Trash2,
+  Plus, QrCode, Settings2, ShoppingBag, Smartphone, Store, Trash2, Truck,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
@@ -23,7 +23,9 @@ import DeleteChannelModal from '../components/DeleteChannelModal';
 import MeiosPagamentoPage from './MeiosPagamentoPage';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
-type CategoriaTab = 'plataformas' | 'marketplaces' | 'gateways' | 'whatsapp';
+import ShippingIntegrationsCard from '../components/ShippingIntegrationsCard';
+
+type CategoriaTab = 'plataformas' | 'marketplaces' | 'gateways' | 'logistica' | 'whatsapp';
 type InstallInfo = { required: boolean; installed: boolean; method: string | null };
 
 const MARKETPLACE_KEYS = new Set(['mercadolivre', 'mercado_livre', 'shopee', 'tiktok', 'amazon', 'magalu', 'shein']);
@@ -101,7 +103,7 @@ export default function IntegracoesPage() {
   const [params, setParams] = useSearchParams();
   const rawTab = params.get('categoria') as CategoriaTab | null;
   const activeTab: CategoriaTab =
-    rawTab && ['plataformas', 'marketplaces', 'gateways', 'whatsapp'].includes(rawTab)
+    rawTab && ['plataformas', 'marketplaces', 'gateways', 'logistica', 'whatsapp'].includes(rawTab)
       ? rawTab
       : 'plataformas';
 
@@ -243,6 +245,7 @@ export default function IntegracoesPage() {
     { key: 'plataformas', label: 'Plataformas', icon: Globe, count: platforms.length },
     { key: 'marketplaces', label: 'Marketplaces', icon: ShoppingBag, count: marketplaces.length },
     { key: 'gateways', label: 'Gateways de Pagamento', icon: CreditCard },
+    { key: 'logistica', label: 'Logística', icon: Truck },
     { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
   ];
 
@@ -543,6 +546,17 @@ export default function IntegracoesPage() {
         <div className="[&>div>div:first-child]:hidden">
           <MeiosPagamentoPage />
         </div>
+      )}
+
+            {/* CATEGORIA 4: LOGÍSTICA */}
+      {activeTab === 'logistica' && (
+        storeId ? (
+          <ShippingIntegrationsCard storeId={storeId} canEdit={Boolean(cfg?.can_edit)} />
+        ) : (
+          <div className="flex justify-center py-16">
+            <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
+          </div>
+        )
       )}
 
       {/* CATEGORIA 4: CONEXÃO COM WHATSAPP */}
