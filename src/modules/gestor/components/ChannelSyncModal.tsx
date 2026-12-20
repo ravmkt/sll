@@ -250,16 +250,68 @@ export default function ChannelSyncModal({
     try {
       if (ch === 'yampi') {
         const { data, error } = await supabase.functions.invoke('yampi-sync', {
-          body: { store_id: storeId, scope: selectedKeys },
+          body: { action: 'sync', store_id: storeId, scope: selectedKeys },
         });
         const errMsg = error ? (error.message || 'Erro ao sincronizar Yampi.') : data?.error ? String(data.error) : null;
-        for (const opt of SYNC_OPTIONS) {
-          if (!selected[opt.key]) continue;
-          items.push(
-            errMsg
-              ? { key: opt.key, label: opt.label, status: 'error', detail: errMsg }
-              : { key: opt.key, label: opt.label, status: 'ok', detail: 'Solicitado à Yampi' },
-          );
+        if (errMsg) {
+          for (const opt of SYNC_OPTIONS) {
+            if (!selected[opt.key]) continue;
+            items.push({ key: opt.key, label: opt.label, status: 'error', detail: errMsg });
+          }
+        } else {
+          const prods = Number(data?.products ?? 0);
+          const vUpd = Number(data?.variants_updated ?? 0);
+          const vAdd = Number(data?.variants_added ?? 0);
+          const pUpd = Number(data?.prices_updated ?? 0);
+          const failed = Number(data?.failed ?? 0);
+          if (selected.products) {
+            items.push({
+              key: 'products',
+              label: 'Produtos',
+              status: failed > 0 ? 'warn' : 'ok',
+              detail: `${prods} sincronizado(s) · ${pUpd} preço(s) atualizado(s)${failed > 0 ? ` · ${failed} falha(s)` : ''}`,
+            });
+          }
+          if (selected.stock) {
+            items.push({
+              key: 'stock',
+              label: 'Estoque',
+              status: failed > 0 ? 'warn' : 'ok',
+              detail: `${vUpd} variação(ões) atualizada(s) · ${vAdd} adicionada(s)`,
+            });
+          }
+          if (selected.orders) {
+            items.push({
+              key: 'orders',
+              label: 'Pedidos',
+              status: 'warn',
+              detail: 'Importação via yampi-import-orders (próximo passo: modo conferência)',
+            });
+          }
+          if (selected.customers) {
+            items.push({
+              key: 'customers',
+              label: 'Clientes',
+              status: 'warn',
+              detail: 'Sincronizado junto à importação de pedidos',
+            });
+          }
+          if (selected.statuses) {
+            items.push({
+              key: 'statuses',
+              label: 'Status do pedido',
+              status: 'ok',
+              detail: 'Gerenciado via webhook/mapeamento da Yampi',
+            });
+          }
+          if (selected.payments) {
+            items.push({
+              key: 'payments',
+              label: 'Formas de pagamento',
+              status: 'warn',
+              detail: 'Normalização na fila de revisão ao importar pedidos',
+            });
+          }
         }
       } else {
         for (const opt of SYNC_OPTIONS) {
