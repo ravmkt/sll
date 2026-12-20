@@ -3,6 +3,7 @@ import { CheckCircle2, Code2, ExternalLink, Loader2, Plug, RefreshCw, Unlink } f
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import ChannelSyncModal from '@/modules/gestor/components/ChannelSyncModal';
 
 type Props = {
   storeId: string;
@@ -50,6 +51,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
   const [nsStoreId, setNsStoreId] = useState('');
   const [accessToken, setAccessToken] = useState('');
   const [logoIdx, setLogoIdx] = useState(0);
+  const [syncOpen, setSyncOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -209,7 +211,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
           <button
             type="button"
             disabled={busy || scriptBusy || oauthBusy}
-            onClick={() => void handleRefresh()}
+            onClick={() => setSyncOpen(true)}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#0094EB] bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-[#0094EB] transition hover:bg-[#0094EB]/5 disabled:opacity-50"
           >
             <RefreshCw size={14} />
@@ -273,6 +275,15 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
             </>
           )}
         </p>
+
+        <ChannelSyncModal
+          open={syncOpen}
+          onOpenChange={setSyncOpen}
+          storeId={storeId}
+          channel="nuvemshop"
+          channelLabel="Nuvemshop"
+          onSynced={async () => { await load(); await onChanged?.(); }}
+        />
       </div>
     );
   }

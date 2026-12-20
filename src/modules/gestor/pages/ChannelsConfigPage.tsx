@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, Link2, Loader2, Package, Pencil, Plus, Trash2, Truck, Users, Wallet } from 'lucide-react';
+import { Activity, RefreshCw, Link2, Loader2, Package, Pencil, Plus, Trash2, Truck, Users, Wallet } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
@@ -28,6 +28,7 @@ import ChannelUsersCard from '../components/ChannelUsersCard';
 import WarehouseSelect from '../components/WarehouseSelect';
 import ChannelPaymentMapCard from '../components/ChannelPaymentMapCard';
 import ChannelInstallModal from '../components/ChannelInstallModal';
+import ChannelSyncModal from '../components/ChannelSyncModal';
 import DeleteChannelModal from '../components/DeleteChannelModal';
 
 const checkCls = 'h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)] disabled:cursor-not-allowed';
@@ -84,6 +85,7 @@ export default function ChannelsConfigPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [inst, setInst] = useState<Record<string, InstallInfo>>({});
   const [installFor, setInstallFor] = useState<string | null>(null);
+  const [syncFor, setSyncFor] = useState<string | null>(null);
   const [deleteFor, setDeleteFor] = useState<string | null>(null);
   const [payOpen, setPayOpen] = useState(false);
   const [pixKey, setPixKey] = useState(0);
@@ -309,9 +311,20 @@ export default function ChannelsConfigPage() {
                   {info.installed ? 'Conexão saudável e operando normalmente.' : 'Conexão pendente. Verifique a instalação para ativar o canal.'}
                 </span>
                 {canEdit && (
-                  <button type="button" onClick={() => setInstallFor(ch.channel)} className={sllBtnGhost}>
-                    <span className="inline-flex items-center gap-1.5"><Activity size={15} /> Saúde da conexão</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(ch.channel === 'yampi' || ch.channel === 'nuvemshop') && (
+                      <button
+                        type="button"
+                        onClick={() => setSyncFor(ch.channel)}
+                        className={sllBtnGhost}
+                      >
+                        <span className="inline-flex items-center gap-1.5"><RefreshCw size={15} /> Sincronizar agora</span>
+                      </button>
+                    )}
+                    <button type="button" onClick={() => setInstallFor(ch.channel)} className={sllBtnGhost}>
+                      <span className="inline-flex items-center gap-1.5"><Activity size={15} /> Saúde da conexão</span>
+                    </button>
+                  </div>
                 )}
               </div>
             )}
@@ -447,7 +460,7 @@ export default function ChannelsConfigPage() {
       )}
 
       {installFor && storeId && (
-        <ChannelInstallModal
+      <ChannelInstallModal
           storeId={storeId}
           channel={installFor}
           label={(() => { const c = cfg.channels.find((x) => x.channel === installFor); return c ? tabLabel(c) : installFor; })()}
@@ -535,6 +548,17 @@ export default function ChannelsConfigPage() {
           </p>
         )}
       </SllModal>
+
+{syncFor && storeId && (
+        <ChannelSyncModal
+          open
+          onOpenChange={(v) => { if (!v) setSyncFor(null); }}
+          storeId={storeId}
+          channel={syncFor}
+          channelLabel={syncFor === 'yampi' ? 'Yampi' : syncFor === 'nuvemshop' ? 'Nuvemshop' : syncFor}
+          onSynced={() => { setSyncFor(null); void reload(); }}
+        />
+      )}
     </div>
   );
 }
