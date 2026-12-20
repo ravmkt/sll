@@ -32,7 +32,7 @@ export interface QuoteInput {
 }
 
 export interface NormalizedQuote {
-  provider: "melhor_envio" | "superfrete" | "frenet" | "freterapido" | "intelipost" | "conectenvios" | "custom_contract";
+  provider: "melhor_envio" | "superfrete" | "frenet" | "freterapido" | "intelipost" | "smartenvios" | "conectenvios" | "custom_contract";
   provider_label: string;
   carrier: string;
   service_code: string;
@@ -567,6 +567,23 @@ async function quoteIntelipost(
     })
     .filter((q) => Number.isFinite(q.price) && q.price > 0);
 }
+async function quoteSmartEnvios(
+  admin: any,
+  integ: any,
+  storeId: string,
+  _input: QuoteInput,
+  _expiresAt: string,
+): Promise<NormalizedQuote[]> {
+  const creds = await getDecryptedCredentials(admin, String(integ.id), storeId);
+  const token = str(creds.token);
+  if (!token) throw new Error("Token Embarcador da SmartEnvios ausente.");
+
+  // Base oficial: https://api.smartenvios.com
+  // Confirme a rota exata de cotação e o payload na documentação da sua conta SmartEnvios.
+  throw new Error(
+    "SmartEnvios conectado com sucesso, mas a rota exata de cotação precisa ser confirmada na documentação da API da sua conta SmartEnvios.",
+  );
+}
 function applyBaselineAndRecommendation(
   quotes: NormalizedQuote[],
   defaultProvider: string | null,
@@ -755,6 +772,12 @@ Deno.serve(async (req) => {
             provider: integ.provider,
             label: integ.label || "Intelipost",
             quotes: await quoteIntelipost(admin, integ, storeId, input, expiresAt),
+          };
+        case "smartenvios":
+          return {
+            provider: integ.provider,
+            label: integ.label || "SmartEnvios",
+            quotes: await quoteSmartEnvios(admin, integ, storeId, input, expiresAt),
           };
         default:
           throw new Error(`Adapter ${integ.provider} ainda não ativado nesta fase.`);

@@ -46,6 +46,13 @@ const PROVIDERS = [
     supportsSandbox: false,
     tokenHint: 'API Key (Painel Intelipost / suporte Intelipost)',
   },
+  {
+    key: 'smartenvios' as const,
+    name: 'SmartEnvios',
+    desc: 'Conecte seu Token Embarcador da SmartEnvios (https://api.smartenvios.com).',
+    supportsSandbox: false,
+    tokenHint: 'Token Embarcador (Painel SmartEnvios → Integrações)',
+  },
 ];
 
 async function invokeManage<T>(body: Record<string, unknown>): Promise<T> {
@@ -110,7 +117,7 @@ export default function ShippingIntegrationsCard({
 
   const byProvider = (p: string) => rows.find((r) => r.provider === p) ?? null;
 
-  async function handleSave(provider: 'superfrete' | 'frenet' | 'freterapido' | 'intelipost') {
+  async function handleSave(provider: 'superfrete' | 'frenet' | 'freterapido' | 'intelipost' | 'smartenvios') {
     const token = (tokens[provider] ?? '').trim();
     if (token.length < 8) {
       showError('Cole um token válido antes de salvar.');
@@ -122,11 +129,11 @@ export default function ShippingIntegrationsCard({
         action: 'upsert',
         store_id: storeId,
         provider,
-        environment: (provider === 'frenet' || provider === 'freterapido' || provider === 'intelipost') ? 'production' : (envs[provider] ?? 'production'),
+        environment: (provider === 'frenet' || provider === 'freterapido' || provider === 'intelipost' || provider === 'smartenvios') ? 'production' : (envs[provider] ?? 'production'),
         token,
       });
       setTokens((prev) => ({ ...prev, [provider]: '' }));
-      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : provider === 'freterapido' ? 'Frete Rápido' : provider === 'intelipost' ? 'Intelipost' : 'Frenet'} conectado com segurança.`);
+      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : provider === 'freterapido' ? 'Frete Rápido' : provider === 'intelipost' ? 'Intelipost' : provider === 'smartenvios' ? 'SmartEnvios' : 'Frenet'} conectado com segurança.`);
       await load();
     } catch (e) {
       showError((e as Error).message);
@@ -148,11 +155,11 @@ export default function ShippingIntegrationsCard({
     }
   }
 
-  async function handleDisconnect(provider: 'superfrete' | 'frenet' | 'freterapido' | 'intelipost') {
+  async function handleDisconnect(provider: 'superfrete' | 'frenet' | 'freterapido' | 'intelipost' | 'smartenvios') {
     setSavingProvider(provider);
     try {
       await invokeManage({ action: 'disconnect', store_id: storeId, provider });
-      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : provider === 'freterapido' ? 'Frete Rápido' : provider === 'intelipost' ? 'Intelipost' : 'Frenet'} desconectado.`);
+      showSuccess(`${provider === 'superfrete' ? 'SuperFrete' : provider === 'freterapido' ? 'Frete Rápido' : provider === 'intelipost' ? 'Intelipost' : provider === 'smartenvios' ? 'SmartEnvios' : 'Frenet'} desconectado.`);
       await load();
     } catch (e) {
       showError((e as Error).message);
