@@ -58,6 +58,143 @@ const normDoc = (v: unknown): string => {
   return '';
 };
 
+type NormalizedMethod = 'credit' | 'debit' | 'pix' | 'boleto' | 'cash' | 'transfer' | 'other';
+
+const cleanPattern = (text: string): string =>
+  text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+const YAMPI_STRUCT_MAP: Record<string, NormalizedMethod> = {
+  credit_card: 'credit',
+  credit: 'credit',
+  debit_card: 'debit',
+  debit: 'debit',
+  pix: 'pix',
+  billet: 'boleto',
+  boleto: 'boleto',
+  bank_transfer: 'transfer',
+  cash: 'cash',
+};
+
+const YAMPI_DICT_RULES: Array<{ test: RegExp; method: NormalizedMethod }> = [
+  { test: /\bpix\b/, method: 'pix' },
+  { test: /\b(boleto|billet|ticket)\b/, method: 'boleto' },
+  { test: /\b(debito|debit)\b/, method: 'debit' },
+  { test: /\b(credito|credit|visa|mastercard|master|elo|hipercard|amex|american express|diners|cabal)\b/, method: 'credit' },
+  { test: /\b(transferencia|deposito bancario|ted|doc)\b/, method: 'transfer' },
+  { test: /\b(dinheiro|cash|especie)\b/, method: 'cash' },
+];
+
+function normalizeYampiPayment(order: any, storeRules: Record<string, NormalizedMethod>) {
+  const txList = order?.transactions?.data ?? order?.transactions ?? [];
+  const tx = Array.isArray(txList) && txList.length > 0 ? txList[0] : null;
+  const rawMethod = cleanPattern(String(tx?.payment_method ?? order?.search?.data?.payment_method ?? '')) || null;
+  const gatewayName = tx?.gateway ? String(tx.gateway).trim() : null;
+  const cardBrand = tx?.card_brand ?? tx?.credit_card_brand ?? null;
+  const rawInst = tx?.installments;
+  const installments =
+    rawInst !== null && rawInst !== undefined && rawInst !== '' && Number.isInteger(Number(rawInst)) && Number(rawInst) >= 1
+      ? Number(rawInst)
+      : null;
+  const rawPaymentName = String(tx?.payment_method_name ?? tx?.payment_method ?? order?.search?.data?.payment_method ?? '').trim() || 'não informado';
+  const rawPattern = cleanPattern(rawPaymentName);
+
+  if (rawMethod) {
+    if (YAMPI_STRUCT_MAP[rawMethod]) {
+      return {
+        method: YAMPI_STRUCT_MAP[rawMethod],
+        structured_method: rawMethod,
+        raw_payment_name: rawPaymentName,
+        raw_pattern: rawMethod,
+        gateway_name: gatewayName,
+        card_brand: cardBrand ? String(cardBrand).trim() : null,
+        installments,
+        source: tx?.payment_method ? 'structured' : 'dictionary',
+        needs_review: false,
+      };
+    }
+    if (storeRules[rawMethod]) {
+      return {
+        method: storeRules[rawMethod],
+        structured_method: rawMethod,
+        raw_payment_name: rawPaymentName,
+        raw_pattern: rawMethod,
+        gateway_name: gatewayName,
+        card_brand: cardBrand ? String(cardBrand).trim() : null,
+        installments,
+        source: 'store_rule',
+        needs_review: false,
+      };
+    }
+    return {
+      method: 'other' as NormalizedMethod,
+      structured_method: rawMethod,
+      raw_payment_name: rawPaymentName,
+      raw_pattern: rawMethod,
+      gateway_name: gatewayName,
+      card_brand: cardBrand ? String(cardBrand).trim() : null,
+      installments,
+      source: 'unknown_structured_method',
+      needs_review: true,
+    };
+  }
+
+  if (!tx) {
+    return {
+      method: 'other' as NormalizedMethod,
+      structured_method: null,
+      raw_payment_name: 'não informado',
+      raw_pattern: 'nao informado',
+      gateway_name: null,
+      card_brand: null,
+      installments: null,
+      source: 'legacy_missing_details',
+      needs_review: false,
+    };
+  }
+
+  if (rawPattern && storeRules[rawPattern]) {
+    return {
+      method: storeRules[rawPattern],
+      structured_method: null,
+      raw_payment_name: rawPaymentName,
+      raw_pattern: rawPattern,
+      gateway_name: gatewayName,
+      card_brand: cardBrand ? String(cardBrand).trim() : null,
+      installments,
+      source: 'store_rule',
+      needs_review: false,
+    };
+  }
+
+  for (const rule of YAMPI_DICT_RULES) {
+    if (rule.test.test(rawPattern)) {
+      return {
+        method: rule.method,
+        structured_method: null,
+        raw_payment_name: rawPaymentName,
+        raw_pattern: rawPattern,
+        gateway_name: gatewayName,
+        card_brand: cardBrand ? String(cardBrand).trim() : null,
+        installments,
+        source: 'dictionary',
+        needs_review: false,
+      };
+    }
+  }
+
+  return {
+    method: 'other' as NormalizedMethod,
+    structured_method: null,
+    raw_payment_name: rawPaymentName,
+    raw_pattern: rawPattern,
+    gateway_name: gatewayName,
+    card_brand: cardBrand ? String(cardBrand).trim() : null,
+    installments,
+    source: 'fallback_other',
+    needs_review: true,
+  };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -242,10 +379,34 @@ Deno.serve(async (req) => {
     if (action === 'import') {
       const span = Math.min(5, Math.max(1, Number(pages) || 3));
       const first = Math.max(1, Number(from_page) || 1);
+      const batchId = crypto.randomUUID();
       let next = first;
       let totalPages = first + span;
       let totalOrders = 0;
-      const res = { processed: 0, ok: 0, failed: 0, no_items: 0, no_payment: 0, errors: [] as string[], unknown_status: {} as Record<string, number> };
+      const res = {
+        batch_id: batchId,
+        processed: 0,
+        ok: 0,
+        failed: 0,
+        no_items: 0,
+        no_payment: 0,
+        payments_normalized: 0,
+        payments_review_queued: 0,
+        legacy_missing_details: 0,
+        errors: [] as string[],
+        unknown_status: {} as Record<string, number>,
+      };
+
+      const { data: rulesRows } = await admin
+        .from('gestor_payment_normalization_rules')
+        .select('raw_pattern, normalized_method')
+        .eq('store_id', store_id)
+        .in('channel', ['yampi', '*']);
+      const storeRules: Record<string, NormalizedMethod> = {};
+      for (const r of (rulesRows ?? []) as Array<{ raw_pattern: string; normalized_method: NormalizedMethod }>) {
+        storeRules[cleanPattern(r.raw_pattern)] = r.normalized_method;
+      }
+      const reviewAgg = new Map<string, { raw_payment_name: string; structured_method: string | null; gateway_name: string | null; count: number }>();
 
       while (next < first + span && next <= totalPages) {
         const { j } = await getPage(c, next, 100);
@@ -263,8 +424,32 @@ Deno.serve(async (req) => {
               const tx = o.transactions?.data ?? o.transactions;
               if (!Array.isArray(tx) || tx.length === 0) res.no_payment++;
             }
+
+            const norm = normalizeYampiPayment(o, storeRules);
+            res.payments_normalized++;
+            if (norm.source === 'legacy_missing_details') res.legacy_missing_details++;
+            if (norm.needs_review) {
+              const key = norm.raw_pattern || 'desconhecido';
+              const prev = reviewAgg.get(key);
+              if (prev) prev.count += 1;
+              else {
+                reviewAgg.set(key, {
+                  raw_payment_name: norm.raw_payment_name,
+                  structured_method: norm.structured_method,
+                  gateway_name: norm.gateway_name,
+                  count: 1,
+                });
+              }
+            }
+
             const { data, error } = await admin.rpc('gestor_ingest_yampi_order', {
-              p_payload: { event: 'order.imported', merchant: { alias: c.alias }, resource: o },
+              p_payload: {
+                event: 'order.imported',
+                merchant: { alias: c.alias },
+                resource: o,
+                import_batch_id: batchId,
+                payment_normalized: norm,
+              },
             });
             if (error || !data) {
               res.failed++;
@@ -274,6 +459,26 @@ Deno.serve(async (req) => {
         }
         next++;
       }
+
+      const nowIso = new Date().toISOString();
+      for (const [pattern, item] of reviewAgg.entries()) {
+        await admin.from('gestor_payment_review_queue').upsert(
+          {
+            store_id,
+            channel: 'yampi',
+            raw_pattern: pattern,
+            raw_payment_name: item.raw_payment_name,
+            structured_method: item.structured_method,
+            gateway_name: item.gateway_name,
+            orders_count: item.count,
+            resolved: false,
+            last_seen_at: nowIso,
+          },
+          { onConflict: 'store_id,channel,raw_pattern' },
+        );
+      }
+      res.payments_review_queued = reviewAgg.size;
+
       return json({ ...res, next_page: next, total_pages: totalPages, total_orders: totalOrders, done: next > totalPages });
     }
 

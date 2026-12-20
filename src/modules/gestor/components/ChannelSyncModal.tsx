@@ -306,12 +306,37 @@ export default function ChannelSyncModal({
             detail: `${Number(probeData?.total_pedidos ?? 0)} encontrado(s) na Yampi`,
           });
         } else {
-          items.push({
-            key: 'orders',
-            label: 'Pedidos',
-            status: 'warn',
-            detail: 'Importação via yampi-import-orders (executada em lotes)',
+          const oRes = await supabase.functions.invoke('yampi-import-orders', {
+            body: { action: 'import', store_id: storeId, from_page: 1, pages: 1 },
           });
+          if (oRes.error || oRes.data?.error) {
+            const msg = oRes.error?.message || String(oRes.data?.error);
+            items.push({ key: 'orders', label: 'Pedidos', status: 'error', detail: msg });
+            if (selected.payments) items.push({ key: 'payments', label: 'Formas de pagamento', status: 'error', detail: msg });
+          } else {
+            const od = oRes.data;
+            if (od?.batch_id) setLastBatchId(String(od.batch_id));
+            const ok = Number(od?.ok ?? 0);
+            const fail = Number(od?.failed ?? 0);
+            const more = !od?.done ? ` (lote 1/${od?.total_pages ?? 1})` : '';
+            items.push({
+              key: 'orders',
+              label: 'Pedidos',
+              status: fail > 0 ? 'warn' : 'ok',
+              detail: `${ok} importado(s)${fail > 0 ? ` · ${fail} falha(s)` : ''}${more}`,
+            });
+            if (selected.payments) {
+              const norm = Number(od?.payments_normalized ?? 0);
+              const rev = Number(od?.payments_review_queued ?? 0);
+              const leg = Number(od?.legacy_missing_details ?? 0);
+              items.push({
+                key: 'payments',
+                label: 'Formas de pagamento',
+                status: rev > 0 ? 'warn' : 'ok',
+                detail: `${norm} normalizado(s)${rev > 0 ? ` · ${rev} na fila de revisão` : ''}${leg > 0 ? ` · ${leg} sem detalhes` : ''}`,
+              });
+            }
+          }
         }
       }
 
@@ -330,8 +355,8 @@ export default function ChannelSyncModal({
           items.push({
             key: 'customers',
             label: 'Clientes',
-            status: 'warn',
-            detail: 'Sincronizado junto à importação de pedidos',
+            status: 'ok',
+            detail: 'Atualizados junto aos pedidos',
           });
         }
       }
@@ -345,16 +370,14 @@ export default function ChannelSyncModal({
         });
       }
 
-      if (selected.payments) {
+      if (dryRun && selected.payments) {
         items.push({
           key: 'payments',
           label: 'Formas de pagamento',
-          status: 'warn',
-          detail: 'Normalização na fila de revisão ao importar pedidos',
+          status: 'ok',
+          detail: 'Serão normalizadas ao confirmar pedidos',
         });
       }
-
-      setLastBatchId(null);
       setResults(items);
       setPhase(dryRun ? 'preview' : 'done');
     } catch (e) {
@@ -409,7 +432,7 @@ export default function ChannelSyncModal({
     try {
       const { data, error } = await (supabase as any).rpc('gestor_rollback_import_batch', {
         p_store: storeId,
-        p_batch_id: lastBatchId,
+        p_batch_id: lastBatchId, p_source: ch === 'yampi' ? 'yampi' : 'nuvemshop',
       });
       if (error) throw new Error(error.message);
       showSuccess(
