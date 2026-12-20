@@ -81,7 +81,7 @@ export default function ChannelInstallModal({ storeId, channel, label, canEdit =
     <SllModal
       open
       onOpenChange={(v) => { if (!v) onClose(); }}
-      title={isYampi ? 'Yampi' : `${label} (via GTM)`}
+      title={isNative ? label : `${label} (via GTM)`}
       size={isNative ? 'md' : 'lg'}
       footer={(
         <>
@@ -107,7 +107,7 @@ export default function ChannelInstallModal({ storeId, channel, label, canEdit =
             <p className="text-xs text-[color:var(--sll-text-muted)]">
               {installed
                 ? 'Conexão saudável e ativa. O canal está apto a receber dados.'
-                : 'Conexão pendente ou inativa. Verifique a integração abaixo.'}
+                : isNative ? 'Gerencie a conexão e a instalação da loja abaixo.' : 'Conexão pendente ou inativa. Verifique a integração abaixo.'}
             </p>
           </div>
           {installed && <CheckCircle2 size={22} className="text-[color:var(--sll-success)]" />}

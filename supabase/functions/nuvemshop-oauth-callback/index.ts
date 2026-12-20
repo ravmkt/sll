@@ -94,6 +94,23 @@ Deno.serve(async (req) => {
     );
 
     if (upErr) return back("error", upErr.message);
+
+    // Garante que a Nuvemshop apareça em Gestor > Canais e como "Ativo" em Integrações
+    try {
+      const { error: chErr } = await admin.from("gestor_channels").upsert(
+        {
+          store_id: storeId,
+          channel: "nuvemshop",
+          label: storeName || "Nuvemshop",
+          kind: "ecommerce",
+          active: true,
+        },
+        { onConflict: "store_id,channel" },
+      );
+      if (chErr) console.error("gestor_channels upsert:", chErr.message);
+    } catch (e) {
+      console.error("gestor_channels sync error:", e);
+    }
     return back("connected");
   } catch (e) {
     return back("error", e instanceof Error ? e.message : String(e));
