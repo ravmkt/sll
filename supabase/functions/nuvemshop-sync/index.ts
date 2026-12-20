@@ -16,6 +16,164 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
 
+type NormalizedMethod = "credit" | "debit" | "pix" | "boleto" | "cash" | "transfer" | "other";
+
+function cleanPattern(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const STRUCTURED_MAP: Record<string, NormalizedMethod> = {
+  credit_card: "credit",
+  credit: "credit",
+  debit_card: "debit",
+  debit: "debit",
+  pix: "pix",
+  boleto: "boleto",
+  ticket: "boleto",
+  bank_slip: "boleto",
+  bank_transfer: "transfer",
+  wire_transfer: "transfer",
+  cash: "cash",
+};
+
+const DICTIONARY_RULES: Array<{ test: RegExp; method: NormalizedMethod }> = [
+  { test: /\bpix\b/, method: "pix" },
+  { test: /\b(boleto|ticket|bank.?slip)\b/, method: "boleto" },
+  { test: /\b(debito|debit)\b/, method: "debit" },
+  { test: /\b(credito|credit|visa|mastercard|master|elo|hipercard|amex|american express|diners|cabal)\b/, method: "credit" },
+  { test: /\b(transferencia|deposito bancario|ted|doc)\b/, method: "transfer" },
+  { test: /\b(dinheiro|cash|especie)\b/, method: "cash" },
+];
+
+function parseInstallments(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 1 && Number.isInteger(n) ? n : null;
+}
+
+function normalizePayment(order: any, storeRules: Record<string, NormalizedMethod>) {
+  const details = order?.payment_details && typeof order.payment_details === "object"
+    ? order.payment_details
+    : null;
+  const structuredMethod = cleanPattern(String(details?.method ?? "")) || null;
+  const cardBrand = details?.credit_card_company ? String(details.credit_card_company).trim() : null;
+  const gatewayName = (order?.gateway_name ?? order?.gateway ?? null)
+    ? String(order?.gateway_name ?? order?.gateway).trim()
+    : null;
+  const rawPaymentName =
+    String(order?.payment_name ?? "").trim() ||
+    [gatewayName, details?.method, cardBrand].filter(Boolean).join(" - ") ||
+    "não informado";
+  const rawPattern = cleanPattern(rawPaymentName);
+  const installments = parseInstallments(details?.installments);
+
+  // 1. Campo estruturado presente
+  if (structuredMethod) {
+    if (STRUCTURED_MAP[structuredMethod]) {
+      return {
+        method: STRUCTURED_MAP[structuredMethod],
+        structured_method: structuredMethod,
+        raw_payment_name: rawPaymentName,
+        raw_pattern: structuredMethod,
+        gateway_name: gatewayName,
+        card_brand: cardBrand,
+        installments,
+        source: "structured",
+        needs_review: false,
+      };
+    }
+    if (storeRules[structuredMethod]) {
+      return {
+        method: storeRules[structuredMethod],
+        structured_method: structuredMethod,
+        raw_payment_name: rawPaymentName,
+        raw_pattern: structuredMethod,
+        gateway_name: gatewayName,
+        card_brand: cardBrand,
+        installments,
+        source: "store_rule",
+        needs_review: false,
+      };
+    }
+    // Valor estruturado desconhecido -> fila de revisão (nunca chuta pelo texto)
+    return {
+      method: "other" as NormalizedMethod,
+      structured_method: structuredMethod,
+      raw_payment_name: rawPaymentName,
+      raw_pattern: structuredMethod,
+      gateway_name: gatewayName,
+      card_brand: cardBrand,
+      installments,
+      source: "unknown_structured_method",
+      needs_review: true,
+    };
+  }
+
+  // 2. Pedido legado sem payment_details e sem payment_name
+  if (!details && !String(order?.payment_name ?? "").trim()) {
+    return {
+      method: "other" as NormalizedMethod,
+      structured_method: null,
+      raw_payment_name: "não informado",
+      raw_pattern: "nao informado",
+      gateway_name: gatewayName,
+      card_brand: null,
+      installments: null,
+      source: "legacy_missing_details",
+      needs_review: false,
+    };
+  }
+
+  // 3. Fallback: regra da loja
+  if (rawPattern && storeRules[rawPattern]) {
+    return {
+      method: storeRules[rawPattern],
+      structured_method: null,
+      raw_payment_name: rawPaymentName,
+      raw_pattern: rawPattern,
+      gateway_name: gatewayName,
+      card_brand: cardBrand,
+      installments,
+      source: "store_rule",
+      needs_review: false,
+    };
+  }
+
+  // 4. Fallback: dicionário global
+  for (const rule of DICTIONARY_RULES) {
+    if (rule.test.test(rawPattern)) {
+      return {
+        method: rule.method,
+        structured_method: null,
+        raw_payment_name: rawPaymentName,
+        raw_pattern: rawPattern,
+        gateway_name: gatewayName,
+        card_brand: cardBrand,
+        installments,
+        source: "dictionary",
+        needs_review: false,
+      };
+    }
+  }
+
+  return {
+    method: "other" as NormalizedMethod,
+    structured_method: null,
+    raw_payment_name: rawPaymentName,
+    raw_pattern: rawPattern,
+    gateway_name: gatewayName,
+    card_brand: cardBrand,
+    installments,
+    source: "fallback_other",
+    needs_review: true,
+  };
+}
+
 async function nsFetch(nsStoreId: string, token: string, path: string) {
   const res = await fetch(`https://api.nuvemshop.com.br/v1/${nsStoreId}${path}`, {
     headers: {
@@ -50,30 +208,86 @@ Deno.serve(async (req) => {
       return json({ error: "Loja Nuvemshop não conectada." }, 400);
     }
 
+    // Carrega regras customizadas da loja (mapeadas pela fila de revisão)
+    const { data: rulesRows } = await admin
+      .from("gestor_payment_normalization_rules")
+      .select("raw_pattern, normalized_method")
+      .eq("store_id", storeId)
+      .in("channel", ["nuvemshop", "*"]);
+
+    const storeRules: Record<string, NormalizedMethod> = {};
+    for (const r of (rulesRows ?? []) as Array<{ raw_pattern: string; normalized_method: NormalizedMethod }>) {
+      storeRules[cleanPattern(r.raw_pattern)] = r.normalized_method;
+    }
+
     const nsId = String(conn.nuvemshop_store_id);
     const token = String(conn.access_token);
 
-    // Consulta produtos e pedidos reais (até 50 recentes por chamada inicial)
     const [products, orders] = await Promise.all([
       nsFetch(nsId, token, "/products?per_page=50").catch(() => []),
       nsFetch(nsId, token, "/orders?per_page=50&status=any").catch(() => []),
     ]);
 
-    const productsCount = Array.isArray(products) ? products.length : 0;
-    const ordersCount = Array.isArray(orders) ? orders.length : 0;
-    const syncedAt = new Date().toISOString();
+    const productsList = Array.isArray(products) ? products : [];
+    const ordersList = Array.isArray(orders) ? orders : [];
+
+    // Normaliza pagamentos e alimenta a fila de revisão sem quebrar importação
+    const reviewAgg = new Map<string, { raw_payment_name: string; structured_method: string | null; gateway_name: string | null; count: number }>();
+    let paymentsNormalized = 0;
+    let legacyMissingDetails = 0;
+
+    for (const o of ordersList) {
+      const norm = normalizePayment(o, storeRules);
+      paymentsNormalized++;
+      if (norm.source === "legacy_missing_details") legacyMissingDetails++;
+
+      if (norm.needs_review) {
+        const key = norm.raw_pattern || "desconhecido";
+        const prev = reviewAgg.get(key);
+        if (prev) prev.count += 1;
+        else {
+          reviewAgg.set(key, {
+            raw_payment_name: norm.raw_payment_name,
+            structured_method: norm.structured_method,
+            gateway_name: norm.gateway_name,
+            count: 1,
+          });
+        }
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    for (const [pattern, item] of reviewAgg.entries()) {
+      await admin.from("gestor_payment_review_queue").upsert(
+        {
+          store_id: storeId,
+          channel: "nuvemshop",
+          raw_pattern: pattern,
+          raw_payment_name: item.raw_payment_name,
+          structured_method: item.structured_method,
+          gateway_name: item.gateway_name,
+          orders_count: item.count,
+          resolved: false,
+          last_seen_at: nowIso,
+        },
+        { onConflict: "store_id,channel,raw_pattern" },
+      );
+    }
 
     await admin
       .from("nuvemshop_connections")
-      .update({ updated_at: syncedAt })
+      .update({ updated_at: nowIso })
       .eq("store_id", storeId);
 
     return json({
       ok: true,
-      synced_at: syncedAt,
+      synced_at: nowIso,
       store_name: conn.store_name,
-      products_count: productsCount,
-      orders_count: ordersCount,
+      products_count: productsList.length,
+      orders_count: ordersList.length,
+      payments_normalized: paymentsNormalized,
+      payments_review_queued: reviewAgg.size,
+      legacy_missing_details: legacyMissingDetails,
     });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
