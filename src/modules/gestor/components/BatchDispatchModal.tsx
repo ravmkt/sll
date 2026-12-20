@@ -36,6 +36,47 @@ const formatQuoteLabel = (q: {
   return `${q.provider_label} · ${fullSvc} (${q.delivery_days}d) — ${brl(q.price)}`;
 };
 
+function ProviderLogo({ provider, label }: { provider: string; label?: string }) {
+  const p = provider.toLowerCase();
+  if (p.includes('melhor')) {
+    return (
+      <span
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#0071F3] text-[9px] font-black tracking-tight text-white shadow-sm"
+        title={label || 'Melhor Envio'}
+      >
+        ME
+      </span>
+    );
+  }
+  if (p.includes('frenet')) {
+    return (
+      <span
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#00B2A9] text-[10px] font-black text-white shadow-sm"
+        title={label || 'Frenet'}
+      >
+        F
+      </span>
+    );
+  }
+  if (p.includes('superfrete') || p.includes('super_frete')) {
+    return (
+      <span
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#00C853] text-[9px] font-black tracking-tight text-white shadow-sm"
+        title={label || 'SuperFrete'}
+      >
+        SF
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600"
+      title={label || provider}
+    >
+      <Truck size={12} />
+    </span>
+  );
+}
 const brl = (v: number) =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -589,7 +630,7 @@ export default function BatchDispatchModal({
                       className={'rounded-xl border p-3 ' + (hasGap ? 'border-amber-300 bg-amber-50' : 'border-[color:var(--sll-border)] bg-[color:var(--sll-b-bg-0)]')}
                     >
                       <div className="flex items-center justify-between gap-1.5 text-xs font-bold text-[color:var(--sll-p-text)]">
-                        <span className="inline-flex items-center gap-1.5"><Truck size={14} className="text-[#0094EB]" /> {g.label}</span>
+                        <span className="inline-flex items-center gap-1.5"><ProviderLogo provider={g.provider} label={g.label} /> {g.label}</span>
                         {isSkipped && <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-900">Pulada</span>}
                       </div>
                       <p className="mt-1 text-sm font-bold text-[color:var(--sll-p-text)]">{brl(g.subtotal)}</p>
@@ -667,7 +708,7 @@ export default function BatchDispatchModal({
         <div className="space-y-4">
           <div className="rounded-xl border border-[#0094EB]/30 bg-sky-50 p-4 text-xs text-slate-800">
             <p className="font-bold text-slate-900">
-              Recarga guiada {topupIndex + 1} de {topupQueue.length} · {currentTopupWallet.label}
+              <span className="inline-flex items-center gap-1.5"><ProviderLogo provider={currentTopupWallet.provider} label={currentTopupWallet.label} /> Recarga guiada {topupIndex + 1} de {topupQueue.length} · {currentTopupWallet.label}</span>
             </p>
             <p className="mt-1">
               Faltam <strong>{brl(currentTopupWallet.missing)}</strong> na sua carteira de <strong>{currentTopupWallet.label}</strong> (subtotal do lote: {brl(currentTopupWallet.subtotal)} · saldo atual: {currentTopupWallet.balance != null ? brl(currentTopupWallet.balance) : '—'}).
