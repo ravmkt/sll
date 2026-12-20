@@ -46,15 +46,16 @@ export default function BatchDispatchModal({
       setLoadErr(null);
       setSummary(null);
       try {
-        const [{ data: storeRow }, { data: ordersData, error: oErr }] = await Promise.all([
-          supabase.from('stores').select('zip, address').eq('id', storeId).maybeSingle(),
+        const [{ data: storeRow, error: sErr }, { data: ordersData, error: oErr }] = await Promise.all([
+          supabase.from('stores').select('*').eq('id', storeId).maybeSingle(),
           supabase
             .from('orders')
             .select('id, number, channel, customer_name, shipping_service, shipping_address, total')
             .eq('store_id', storeId)
             .in('id', orderIds),
         ]);
-        if (oErr) throw oErr;
+        if (sErr) throw new Error(`Loja: ${sErr.message}`);
+        if (oErr) throw new Error(`Pedidos: ${oErr.message}`);
 
         const fromZip = String(
           (storeRow as any)?.zip ?? (storeRow as any)?.address?.zip ?? '',
@@ -88,7 +89,7 @@ export default function BatchDispatchModal({
         }
       } catch (e) {
         if (!cancelled) {
-          setLoadErr(e instanceof Error ? e.message : String(e));
+          setLoadErr(e instanceof Error ? e.message : (e as any)?.message || JSON.stringify(e));
           setPhase('review');
         }
       }
@@ -209,7 +210,7 @@ export default function BatchDispatchModal({
       showSuccess(`Lote preparado com ${readyItems.length} pedido(s) pronto(s) para emissão.`);
       await onCompleted?.();
     } catch (e) {
-      showError(e instanceof Error ? e.message : String(e));
+      showError(e instanceof Error ? e.message : (e as any)?.message || JSON.stringify(e));
     } finally {
       setBusy(false);
     }
