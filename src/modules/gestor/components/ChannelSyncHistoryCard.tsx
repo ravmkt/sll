@@ -53,6 +53,7 @@ export default function ChannelSyncHistoryCard({ storeId, channel, canEdit, refr
   const [loading, setLoading] = useState(false);
   const [confirmRow, setConfirmRow] = useState<BatchRow | null>(null);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!storeId) return;
@@ -69,8 +70,10 @@ export default function ChannelSyncHistoryCard({ storeId, channel, canEdit, refr
         .limit(10);
 
       if (error) throw error;
+      setErr(null);
       setRows((data ?? []) as BatchRow[]);
-    } catch {
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
       setRows([]);
     } finally {
       setLoading(false);
@@ -103,18 +106,27 @@ export default function ChannelSyncHistoryCard({ storeId, channel, canEdit, refr
     }
   };
 
-  if (loading && rows.length === 0) return null;
-  if (rows.length === 0) return null;
-
   return (
     <section className="rounded-2xl border border-[color:var(--sll-border)] bg-white p-4 shadow-sm">
-      <div className="mb-3 flex items-center gap-2">
-        <History size={16} className="text-[#0094EB]" />
-        <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">
-          Histórico de sincronizações
-        </h3>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <History size={16} className="text-[#0094EB]" />
+          <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">
+            Histórico de sincronizações
+          </h3>
+        </div>
+        {loading && <Loader2 size={14} className="animate-spin text-[color:var(--sll-text-muted)]" />}
       </div>
 
+      {err ? (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+          Não foi possível carregar o histórico: {err}
+        </p>
+      ) : rows.length === 0 ? (
+        <p className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-b-bg-0)] px-3.5 py-3 text-xs text-[color:var(--sll-text-muted)]">
+          Nenhuma sincronização registrada neste canal ainda. Assim que você confirmar uma importação, o lote aparecerá aqui com opção de desfazer.
+        </p>
+      ) : (
       <div className="divide-y divide-[color:var(--sll-border)] rounded-xl border border-[color:var(--sll-border)]">
         {rows.map((r) => (
           <div
@@ -167,6 +179,7 @@ export default function ChannelSyncHistoryCard({ storeId, channel, canEdit, refr
           </div>
         ))}
       </div>
+      )}
 
       <SllModal
         open={!!confirmRow}
