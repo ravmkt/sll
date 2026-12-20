@@ -9,6 +9,7 @@ import { isStoredXml, nfXmlDownloadUrl, parseNfeXml, validateXmlFile } from '../
 import { showError, showSuccess } from '@/utils/toast';
 import { ExpRow, dispatchOrder } from '../services/expedicao';
 import { MultiQuotePanel, quoteKey } from './MultiQuotePanel';
+import { recordShippingSavingsEvent } from '../services/shippingSavings';
 import {
   logSelectedQuote,
   runMultiQuote,
@@ -448,6 +449,19 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
       }
       setLabel(l);
       if (mqSelected) {
+        void recordShippingSavingsEvent({
+          store_id: storeId,
+          order_id: row.id,
+          order_number: row.number != null ? String(row.number) : null,
+          provider: mqSelected.provider,
+          carrier: mqSelected.carrier,
+          service_name: mqSelected.service_name,
+          paid_price: Number(l?.price ?? mqSelected.price ?? 0),
+          savings_min_amount: mqSelected.savings_min_amount ?? mqSelected.savings_amount ?? 0,
+          savings_max_amount: mqSelected.savings_max_amount ?? mqSelected.savings_amount ?? 0,
+          tracking_code: l?.tracking_code ?? null,
+          source: 'label',
+        });
         void logSelectedQuote({
           store_id: storeId,
           order_id: row.id,
@@ -511,6 +525,21 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     setSaving(true);
     try {
       await dispatchOrder(row.id, provider, service, tracking, url);
+      if (storeId && mqSelected) {
+        void recordShippingSavingsEvent({
+          store_id: storeId,
+          order_id: row.id,
+          order_number: row.number != null ? String(row.number) : null,
+          provider: provider.trim() || mqSelected.provider,
+          carrier: mqSelected.carrier,
+          service_name: service.trim() || mqSelected.service_name,
+          paid_price: Number(mqSelected.price ?? 0),
+          savings_min_amount: mqSelected.savings_min_amount ?? mqSelected.savings_amount ?? 0,
+          savings_max_amount: mqSelected.savings_max_amount ?? mqSelected.savings_amount ?? 0,
+          tracking_code: tracking.trim() || null,
+          source: 'manual_dispatch',
+        });
+      }
       if (storeId && tracking.trim()) {
         void supabase.functions.invoke('store-email-manage', {
           body: {

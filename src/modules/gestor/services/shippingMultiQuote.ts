@@ -39,6 +39,8 @@ export interface NormalizedQuote {
   baseline_service_name: string | null;
   baseline_price: number | null;
   savings_amount: number | null;
+  savings_min_amount?: number | null;
+  savings_max_amount?: number | null;
   expires_at: string;
 }
 

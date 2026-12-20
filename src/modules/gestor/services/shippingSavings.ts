@@ -92,3 +92,50 @@ export async function getRealShippingSavings(
     rows,
   };
 }
+
+export interface RecordSavingsEventInput {
+  store_id: string;
+  order_id?: string | null;
+  order_number?: string | null;
+  provider: string;
+  carrier?: string | null;
+  service_name?: string | null;
+  paid_price: number;
+  savings_min_amount?: number | null;
+  savings_max_amount?: number | null;
+  tracking_code?: string | null;
+  source: 'label' | 'manual_dispatch';
+}
+
+export async function recordShippingSavingsEvent(input: RecordSavingsEventInput): Promise<void> {
+  const paid = Number(input.paid_price || 0);
+  const savMax = Math.max(0, Number(input.savings_max_amount ?? 0));
+  const savMin = Math.max(0, Number(input.savings_min_amount ?? savMax));
+
+  const payload = {
+    store_id: input.store_id,
+    order_id: input.order_id ?? null,
+    order_number: input.order_number ?? null,
+    provider: input.provider || 'Outro',
+    carrier: input.carrier ?? null,
+    service_name: input.service_name ?? null,
+    paid_price: Math.round(paid * 100) / 100,
+    min_competitor_price: paid > 0 && savMin > 0 ? Math.round((paid + savMin) * 100) / 100 : null,
+    max_competitor_price: paid > 0 && savMax > 0 ? Math.round((paid + savMax) * 100) / 100 : null,
+    savings_min_amount: Math.round(savMin * 100) / 100,
+    savings_max_amount: Math.round(savMax * 100) / 100,
+    tracking_code: input.tracking_code ?? null,
+    source: input.source,
+    dispatched_at: new Date().toISOString(),
+  };
+
+  const { error } = input.order_id
+    ? await supabase
+        .from('shipping_savings_events')
+        .upsert(payload, { onConflict: 'store_id,order_id' })
+    : await supabase.from('shipping_savings_events').insert(payload);
+
+  if (error) {
+    console.error('shipping_savings_events write:', error);
+  }
+}
