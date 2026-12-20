@@ -215,11 +215,11 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
       showSuccess('Pedido atualizado.');
       if (alsoUpdateCustomer && data?.order?.customer_id) {
       const custAddr = {
-        zip_code: editForm.zip_code.trim() || null,
+        zip: editForm.zip_code.trim() || null,
         street: editForm.street.trim() || null,
         number: editForm.number.trim() || null,
         complement: editForm.complement.trim() || null,
-        neighborhood: editForm.neighborhood.trim() || null,
+        district: editForm.neighborhood.trim() || null,
         city: editForm.city.trim() || null,
         state: editForm.uf.trim().toUpperCase().slice(0, 2) || null,
       };
@@ -409,10 +409,40 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
                     <textarea rows={2} className={sllFieldCls} value={editForm.internal_note} onChange={(e) => setEditForm((f) => ({ ...f, internal_note: e.target.value }))} />
                   </SllField>
                   <div className="flex justify-end gap-2">
-                    <button type="button" disabled={editSaving} onClick={() => setEditOpen(false)} className={sllBtnGhost + ' !px-3 !py-1.5 !text-xs'}>Cancelar</button>
-                    <button type="button" disabled={editSaving} onClick={() => void saveEdit()} className={sllBtnPrimary + ' !px-3 !py-1.5 !text-xs'}>
-                      {editSaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Salvar alterações
-                    </button>
+                    {!scopeConfirm ? (
+            <>
+              <button type="button" disabled={editSaving} onClick={() => { setScopeConfirm(false); setEditOpen(false); }} className={sllBtnGhost + ' !px-3 !py-1.5 !text-xs'}>Cancelar</button>
+              <button
+                type="button"
+                disabled={editSaving}
+                onClick={() => {
+                  if (data?.order?.customer_id) setScopeConfirm(true);
+                  else void saveEdit(false);
+                }}
+                className={sllBtnPrimary + ' !px-3 !py-1.5 !text-xs'}
+              >
+                {editSaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Salvar alterações
+              </button>
+            </>
+          ) : (
+            <div className="w-full rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+              <p className="font-bold">Atenção: onde deseja aplicar esta alteração?</p>
+              <p className="mt-1 text-amber-900">
+                Se você confirmar atualizar o cadastro, o endereço do cliente será alterado <strong>em todo o sistema</strong> (não apenas neste pedido).
+              </p>
+              <div className="mt-2.5 flex flex-wrap justify-end gap-2">
+                <button type="button" disabled={editSaving} onClick={() => setScopeConfirm(false)} className={sllBtnGhost + ' !px-3 !py-1.5 !text-xs'}>
+                  Voltar
+                </button>
+                <button type="button" disabled={editSaving} onClick={() => void saveEdit(false)} className={sllBtnGhost + ' !px-3 !py-1.5 !text-xs border border-[color:var(--sll-border)] bg-white'}>
+                  Só neste pedido
+                </button>
+                <button type="button" disabled={editSaving} onClick={() => void saveEdit(true)} className={sllBtnPrimary + ' !px-3 !py-1.5 !text-xs'}>
+                  {editSaving ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Pedido + cadastro do cliente
+                </button>
+              </div>
+            </div>
+          )}
                   </div>
                 </div>
               )}
