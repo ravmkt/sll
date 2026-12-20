@@ -29,6 +29,7 @@ import { BaseBadge } from '../components/BaseBadge';
 import { DicaDoNoahCard, type NoahTip, type NoahTipKind } from '../components/DicaDoNoahCard';
 import { NoahCompactStrip } from '../components/NoahCompactStrip';
 import { ShippingSavingsCard } from '../components/ShippingSavingsCard';
+import { ShippingSavingsReport } from '../components/ShippingSavingsReport';
 import { NoahTipModal } from '../components/NoahTipModal';
 import { PresentationModal } from '../components/PresentationModal';
 import { PdfExportPreviewModal } from '../components/PdfExportPreviewModal';
@@ -1586,6 +1587,7 @@ export default function RelatoriosPage() {
           {tab === 'fretes' && (
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.fretes)}
+              {storeId && <ShippingSavingsReport storeId={storeId} />}
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Pago pelo cliente — frete cobrado</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(k.shipping_total)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_with_shipping} coveragePct={k.shipping_coverage_pct} includeLegacy={includeLegacy} /></div></div>
