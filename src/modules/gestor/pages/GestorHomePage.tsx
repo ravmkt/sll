@@ -8,6 +8,7 @@ import {
   Store, TrendingUp, Truck,
 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
+import { ShippingSavingsCard } from '../components/ShippingSavingsCard';
 import { supabase } from '@/lib/supabase';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { Badge } from '@/components/ui/badge';
@@ -1212,12 +1213,12 @@ export default function GestorHomePage() {
           )}
         </div>
       </section>
+
+      {storeId && (
+        <section>
+          <ShippingSavingsCard storeId={storeId} days={30} compact showLink />
+        </section>
+      )}
     </div>
   );
 }
-
-
-
-
-
-
