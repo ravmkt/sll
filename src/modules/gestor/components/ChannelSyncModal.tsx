@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle, Boxes, CheckCircle2, CheckSquare, Loader2,
-  Package, RefreshCw, ShoppingBag, Square, Tag, Users, Wallet,
+  Package, RefreshCw, RotateCcw, ShoppingBag, Square, Tag, Users, Wallet,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
-import { showError } from '@/utils/toast';
+import { showError, showSuccess } from '@/utils/toast';
 import { saveStatusMap } from '../services/canaisConfig';
 import type { StatusRow } from '../services/canaisConfig';
 
@@ -19,11 +19,13 @@ type OptionDef = {
 };
 
 type ResultItem = {
-  key: SyncOptionKey;
+  key: SyncOptionKey | 'batch';
   label: string;
   status: 'ok' | 'warn' | 'error';
   detail: string;
 };
+
+type SyncPhase = 'select' | 'preview' | 'done';
 
 const SYNC_OPTIONS: OptionDef[] = [
   { key: 'products', label: 'Produtos', desc: 'Importar/atualizar título, SKU, variações e preços', icon: Package },
@@ -31,10 +33,9 @@ const SYNC_OPTIONS: OptionDef[] = [
   { key: 'orders', label: 'Pedidos', desc: 'Puxar pedidos recentes e atualizar existentes', icon: ShoppingBag },
   { key: 'customers', label: 'Clientes', desc: 'Sincronizar cadastro básico dos compradores', icon: Users },
   { key: 'statuses', label: 'Status do pedido', desc: 'Pré-preencher/atualizar o mapa de status do canal', icon: Tag },
-  { key: 'payments', label: 'Formas de pagamento', desc: 'Atualizar meios de pagamento identificados', icon: Wallet },
+  { key: 'payments', label: 'Formas de pagamento', desc: 'Normalizar meios de pagamento e alimentar revisão', icon: Wallet },
 ];
 
-// Códigos exatamente iguais aos de GESTOR_STATUS e PAYMENT_STATUS em canaisConfig.ts
 const NUVEMSHOP_DEFAULT_STATUSES: StatusRow[] = [
   { external_status: 'open', gestor_status: 'pending', payment_status: 'pending', returns_stock: false },
   { external_status: 'paid', gestor_status: 'paid', payment_status: 'paid', returns_stock: false },
@@ -70,7 +71,9 @@ export default function ChannelSyncModal({
     payments: true,
   });
   const [busy, setBusy] = useState(false);
-  const [results, setResults] = useState<ResultItem[] | null>(null);
+  const [phase, setPhase] = useState<SyncPhase>('select');
+  const [results, setResults] = useState<ResultItem[]>([]);
+  const [lastBatchId, setLastBatchId] = useState<string | null>(null);
 
   const selectedKeys = useMemo(
     () => (Object.keys(selected) as SyncOptionKey[]).filter((k) => selected[k]),
@@ -94,74 +97,92 @@ export default function ChannelSyncModal({
     });
   };
 
+  const resetState = () => {
+    setPhase('select');
+    setResults([]);
+    setLastBatchId(null);
+  };
+
   const handleClose = async () => {
     if (busy) return;
-    const hadResult = results !== null;
-    setResults(null);
+    const hadDone = phase === 'done';
+    resetState();
     onOpenChange(false);
-    if (hadResult) {
+    if (hadDone) {
       await onSynced?.();
     }
   };
 
-  const handleSync = async () => {
-    if (selectedKeys.length === 0) {
-      showError('Selecione pelo menos um item para sincronizar.');
-      return;
-    }
-
+  const runNuvemshop = async (dryRun: boolean) => {
     setBusy(true);
     const items: ResultItem[] = [];
-
     try {
-      const ch = channel.toLowerCase();
+      let data: any = null;
+      let apiError: string | null = null;
 
-      if (ch === 'nuvemshop') {
-        let productsCount = 0;
-        let ordersCount = 0;
-        let apiError: string | null = null;
+      if (selected.products || selected.stock || selected.orders || selected.customers || selected.payments) {
+        const res = await supabase.functions.invoke('nuvemshop-sync', {
+          body: { store_id: storeId, scope: selectedKeys, dry_run: dryRun },
+        });
+        if (res.error) apiError = res.error.message || 'Erro ao comunicar com a API da Nuvemshop.';
+        else if (res.data?.error) apiError = String(res.data.error);
+        else data = res.data;
+      }
 
-        if (selected.products || selected.stock || selected.orders || selected.customers || selected.payments) {
-          const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
-            body: { store_id: storeId, scope: selectedKeys },
+      if (selected.products) {
+        items.push(
+          apiError
+            ? { key: 'products', label: 'Produtos', status: 'error', detail: apiError }
+            : { key: 'products', label: 'Produtos', status: 'ok', detail: `${data?.products_count ?? 0} encontrado(s)` },
+        );
+      }
+
+      if (selected.stock) {
+        items.push(
+          apiError
+            ? { key: 'stock', label: 'Estoque', status: 'error', detail: apiError }
+            : { key: 'stock', label: 'Estoque', status: 'warn', detail: 'Sincronização de saldo ainda em implementação' },
+        );
+      }
+
+      if (selected.orders) {
+        if (apiError) {
+          items.push({ key: 'orders', label: 'Pedidos', status: 'error', detail: apiError });
+        } else if (dryRun) {
+          items.push({
+            key: 'orders',
+            label: 'Pedidos (conferência)',
+            status: 'ok',
+            detail: `${data?.would_create ?? 0} novo(s) · ${data?.would_update ?? 0} já existente(s)`,
           });
-          if (error) apiError = error.message || 'Erro ao comunicar com a API da Nuvemshop.';
-          else if (data?.error) apiError = String(data.error);
-          else {
-            productsCount = Number(data?.products_count ?? 0);
-            ordersCount = Number(data?.orders_count ?? 0);
-          }
+        } else {
+          const errs = Number(data?.errors_count ?? 0);
+          items.push({
+            key: 'orders',
+            label: 'Pedidos',
+            status: errs > 0 ? 'warn' : 'ok',
+            detail: `${data?.created_count ?? 0} criado(s) · ${data?.updated_count ?? 0} atualizado(s)${errs > 0 ? ` · ${errs} erro(s)` : ''}`,
+          });
         }
+      }
 
-        if (selected.products) {
-          items.push(
-            apiError
-              ? { key: 'products', label: 'Produtos', status: 'error', detail: apiError }
-              : { key: 'products', label: 'Produtos', status: 'ok', detail: `${productsCount} encontrado(s)` },
-          );
-        }
-        if (selected.stock) {
-          items.push(
-            apiError
-              ? { key: 'stock', label: 'Estoque', status: 'error', detail: apiError }
-              : { key: 'stock', label: 'Estoque', status: 'warn', detail: 'Sincronização de saldo ainda em implementação' },
-          );
-        }
-        if (selected.orders) {
-          items.push(
-            apiError
-              ? { key: 'orders', label: 'Pedidos', status: 'error', detail: apiError }
-              : { key: 'orders', label: 'Pedidos', status: 'ok', detail: `${ordersCount} encontrado(s)` },
-          );
-        }
-        if (selected.customers) {
-          items.push(
-            apiError
-              ? { key: 'customers', label: 'Clientes', status: 'error', detail: apiError }
-              : { key: 'customers', label: 'Clientes', status: 'warn', detail: 'Derivado dos pedidos (0 neste momento)' },
-          );
-        }
-        if (selected.statuses) {
+      if (selected.customers) {
+        items.push(
+          apiError
+            ? { key: 'customers', label: 'Clientes', status: 'error', detail: apiError }
+            : { key: 'customers', label: 'Clientes', status: 'ok', detail: dryRun ? 'Vinculados ao confirmar pedidos' : 'Atualizados junto aos pedidos' },
+        );
+      }
+
+      if (selected.statuses) {
+        if (dryRun) {
+          items.push({
+            key: 'statuses',
+            label: 'Status do pedido',
+            status: 'ok',
+            detail: `${NUVEMSHOP_DEFAULT_STATUSES.length} status padrão prontos para salvar`,
+          });
+        } else {
           try {
             await saveStatusMap(storeId, 'nuvemshop', NUVEMSHOP_DEFAULT_STATUSES);
             items.push({
@@ -179,15 +200,55 @@ export default function ChannelSyncModal({
             });
           }
         }
-        if (selected.payments) {
+      }
+
+      if (selected.payments) {
+        if (apiError) {
+          items.push({ key: 'payments', label: 'Formas de pagamento', status: 'error', detail: apiError });
+        } else {
+          const norm = Number(data?.payments_normalized ?? 0);
+          const rev = Number(data?.payments_review_queued ?? 0);
+          const leg = Number(data?.legacy_missing_details ?? 0);
           items.push({
             key: 'payments',
             label: 'Formas de pagamento',
-            status: 'warn',
-            detail: 'Nenhuma identificada (sem pedidos ou gateway consultado)',
+            status: rev > 0 ? 'warn' : 'ok',
+            detail: `${norm} normalizado(s)${rev > 0 ? ` · ${rev} na fila de revisão` : ''}${leg > 0 ? ` · ${leg} sem payment_details` : ''}`,
           });
         }
-      } else if (ch === 'yampi') {
+      }
+
+      if (!dryRun && data?.batch_id) {
+        setLastBatchId(String(data.batch_id));
+      } else {
+        setLastBatchId(null);
+      }
+
+      setResults(items);
+      setPhase(dryRun ? 'preview' : 'done');
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePrimaryAction = async () => {
+    if (selectedKeys.length === 0) {
+      showError('Selecione pelo menos um item para sincronizar.');
+      return;
+    }
+
+    const ch = channel.toLowerCase();
+    if (ch === 'nuvemshop') {
+      await runNuvemshop(true); // sempre começa em modo conferência
+      return;
+    }
+
+    setBusy(true);
+    const items: ResultItem[] = [];
+    try {
+      if (ch === 'yampi') {
         const { data, error } = await supabase.functions.invoke('yampi-sync', {
           body: { store_id: storeId, scope: selectedKeys },
         });
@@ -211,8 +272,8 @@ export default function ChannelSyncModal({
           });
         }
       }
-
       setResults(items);
+      setPhase('done');
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -220,18 +281,81 @@ export default function ChannelSyncModal({
     }
   };
 
-  const hasErrors = results?.some((r) => r.status === 'error') ?? false;
+  const handleRollback = async () => {
+    if (!lastBatchId) return;
+    setBusy(true);
+    try {
+      const { data, error } = await (supabase as any).rpc('gestor_rollback_import_batch', {
+        p_store: storeId,
+        p_batch_id: lastBatchId,
+      });
+      if (error) throw new Error(error.message);
+      showSuccess(
+        `Lote desfeito: ${data?.deleted_orders ?? 0} pedido(s), ${data?.deleted_items ?? 0} item(ns) e ${data?.deleted_payments ?? 0} pagamento(s) removido(s).`,
+      );
+      setLastBatchId(null);
+      setResults((prev) => [
+        ...prev,
+        {
+          key: 'batch',
+          label: 'Rollback do lote',
+          status: 'warn',
+          detail: `${data?.deleted_orders ?? 0} pedido(s) removido(s)`,
+        },
+      ]);
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const hasErrors = results.some((r) => r.status === 'error');
+  const title =
+    phase === 'preview'
+      ? `Conferência — ${channelLabel}`
+      : phase === 'done'
+        ? `Resultado da sincronização — ${channelLabel}`
+        : `Sincronizar ${channelLabel}`;
 
   return (
     <SllModal
       open={open}
       onOpenChange={(v) => { if (!v) void handleClose(); }}
-      title={results ? `Resultado da sincronização — ${channelLabel}` : `Sincronizar ${channelLabel}`}
+      title={title}
       size="md"
       footer={
-        results ? (
-          <div className="flex justify-end">
-            <button type="button" onClick={() => void handleClose()} className={sllBtnPrimary}>
+        phase === 'preview' ? (
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" disabled={busy} onClick={resetState} className={sllBtnGhost}>
+              Voltar
+            </button>
+            <button
+              type="button"
+              disabled={busy || hasErrors}
+              onClick={() => void runNuvemshop(false)}
+              className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
+            >
+              {busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+              Confirmar importação
+            </button>
+          </div>
+        ) : phase === 'done' ? (
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              {lastBatchId && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleRollback()}
+                  className={sllBtnGhost + ' inline-flex items-center gap-1.5 text-rose-600'}
+                >
+                  <RotateCcw size={14} />
+                  Desfazer este lote
+                </button>
+              )}
+            </div>
+            <button type="button" disabled={busy} onClick={() => void handleClose()} className={sllBtnPrimary}>
               OK, entendi
             </button>
           </div>
@@ -253,18 +377,18 @@ export default function ChannelSyncModal({
               <button
                 type="button"
                 disabled={busy || selectedKeys.length === 0}
-                onClick={() => void handleSync()}
+                onClick={() => void handlePrimaryAction()}
                 className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                Sincronizar ({selectedKeys.length})
+                {channel.toLowerCase() === 'nuvemshop' ? `Conferir (${selectedKeys.length})` : `Sincronizar (${selectedKeys.length})`}
               </button>
             </div>
           </div>
         )
       }
     >
-      {results ? (
+      {phase !== 'select' ? (
         <div className="space-y-4">
           <div className="flex flex-col items-center text-center">
             {hasErrors ? (
@@ -277,10 +401,16 @@ export default function ChannelSyncModal({
               </div>
             )}
             <p className="mt-2 text-sm font-bold text-[color:var(--sll-p-text)]">
-              {hasErrors ? 'Sincronização concluída com avisos' : 'Sincronização concluída'}
+              {phase === 'preview'
+                ? 'Modo conferência — nada foi gravado ainda'
+                : hasErrors
+                  ? 'Sincronização concluída com avisos'
+                  : 'Sincronização concluída'}
             </p>
             <p className="text-xs text-[color:var(--sll-text-muted)]">
-              Veja abaixo o resultado de cada item selecionado para <strong>{channelLabel}</strong>.
+              {phase === 'preview'
+                ? 'Revise o resumo abaixo antes de confirmar a importação no Gestor.'
+                : `Veja abaixo o resultado de cada item selecionado para ${channelLabel}.`}
             </p>
           </div>
 
