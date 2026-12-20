@@ -172,17 +172,17 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
 
     return (
       <div className="flex flex-col items-center rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] px-6 py-8 text-center shadow-sm">
-        {/* Logo centralizado */}
-        <div className="mb-4 flex h-14 items-center justify-center">
+        {/* Logo centralizado no mesmo destaque da Yampi */}
+        <div className="mb-5 flex h-16 items-center justify-center">
           {logoIdx < LOGO_SRCS.length ? (
             <img
               src={LOGO_SRCS[logoIdx]}
               alt="Nuvemshop"
-              className="max-h-12 w-auto max-w-[190px] object-contain"
+              className="max-h-16 w-auto max-w-[240px] object-contain"
               onError={() => setLogoIdx((i) => i + 1)}
             />
           ) : (
-            <span className="text-2xl font-black tracking-tight text-[#0059D5]">nuvemshop</span>
+            <span className="text-3xl font-black tracking-tight text-[#0059D5]">nuvemshop</span>
           )}
         </div>
 
@@ -192,11 +192,11 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
           Conectado · {accountLabel}
         </span>
 
-        {/* Botões lado a lado (mesmo padrão da Yampi) */}
+        {/* 3 botões exatamente no padrão da Yampi */}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
-            disabled={busy || scriptBusy}
+            disabled={busy || scriptBusy || oauthBusy}
             onClick={() => void handleRefresh()}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#0094EB] bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-[#0094EB] transition hover:bg-[#0094EB]/5 disabled:opacity-50"
           >
@@ -206,18 +206,18 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
 
           <button
             type="button"
-            disabled={!canEdit || busy || scriptBusy}
-            onClick={() => void handleScript('install')}
+            disabled={!canEdit || busy || scriptBusy || oauthBusy}
+            onClick={() => void handleOAuthConnect()}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0094EB] px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-sm transition hover:bg-[#0082cf] disabled:opacity-50"
           >
-            {scriptBusy ? <Loader2 size={14} className="animate-spin" /> : <Code2 size={14} />}
-            {conn.script_id ? 'Atualizar script' : 'Instalar script'}
+            {oauthBusy ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />}
+            Atualizar credenciais
           </button>
 
           {canEdit && (
             <button
               type="button"
-              disabled={busy || scriptBusy}
+              disabled={busy || scriptBusy || oauthBusy}
               onClick={() => void handleDisconnect()}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
             >
@@ -227,33 +227,40 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
           )}
         </div>
 
-        {/* Rodapé discreto */}
-        <div className="mt-5 space-y-1 text-xs text-[color:var(--sll-text-muted)]">
-          <p>
-            ID: <strong>{conn.nuvemshop_store_id}</strong>
-            {conn.store_domain ? ` · ${conn.store_domain}` : ''}
-          </p>
-          <p>
-            {lastUpdate ? `Última atualização: ${lastUpdate} · ` : ''}
-            Script na vitrine:{' '}
-            <strong className={conn.script_id ? 'text-emerald-700' : 'text-[color:var(--sll-text-muted)]'}>
-              {conn.script_id ? 'Instalado' : 'Não instalado'}
-            </strong>
-            {conn.script_id && canEdit && (
-              <>
-                {' · '}
-                <button
-                  type="button"
-                  disabled={scriptBusy}
-                  onClick={() => void handleScript('uninstall')}
-                  className="cursor-pointer font-semibold text-rose-600 underline hover:text-rose-700 disabled:opacity-50"
-                >
-                  Remover script
-                </button>
-              </>
-            )}
-          </p>
-        </div>
+        {/* Rodapé em linha única no padrão da Yampi */}
+        <p className="mt-5 text-xs text-[color:var(--sll-text-muted)]">
+          {lastUpdate ? `Última sincronização: ${lastUpdate} · ` : ''}
+          Script na vitrine:{' '}
+          <strong className={conn.script_id ? 'text-emerald-700' : 'text-[color:var(--sll-text-muted)]'}>
+            {conn.script_id ? 'Instalado' : 'Não instalado'}
+          </strong>
+          {canEdit && (
+            <>
+              {' · '}
+              <button
+                type="button"
+                disabled={scriptBusy}
+                onClick={() => void handleScript('install')}
+                className="cursor-pointer font-semibold text-[#0094EB] underline hover:text-[#0082cf] disabled:opacity-50"
+              >
+                {scriptBusy ? 'Instalando...' : conn.script_id ? 'Atualizar script' : 'Instalar script'}
+              </button>
+              {conn.script_id && (
+                <>
+                  {' · '}
+                  <button
+                    type="button"
+                    disabled={scriptBusy}
+                    onClick={() => void handleScript('uninstall')}
+                    className="cursor-pointer font-semibold text-rose-600 underline hover:text-rose-700 disabled:opacity-50"
+                  >
+                    Remover
+                  </button>
+                </>
+              )}
+            </>
+          )}
+        </p>
       </div>
     );
   }
