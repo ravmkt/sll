@@ -23,7 +23,7 @@ import DeleteChannelModal from '../components/DeleteChannelModal';
 import MeiosPagamentoPage from './MeiosPagamentoPage';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
-import ShippingIntegrationsCard from '../components/ShippingIntegrationsCard';
+import MelhorEnvioCard from '../components/MelhorEnvioCard';
 import { SocialIntegrationsCard } from '@/components/integracao/SocialIntegrationsCard';
 
 type CategoriaTab = 'plataformas' | 'marketplaces' | 'gateways' | 'logistica' | 'whatsapp' | 'redes';
@@ -553,7 +553,7 @@ export default function IntegracoesPage() {
             {/* CATEGORIA 4: LOGÍSTICA */}
       {activeTab === 'logistica' && (
         storeId ? (
-          <ShippingIntegrationsCard storeId={storeId} canEdit={Boolean(cfg?.can_edit)} />
+          <MelhorEnvioCard storeId={storeId} canEdit={canEdit} />
         ) : (
           <div className="flex justify-center py-16">
             <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
@@ -565,7 +565,7 @@ export default function IntegracoesPage() {
       {/* CATEGORIA 6: REDES SOCIAIS */}
       {activeTab === 'redes' && (
         <div className="space-y-4">
-          <SocialIntegrationsCard />
+          {storeId && <SocialIntegrationsCard storeId={storeId} variant="hub" />}
         </div>
       )}
 
