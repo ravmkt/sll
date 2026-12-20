@@ -32,7 +32,7 @@ export interface QuoteInput {
 }
 
 export interface NormalizedQuote {
-  provider: "melhor_envio" | "superfrete" | "frenet" | "freterapido" | "intelipost" | "smartenvios" | "conectenvios" | "custom_contract";
+  provider: "melhor_envio" | "superfrete" | "frenet" | "freterapido" | "intelipost" | "smartenvios" | "mandae" | "conectenvios" | "custom_contract";
   provider_label: string;
   carrier: string;
   service_code: string;
@@ -584,6 +584,28 @@ async function quoteSmartEnvios(
     "SmartEnvios conectado com sucesso, mas a rota exata de cotação precisa ser confirmada na documentação da API da sua conta SmartEnvios.",
   );
 }
+async function quoteMandae(
+  admin: any,
+  integ: any,
+  storeId: string,
+  _input: QuoteInput,
+  _expiresAt: string,
+): Promise<NormalizedQuote[]> {
+  const creds = await getDecryptedCredentials(admin, String(integ.id), storeId);
+  const token = str(creds.token);
+  if (!token) throw new Error("Token da Mandaê ausente.");
+
+  const base =
+    integ.environment === "sandbox"
+      ? "https://sandbox.api.mandae.com.br"
+      : "https://api.mandae.com.br";
+
+  // API v2 (coleções /orders, /trackings, /postalcodes) com header Authorization.
+  // Confirme o endpoint/payload exato de cálculo de frete da sua conta antes de ativar em produção.
+  throw new Error(
+    `Mandaê conectado (${base}), mas a rota exata de cotação de fretes em /v2/postalcodes precisa ser confirmada na documentação da sua conta.`,
+  );
+}
 function applyBaselineAndRecommendation(
   quotes: NormalizedQuote[],
   defaultProvider: string | null,
@@ -778,6 +800,12 @@ Deno.serve(async (req) => {
             provider: integ.provider,
             label: integ.label || "SmartEnvios",
             quotes: await quoteSmartEnvios(admin, integ, storeId, input, expiresAt),
+          };
+        case "mandae":
+          return {
+            provider: integ.provider,
+            label: integ.label || "Mandaê",
+            quotes: await quoteMandae(admin, integ, storeId, input, expiresAt),
           };
         default:
           throw new Error(`Adapter ${integ.provider} ainda não ativado nesta fase.`);
