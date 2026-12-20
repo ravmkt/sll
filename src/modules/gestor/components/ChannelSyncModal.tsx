@@ -147,6 +147,19 @@ export default function ChannelSyncModal({
         );
       }
 
+      if (selected.orders && !apiError) {
+        const track = Number(data?.orders_with_tracking ?? 0);
+        const ownerCost = Number(data?.shipping_cost_owner_total ?? 0);
+        const carriersCnt = Number(data?.shipping_carriers_count ?? 0);
+        const carriersOk = Boolean(data?.shipping_carriers_ok);
+        items.push({
+          key: 'shipping' as SyncOptionKey,
+          label: dryRun ? 'Frete e rastreio (conferência)' : 'Frete e rastreio',
+          status: 'ok',
+          detail: `${track} com rastreio · custo lojista R$ ${ownerCost.toFixed(2).replace('.', ',')}${carriersOk ? ` · ${carriersCnt} transportadora(s)` : ''}`,
+        });
+      }
+
       if (selected.orders) {
         if (apiError) {
           items.push({ key: 'orders', label: 'Pedidos', status: 'error', detail: apiError });

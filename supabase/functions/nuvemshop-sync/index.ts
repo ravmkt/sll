@@ -223,10 +223,12 @@ Deno.serve(async (req) => {
     const nsId = String(conn.nuvemshop_store_id);
     const token = String(conn.access_token);
 
-    const [products, orders] = await Promise.all([
+    const [products, orders, carriers] = await Promise.all([
       nsFetch(nsId, token, "/products?per_page=50").catch(() => []),
       nsFetch(nsId, token, "/orders?per_page=50&status=any").catch(() => []),
+      nsFetch(nsId, token, "/shipping_carriers").catch(() => null),
     ]);
+    const carriersList = Array.isArray(carriers) ? carriers : [];
 
     const dryRun = body?.dry_run !== false; // padrão = modo conferência (nada gravado)
     const batchId = dryRun ? null : crypto.randomUUID();
@@ -254,9 +256,13 @@ Deno.serve(async (req) => {
     let createdCount = 0;
     let updatedCount = 0;
     let errorsCount = 0;
+    let ordersWithTracking = 0;
+    let shippingCostOwnerTotal = 0;
 
     for (const o of ordersList) {
       const extId = String(o?.id ?? "");
+      if (String(o?.shipping_tracking_number ?? "").trim()) ordersWithTracking++;
+      shippingCostOwnerTotal += Number(o?.shipping_cost_owner ?? 0) || 0;
       const norm = normalizePayment(o, storeRules);
       paymentsNormalized++;
       if (norm.source === "legacy_missing_details") legacyMissingDetails++;
@@ -337,6 +343,10 @@ Deno.serve(async (req) => {
       payments_normalized: paymentsNormalized,
       payments_review_queued: reviewAgg.size,
       legacy_missing_details: legacyMissingDetails,
+      orders_with_tracking: ordersWithTracking,
+      shipping_cost_owner_total: Number(shippingCostOwnerTotal.toFixed(2)),
+      shipping_carriers_count: carriersList.length,
+      shipping_carriers_ok: Array.isArray(carriers),
     });
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500);
