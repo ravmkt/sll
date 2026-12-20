@@ -507,6 +507,55 @@ export default function ChannelSyncModal({
         : syncMode === 'sync_to_gestor'
           ? `Sincronizar (${channelLabel} → Gestor)`
           : `Sincronizar (Gestor → ${channelLabel})`;
+  const runNuvemshopExport = async (dryRun: boolean) => {
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
+        body: {
+          store_id: storeId,
+          action: 'export_products',
+          dry_run: dryRun,
+        },
+      });
+      if (error) throw new Error(error.message || 'Erro ao exportar produtos para a Nuvemshop.');
+      if ((data as any)?.error) throw new Error(String((data as any).error));
+
+      const d = (data ?? {}) as Record<string, any>;
+      const scanned = Number(d.total_scanned ?? 0);
+      const skipped = Number(d.skipped_existing_sku ?? 0);
+      const errCount = Number(d.errors_count ?? 0);
+
+      if (dryRun) {
+        const wouldCreate = Number(d.would_create ?? 0);
+        setResults([
+          {
+            key: 'products',
+            label: 'Produtos (Gestor → Nuvemshop)',
+            status: errCount > 0 ? 'warn' : 'ok',
+            detail: `${wouldCreate} novo(s) para criar · ${skipped} já existente(s) por SKU (${scanned} lidos)`,
+          },
+        ]);
+        setPhase('preview');
+      } else {
+        const created = Number(d.created_count ?? 0);
+        setResults([
+          {
+            key: 'products',
+            label: 'Produtos (Gestor → Nuvemshop)',
+            status: errCount > 0 ? 'warn' : 'ok',
+            detail: `${created} criado(s) · ${skipped} pulado(s) por SKU · ${errCount} erro(s)`,
+          },
+        ]);
+        setPhase('done');
+        showSuccess(`${created} produto(s) exportado(s) para a Nuvemshop.`);
+      }
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao exportar para a Nuvemshop.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const hasErrors = results.some((r) => r.status === 'error');
   const title =
     phase === 'preview'
@@ -530,11 +579,17 @@ export default function ChannelSyncModal({
             <button
               type="button"
               disabled={busy || hasErrors}
-              onClick={() => void handleConfirm()}
+              onClick={() => {
+                const isNsExport =
+                  String(channelLabel).toLowerCase().includes('nuvem') &&
+                  (syncMode === 'export' || syncMode === 'sync_to_channel');
+                if (isNsExport) void runNuvemshopExport(false);
+                else void handleConfirm();
+              }}
               className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
             >
               {busy ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-              Confirmar importação
+              {syncMode === 'export' || syncMode === 'sync_to_channel' ? 'Confirmar exportação' : 'Confirmar importação'}
             </button>
           </div>
         ) : phase === 'done' ? (
@@ -574,7 +629,13 @@ export default function ChannelSyncModal({
               <button
                 type="button"
                 disabled={busy || selectedKeys.length === 0}
-                onClick={() => void handlePrimaryAction()}
+                onClick={() => {
+                  const isNsExport =
+                    String(channelLabel).toLowerCase().includes('nuvem') &&
+                    (syncMode === 'export' || syncMode === 'sync_to_channel');
+                  if (isNsExport) void runNuvemshopExport(true);
+                  else void handlePrimaryAction();
+                }}
                 className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
               >
                 {busy ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
