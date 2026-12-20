@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Loader2, Sparkles, Trash2, Truck,
 } from 'lucide-react';
@@ -51,9 +51,18 @@ export default function BatchDispatchModal({
   const [busy, setBusy] = useState(false);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [summary, setSummary] = useState<{ batchId: string; saved: number; totalPrice: number; totalSavings: number } | null>(null);
+  const lastQuotedKeyRef = useRef<string>('');
+  const orderKey = useMemo(() => [...orderIds].sort().join(','), [orderIds]);
 
   useEffect(() => {
-    if (!open || !storeId || orderIds.length === 0) return;
+    if (!open) {
+      lastQuotedKeyRef.current = '';
+      return;
+    }
+    if (!storeId || !orderKey) return;
+    const runKey = `${storeId}:${orderKey}`;
+    if (lastQuotedKeyRef.current === runKey) return;
+    lastQuotedKeyRef.current = runKey;
     let cancelled = false;
 
     const run = async () => {
@@ -128,7 +137,7 @@ export default function BatchDispatchModal({
 
     void run();
     return () => { cancelled = true; };
-  }, [open, storeId, orderIds]);
+  }, [open, storeId, orderKey]);
 
   const activeRows = useMemo(() => rows.filter((r) => !r.removed), [rows]);
 
