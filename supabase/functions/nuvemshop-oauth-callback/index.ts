@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
         {
           store_id: storeId,
           channel: "nuvemshop",
-          label: storeName || "Nuvemshop",
+          label: "Nuvemshop",
           kind: "ecommerce",
           active: true,
         },
