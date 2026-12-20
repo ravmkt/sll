@@ -231,7 +231,8 @@ Deno.serve(async (req) => {
 
     if (body?.action === "export_products") {
       const dryRunExport = body?.dry_run !== false;
-      const limit = Math.min(Math.max(Number(body?.limit ?? 100), 1), 500);
+      const offset = Math.max(Number(body?.offset ?? 0), 0);
+      const limit = Math.min(Math.max(Number(body?.limit ?? (dryRunExport ? 100 : 10)), 1), 500);
       const onlyIds: string[] = Array.isArray(body?.product_ids) ? body.product_ids.map(String) : [];
 
       let prodQuery = admin
@@ -239,7 +240,7 @@ Deno.serve(async (req) => {
         .select("id, name, short_description, description, price")
         .eq("store_id", storeId)
         .order("id")
-        .limit(limit);
+        .range(offset, offset + limit - 1);
 
       if (onlyIds.length > 0) {
         prodQuery = prodQuery.in("id", onlyIds);
@@ -335,7 +336,7 @@ Deno.serve(async (req) => {
             body: JSON.stringify(payload),
           });
           created++;
-          await new Promise((r) => setTimeout(r, 350));
+          await new Promise((r) => setTimeout(r, 150));
         } catch (err) {
           errors.push({
             product_id: String(p.id),
@@ -354,6 +355,9 @@ Deno.serve(async (req) => {
         skipped_existing_sku: skipped,
         errors_count: errors.length,
         errors: errors.slice(0, 10),
+        offset,
+        next_offset: offset + (prods ?? []).length,
+        has_more: (prods ?? []).length === limit,
       });
     }
 

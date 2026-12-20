@@ -511,22 +511,23 @@ export default function ChannelSyncModal({
   const runNuvemshopExport = async (dryRun: boolean) => {
     setBusy(true);
     try {
-      const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
-        body: {
-          store_id: storeId,
-          action: 'export_products',
-          dry_run: dryRun,
-        },
-      });
-      if (error) throw new Error(error.message || 'Erro ao exportar produtos para a Nuvemshop.');
-      if ((data as any)?.error) throw new Error(String((data as any).error));
-
-      const d = (data ?? {}) as Record<string, any>;
-      const scanned = Number(d.total_scanned ?? 0);
-      const skipped = Number(d.skipped_existing_sku ?? 0);
-      const errCount = Number(d.errors_count ?? 0);
-
       if (dryRun) {
+        const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
+          body: {
+            store_id: storeId,
+            action: 'export_products',
+            dry_run: true,
+            offset: 0,
+            limit: 100,
+          },
+        });
+        if (error) throw new Error(error.message || 'Erro ao exportar produtos para a Nuvemshop.');
+        if ((data as any)?.error) throw new Error(String((data as any).error));
+
+        const d = (data ?? {}) as Record<string, any>;
+        const scanned = Number(d.total_scanned ?? 0);
+        const skipped = Number(d.skipped_existing_sku ?? 0);
+        const errCount = Number(d.errors_count ?? 0);
         const wouldCreate = Number(d.would_create ?? 0);
         setExportErrors([]);
         setResults([
@@ -539,18 +540,50 @@ export default function ChannelSyncModal({
         ]);
         setPhase('preview');
       } else {
-        const created = Number(d.created_count ?? 0);
-        setExportErrors(Array.isArray(d.errors) ? d.errors : []);
+        let offset = 0;
+        let hasMore = true;
+        let totalCreated = 0;
+        let totalSkipped = 0;
+        let totalErrors = 0;
+        const allErrors: Array<{ product_id: string; message: string }> = [];
+
+        while (hasMore && offset < 500) {
+          const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
+            body: {
+              store_id: storeId,
+              action: 'export_products',
+              dry_run: false,
+              offset,
+              limit: 10,
+            },
+          });
+          if (error) throw new Error(error.message || 'Erro ao exportar lote para a Nuvemshop.');
+          if ((data as any)?.error) throw new Error(String((data as any).error));
+
+          const d = (data ?? {}) as Record<string, any>;
+          totalCreated += Number(d.created_count ?? 0);
+          totalSkipped += Number(d.skipped_existing_sku ?? 0);
+          totalErrors += Number(d.errors_count ?? 0);
+          if (Array.isArray(d.errors)) {
+            for (const er of d.errors) {
+              if (allErrors.length < 10) allErrors.push(er);
+            }
+          }
+          hasMore = Boolean(d.has_more);
+          offset = Number(d.next_offset ?? offset + 10);
+        }
+
+        setExportErrors(allErrors);
         setResults([
           {
             key: 'products',
             label: 'Produtos (Gestor → Nuvemshop)',
-            status: errCount > 0 ? 'warn' : 'ok',
-            detail: `${created} criado(s) · ${skipped} pulado(s) por SKU · ${errCount} erro(s)`,
+            status: totalErrors > 0 ? 'warn' : 'ok',
+            detail: `${totalCreated} criado(s) · ${totalSkipped} pulado(s) por SKU · ${totalErrors} erro(s)`,
           },
         ]);
         setPhase('done');
-        showSuccess(`${created} produto(s) exportado(s) para a Nuvemshop.`);
+        showSuccess(`${totalCreated} produto(s) exportado(s) para a Nuvemshop.`);
       }
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao exportar para a Nuvemshop.');
