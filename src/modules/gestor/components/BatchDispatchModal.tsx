@@ -46,20 +46,26 @@ export default function BatchDispatchModal({
       setLoadErr(null);
       setSummary(null);
       try {
-        const [{ data: companyRow, error: cErr }, { data: ordersData, error: oErr }] = await Promise.all([
+        const [{ data: companyRow, error: cErr }, { data: rpcRow, error: rErr }, { data: ordersData, error: oErr }] = await Promise.all([
           supabase.from('gestor_company').select('zip').eq('store_id', storeId).maybeSingle(),
+          (supabase as any).rpc('gestor_company_get', { p_store: storeId }),
           supabase
             .from('orders')
             .select('id, number, channel, customer_id, shipping_service, shipping_address, total')
             .eq('store_id', storeId)
             .in('id', orderIds),
         ]);
-        if (cErr) throw new Error(`Empresa: ${cErr.message}`);
         if (oErr) throw new Error(`Pedidos: ${oErr.message}`);
 
-        const fromZip = String((companyRow as any)?.zip ?? '').replace(/\D/g, '');
+        const rawZip = String(
+          (companyRow as any)?.zip ??
+          (rpcRow as any)?.company?.zip ??
+          ''
+        );
+        const fromZip = rawZip.replace(/\D/g, '');
         if (fromZip.length !== 8) {
-          throw new Error('Configure o CEP de origem da loja em Configurações antes de otimizar o lote.');
+          const hint = cErr?.message || rErr?.message || `valor lido: "${rawZip || 'vazio'}"`;
+          throw new Error(`Configure o CEP de origem da loja em Configurações antes de otimizar o lote. (${hint})`);
         }
 
         const customerIds = Array.from(new Set((ordersData ?? []).map((o: any) => o.customer_id).filter(Boolean)));
