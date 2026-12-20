@@ -81,7 +81,7 @@ export default function ChannelInstallModal({ storeId, channel, label, canEdit =
     <SllModal
       open
       onOpenChange={(v) => { if (!v) onClose(); }}
-      title={isNative ? label : `${label} (via GTM)`}
+      title={isYampi ? 'Yampi' : isNuvemshop ? 'Nuvemshop' : `${label} (via GTM)`}
       size={isNative ? 'md' : 'lg'}
       footer={(
         <>
