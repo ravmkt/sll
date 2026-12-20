@@ -526,6 +526,8 @@ export default function ChannelSyncModal({
 
         const d = (data ?? {}) as Record<string, any>;
         const scanned = Number(d.total_scanned ?? 0);
+        const totalStore = Number(d.total_products_in_store ?? scanned);
+        setExportTotal(totalStore);
         const skipped = Number(d.skipped_existing_sku ?? 0);
         const errCount = Number(d.errors_count ?? 0);
         const wouldCreate = Number(d.would_create ?? 0);
@@ -535,7 +537,7 @@ export default function ChannelSyncModal({
             key: 'products',
             label: 'Produtos (Gestor → Nuvemshop)',
             status: errCount > 0 ? 'warn' : 'ok',
-            detail: `${wouldCreate} novo(s) para criar · ${skipped} já existente(s) por SKU (${scanned} lidos)`,
+            detail: `${totalStore} produto(s) no Gestor (amostra inicial: ${wouldCreate} novo(s) · ${skipped} já existente(s) por SKU nos ${scanned} primeiros)`,
           },
         ]);
         setPhase('preview');
@@ -547,7 +549,7 @@ export default function ChannelSyncModal({
         let totalErrors = 0;
         const allErrors: Array<{ product_id: string; message: string }> = [];
 
-        while (hasMore && offset < 500) {
+        while (hasMore) {
           const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
             body: {
               store_id: storeId,

@@ -231,6 +231,10 @@ Deno.serve(async (req) => {
 
     if (body?.action === "export_products") {
       const dryRunExport = body?.dry_run !== false;
+      const { count: totalProductsInStore } = await admin
+        .from("products")
+        .select("id", { count: "exact", head: true })
+        .eq("store_id", storeId);
       const offset = Math.max(Number(body?.offset ?? 0), 0);
       const limit = Math.min(Math.max(Number(body?.limit ?? (dryRunExport ? 100 : 10)), 1), 500);
       const onlyIds: string[] = Array.isArray(body?.product_ids) ? body.product_ids.map(String) : [];
@@ -357,6 +361,7 @@ Deno.serve(async (req) => {
         errors: errors.slice(0, 10),
         offset,
         next_offset: offset + (prods ?? []).length,
+        total_products_in_store: Number(totalProductsInStore ?? 0),
         has_more: (prods ?? []).length === limit,
       });
     }
