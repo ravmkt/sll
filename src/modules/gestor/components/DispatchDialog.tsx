@@ -1,4 +1,4 @@
-﻿import QRCode from 'qrcode';
+import QRCode from 'qrcode';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Barcode, Check, Copy, ExternalLink, FileUp, Loader2, Printer, QrCode, RefreshCw, Trash2, Wallet, X } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -511,6 +511,17 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
     setSaving(true);
     try {
       await dispatchOrder(row.id, provider, service, tracking, url);
+      if (storeId && tracking.trim()) {
+        void supabase.functions.invoke('store-email-manage', {
+          body: {
+            action: 'send_tracking',
+            store_id: storeId,
+            order_id: row.id,
+            tracking_code: tracking.trim(),
+            tracking_url: url.trim() || undefined,
+          },
+        }).catch(() => null);
+      }
       showSuccess(`Pedido #${row.number} marcado como enviado.`);
       onDone();
       onClose();
