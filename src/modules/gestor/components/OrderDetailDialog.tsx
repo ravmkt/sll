@@ -95,6 +95,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
   const [reopenOpen, setReopenOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
+  const [scopeConfirm, setScopeConfirm] = useState(false);
   const [editForm, setEditForm] = useState({
     payment_method: '',
     shipping_provider: '',
@@ -184,7 +185,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
     }
   }
 
-  async function saveEdit() {
+  async function saveEdit(alsoUpdateCustomer = false) {
     if (!orderId) return;
     setEditSaving(true);
     try {
@@ -212,7 +213,28 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
       });
       if (error) throw new Error(error.message);
       showSuccess('Pedido atualizado.');
-      setEditOpen(false);
+      if (alsoUpdateCustomer && data?.order?.customer_id) {
+      const custAddr = {
+        zip_code: editForm.zip_code.trim() || null,
+        street: editForm.street.trim() || null,
+        number: editForm.number.trim() || null,
+        complement: editForm.complement.trim() || null,
+        neighborhood: editForm.neighborhood.trim() || null,
+        city: editForm.city.trim() || null,
+        state: editForm.uf.trim().toUpperCase().slice(0, 2) || null,
+      };
+      const { error: custErr } = await sb
+        .from('customers')
+        .update(custAddr)
+        .eq('id', data.order.customer_id);
+      if (custErr) {
+        showError(`Pedido salvo, mas não foi possível atualizar o cadastro do cliente: ${custErr.message}`);
+      } else {
+        showSuccess('Pedido e cadastro do cliente atualizados.');
+      }
+    }
+    setScopeConfirm(false);
+    setEditOpen(false);
       await load();
       onChanged();
     } catch (e) {
