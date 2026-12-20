@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { useLoja } from '@/contexts/LojaContext';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import PlatformConnectCard from '@/components/configuracoes/PlatformConnectCard';
+import NuvemshopConnectCard from '@/components/configuracoes/NuvemshopConnectCard';
 import YampiWebhookCard from '@/components/integrations/YampiWebhookCard';
 import { getYampiStatus } from '@/services/yampiService';
 import { SocialIntegrationsCard } from "@/components/integracao/SocialIntegrationsCard";
@@ -15,6 +16,7 @@ type Item = { key: string; label: string; logo: string };
 // Nova plataforma: adicione uma linha aqui e o modal dela mais abaixo.
 const PLATFORMS: Item[] = [
   { key: 'yampi', label: 'Yampi', logo: '/assets/platforms/yampi.svg' },
+  { key: 'nuvemshop', label: 'Nuvemshop', logo: '/assets/platforms/nuvemshop.png' },
 ];
 const SOCIALS: Item[] = [
   { key: 'instagram', label: 'Instagram', logo: '/assets/platforms/instagram.png' },
@@ -72,7 +74,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-type OpenKey = 'yampi' | 'instagram' | 'tiktok' | null;
+type OpenKey = 'yampi' | 'nuvemshop' | 'instagram' | 'tiktok' | null;
 
 export default function IntegracoesPage() {
   const { storeId } = useLoja();
@@ -80,6 +82,7 @@ export default function IntegracoesPage() {
   // Volta do login: abre so o modal da rede de origem para processar o retorno.
   const [open, setOpen] = useState<OpenKey>(() => {
     const p = new URLSearchParams(window.location.search);
+    if (p.has('nuvemshop')) return 'nuvemshop';
     if (p.has('tiktok')) return 'tiktok';
     if (p.has('code')) return 'instagram';
     return null;
@@ -92,6 +95,12 @@ export default function IntegracoesPage() {
       const y = await getYampiStatus(storeId);
       next.yampi = !!y.connected;
     } catch { next.yampi = false; }
+    try {
+      const { data: ns } = await supabase.functions.invoke('nuvemshop-connect', {
+        body: { action: 'status', store_id: storeId },
+      });
+      next.nuvemshop = !!(ns?.connection && ns.connection.status === 'connected');
+    } catch { next.nuvemshop = false; }
     try {
       const { data } = await (supabase as any).from('store_integrations').select('platform,status').eq('store_id', storeId);
       for (const r of (data ?? []) as { platform: string; status: string | null }[]) {
@@ -169,6 +178,11 @@ export default function IntegracoesPage() {
           </>
         )}
       </div>
+      {open === 'nuvemshop' && storeId && (
+        <Modal title="Nuvemshop" onClose={close}>
+          <NuvemshopConnectCard storeId={storeId} canEdit onChanged={load} />
+        </Modal>
+      )}
     </DashboardLayout>
   );
 }
