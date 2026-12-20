@@ -3,10 +3,8 @@ import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { KeyboardEvent } from 'react';
-import {
-  AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Factory, Layers, Mail, MessageCircle, Navigation,
-  PackageCheck, Printer, RefreshCw, Send, ShoppingCart, StickyNote, Tag, Truck, X,
-} from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, CheckCheck, Factory, Layers, Mail, MessageCircle, Navigation,
+  PackageCheck, Printer, RefreshCw, Send, ShoppingCart, StickyNote, Tag, Truck, X, Pencil } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -818,15 +816,12 @@ export default function ExpedicaoPage() {
     if (!canEdit) return null;
     if (r.kind !== 'shipping') {
       if (stage === 'pending') {
-        return <button type="button" title="Iniciar separação" aria-label="Iniciar separação" disabled={busy} onClick={() => void advance('separating', [r.id])} className={actStrong}><PackageCheck size={16} /></button>;
+        return ;
       }
       if ((stage === 'separating' || stage === 'ready') && canFinalize) {
         return <button type="button" title="Entregue" aria-label="Entregue" disabled={busy} onClick={() => void advance('delivered', [r.id])} className={actStrong}><CheckCheck size={16} /></button>;
       }
       return null;
-    }
-    if (stage === 'pending') {
-      return <button type="button" title="Enviar para produção" aria-label="Enviar para produção" disabled={busy} onClick={() => void advance('production', [r.id])} className={act}><Factory size={16} /></button>;
     }
     if (r.tracked || !canFinalize) return null;
     if (stage === 'shipped') {
@@ -963,7 +958,8 @@ export default function ExpedicaoPage() {
         const phone = waPhone(r.customer_phone);
         return (
           <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
-            <button
+            <button type="button" title="Editar pedido" aria-label="Editar pedido" onClick={(e) => { e.stopPropagation(); setDetailOrderId(r.id); }} className={act}><Pencil size={15} /></button>
+          <button
               type="button"
               title="Imprimir"
               aria-label="Imprimir"
