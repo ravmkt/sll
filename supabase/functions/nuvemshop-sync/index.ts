@@ -228,15 +228,35 @@ Deno.serve(async (req) => {
       nsFetch(nsId, token, "/orders?per_page=50&status=any").catch(() => []),
     ]);
 
+    const dryRun = body?.dry_run !== false; // padrão = modo conferência (nada gravado)
+    const batchId = dryRun ? null : crypto.randomUUID();
     const productsList = Array.isArray(products) ? products : [];
     const ordersList = Array.isArray(orders) ? orders : [];
 
-    // Normaliza pagamentos e alimenta a fila de revisão sem quebrar importação
+    // Consulta quais external_ids já existem para o resumo do modo conferência
+    const extIds = ordersList.map((o: any) => String(o?.id ?? "")).filter(Boolean);
+    const existingSet = new Set<string>();
+    if (extIds.length > 0) {
+      const { data: ex } = await admin
+        .from("orders")
+        .select("external_id")
+        .eq("store_id", storeId)
+        .eq("channel", "nuvemshop")
+        .in("external_id", extIds);
+      for (const row of (ex ?? []) as Array<{ external_id: string | null }>) {
+        if (row.external_id) existingSet.add(row.external_id);
+      }
+    }
+
     const reviewAgg = new Map<string, { raw_payment_name: string; structured_method: string | null; gateway_name: string | null; count: number }>();
     let paymentsNormalized = 0;
     let legacyMissingDetails = 0;
+    let createdCount = 0;
+    let updatedCount = 0;
+    let errorsCount = 0;
 
     for (const o of ordersList) {
+      const extId = String(o?.id ?? "");
       const norm = normalizePayment(o, storeRules);
       paymentsNormalized++;
       if (norm.source === "legacy_missing_details") legacyMissingDetails++;
@@ -254,37 +274,66 @@ Deno.serve(async (req) => {
           });
         }
       }
+
+      if (dryRun) {
+        if (existingSet.has(extId)) updatedCount++;
+        else createdCount++;
+      } else {
+        const { data: ing, error: ingErr } = await admin.rpc("gestor_ingest_nuvemshop_order", {
+          p_payload: {
+            store_id: storeId,
+            import_batch_id: batchId,
+            order: o,
+            payment_normalized: norm,
+          },
+        });
+        if (ingErr || !ing?.ok) {
+          errorsCount++;
+        } else if (ing?.existed) {
+          updatedCount++;
+        } else {
+          createdCount++;
+        }
+      }
     }
 
     const nowIso = new Date().toISOString();
-    for (const [pattern, item] of reviewAgg.entries()) {
-      await admin.from("gestor_payment_review_queue").upsert(
-        {
-          store_id: storeId,
-          channel: "nuvemshop",
-          raw_pattern: pattern,
-          raw_payment_name: item.raw_payment_name,
-          structured_method: item.structured_method,
-          gateway_name: item.gateway_name,
-          orders_count: item.count,
-          resolved: false,
-          last_seen_at: nowIso,
-        },
-        { onConflict: "store_id,channel,raw_pattern" },
-      );
+    if (!dryRun) {
+      for (const [pattern, item] of reviewAgg.entries()) {
+        await admin.from("gestor_payment_review_queue").upsert(
+          {
+            store_id: storeId,
+            channel: "nuvemshop",
+            raw_pattern: pattern,
+            raw_payment_name: item.raw_payment_name,
+            structured_method: item.structured_method,
+            gateway_name: item.gateway_name,
+            orders_count: item.count,
+            resolved: false,
+            last_seen_at: nowIso,
+          },
+          { onConflict: "store_id,channel,raw_pattern" },
+        );
+      }
+      await admin
+        .from("nuvemshop_connections")
+        .update({ updated_at: nowIso })
+        .eq("store_id", storeId);
     }
-
-    await admin
-      .from("nuvemshop_connections")
-      .update({ updated_at: nowIso })
-      .eq("store_id", storeId);
 
     return json({
       ok: true,
+      dry_run: dryRun,
+      batch_id: batchId,
       synced_at: nowIso,
       store_name: conn.store_name,
       products_count: productsList.length,
       orders_count: ordersList.length,
+      would_create: dryRun ? createdCount : 0,
+      would_update: dryRun ? updatedCount : 0,
+      created_count: dryRun ? 0 : createdCount,
+      updated_count: dryRun ? 0 : updatedCount,
+      errors_count: errorsCount,
       payments_normalized: paymentsNormalized,
       payments_review_queued: reviewAgg.size,
       legacy_missing_details: legacyMissingDetails,
