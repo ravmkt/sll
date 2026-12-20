@@ -498,13 +498,22 @@ export default function ChannelSyncModal({
     }
   };
 
+  const [syncMode, setSyncMode] = useState<'import' | 'export' | 'sync_to_gestor' | 'sync_to_channel'>('import');
+  const directionLabel =
+    syncMode === 'import'
+      ? `Importar (${channelLabel} → Gestor)`
+      : syncMode === 'export'
+        ? `Exportar (Gestor → ${channelLabel})`
+        : syncMode === 'sync_to_gestor'
+          ? `Sincronizar (${channelLabel} → Gestor)`
+          : `Sincronizar (Gestor → ${channelLabel})`;
   const hasErrors = results.some((r) => r.status === 'error');
   const title =
     phase === 'preview'
-      ? `Conferência — ${channelLabel}`
+      ? `Conferência — ${directionLabel}`
       : phase === 'done'
-        ? `Resultado da sincronização — ${channelLabel}`
-        : `Sincronizar ${channelLabel}`;
+        ? `Resultado — ${directionLabel}`
+        : directionLabel;
 
   return (
     <SllModal
@@ -624,8 +633,47 @@ export default function ChannelSyncModal({
         </div>
       ) : (
         <div className="space-y-3">
+          <div className="space-y-2 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-b-bg-0)] p-3">
+            <p className="text-xs font-bold text-[color:var(--sll-p-text)]">
+              O que você deseja fazer? (O Gestor é sempre a fonte principal)
+            </p>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setSyncMode('import')}
+                className={'rounded-lg border px-2.5 py-2 text-left text-xs transition ' + (syncMode === 'import' ? 'border-[#0094EB] bg-sky-50 text-sky-900 font-bold' : 'border-[color:var(--sll-border)] bg-white text-slate-700')}
+              >
+                Importar ({channelLabel} → Gestor)
+                <span className="block text-[10px] font-normal opacity-80">Traz produtos/pedidos de uma loja que já existe</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSyncMode('export')}
+                className={'rounded-lg border px-2.5 py-2 text-left text-xs transition ' + (syncMode === 'export' ? 'border-[#0094EB] bg-sky-50 text-sky-900 font-bold' : 'border-[color:var(--sll-border)] bg-white text-slate-700')}
+              >
+                Exportar (Gestor → {channelLabel})
+                <span className="block text-[10px] font-normal opacity-80">Envia o catálogo do Gestor para uma loja nova</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSyncMode('sync_to_gestor')}
+                className={'rounded-lg border px-2.5 py-2 text-left text-xs transition ' + (syncMode === 'sync_to_gestor' ? 'border-[#0094EB] bg-sky-50 text-sky-900 font-bold' : 'border-[color:var(--sll-border)] bg-white text-slate-700')}
+              >
+                Sincronizar ({channelLabel} → Gestor)
+                <span className="block text-[10px] font-normal opacity-80">Atualiza o Gestor manualmente com dados da loja</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSyncMode('sync_to_channel')}
+                className={'rounded-lg border px-2.5 py-2 text-left text-xs transition ' + (syncMode === 'sync_to_channel' ? 'border-[#0094EB] bg-sky-50 text-sky-900 font-bold' : 'border-[color:var(--sll-border)] bg-white text-slate-700')}
+              >
+                Sincronizar (Gestor → {channelLabel})
+                <span className="block text-[10px] font-normal opacity-80">Reflete alterações do Gestor na loja conectada</span>
+              </button>
+            </div>
+          </div>
           <p className="text-xs text-[color:var(--sll-text-muted)]">
-            Escolha o que deseja sincronizar com <strong>{channelLabel}</strong>. Por padrão, tudo vem habilitado.
+            Escolha os dados para <strong>{directionLabel}</strong>. Por padrão, tudo vem habilitado.
           </p>
 
           <div className="grid gap-2">
