@@ -498,6 +498,7 @@ export default function ChannelSyncModal({
     }
   };
 
+  const [exportErrors, setExportErrors] = useState<Array<{ product_id: string; message: string }>>([]);
   const [syncMode, setSyncMode] = useState<'import' | 'export' | 'sync_to_gestor' | 'sync_to_channel'>('import');
   const directionLabel =
     syncMode === 'import'
@@ -527,6 +528,7 @@ export default function ChannelSyncModal({
 
       if (dryRun) {
         const wouldCreate = Number(d.would_create ?? 0);
+        setExportErrors([]);
         setResults([
           {
             key: 'products',
@@ -538,6 +540,7 @@ export default function ChannelSyncModal({
         setPhase('preview');
       } else {
         const created = Number(d.created_count ?? 0);
+        setExportErrors(Array.isArray(d.errors) ? d.errors : []);
         setResults([
           {
             key: 'products',
@@ -691,6 +694,14 @@ export default function ChannelSyncModal({
               </div>
             ))}
           </div>
+          {phase === 'done' && exportErrors.length > 0 && (
+            <div className="max-h-40 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-[11px] text-amber-900 space-y-1">
+              <p className="font-bold">Primeiros erros retornados pela Nuvemshop:</p>
+              {exportErrors.map((er, i) => (
+                <p key={i} className="break-words">• <code>{er.product_id.slice(0, 8)}</code>: {er.message}</p>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="space-y-3">
