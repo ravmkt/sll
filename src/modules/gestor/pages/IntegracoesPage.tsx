@@ -70,7 +70,7 @@ const WHATSAPP_PROVIDERS: { key: WaProviderKey; label: string; subtitle: string;
 
 const PLATFORM_CATALOG: { key: string; label: string; native?: boolean }[] = [
   { key: 'yampi', label: 'Yampi', native: true },
-  { key: 'nuvemshop', label: 'Nuvemshop' },
+  { key: 'nuvemshop', label: 'Nuvemshop', native: true },
   { key: 'shopify', label: 'Shopify' },
   { key: 'woocommerce', label: 'WooCommerce' },
   { key: 'tray', label: 'Tray' },
