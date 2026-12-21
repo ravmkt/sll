@@ -36,7 +36,9 @@ import type { ChannelKey } from '@/modules/gestor/services/canais';
 import ChannelFavicon, { normChannel } from '@/modules/gestor/components/ChannelFavicon';
 import ProductChannelsPanel from '@/modules/gestor/components/ProductChannelsPanel';
 import ChannelsBulkDialog from '@/modules/gestor/components/ChannelsBulkDialog';
+import { Send } from 'lucide-react';
 import ProductCategoryBulkDialog from '@/modules/gestor/components/ProductCategoryBulkDialog';
+import ChannelExportModal from '@/modules/gestor/components/ChannelExportModal';
 import { listStockForProducts } from '@/services/productVariantsService';
 import { syncYampi } from '@/services/yampiSyncService';
 import { hasRealVariants, listVariantsForProducts, variantLabel } from '@/components/products/variantsData';
@@ -292,6 +294,17 @@ function ProductThumbPreview({
           </div>,
           document.body
         )}
+      {channelExportOpen && storeId && (
+        <ChannelExportModal
+          open={channelExportOpen}
+          onOpenChange={setChannelExportOpen}
+          storeId={storeId}
+          entity="products"
+          selectedIds={Array.from(selected)}
+          categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+          defaultCategoryId={fCat !== 'all' ? fCat : ''}
+        />
+      )}
     </>
   );
 }
@@ -356,6 +369,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const [pageSize, setPageSize] = useState(10);
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(() => new Set() as Set<string>);
+  const [channelExportOpen, setChannelExportOpen] = useState(false);
 
   const [view, setView] = useState((() => {
     try { return localStorage.getItem(VIEW_KEY) === 'expanded' ? 'expanded' : 'parents'; } catch { return 'parents'; }
@@ -826,7 +840,16 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               <button type="button" data-tour="prod-importar" onClick={() => setImportOpen(true)} className={btnGhost}>
                 <Upload size={15} className="text-[color:var(--sll-b-brand)]" /> Importar produtos
               </button>
+
             )}
+          <button
+            type="button"
+            onClick={() => setChannelExportOpen(true)}
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            title="Enviar todos, selecionados ou por categoria para a Nuvemshop"
+          >
+            <Send size={15} className="text-[color:var(--sll-b-brand)]" /> Enviar para canal
+          </button>
             {isGestor && perms.edit && storeId && (
               <YampiPullButton storeId={storeId} selectedIds={Array.from(selected)} totalFiltered={totalFiltered} onDone={() => void reload()} className={btnGhost} />
             )}
@@ -1222,6 +1245,17 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
           variants={variants.get(stockProduct.id) ?? []}
           onSaved={reload}
           onClose={() => setStockProduct(null)}
+        />
+      )}
+      {channelExportOpen && storeId && (
+        <ChannelExportModal
+          open={channelExportOpen}
+          onOpenChange={setChannelExportOpen}
+          storeId={storeId}
+          entity="products"
+          selectedIds={Array.from(selected)}
+          categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+          defaultCategoryId={fCat !== 'all' ? fCat : ''}
         />
       )}
     </>
