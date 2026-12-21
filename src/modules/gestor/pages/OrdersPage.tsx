@@ -31,7 +31,7 @@ import OrdersSelectionBar from '../components/OrdersSelectionBar';
 import { MeCartModal } from '../components/MeCartModal';
 import BatchDispatchModal from '../components/BatchDispatchModal';
 
-const DEFAULT_PERIOD: PeriodValue = { preset: '30d', from: '', to: '' };
+const DEFAULT_PERIOD: PeriodValue = { preset: '30', from: '', to: '' };
 
 export default function OrdersPage() {
   const navigate = useNavigate();
@@ -224,7 +224,7 @@ export default function OrdersPage() {
     setPage(0);
   };
 
-  const hasFilters = Boolean(search || statusFilter || channelFilter || period.preset !== '30d');
+  const hasFilters = Boolean(search || statusFilter || channelFilter || period.preset !== '30');
 
   if (lojaLoading) {
     return (
@@ -474,4 +474,5 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
