@@ -105,13 +105,18 @@ export default function ChannelExportModal({
       let errCount = 0;
       const errorList: Array<{ id: string; message: string }> = [];
 
+      const batchSize = entity === 'customers' ? 5 : 10;
       while (hasMore) {
+        const batchEnd = totalTarget > 0 ? Math.min(offset + batchSize, totalTarget) : offset + batchSize;
+        setProgressText(
+          `Enviando ${offset + 1}–${batchEnd}${totalTarget > 0 ? ` de ${totalTarget}` : ''} ${entityLabel} · criados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
+        );
         const body: Record<string, any> = {
           store_id: storeId,
           action,
           dry_run: false,
           offset,
-          limit: entity === 'customers' ? 5 : 10,
+          limit: batchSize,
         };
         if (targetIds) body[idField] = targetIds;
 
@@ -216,7 +221,7 @@ export default function ChannelExportModal({
             </div>
           </div>
           <p className="text-xs text-[color:var(--sll-text-muted)]">
-            Mantenha esta janela aberta até concluir. Os dados são enviados em lotes de 10.
+            Mantenha esta janela aberta até concluir. Os dados são enviados em lotes de {entity === 'customers' ? 5 : 10}.
           </p>
         </div>
       ) : phase === 'done' && summary ? (

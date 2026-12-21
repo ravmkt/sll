@@ -185,14 +185,14 @@ async function nsFetch(nsStoreId: string, token: string, path: string, init?: Re
     headers["Content-Type"] = "application/json";
   }
   let res: Response | null = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     res = await fetch(`https://api.nuvemshop.com.br/v1/${nsStoreId}${path}`, {
       ...init,
       headers,
     });
-    if (res.status !== 429 || attempt === 2) break;
+    if (res.status !== 429 || attempt === 1) break;
     const retryAfter = Number(res.headers.get("retry-after") ?? 0);
-    const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 15000) : (attempt + 1) * 5000;
+    const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 5000) : 3000;
     await new Promise((r) => setTimeout(r, waitMs));
   }
   if (!res || !res.ok) {
