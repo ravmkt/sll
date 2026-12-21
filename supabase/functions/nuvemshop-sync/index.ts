@@ -184,13 +184,21 @@ async function nsFetch(nsStoreId: string, token: string, path: string, init?: Re
   if (init?.body && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
-  const res = await fetch(`https://api.nuvemshop.com.br/v1/${nsStoreId}${path}`, {
-    ...init,
-    headers,
-  });
-  if (!res.ok) {
-    const txt = (await res.text().catch(() => "")).slice(0, 250);
-    throw new Error(`Erro ${res.status} na API da Nuvemshop (${path}): ${txt}`);
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    res = await fetch(`https://api.nuvemshop.com.br/v1/${nsStoreId}${path}`, {
+      ...init,
+      headers,
+    });
+    if (res.status !== 429 || attempt === 2) break;
+    const retryAfter = Number(res.headers.get("retry-after") ?? 0);
+    const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 10000) : (attempt + 1) * 2000;
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+  if (!res || !res.ok) {
+    const status = res?.status ?? 0;
+    const txt = (await res?.text().catch(() => "") ?? "").slice(0, 250);
+    throw new Error(`Erro ${status} na API da Nuvemshop (${path}): ${txt}`);
   }
   return res.json();
 }
@@ -253,9 +261,10 @@ Deno.serve(async (req) => {
 
       if (cErr) return json({ error: cErr.message }, 500);
 
-      // Buscar e-mails ja existentes na Nuvemshop para evitar duplicidade
+      // Buscar e-mails ja existentes apenas no modo conferencia (dry_run)
+      // Na exportacao real, evita estourar o rate limit (429) com GET repetido em cada lote
       const existingEmails = new Set<string>();
-      for (let page = 1; page <= 5; page++) {
+      if (dryRunCust) for (let page = 1; page <= 5; page++) {
         const pageData = await nsFetch(nsId, token, `/customers?per_page=200&page=${page}`).catch(() => []);
         if (!Array.isArray(pageData) || pageData.length === 0) break;
         for (const ec of pageData as any[]) {
@@ -321,12 +330,18 @@ Deno.serve(async (req) => {
           });
           existingEmails.add(email);
           created++;
-          await new Promise((r) => setTimeout(r, 150));
+          await new Promise((r) => setTimeout(r, 550));
         } catch (err) {
-          errors.push({
-            customer_id: String(c.id),
-            message: err instanceof Error ? err.message : String(err),
-          });
+          const msg = err instanceof Error ? err.message : String(err);
+          if (/422/.test(msg) && /already|taken|duplicate|exist|já/i.test(msg)) {
+            existingEmails.add(email);
+            skippedExisting++;
+          } else {
+            errors.push({
+              customer_id: String(c.id),
+              message: msg,
+            });
+          }
         }
       }
 

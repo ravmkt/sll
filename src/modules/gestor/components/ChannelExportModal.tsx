@@ -149,6 +149,9 @@ export default function ChannelExportModal({
         );
 
         hasMore = Boolean(d.has_more);
+        if (hasMore) {
+          await new Promise((r) => setTimeout(r, 1000));
+        }
       }
 
       setProgressPct(100);
