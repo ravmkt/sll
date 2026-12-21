@@ -25,7 +25,7 @@ export default function ChannelExportModal({
   categories = [],
   defaultCategoryId = '',
 }: Props) {
-  const [channel, setChannel] = useState<'nuvemshop'>('nuvemshop');
+  const [channel, setChannel] = useState<'nuvemshop' | 'yampi'>('nuvemshop');
   const [scope, setScope] = useState<ScopeMode>(selectedIds.length > 0 ? 'selected' : 'all');
   const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
   const [busy, setBusy] = useState(false);
@@ -105,6 +105,74 @@ export default function ChannelExportModal({
       let noEmail = 0;
       let errCount = 0;
       const errorList: Array<{ id: string; message: string }> = [];
+
+      if (channel === 'yampi' && entity === 'products') {
+        let yampiIds = targetIds;
+        if (!yampiIds || yampiIds.length === 0) {
+          const { data: prodRows, error: prodErr } = await supabase
+            .from('products')
+            .select('id')
+            .eq('store_id', storeId)
+            .limit(500);
+          if (prodErr) throw new Error(prodErr.message);
+          yampiIds = (prodRows ?? []).map((r: any) => String(r.id));
+        }
+
+        totalTarget = yampiIds.length;
+        const yampiBatchSize = 5;
+
+        for (let i = 0; i < totalTarget; i += yampiBatchSize) {
+          const chunk = yampiIds.slice(i, i + yampiBatchSize);
+          const batchEnd = Math.min(i + chunk.length, totalTarget);
+          const startPct = totalTarget > 0 ? Math.min(95, Math.round((i / totalTarget) * 100)) : 1;
+          const capPct = totalTarget > 0 ? Math.min(95, Math.round((batchEnd / totalTarget) * 100)) : 90;
+
+          setProgressPct((prev) => Math.max(prev, Math.max(1, startPct)));
+          if (progressTimer) clearInterval(progressTimer);
+          progressTimer = setInterval(() => {
+            setProgressPct((prev) => (prev < capPct ? prev + 1 : prev));
+          }, 350);
+
+          setProgressText(
+            `Enviando ${i + 1}–${batchEnd} de ${totalTarget} ${entityLabel} para Yampi · criados/atualizados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
+          );
+
+          const { data, error } = await supabase.functions.invoke('yampi-sync', {
+            body: {
+              store_id: storeId,
+              action: 'push_products',
+              product_ids: chunk,
+            },
+          });
+          if (error) throw new Error(error.message || 'Erro ao comunicar com a Yampi.');
+          if ((data as any)?.error) throw new Error(String((data as any).error));
+
+          const d = (data ?? {}) as Record<string, any>;
+          created += Number(d.created ?? 0) + Number(d.updated ?? 0);
+          skipped += Number(d.skipped ?? 0);
+          const chunkFailed = Number(d.failed ?? 0);
+          errCount += chunkFailed;
+
+          if (d.first_error && errorList.length < 15) {
+            errorList.push({
+              id: `lote-${i + 1}`,
+              message: String(d.first_error),
+            });
+          }
+
+          if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+          const pct = totalTarget > 0 ? Math.min(100, Math.round((batchEnd / totalTarget) * 100)) : 100;
+          setProgressPct(pct);
+          setProgressText(
+            `${batchEnd} de ${totalTarget} ${entityLabel} processados · criados/atualizados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
+          );
+
+          if (batchEnd < totalTarget) {
+            await new Promise((r) => setTimeout(r, 800));
+          }
+        }
+        hasMore = false;
+      }
 
       const batchSize = entity === 'customers' ? 5 : 10;
       while (hasMore) {
@@ -231,7 +299,7 @@ export default function ChannelExportModal({
       {phase === 'running' ? (
         <div className="space-y-4 py-2">
           <p className="text-sm font-semibold text-[color:var(--sll-p-text)]">
-            Exportação em curso (Gestor → Nuvemshop)
+            Exportação em curso (Gestor → {channel === 'yampi' ? 'Yampi' : 'Nuvemshop'})
           </p>
           <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/70 p-4">
             <div className="flex items-center justify-between gap-2 text-xs font-bold text-sky-900">
@@ -287,10 +355,11 @@ export default function ChannelExportModal({
             <label className="text-xs font-bold text-[color:var(--sll-p-text)]">Canal de destino</label>
             <select
               value={channel}
-              onChange={(e) => setChannel(e.target.value as 'nuvemshop')}
+              onChange={(e) => setChannel(e.target.value as 'nuvemshop' | 'yampi')}
               className="w-full rounded-xl border border-[color:var(--sll-border)] bg-white px-3 py-2 text-sm"
             >
               <option value="nuvemshop">Nuvemshop</option>
+              {entity === 'products' && <option value="yampi">Yampi</option>}
             </select>
           </div>
 
