@@ -381,7 +381,7 @@ export default function ChannelExportModal({
           ✓
         </span>
         <span
-          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg ${accentBg} ${accentText}`}
+          className={`flex h-14 w-14 shrink-0 items-center justify-center ${accentBg} ${accentText}`}
         >
           {icon}
         </span>
@@ -466,17 +466,17 @@ export default function ChannelExportModal({
                   : '/assets/platforms/nuvemshop-square.png'
               }
               alt={channel === 'yampi' ? 'Yampi' : 'Nuvemshop'}
-              className="h-16 w-16 rounded-xl object-contain"
+              className="h-20 w-20 object-contain"
             />
             <img
               src="/assets/seta.png"
               alt="para"
-              className="h-7 w-7 object-contain"
+              className="h-8 w-8 object-contain"
             />
             <img
               src="/assets/gestor-logo-ico.png"
               alt="SLL Hub"
-              className="h-16 w-16 rounded-xl object-contain"
+              className="h-20 w-20 object-contain"
             />
           </div>
 
@@ -595,7 +595,7 @@ export default function ChannelExportModal({
                   <img
                     src="/assets/platforms/nuvemshop-square.png"
                     alt="Nuvemshop"
-                    className="h-12 w-12 rounded-lg object-contain"
+                    className="h-14 w-14 object-contain"
                   />,
                 )}
                 {entity === 'products' &&
@@ -607,13 +607,13 @@ export default function ChannelExportModal({
                     <img
                       src="/assets/platforms/yampi-square.png"
                       alt="Yampi"
-                      className="h-12 w-12 rounded-lg object-contain"
+                      className="h-14 w-14 object-contain"
                     />,
                   )}
               </div>
               <div className="mt-2.5 flex justify-end">
                 <a
-                  href="/gestor/configuracoes"
+                  href="/gestor/configuracoes/integracoes"
                   className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0094EB] hover:underline"
                 >
                   <Settings2 size={12} />

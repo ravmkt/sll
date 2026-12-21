@@ -324,7 +324,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                         <img
                           src="/assets/platforms/nuvemshop-square.png"
                           alt="Nuvemshop"
-                          className="h-12 w-12 shrink-0 rounded-lg object-contain"
+                          className="h-14 w-14 shrink-0 object-contain"
                         />
                         <div className="min-w-0 leading-tight">
                           <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
@@ -357,7 +357,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                         <img
                           src="/assets/platforms/yampi-square.png"
                           alt="Yampi"
-                          className="h-12 w-12 shrink-0 rounded-lg object-contain"
+                          className="h-14 w-14 shrink-0 object-contain"
                         />
                         <div className="min-w-0 leading-tight">
                           <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
@@ -370,7 +370,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
 
                     <div className="mt-2.5 flex justify-end">
                       <a
-                        href="/gestor/configuracoes"
+                        href="/gestor/configuracoes/integracoes"
                         className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0094EB] hover:underline"
                       >
                         <Settings2 size={12} />
@@ -533,14 +533,14 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
       {stage === 'running' && (
         <div className="space-y-4 p-6">
           <div className="flex items-center justify-center gap-3 py-2">
-            <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-sky-100 text-[#0094EB]">
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-sky-100 text-[#0094EB]">
               {tab === 'xml' ? <FileText size={24} /> : <FileSpreadsheet size={24} />}
             </div>
-            <img src="/assets/seta.png" alt="para" className="h-7 w-7 object-contain" />
+            <img src="/assets/seta.png" alt="para" className="h-8 w-8 object-contain" />
             <img
               src="/assets/gestor-logo-ico.png"
               alt="SLL Hub"
-              className="h-16 w-16 rounded-xl object-contain"
+              className="h-20 w-20 object-contain"
             />
           </div>
 
