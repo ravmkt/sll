@@ -459,20 +459,25 @@ export default function ChannelExportModal({
       {phase === 'running' ? (
         <div className="space-y-4 py-3">
           <div className="flex items-center justify-center gap-3 py-1">
-            <div
-              className={
-                'flex h-11 w-11 items-center justify-center rounded-xl ' +
-                (channel === 'yampi'
-                  ? 'bg-violet-100 text-violet-700'
-                  : 'bg-sky-100 text-sky-700')
+            <img
+              src={
+                channel === 'yampi'
+                  ? '/assets/platforms/yampi-square.png'
+                  : '/assets/platforms/nuvemshop-square.png'
               }
-            >
-              {channel === 'yampi' ? <Store size={22} /> : <Cloud size={22} />}
-            </div>
-            <ArrowRight size={18} className="text-[#0094EB]" />
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 text-[#0094EB] ring-1 ring-sky-200">
-              <span className="text-xs font-extrabold tracking-tight">SLL</span>
-            </div>
+              alt={channel === 'yampi' ? 'Yampi' : 'Nuvemshop'}
+              className="h-11 w-11 rounded-xl object-contain"
+            />
+            <img
+              src="/assets/seta.png"
+              alt="para"
+              className="h-5 w-5 object-contain"
+            />
+            <img
+              src="/assets/gestor-logo-ico.png"
+              alt="SLL Hub"
+              className="h-11 w-11 rounded-xl object-contain"
+            />
           </div>
 
           <div className="space-y-2.5 rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
@@ -585,17 +590,25 @@ export default function ChannelExportModal({
                 {renderChannelCard(
                   'nuvemshop',
                   'Nuvemshop',
-                  'bg-sky-100',
-                  'text-sky-700',
-                  <Cloud size={18} />,
+                  'bg-white',
+                  '',
+                  <img
+                    src="/assets/platforms/nuvemshop-square.png"
+                    alt="Nuvemshop"
+                    className="h-7 w-7 rounded-md object-contain"
+                  />,
                 )}
                 {entity === 'products' &&
                   renderChannelCard(
                     'yampi',
                     'Yampi',
-                    'bg-violet-100',
-                    'text-violet-700',
-                    <Store size={18} />,
+                    'bg-white',
+                    '',
+                    <img
+                      src="/assets/platforms/yampi-square.png"
+                      alt="Yampi"
+                      className="h-7 w-7 rounded-md object-contain"
+                    />,
                   )}
               </div>
               <div className="mt-2.5 flex justify-end">
