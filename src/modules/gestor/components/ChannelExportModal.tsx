@@ -88,7 +88,8 @@ export default function ChannelExportModal({
   const startExport = async () => {
     setBusy(true);
     setPhase('running');
-    setProgressPct(5);
+    setProgressPct(1);
+    let progressTimer: ReturnType<typeof setInterval> | null = null;
     setProgressText(`A preparar exportação de ${entityLabel}...`);
     try {
       const targetIds = await resolveIds();
@@ -108,6 +109,13 @@ export default function ChannelExportModal({
       const batchSize = entity === 'customers' ? 5 : 10;
       while (hasMore) {
         const batchEnd = totalTarget > 0 ? Math.min(offset + batchSize, totalTarget) : offset + batchSize;
+        const startPct = totalTarget > 0 ? Math.min(95, Math.round((offset / totalTarget) * 100)) : 1;
+        const capPct = totalTarget > 0 ? Math.min(95, Math.round((batchEnd / totalTarget) * 100)) : 90;
+        setProgressPct((prev) => Math.max(prev, Math.max(1, startPct)));
+        if (progressTimer) clearInterval(progressTimer);
+        progressTimer = setInterval(() => {
+          setProgressPct((prev) => (prev < capPct ? prev + 1 : prev));
+        }, 350);
         setProgressText(
           `Enviando ${offset + 1}–${batchEnd}${totalTarget > 0 ? ` de ${totalTarget}` : ''} ${entityLabel} · criados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
         );
@@ -147,6 +155,7 @@ export default function ChannelExportModal({
 
         offset = Number(d.next_offset ?? offset + 10);
         const processed = totalTarget > 0 ? Math.min(offset, totalTarget) : offset;
+        if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
         const pct = totalTarget > 0 ? Math.min(100, Math.round((processed / totalTarget) * 100)) : 50;
         setProgressPct(pct);
         setProgressText(
@@ -168,6 +177,7 @@ export default function ChannelExportModal({
         }
       }
 
+      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
       setProgressPct(100);
       setSummary({ total: totalTarget || offset, created, skipped, noEmail, errors: errCount, errorList });
       setPhase('done');
