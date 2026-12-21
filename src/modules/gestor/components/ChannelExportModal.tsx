@@ -381,7 +381,7 @@ export default function ChannelExportModal({
           ✓
         </span>
         <span
-          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${accentBg} ${accentText}`}
+          className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-lg ${accentBg} ${accentText}`}
         >
           {icon}
         </span>
@@ -466,17 +466,17 @@ export default function ChannelExportModal({
                   : '/assets/platforms/nuvemshop-square.png'
               }
               alt={channel === 'yampi' ? 'Yampi' : 'Nuvemshop'}
-              className="h-11 w-11 rounded-xl object-contain"
+              className="h-16 w-16 rounded-xl object-contain"
             />
             <img
               src="/assets/seta.png"
               alt="para"
-              className="h-5 w-5 object-contain"
+              className="h-7 w-7 object-contain"
             />
             <img
               src="/assets/gestor-logo-ico.png"
               alt="SLL Hub"
-              className="h-11 w-11 rounded-xl object-contain"
+              className="h-16 w-16 rounded-xl object-contain"
             />
           </div>
 
@@ -595,7 +595,7 @@ export default function ChannelExportModal({
                   <img
                     src="/assets/platforms/nuvemshop-square.png"
                     alt="Nuvemshop"
-                    className="h-7 w-7 rounded-md object-contain"
+                    className="h-12 w-12 rounded-lg object-contain"
                   />,
                 )}
                 {entity === 'products' &&
@@ -607,7 +607,7 @@ export default function ChannelExportModal({
                     <img
                       src="/assets/platforms/yampi-square.png"
                       alt="Yampi"
-                      className="h-7 w-7 rounded-md object-contain"
+                      className="h-12 w-12 rounded-lg object-contain"
                     />,
                   )}
               </div>

@@ -324,7 +324,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                         <img
                           src="/assets/platforms/nuvemshop-square.png"
                           alt="Nuvemshop"
-                          className="h-8 w-8 shrink-0 rounded-lg object-contain"
+                          className="h-12 w-12 shrink-0 rounded-lg object-contain"
                         />
                         <div className="min-w-0 leading-tight">
                           <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
@@ -357,7 +357,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                         <img
                           src="/assets/platforms/yampi-square.png"
                           alt="Yampi"
-                          className="h-8 w-8 shrink-0 rounded-lg object-contain"
+                          className="h-12 w-12 shrink-0 rounded-lg object-contain"
                         />
                         <div className="min-w-0 leading-tight">
                           <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
@@ -533,14 +533,14 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
       {stage === 'running' && (
         <div className="space-y-4 p-6">
           <div className="flex items-center justify-center gap-3 py-2">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-100 text-[#0094EB]">
+            <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-sky-100 text-[#0094EB]">
               {tab === 'xml' ? <FileText size={24} /> : <FileSpreadsheet size={24} />}
             </div>
-            <img src="/assets/seta.png" alt="para" className="h-5 w-5 object-contain" />
+            <img src="/assets/seta.png" alt="para" className="h-7 w-7 object-contain" />
             <img
               src="/assets/gestor-logo-ico.png"
               alt="SLL Hub"
-              className="h-11 w-11 rounded-xl object-contain"
+              className="h-16 w-16 rounded-xl object-contain"
             />
           </div>
 
