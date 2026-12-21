@@ -1,0 +1,329 @@
+import { useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Loader2, Send } from 'lucide-react';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { supabase } from '@/lib/supabase';
+import { showError, showSuccess } from '@/utils/toast';
+
+type Props = {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  storeId: string;
+  entity: 'products' | 'customers';
+  selectedIds?: string[];
+  categories?: Array<{ id: string; name: string }>;
+  defaultCategoryId?: string;
+};
+
+type ScopeMode = 'all' | 'selected' | 'category';
+
+export default function ChannelExportModal({
+  open,
+  onOpenChange,
+  storeId,
+  entity,
+  selectedIds = [],
+  categories = [],
+  defaultCategoryId = '',
+}: Props) {
+  const [channel, setChannel] = useState<'nuvemshop'>('nuvemshop');
+  const [scope, setScope] = useState<ScopeMode>(selectedIds.length > 0 ? 'selected' : 'all');
+  const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
+  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<'config' | 'running' | 'done'>('config');
+  const [progressText, setProgressText] = useState('');
+  const [progressPct, setProgressPct] = useState(0);
+  const [summary, setSummary] = useState<{
+    total: number;
+    created: number;
+    skipped: number;
+    noEmail?: number;
+    errors: number;
+    errorList: Array<{ id: string; message: string }>;
+  } | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setScope(selectedIds.length > 0 ? 'selected' : 'all');
+      setCategoryId(defaultCategoryId || (categories[0]?.id ?? ''));
+      setPhase('config');
+      setProgressText('');
+      setProgressPct(0);
+      setSummary(null);
+    }
+  }, [open, selectedIds.length, defaultCategoryId, categories]);
+
+  const entityLabel = entity === 'products' ? 'produtos' : 'clientes';
+
+  const handleClose = () => {
+    if (busy) return;
+    onOpenChange(false);
+  };
+
+  const resolveIds = async (): Promise<string[] | undefined> => {
+    if (scope === 'selected') {
+      if (selectedIds.length === 0) {
+        throw new Error(`Nenhum item selecionado para exportar.`);
+      }
+      return selectedIds;
+    }
+    if (scope === 'category' && entity === 'products') {
+      if (!categoryId) {
+        throw new Error('Selecione uma categoria.');
+      }
+      const { data, error } = await supabase
+        .from('products')
+        .select('id')
+        .eq('store_id', storeId)
+        .eq('category_id', categoryId);
+      if (error) throw new Error(error.message);
+      const ids = (data ?? []).map((r: any) => String(r.id));
+      if (ids.length === 0) {
+        throw new Error('Nenhum produto encontrado nesta categoria.');
+      }
+      return ids;
+    }
+    return undefined;
+  };
+
+  const startExport = async () => {
+    setBusy(true);
+    setPhase('running');
+    setProgressPct(5);
+    setProgressText(`A preparar exportação de ${entityLabel}...`);
+    try {
+      const targetIds = await resolveIds();
+      const action = entity === 'products' ? 'export_products' : 'export_customers';
+      const idField = entity === 'products' ? 'product_ids' : 'customer_ids';
+      const totalField = entity === 'products' ? 'total_products_in_store' : 'total_customers_in_store';
+
+      let offset = 0;
+      let hasMore = true;
+      let totalTarget = targetIds ? targetIds.length : 0;
+      let created = 0;
+      let skipped = 0;
+      let noEmail = 0;
+      let errCount = 0;
+      const errorList: Array<{ id: string; message: string }> = [];
+
+      while (hasMore) {
+        const body: Record<string, any> = {
+          store_id: storeId,
+          action,
+          dry_run: false,
+          offset,
+          limit: 10,
+        };
+        if (targetIds) body[idField] = targetIds;
+
+        const { data, error } = await supabase.functions.invoke('nuvemshop-sync', { body });
+        if (error) throw new Error(error.message || 'Erro ao comunicar com a Nuvemshop.');
+        if ((data as any)?.error) throw new Error(String((data as any).error));
+
+        const d = (data ?? {}) as Record<string, any>;
+        if (!targetIds) {
+          totalTarget = Number(d[totalField] ?? totalTarget);
+        }
+
+        created += Number(d.created_count ?? 0);
+        skipped += Number(d.skipped_existing_sku ?? d.skipped_existing ?? 0);
+        noEmail += Number(d.skipped_no_email ?? 0);
+        errCount += Number(d.errors_count ?? 0);
+
+        if (Array.isArray(d.errors)) {
+          for (const er of d.errors) {
+            if (errorList.length < 15) {
+              errorList.push({
+                id: String(er.product_id ?? er.customer_id ?? 'item'),
+                message: String(er.message ?? ''),
+              });
+            }
+          }
+        }
+
+        offset = Number(d.next_offset ?? offset + 10);
+        const processed = totalTarget > 0 ? Math.min(offset, totalTarget) : offset;
+        const pct = totalTarget > 0 ? Math.min(100, Math.round((processed / totalTarget) * 100)) : 50;
+        setProgressPct(pct);
+        setProgressText(
+          `${processed}${totalTarget > 0 ? ` de ${totalTarget}` : ''} ${entityLabel} processados · criados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
+        );
+
+        hasMore = Boolean(d.has_more);
+      }
+
+      setProgressPct(100);
+      setSummary({ total: totalTarget || offset, created, skipped, noEmail, errors: errCount, errorList });
+      setPhase('done');
+      showSuccess(`Exportação concluída: ${created} criado(s).`);
+    } catch (e) {
+      showError(e instanceof Error ? e.message : `Erro ao exportar ${entityLabel}.`);
+      setPhase('config');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SllModal
+      open={open}
+      onOpenChange={(v) => { if (!v) handleClose(); }}
+      title={`Exportar ${entityLabel} (Gestor → Canal)`}
+      size="md"
+      footer={
+        phase === 'done' ? (
+          <div className="flex justify-end">
+            <button type="button" onClick={handleClose} className={sllBtnPrimary}>
+              OK, entendi
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-end gap-2">
+            <button type="button" disabled={busy} onClick={handleClose} className={sllBtnGhost}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void startExport()}
+              className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
+            >
+              {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+              {busy ? 'A exportar...' : 'Iniciar exportação'}
+            </button>
+          </div>
+        )
+      }
+    >
+      {phase === 'running' ? (
+        <div className="space-y-4 py-2">
+          <p className="text-sm font-semibold text-[color:var(--sll-p-text)]">
+            Exportação em curso (Gestor → Nuvemshop)
+          </p>
+          <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+            <div className="flex items-center justify-between gap-2 text-xs font-bold text-sky-900">
+              <span>{progressText}</span>
+              <span className="shrink-0 tabular-nums">{progressPct}%</span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-sky-100">
+              <div
+                className="h-full rounded-full bg-[#0094EB] transition-all duration-300"
+                style={{ width: `${Math.max(progressPct, 5)}%` }}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-[color:var(--sll-text-muted)]">
+            Mantenha esta janela aberta até concluir. Os dados são enviados em lotes de 10.
+          </p>
+        </div>
+      ) : phase === 'done' && summary ? (
+        <div className="space-y-4">
+          <div className="flex flex-col items-center text-center">
+            {summary.errors > 0 ? (
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+                <AlertTriangle size={26} />
+              </div>
+            ) : (
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                <CheckCircle2 size={26} />
+              </div>
+            )}
+            <p className="mt-2 text-sm font-bold text-[color:var(--sll-p-text)]">
+              {summary.errors > 0 ? 'Exportação concluída com avisos' : 'Exportação concluída'}
+            </p>
+            <p className="text-xs text-[color:var(--sll-text-muted)]">
+              {summary.created} criado(s) · {summary.skipped} já existente(s)
+              {entity === 'customers' && summary.noEmail ? ` · ${summary.noEmail} sem e-mail` : ''}
+              {` · ${summary.errors} erro(s)`}
+            </p>
+          </div>
+          {summary.errorList.length > 0 && (
+            <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
+              <p className="font-bold">Primeiros erros:</p>
+              {summary.errorList.map((er, i) => (
+                <p key={i} className="break-words">
+                  • <code>{er.id.slice(0, 8)}</code>: {er.message}
+                </p>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-[color:var(--sll-p-text)]">Canal de destino</label>
+            <select
+              value={channel}
+              onChange={(e) => setChannel(e.target.value as 'nuvemshop')}
+              className="w-full rounded-xl border border-[color:var(--sll-border)] bg-white px-3 py-2 text-sm"
+            >
+              <option value="nuvemshop">Nuvemshop</option>
+            </select>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-[color:var(--sll-p-text)]">O que exportar?</label>
+            <div className="grid gap-2">
+              <button
+                type="button"
+                onClick={() => setScope('all')}
+                className={
+                  'rounded-xl border px-3 py-2.5 text-left text-xs transition ' +
+                  (scope === 'all'
+                    ? 'border-[#0094EB] bg-sky-50 font-bold text-sky-900'
+                    : 'border-[color:var(--sll-border)] bg-white text-slate-700')
+                }
+              >
+                Todos os {entityLabel} da loja
+              </button>
+
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setScope('selected')}
+                  className={
+                    'rounded-xl border px-3 py-2.5 text-left text-xs transition ' +
+                    (scope === 'selected'
+                      ? 'border-[#0094EB] bg-sky-50 font-bold text-sky-900'
+                      : 'border-[color:var(--sll-border)] bg-white text-slate-700')
+                  }
+                >
+                  Apenas os selecionados ({selectedIds.length})
+                </button>
+              )}
+
+              {entity === 'products' && categories.length > 0 && (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setScope('category')}
+                    className={
+                      'w-full rounded-xl border px-3 py-2.5 text-left text-xs transition ' +
+                      (scope === 'category'
+                        ? 'border-[#0094EB] bg-sky-50 font-bold text-sky-900'
+                        : 'border-[color:var(--sll-border)] bg-white text-slate-700')
+                    }
+                  >
+                    Por categoria específica
+                  </button>
+                  {scope === 'category' && (
+                    <select
+                      value={categoryId}
+                      onChange={(e) => setCategoryId(e.target.value)}
+                      className="w-full rounded-xl border border-[color:var(--sll-border)] bg-white px-3 py-2 text-sm"
+                    >
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </SllModal>
+  );
+}

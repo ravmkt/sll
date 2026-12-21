@@ -239,12 +239,17 @@ Deno.serve(async (req) => {
         .select("id", { count: "exact", head: true })
         .eq("store_id", storeId);
 
-      const { data: custs, error: cErr } = await admin
+      const onlyCustIds: string[] = Array.isArray(body?.customer_ids) ? body.customer_ids.map(String) : [];
+      let custQuery = admin
         .from("customers")
         .select("id, name, email, phone, document, zip, street, number, complement, district, city, state, notes")
         .eq("store_id", storeId)
         .order("id")
         .range(offset, offset + limit - 1);
+      if (onlyCustIds.length > 0) {
+        custQuery = custQuery.in("id", onlyCustIds);
+      }
+      const { data: custs, error: cErr } = await custQuery;
 
       if (cErr) return json({ error: cErr.message }, 500);
 

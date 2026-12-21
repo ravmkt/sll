@@ -1,4 +1,4 @@
-﻿import { maskEmail } from '../utils/privacy';
+import { maskEmail } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Loader2, Plus, Tags, Upload } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -16,6 +16,8 @@ import CustomerActions from '../components/CustomerActions';
 import { deleteCustomer } from '../services/clientes';
 import CategoryTagPicker from '../components/CategoryTagPicker';
 import ImportCustomersModal from '../components/ImportCustomersModal';
+import ChannelExportModal from '../components/ChannelExportModal';
+import { Send } from 'lucide-react';
 import { PAGE_SIZE, brl, fmtDate, listCustomerIds, listCustomers, defaultDir } from '../services/clientes';
 import type { CustomerRow, SortDir, SortKey } from '../services/clientes';
 import { useGestorAccess } from '../hooks/useGestorAccess';
@@ -53,6 +55,7 @@ export default function CustomersPage() {
   const [exporting, setExporting] = useState(false);
   const [applying, setApplying] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [channelExportOpen, setChannelExportOpen] = useState(false);
   const [removing, setRemoving] = useState<CustomerRow | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -363,6 +366,11 @@ export default function CustomersPage() {
               {exporting ? 'Exportando...' : 'Exportar'}
             </button>
           )}
+          {canEdit && (
+            <button type="button" onClick={() => setChannelExportOpen(true)} className={sllBtnGhost}>
+              <Send size={16} /> Enviar para canal
+            </button>
+          )}
           {allow('clientes', 'criar') && (
             <button type="button" onClick={() => open(null)} className={sllBtnPrimary}>
               <Plus size={16} /> Novo cliente
@@ -491,7 +499,7 @@ export default function CustomersPage() {
       />
 
       {importOpen && storeId && (
-        <ImportCustomersModal
+      <ImportCustomersModal
           storeId={storeId}
           onClose={() => setImportOpen(false)}
           onDone={() => {
@@ -514,6 +522,7 @@ export default function CustomersPage() {
           }}
         />
       )}
+      <ChannelExportModal open={channelExportOpen} onOpenChange={setChannelExportOpen} storeId={storeId ?? ''} entity="customers" selectedIds={Array.from(selected)} />
     </div>
   );
 }
