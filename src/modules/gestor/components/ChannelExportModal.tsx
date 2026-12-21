@@ -181,7 +181,14 @@ export default function ChannelExportModal({
       setProgressPct(100);
       setSummary({ total: totalTarget || offset, created, skipped, noEmail, errors: errCount, errorList });
       setPhase('done');
-      showSuccess(`Exportação concluída: ${created} criado(s).`);
+      const hitRateLimit = errorList.some((er) => er.id === 'rate-limit');
+      if (hitRateLimit) {
+        showError(`Exportação pausada por limite da Nuvemshop/Cloudflare (429). ${created} criado(s), ${errCount} erro(s).`);
+      } else if (errCount > 0) {
+        showError(`Exportação concluída com avisos: ${created} criado(s) · ${errCount} erro(s).`);
+      } else {
+        showSuccess(`Exportação concluída: ${created} criado(s).`);
+      }
     } catch (e) {
       showError(e instanceof Error ? e.message : `Erro ao exportar ${entityLabel}.`);
       setPhase('config');
