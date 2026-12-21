@@ -26,7 +26,7 @@ type Props = {
 };
 
 type ScopeMode = 'all' | 'selected' | 'category';
-type ChannelKey = 'nuvemshop' | 'yampi' | 'sheet';
+type ChannelKey = 'nuvemshop' | 'yampi';
 
 type ErrorEntry = {
   id: string;
@@ -55,6 +55,7 @@ export default function ChannelExportModal({
   defaultCategoryId = '',
   onExportSheet,
 }: Props) {
+  const [exportTab, setExportTab] = useState<'sheet' | 'platform'>('platform');
   const [channel, setChannel] = useState<ChannelKey>('nuvemshop');
   const [scope, setScope] = useState<ScopeMode>(selectedIds.length > 0 ? 'selected' : 'all');
   const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
@@ -127,11 +128,7 @@ export default function ChannelExportModal({
   };
 
   const startExport = async () => {
-    if (channel === 'sheet' && onExportSheet) {
-      onExportSheet();
-      onOpenChange(false);
-      return;
-    }
+
     if (channel === 'yampi' && entity === 'customers') {
       showError('A exportação direta de clientes para a Yampi será habilitada em breve.');
       return;
@@ -462,7 +459,7 @@ export default function ChannelExportModal({
               className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
             >
               <Send size={14} />
-              {channel === 'sheet' ? 'Baixar planilha' : 'Iniciar exportação'}
+              Iniciar exportação
             </button>
           </div>
         )
@@ -621,15 +618,7 @@ export default function ChannelExportModal({
                     className="h-14 w-14 object-contain"
                   />,
                 )}
-                {entity === 'customers' &&
-                  onExportSheet &&
-                  renderChannelCard(
-                    'sheet',
-                    'Exportar para planilha',
-                    'bg-sky-50',
-                    'text-[#0094EB]',
-                    <FileSpreadsheet size={24} />,
-                  )}
+
               </div>
               <div className="mt-2.5 flex justify-end">
                 <a
