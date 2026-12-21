@@ -557,6 +557,7 @@ Deno.serve(async (req) => {
     skipped: 0,
     failed: 0,
     first_error: null as string | null,
+    errors: [] as Array<{ product_id: string; name?: string; sku?: string; message: string }>,
   };
 
   let cachedBrands: any[] | null = null;
@@ -901,9 +902,16 @@ Deno.serve(async (req) => {
       }
     } catch (e) {
       summary.failed++;
+      const msg = e instanceof Error ? e.message : String(e);
       if (!summary.first_error) {
-        summary.first_error = e instanceof Error ? e.message : String(e);
+        summary.first_error = msg;
       }
+      summary.errors.push({
+        product_id: String(p.id),
+        name: String(p.name ?? ''),
+        sku: String(p.sku ?? ''),
+        message: msg,
+      });
     }
   }
 

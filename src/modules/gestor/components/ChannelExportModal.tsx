@@ -38,7 +38,7 @@ export default function ChannelExportModal({
     skipped: number;
     noEmail?: number;
     errors: number;
-    errorList: Array<{ id: string; message: string }>;
+    errorList: Array<{ id: string; name?: string; sku?: string; message: string }>;
   } | null>(null);
 
   useEffect(() => {
@@ -104,7 +104,7 @@ export default function ChannelExportModal({
       let skipped = 0;
       let noEmail = 0;
       let errCount = 0;
-      const errorList: Array<{ id: string; message: string }> = [];
+      const errorList: Array<{ id: string; name?: string; sku?: string; message: string }> = [];
 
       if (channel === 'yampi' && entity === 'products') {
         let yampiIds = targetIds;
@@ -153,7 +153,18 @@ export default function ChannelExportModal({
           const chunkFailed = Number(d.failed ?? 0);
           errCount += chunkFailed;
 
-          if (d.first_error && errorList.length < 15) {
+          if (Array.isArray(d.errors) && d.errors.length > 0) {
+            for (const er of d.errors) {
+              if (errorList.length < 100) {
+                errorList.push({
+                  id: String(er.product_id ?? `lote-${i + 1}`),
+                  name: er.name ? String(er.name) : undefined,
+                  sku: er.sku ? String(er.sku) : undefined,
+                  message: String(er.message ?? ''),
+                });
+              }
+            }
+          } else if (d.first_error && errorList.length < 100) {
             errorList.push({
               id: `lote-${i + 1}`,
               message: String(d.first_error),
@@ -212,9 +223,11 @@ export default function ChannelExportModal({
 
         if (Array.isArray(d.errors)) {
           for (const er of d.errors) {
-            if (errorList.length < 15) {
+            if (errorList.length < 100) {
               errorList.push({
                 id: String(er.product_id ?? er.customer_id ?? 'item'),
+                name: er.name ? String(er.name) : undefined,
+                sku: er.sku ? String(er.sku) : undefined,
                 message: String(er.message ?? ''),
               });
             }
@@ -249,12 +262,7 @@ export default function ChannelExportModal({
       setProgressPct(100);
       setSummary({ total: totalTarget || offset, created, skipped, noEmail, errors: errCount, errorList });
       setPhase('done');
-      const hitRateLimit = errorList.some((er) => er.id === 'rate-limit');
-      if (hitRateLimit) {
-        showError(`Exportação pausada por limite da Nuvemshop/Cloudflare (429). ${created} criado(s), ${errCount} erro(s).`);
-      } else if (errCount > 0) {
-        showError(`Exportação concluída com avisos: ${created} criado(s) · ${errCount} erro(s).`);
-      } else {
+      if (errCount === 0) {
         showSuccess(`Exportação concluída: ${created} criado(s).`);
       }
     } catch (e) {
@@ -340,10 +348,27 @@ export default function ChannelExportModal({
           </div>
           {summary.errorList.length > 0 && (
             <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
-              <p className="font-bold">Primeiros erros:</p>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <p className="font-bold">Itens com erro ({summary.errorList.length}):</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const txt = summary.errorList
+                      .map((er) => `${er.name ? er.name + ' ' : ''}${er.sku ? `[SKU: ${er.sku}] ` : ''}(${er.id}): ${er.message}`)
+                      .join('\n');
+                    navigator.clipboard?.writeText(txt);
+                    showSuccess('Lista de erros copiada.');
+                  }}
+                  className="cursor-pointer rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                >
+                  Copiar lista
+                </button>
+              </div>
               {summary.errorList.map((er, i) => (
-                <p key={i} className="break-words">
-                  • <code>{er.id.slice(0, 8)}</code>: {er.message}
+                <p key={i} className="break-words border-t border-amber-200/70 pt-1">
+                  • <strong>{er.name || er.id.slice(0, 8)}</strong>
+                  {er.sku ? <span className="text-amber-800"> · SKU: <code>{er.sku}</code></span> : null}
+                  {er.name ? <span className="text-amber-700"> ({er.id.slice(0, 8)})</span> : null}: {er.message}
                 </p>
               ))}
             </div>
