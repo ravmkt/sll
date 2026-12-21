@@ -294,17 +294,6 @@ function ProductThumbPreview({
           </div>,
           document.body
         )}
-      {channelExportOpen && storeId && (
-        <ChannelExportModal
-          open={channelExportOpen}
-          onOpenChange={setChannelExportOpen}
-          storeId={storeId}
-          entity="products"
-          selectedIds={Array.from(selected)}
-          categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-          defaultCategoryId={fCat !== 'all' ? fCat : ''}
-        />
-      )}
     </>
   );
 }
