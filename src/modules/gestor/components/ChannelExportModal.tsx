@@ -419,7 +419,7 @@ export default function ChannelExportModal({
                 onClick={() => errorBoxRef.current?.scrollIntoView({ behavior: 'smooth' })}
                 className={sllBtnPrimary + ' min-w-[180px]'}
               >
-                Ver produtos com erro
+                {entity === 'customers' ? 'Ver clientes com erro' : 'Ver produtos com erro'}
               </button>
             ) : (
               <button type="button" onClick={handleClose} className={sllBtnPrimary + ' min-w-[160px]'}>
@@ -469,12 +469,8 @@ export default function ChannelExportModal({
         <div className="space-y-4 py-3">
           <div className="flex items-center justify-center gap-3 py-1">
             <img
-              src={
-                channel === 'yampi'
-                  ? '/assets/platforms/yampi-square.png'
-                  : '/assets/platforms/nuvemshop-square.png'
-              }
-              alt={channel === 'yampi' ? 'Yampi' : 'Nuvemshop'}
+              src="/assets/gestor-logo-ico.png"
+              alt="SLL Hub"
               className="h-20 w-20 object-contain"
             />
             <img
@@ -483,8 +479,12 @@ export default function ChannelExportModal({
               className="h-8 w-8 object-contain"
             />
             <img
-              src="/assets/gestor-logo-ico.png"
-              alt="SLL Hub"
+              src={
+                channel === 'yampi'
+                  ? '/assets/platforms/yampi-square.png'
+                  : '/assets/platforms/nuvemshop-square.png'
+              }
+              alt={channel === 'yampi' ? 'Yampi' : 'Nuvemshop'}
               className="h-20 w-20 object-contain"
             />
           </div>
