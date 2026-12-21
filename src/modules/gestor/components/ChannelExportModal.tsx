@@ -151,7 +151,7 @@ export default function ChannelExportModal({
         hasMore = Boolean(d.has_more);
         if (hasMore) {
           const hit429 = Array.isArray(d.errors) && d.errors.some((er: any) => /429|1015|rate/i.test(String(er?.message ?? '')));
-          await new Promise((r) => setTimeout(r, hit429 ? 5000 : 2000));
+          await new Promise((r) => setTimeout(r, hit429 ? 8000 : 2500));
         }
       }
 

@@ -330,10 +330,10 @@ Deno.serve(async (req) => {
           });
           existingEmails.add(email);
           created++;
-          await new Promise((r) => setTimeout(r, 1200));
+          await new Promise((r) => setTimeout(r, 1500));
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          if (/422/.test(msg) && /already|taken|duplicate|exist|já/i.test(msg)) {
+          if (/422/.test(msg) && /already|taken|duplicate|exist|já|unique/i.test(msg)) {
             existingEmails.add(email);
             skippedExisting++;
           } else {
