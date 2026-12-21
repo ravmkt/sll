@@ -356,19 +356,34 @@ export default function CustomersPage() {
             </button>
           )}
           {canEdit && (
-            <button type="button" onClick={() => setImportOpen(true)} className={sllBtnGhost}>
-              <Upload size={16} /> Importar
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Upload size={15} className="text-[color:var(--sll-b-brand)]" /> Importar clientes
             </button>
           )}
           {canEdit && (
-            <button type="button" disabled={exporting} onClick={() => void doExport()} className={sllBtnGhost}>
-              {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}{' '}
-              {exporting ? 'Exportando...' : 'Exportar'}
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void doExport()}
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              title="Baixar planilha de clientes"
+            >
+              {exporting ? <Loader2 size={15} className="animate-spin text-[color:var(--sll-b-brand)]" /> : <Download size={15} className="text-[color:var(--sll-b-brand)]" />}{' '}
+              {exporting ? 'Exportando...' : 'Baixar planilha'}
             </button>
           )}
           {canEdit && (
-            <button type="button" onClick={() => setChannelExportOpen(true)} className={sllBtnGhost}>
-              <Send size={16} /> Enviar para canal
+            <button
+              type="button"
+              onClick={() => setChannelExportOpen(true)}
+              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              title="Exportar todos ou selecionados para o canal"
+            >
+              <Send size={15} className="text-[color:var(--sll-b-brand)]" /> Exportar clientes
             </button>
           )}
           {allow('clientes', 'criar') && (
