@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Loader2, Send } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
+import { humanizeChannelError } from '@/utils/humanizeChannelError';
 
 type Props = {
   open: boolean;
@@ -354,7 +355,7 @@ export default function ChannelExportModal({
                   type="button"
                   onClick={() => {
                     const txt = summary.errorList
-                      .map((er) => `${er.name ? er.name + ' ' : ''}${er.sku ? `[SKU: ${er.sku}] ` : ''}(${er.id}): ${er.message}`)
+                      .map((er) => `${er.name ? er.name + ' ' : ''}${er.sku ? `[SKU: ${er.sku}] ` : ''}— ${humanizeChannelError(er.message)}`)
                       .join('\n');
                     navigator.clipboard?.writeText(txt);
                     showSuccess('Lista de erros copiada.');
@@ -365,11 +366,21 @@ export default function ChannelExportModal({
                 </button>
               </div>
               {summary.errorList.map((er, i) => (
-                <p key={i} className="break-words border-t border-amber-200/70 pt-1">
-                  • <strong>{er.name || er.id.slice(0, 8)}</strong>
-                  {er.sku ? <span className="text-amber-800"> · SKU: <code>{er.sku}</code></span> : null}
-                  {er.name ? <span className="text-amber-700"> ({er.id.slice(0, 8)})</span> : null}: {er.message}
-                </p>
+                <div key={i} className="break-words border-t border-amber-200/70 pt-1.5">
+                  <p>
+                    • <strong>{er.name || er.id.slice(0, 8)}</strong>
+                    {er.sku ? <span className="text-amber-800"> · SKU: <code>{er.sku}</code></span> : null}
+                  </p>
+                  <p className="mt-0.5 text-amber-950">{humanizeChannelError(er.message)}</p>
+                  <details className="mt-0.5">
+                    <summary className="cursor-pointer text-[10px] font-medium text-amber-700 hover:underline">
+                      Ver detalhe técnico
+                    </summary>
+                    <p className="mt-0.5 break-all rounded bg-amber-100/70 px-1.5 py-1 font-mono text-[10px] text-amber-900">
+                      {er.message}
+                    </p>
+                  </details>
+                </div>
               ))}
             </div>
           )}
