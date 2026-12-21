@@ -5,6 +5,7 @@ import {
   FileText,
   Link as LinkIcon,
   Loader2,
+  Settings2,
   Upload,
 } from 'lucide-react';
 import {
@@ -64,6 +65,8 @@ const tabCls = (on: boolean) =>
 
 export default function ImportModal({ storeId, onClose, onImported }: Props) {
   const [tab, setTab] = useState<'xml' | 'sheet' | 'yampi'>('xml');
+  const [selectedPlatform, setSelectedPlatform] = useState<'nuvemshop' | 'yampi'>('nuvemshop');
+  const [showYampiFlow, setShowYampiFlow] = useState(false);
   const [stage, setStage] = useState<'input' | 'preview' | 'running' | 'report'>('input');
   const [url, setUrl] = useState('');
   const [xmlFile, setXmlFile] = useState<File | null>(null);
@@ -277,7 +280,123 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
           </div>
 
           {tab === 'yampi' ? (
-            <YampiImport storeId={storeId} onClose={onClose} onImported={onImported} />
+            showYampiFlow ? (
+              <div className="space-y-2">
+                <div className="px-6 pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowYampiFlow(false)}
+                    className="cursor-pointer text-xs font-semibold text-[#0094EB] hover:underline"
+                  >
+                    ← Voltar para plataformas
+                  </button>
+                </div>
+                <YampiImport storeId={storeId} onClose={onClose} onImported={onImported} />
+              </div>
+            ) : (
+              <div className="space-y-5 p-6">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-slate-800 dark:text-white">
+                    Escolha a plataforma
+                  </label>
+                  <div className="rounded-2xl border border-sky-200/80 bg-white p-3 dark:border-slate-700 dark:bg-[#111524]">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlatform('nuvemshop')}
+                        className={cn(
+                          'flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition',
+                          selectedPlatform === 'nuvemshop'
+                            ? 'border-[#0094EB] bg-sky-50/70 ring-1 ring-[#0094EB]/30'
+                            : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900',
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold',
+                            selectedPlatform === 'nuvemshop'
+                              ? 'border-[#0094EB] bg-[#0094EB] text-white'
+                              : 'border-slate-300 bg-white text-transparent',
+                          )}
+                        >
+                          ✓
+                        </span>
+                        <img
+                          src="/assets/platforms/nuvemshop-square.png"
+                          alt="Nuvemshop"
+                          className="h-8 w-8 shrink-0 rounded-lg object-contain"
+                        />
+                        <div className="min-w-0 leading-tight">
+                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                            Nuvemshop
+                          </p>
+                          <p className="text-[10px] font-medium text-emerald-600">Conectado</p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlatform('yampi')}
+                        className={cn(
+                          'flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition',
+                          selectedPlatform === 'yampi'
+                            ? 'border-[#0094EB] bg-sky-50/70 ring-1 ring-[#0094EB]/30'
+                            : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900',
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold',
+                            selectedPlatform === 'yampi'
+                              ? 'border-[#0094EB] bg-[#0094EB] text-white'
+                              : 'border-slate-300 bg-white text-transparent',
+                          )}
+                        >
+                          ✓
+                        </span>
+                        <img
+                          src="/assets/platforms/yampi-square.png"
+                          alt="Yampi"
+                          className="h-8 w-8 shrink-0 rounded-lg object-contain"
+                        />
+                        <div className="min-w-0 leading-tight">
+                          <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
+                            Yampi
+                          </p>
+                          <p className="text-[10px] font-medium text-emerald-600">Conectado</p>
+                        </div>
+                      </button>
+                    </div>
+
+                    <div className="mt-2.5 flex justify-end">
+                      <a
+                        href="/gestor/configuracoes"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0094EB] hover:underline"
+                      >
+                        <Settings2 size={12} />
+                        Gerenciar integrações
+                      </a>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedPlatform === 'yampi') {
+                        setShowYampiFlow(true);
+                      } else {
+                        showError('A importação direta de produtos da Nuvemshop será habilitada em breve.');
+                      }
+                    }}
+                    className={cn(primaryBtn, 'min-w-[180px]')}
+                  >
+                    Importar produtos
+                  </button>
+                </div>
+              </div>
+            )
           ) : tab === 'xml' ? (
             <div className="space-y-5 p-6">
               <div>
