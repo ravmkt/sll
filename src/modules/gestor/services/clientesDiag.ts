@@ -41,7 +41,7 @@ export function reportCustomerImport(created: number, existing: number, skipped:
   a.href = url;
   a.download = 'diag-yampi-clientes-pulados.txt';
   document.body.appendChild(a);
-  a.click();
+  // a.click(); // desativado em producao
   a.remove();
   URL.revokeObjectURL(url);
 }
