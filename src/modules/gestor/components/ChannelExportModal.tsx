@@ -153,10 +153,18 @@ export default function ChannelExportModal({
           `${processed}${totalTarget > 0 ? ` de ${totalTarget}` : ''} ${entityLabel} processados · criados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
         );
 
+        const hit429 = Array.isArray(d.errors) && d.errors.some((er: any) => /429|1015|rate/i.test(String(er?.message ?? '')));
+        if (hit429) {
+          errorList.unshift({
+            id: 'rate-limit',
+            message: 'A Nuvemshop/Cloudflare limitou temporariamente as requisições (429 / Error 1015). A exportação foi pausada para não estender o bloqueio — aguarde alguns minutos antes de tentar novamente.',
+          });
+          hasMore = false;
+          break;
+        }
         hasMore = Boolean(d.has_more);
         if (hasMore) {
-          const hit429 = Array.isArray(d.errors) && d.errors.some((er: any) => /429|1015|rate/i.test(String(er?.message ?? '')));
-          await new Promise((r) => setTimeout(r, hit429 ? 4000 : 500));
+          await new Promise((r) => setTimeout(r, 1500));
         }
       }
 
