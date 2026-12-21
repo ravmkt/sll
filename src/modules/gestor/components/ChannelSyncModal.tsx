@@ -501,6 +501,7 @@ export default function ChannelSyncModal({
   const [exportErrors, setExportErrors] = useState<Array<{ product_id: string; message: string }>>([]);
   const [exportTotal, setExportTotal] = useState<number>(0);
   const [exportProgress, setExportProgress] = useState<string>('');
+  const [exportPct, setExportPct] = useState<number>(0);
   const [syncMode, setSyncMode] = useState<'import' | 'export' | 'sync_to_gestor' | 'sync_to_channel'>('import');
   const directionLabel =
     syncMode === 'import'
@@ -513,6 +514,7 @@ export default function ChannelSyncModal({
   const runNuvemshopExport = async (dryRun: boolean) => {
     setBusy(true);
     setExportProgress('');
+    setExportPct(0);
     try {
       const wantProducts = Boolean(selected.products);
       const wantCustomers = Boolean(selected.customers);
@@ -638,6 +640,7 @@ export default function ChannelSyncModal({
         setExportErrors(collectedErrors);
         setResults(nextRows);
         setExportProgress('');
+        setExportPct(100);
         setPhase('done');
         showSuccess('Exportação para a Nuvemshop concluída.');
       }
@@ -764,6 +767,20 @@ export default function ChannelSyncModal({
             </p>
           </div>
 
+          {busy && exportProgress && (
+            <div data-testid="export-progress-bar" className="space-y-1.5 rounded-xl border border-sky-200 bg-sky-50/70 p-3 text-left">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-sky-900">
+                <span className="truncate">{exportProgress}</span>
+                {exportPct > 0 && <span className="shrink-0 tabular-nums">{exportPct}%</span>}
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-sky-100">
+                <div
+                  className="h-full rounded-full bg-[#0094EB] transition-all duration-300"
+                  style={{ width: `${Math.max(exportPct, 5)}%` }}
+                />
+              </div>
+            </div>
+          )}
           <div className="divide-y divide-[color:var(--sll-border)] rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-b-bg-0)]">
             {results.map((r) => (
               <div key={r.key} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
