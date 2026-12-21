@@ -91,7 +91,7 @@ function resolvePaymentDisplay(order: Row): { label: string; isPix: boolean; isI
   if (/cash|dinheiro/.test(rawMethod)) {
     return { label: 'Dinheiro', isPix: false, isInstallment: false, installments: null };
   }
-  return { label: rawBrand || (rawMethod ? rawMethod : 'Pagamento'), isPix: false, isInstallment, installments: instNum };
+  const cleanMethod = rawMethod ? rawMethod.charAt(0).toUpperCase() + rawMethod.slice(1) : 'Pagamento'; return { label: rawBrand || cleanMethod, isPix: false, isInstallment, installments: instNum };
 }
 
 function formatShortDate(v: string | null | undefined): string {
@@ -130,7 +130,10 @@ export default function OrderCardItem({
   const dateStr = formatShortDate(pick(order, 'created_at', 'ordered_at'));
   const cityUf = resolveCityUf(order);
   const total = paidTotal(order);
-  const carrier = String(pick(order, 'shipping_provider', 'carrier', 'shipping_service') ?? '').trim();
+  const rawCarrier = String(pick(order, 'shipping_provider', 'carrier', 'shipping_service') ?? '').trim();
+  const carrier = /^ME_/i.test(rawCarrier)
+    ? `Melhor Envio · ${rawCarrier.replace(/^ME_/i, '').replace(/_\d+$/, '').replace(/_/g, ' ')}`
+    : rawCarrier;
   const hasTracking = Boolean(String(order.tracking_code ?? '').trim());
 
   const stage = fulfillmentOf(order);
@@ -285,3 +288,4 @@ export default function OrderCardItem({
     </div>
   );
 }
+

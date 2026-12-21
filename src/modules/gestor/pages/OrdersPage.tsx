@@ -298,20 +298,15 @@ export default function OrdersPage() {
 
       {/* Barra de filtros */}
       <SllFilterBar>
-        <SllField label="Buscar" className="min-w-[240px] flex-1">
+        <div className="min-w-[240px] flex-1">
           <SllSearch
             value={search}
             onChange={(v) => { setSearch(v); setPage(0); }}
-            placeholder="Número, cliente, e-mail ou SKU"
-          />
-        </SllField>
+            placeholder="Número, cliente, e-mail ou SKU" /></div>
 
-        <SllField label="Período">
-          <SllPeriodFilter
+        <SllPeriodFilter
             value={period}
-            onChange={(v) => { setPeriod(v); setPage(0); }}
-          />
-        </SllField>
+            onChange={(v) => { setPeriod(v); setPage(0); }} />
 
         <SllField label="Status">
           <select
@@ -474,5 +469,6 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
