@@ -111,7 +111,7 @@ export default function ChannelExportModal({
           action,
           dry_run: false,
           offset,
-          limit: 10,
+          limit: entity === 'customers' ? 5 : 10,
         };
         if (targetIds) body[idField] = targetIds;
 
@@ -150,7 +150,8 @@ export default function ChannelExportModal({
 
         hasMore = Boolean(d.has_more);
         if (hasMore) {
-          await new Promise((r) => setTimeout(r, 1000));
+          const hit429 = Array.isArray(d.errors) && d.errors.some((er: any) => /429|1015|rate/i.test(String(er?.message ?? '')));
+          await new Promise((r) => setTimeout(r, hit429 ? 5000 : 2000));
         }
       }
 

@@ -192,7 +192,7 @@ async function nsFetch(nsStoreId: string, token: string, path: string, init?: Re
     });
     if (res.status !== 429 || attempt === 2) break;
     const retryAfter = Number(res.headers.get("retry-after") ?? 0);
-    const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 10000) : (attempt + 1) * 2000;
+    const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 15000) : (attempt + 1) * 5000;
     await new Promise((r) => setTimeout(r, waitMs));
   }
   if (!res || !res.ok) {
@@ -330,7 +330,7 @@ Deno.serve(async (req) => {
           });
           existingEmails.add(email);
           created++;
-          await new Promise((r) => setTimeout(r, 550));
+          await new Promise((r) => setTimeout(r, 1200));
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           if (/422/.test(msg) && /already|taken|duplicate|exist|já/i.test(msg)) {
