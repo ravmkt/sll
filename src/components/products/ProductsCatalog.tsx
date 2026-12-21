@@ -837,7 +837,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
             className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
             title="Enviar todos, selecionados ou por categoria para a Nuvemshop"
           >
-            <Send size={15} className="text-[color:var(--sll-b-brand)]" /> Enviar para canal
+            <Send size={15} className="text-[color:var(--sll-b-brand)]" /> Exportar produtos
           </button>
             {isGestor && perms.edit && storeId && (
               <YampiPullButton storeId={storeId} selectedIds={Array.from(selected)} totalFiltered={totalFiltered} onDone={() => void reload()} className={btnGhost} />
