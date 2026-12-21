@@ -28,7 +28,7 @@ import { loadReverseTemplates, openWhatsAppMessage, renderReverseTemplate } from
 import { whatsappLink } from '../services/contato';
 import OrderCardItem from '../components/OrderCardItem';
 import OrdersSelectionBar from '../components/OrdersSelectionBar';
-import MeCartModal from '../components/MeCartModal';
+import { MeCartModal } from '../components/MeCartModal';
 import BatchDispatchModal from '../components/BatchDispatchModal';
 
 const DEFAULT_PERIOD: PeriodValue = { preset: '30d', from: '', to: '' };
@@ -474,3 +474,4 @@ export default function OrdersPage() {
     </div>
   );
 }
+
