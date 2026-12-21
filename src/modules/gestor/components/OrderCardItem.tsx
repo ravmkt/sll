@@ -123,7 +123,9 @@ export default function OrderCardItem({
 }: Props) {
   const id = String(order.id);
   const number = pick(order, 'number', 'external_id') ?? id.slice(0, 6);
-  const name = customerName(order, null);
+  const addrObj = order.shipping_address && typeof order.shipping_address === 'object' ? order.shipping_address : null;
+  const nameFromCust = customerName(order, order.customer ?? null);
+  const name = nameFromCust && nameFromCust !== '-' ? nameFromCust : (pick(addrObj, 'receiver', 'name') || '-');
   const ch = resolveReadableChannel(order);
   const pay = resolvePaymentDisplay(order);
   const itemsCount = Number(pick(order, 'items_count', 'item_count', 'total_items') ?? 0);
@@ -288,4 +290,5 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 

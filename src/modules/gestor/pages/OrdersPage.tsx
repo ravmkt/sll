@@ -139,7 +139,7 @@ export default function OrdersPage() {
   }, [selectedRows]);
 
   const handleOpenWhatsApp = (order: Row) => {
-    const phone = String(pick(order, 'customer_phone', 'whatsapp', 'phone') ?? '');
+    const phone = String(pick(order.customer, 'whatsapp', 'phone', 'mobile') ?? pick(order, 'customer_phone', 'whatsapp', 'phone') ?? '');
     const link = whatsappLink(phone);
     if (!link) {
       showError('Este cliente ainda não possui WhatsApp válido cadastrado.');
@@ -154,14 +154,14 @@ export default function OrdersPage() {
       showError('Este pedido ainda não possui código de rastreio.');
       return;
     }
-    const phone = String(pick(order, 'customer_phone', 'whatsapp', 'phone') ?? '');
+    const phone = String(pick(order.customer, 'whatsapp', 'phone', 'mobile') ?? pick(order, 'customer_phone', 'whatsapp', 'phone') ?? '');
     if (!phone) {
       showError('Este cliente ainda não possui WhatsApp cadastrado para enviar o rastreio.');
       return;
     }
     const tpls = loadReverseTemplates(storeId);
     const num = String(pick(order, 'number', 'external_id') ?? '');
-    const name = customerName(order, null);
+    const name = customerName(order, order.customer ?? null);
     const msg = renderReverseTemplate(tpls.rastreio_recebido, {
       nome: name,
       pedido: num,
@@ -188,7 +188,7 @@ export default function OrdersPage() {
       order_id: String(order.id),
       number: pick(order, 'number', 'external_id'),
       customer_id: order.customer_id ?? null,
-      recipient_name: customerName(order, null),
+      recipient_name: customerName(order, order.customer ?? null),
       total: paidTotal(order),
     });
   };
@@ -469,6 +469,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
