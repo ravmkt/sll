@@ -320,11 +320,36 @@ Deno.serve(async (req) => {
           baseline_provider: str(body?.baseline_provider) || null,
           baseline_price: Number(body?.baseline_price) > 0 ? round(Number(body.baseline_price)) : null,
           savings_amount: Number(body?.savings_amount) > 0 ? round(Number(body.savings_amount)) : null,
+          savings_min_amount: Number(body?.savings_min_amount) >= 0 ? round(Number(body.savings_min_amount)) : null,
+          savings_max_amount: Number(body?.savings_max_amount) >= 0 ? round(Number(body.savings_max_amount)) : null,
           created_by: user.id,
         })
         .select(LABEL_COLS)
         .single();
       if (iErr) return json({ error: iErr.message }, 500);
+
+      const sfPaid = Number(body?.price ?? 0);
+      const sfSavMax = Number(body?.savings_max_amount ?? body?.savings_amount ?? 0);
+      const sfSavMin = Number(body?.savings_min_amount ?? sfSavMax ?? 0);
+      await admin.from("shipping_savings_events").upsert(
+        {
+          store_id: storeId,
+          order_id: orderId || null,
+          order_number: str(body?.order_number) || null,
+          provider: "SuperFrete",
+          carrier: str(body?.carrier) || null,
+          service_name: str(body?.service_name) || null,
+          paid_price: sfPaid > 0 ? round(sfPaid) : 0,
+          min_competitor_price: sfPaid > 0 && sfSavMin > 0 ? round(sfPaid + sfSavMin) : null,
+          max_competitor_price: sfPaid > 0 && sfSavMax > 0 ? round(sfPaid + sfSavMax) : null,
+          savings_min_amount: sfSavMin > 0 ? round(sfSavMin) : 0,
+          savings_max_amount: sfSavMax > 0 ? round(sfSavMax) : 0,
+          tracking_code: str(body?.tracking_code) || null,
+          source: "label",
+          dispatched_at: new Date().toISOString(),
+        },
+        { onConflict: "store_id,order_id" },
+      ).then(() => null).catch(() => null);
 
       if (docMode === "invoice" && invoiceKey.length === 44) {
         await admin.from("orders").update({ invoice_key: invoiceKey }).eq("id", orderId).eq("store_id", storeId);
