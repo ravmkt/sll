@@ -50,7 +50,7 @@ export default function ChannelExportModal({
       setProgressPct(0);
       setSummary(null);
     }
-  }, [open, selectedIds.length, defaultCategoryId, categories]);
+  }, [open, selectedIds.length, defaultCategoryId, categories.length]);
 
   const entityLabel = entity === 'products' ? 'produtos' : 'clientes';
 
