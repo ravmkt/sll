@@ -365,6 +365,9 @@ Deno.serve(async (req) => {
 
     if (body?.action === "export_products") {
       const dryRunExport = body?.dry_run !== false;
+      const createNew = body?.create_new !== false;
+      const updateExisting = body?.update_existing === true;
+      const sendStock = body?.send_stock !== false;
       const { count: totalProductsInStore } = await admin
         .from("products")
         .select("id", { count: "exact", head: true })
@@ -405,9 +408,14 @@ Deno.serve(async (req) => {
       // Buscar produtos ja existentes na Nuvemshop para evitar duplicar SKU
       const existingNs = await nsFetch(nsId, token, "/products?per_page=200").catch(() => []);
       const existingSkus = new Set<string>();
+      const existingProdBySku = new Map<string, number>();
       for (const ep of (Array.isArray(existingNs) ? existingNs : []) as any[]) {
         for (const ev of (ep?.variants ?? []) as any[]) {
-          if (ev?.sku) existingSkus.add(String(ev.sku).trim().toLowerCase());
+          if (ev?.sku) {
+            const k = String(ev.sku).trim().toLowerCase();
+            existingSkus.add(k);
+            if (ep?.id) existingProdBySku.set(k, Number(ep.id));
+          }
         }
       }
 
@@ -418,10 +426,19 @@ Deno.serve(async (req) => {
 
       for (const p of (prods ?? []) as any[]) {
         const pVars = varsByProd.get(p.id) ?? [];
-        const hasExistingSku = pVars.some(
+        const matchedVar = pVars.find(
           (v) => v?.sku && existingSkus.has(String(v.sku).trim().toLowerCase()),
         );
-        if (hasExistingSku) {
+        const existingNsProdId = matchedVar
+          ? existingProdBySku.get(String(matchedVar.sku).trim().toLowerCase())
+          : undefined;
+        const hasExistingSku = Boolean(matchedVar);
+
+        if (hasExistingSku && !updateExisting) {
+          skipped++;
+          continue;
+        }
+        if (!hasExistingSku && !createNew) {
           skipped++;
           continue;
         }
@@ -471,8 +488,12 @@ Deno.serve(async (req) => {
                   return {
                     sku: v.sku ? String(v.sku).trim() : undefined,
                     price: Number(v.sale_price ?? v.price ?? p.price ?? 0).toFixed(2),
-                    stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
-                    stock_management: true,
+                    ...(sendStock
+                      ? {
+                          stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
+                          stock_management: true,
+                        }
+                      : {}),
                     weight: v.weight_g ? (Number(v.weight_g) / 1000).toFixed(3) : undefined,
                     width: v.width_cm ? Number(v.width_cm).toFixed(2) : undefined,
                     height: v.height_cm ? Number(v.height_cm).toFixed(2) : undefined,
@@ -483,17 +504,27 @@ Deno.serve(async (req) => {
               : [
                   {
                     price: Number(p.price ?? 0).toFixed(2),
-                    stock: 0,
-                    stock_management: true,
+                    ...(sendStock ? { stock: 0, stock_management: true } : {}),
                   },
                 ],
         };
 
         try {
-          await nsFetch(nsId, token, "/products", {
-            method: "POST",
-            body: JSON.stringify(payload),
-          });
+          if (hasExistingSku && existingNsProdId && updateExisting) {
+            await nsFetch(nsId, token, `/products/${existingNsProdId}`, {
+              method: "PUT",
+              body: JSON.stringify({
+                name: payload.name,
+                description: payload.description,
+                ...(payload.images ? { images: payload.images } : {}),
+              }),
+            });
+          } else {
+            await nsFetch(nsId, token, "/products", {
+              method: "POST",
+              body: JSON.stringify(payload),
+            });
+          }
           for (const v of pVars) {
             if (v?.sku) existingSkus.add(String(v.sku).trim().toLowerCase());
           }

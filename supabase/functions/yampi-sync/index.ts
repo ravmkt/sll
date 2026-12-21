@@ -520,6 +520,7 @@ Deno.serve(async (req) => {
     stock?: boolean;
     measures?: boolean;
     createNew?: boolean;
+    updateExisting?: boolean;
   }
 ) {
   let q = admin
@@ -667,6 +668,10 @@ Deno.serve(async (req) => {
       }
 
       if (hasYampiExt) {
+        if (opts.updateExisting === false) {
+          summary.skipped++;
+          continue;
+        }
         const extProdId = encodeURIComponent(String(p.external_id));
         const rawImgs: string[] = opts.media
           ? [
@@ -932,6 +937,7 @@ Deno.serve(async (req) => {
         stock: body.stock !== false,
         measures: body.measures !== false,
         createNew: body.create_new !== false,
+        updateExisting: body.update_existing !== false,
       });
       return json(r);
     }

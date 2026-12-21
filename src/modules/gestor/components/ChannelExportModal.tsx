@@ -29,6 +29,9 @@ export default function ChannelExportModal({
   const [channel, setChannel] = useState<'nuvemshop' | 'yampi'>('nuvemshop');
   const [scope, setScope] = useState<ScopeMode>(selectedIds.length > 0 ? 'selected' : 'all');
   const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
+  const [createNew, setCreateNew] = useState(true);
+  const [updateExisting, setUpdateExisting] = useState(false);
+  const [sendStock, setSendStock] = useState(true);
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<'config' | 'running' | 'done'>('config');
   const [progressText, setProgressText] = useState('');
@@ -143,6 +146,9 @@ export default function ChannelExportModal({
               store_id: storeId,
               action: 'push_products',
               product_ids: chunk,
+              create_new: createNew,
+              update_existing: updateExisting,
+              stock: sendStock,
             },
           });
           if (error) throw new Error(error.message || 'Erro ao comunicar com a Yampi.');
@@ -207,6 +213,11 @@ export default function ChannelExportModal({
           limit: batchSize,
         };
         if (targetIds) body[idField] = targetIds;
+        if (entity === 'products') {
+          body.create_new = createNew;
+          body.update_existing = updateExisting;
+          body.send_stock = sendStock;
+        }
 
         const { data, error } = await supabase.functions.invoke('nuvemshop-sync', { body });
         if (error) throw new Error(error.message || 'Erro ao comunicar com a Nuvemshop.');
@@ -318,7 +329,7 @@ export default function ChannelExportModal({
             <div className="h-2.5 w-full overflow-hidden rounded-full bg-sky-100">
               <div
                 className="h-full rounded-full bg-[#0094EB] transition-all duration-300"
-                style={{ width: `${Math.max(progressPct, 5)}%` }}
+                style={{ width: `${Math.max(progressPct, 1)}%` }}
               />
             </div>
           </div>
@@ -398,6 +409,39 @@ export default function ChannelExportModal({
               {entity === 'products' && <option value="yampi">Yampi</option>}
             </select>
           </div>
+
+          {entity === 'products' && (
+            <div className="space-y-2 rounded-xl border border-[color:var(--sll-border)] bg-slate-50/70 p-3">
+              <p className="text-xs font-bold text-[color:var(--sll-p-text)]">Opções de envio</p>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[color:var(--sll-p-text)]">
+                <input
+                  type="checkbox"
+                  checked={createNew}
+                  onChange={(e) => setCreateNew(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                <span>Criar produtos que ainda não existem no canal</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[color:var(--sll-p-text)]">
+                <input
+                  type="checkbox"
+                  checked={updateExisting}
+                  onChange={(e) => setUpdateExisting(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                <span>Atualizar produtos já existentes no canal</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[color:var(--sll-p-text)]">
+                <input
+                  type="checkbox"
+                  checked={sendStock}
+                  onChange={(e) => setSendStock(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300"
+                />
+                <span>Enviar / atualizar estoque</span>
+              </label>
+            </div>
+          )}
 
           <div className="space-y-2">
             <label className="text-xs font-bold text-[color:var(--sll-p-text)]">O que exportar?</label>
