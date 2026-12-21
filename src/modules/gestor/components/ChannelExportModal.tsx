@@ -1,5 +1,13 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Loader2, Send } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Cloud,
+  Loader2,
+  Send,
+  Settings2,
+  Store,
+  ArrowRight,
+} from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
@@ -16,6 +24,24 @@ type Props = {
 };
 
 type ScopeMode = 'all' | 'selected' | 'category';
+type ChannelKey = 'nuvemshop' | 'yampi';
+
+type ErrorEntry = {
+  id: string;
+  name?: string;
+  sku?: string;
+  message: string;
+};
+
+type ExportSummary = {
+  total: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  noEmail?: number;
+  errors: number;
+  errorList: ErrorEntry[];
+};
 
 export default function ChannelExportModal({
   open,
@@ -26,7 +52,7 @@ export default function ChannelExportModal({
   categories = [],
   defaultCategoryId = '',
 }: Props) {
-  const [channel, setChannel] = useState<'nuvemshop' | 'yampi'>('nuvemshop');
+  const [channel, setChannel] = useState<ChannelKey>('nuvemshop');
   const [scope, setScope] = useState<ScopeMode>(selectedIds.length > 0 ? 'selected' : 'all');
   const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
   const [createNew, setCreateNew] = useState(true);
@@ -35,54 +61,62 @@ export default function ChannelExportModal({
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<'config' | 'running' | 'done'>('config');
   const [progressText, setProgressText] = useState('');
+  const [progressCounts, setProgressCounts] = useState({
+    created: 0,
+    skipped: 0,
+    updated: 0,
+    errors: 0,
+  });
   const [progressPct, setProgressPct] = useState(0);
-  const [summary, setSummary] = useState<{
-    total: number;
-    created: number;
-    skipped: number;
-    noEmail?: number;
-    errors: number;
-    errorList: Array<{ id: string; name?: string; sku?: string; message: string }>;
-  } | null>(null);
+  const [summary, setSummary] = useState<ExportSummary | null>(null);
+  const cancelRef = useRef(false);
+  const errorBoxRef = useRef<HTMLDivElement | null>(null);
+
+  const entityLabel = entity === 'products' ? 'produtos' : 'clientes';
+  const modalTitle = entity === 'products' ? 'Exportar produtos' : 'Exportar clientes';
 
   useEffect(() => {
     if (open) {
       setScope(selectedIds.length > 0 ? 'selected' : 'all');
-      setCategoryId(defaultCategoryId || (categories[0]?.id ?? ''));
+      setCategoryId(defaultCategoryId);
       setPhase('config');
+      setBusy(false);
       setProgressText('');
       setProgressPct(0);
+      setProgressCounts({ created: 0, skipped: 0, updated: 0, errors: 0 });
       setSummary(null);
+      cancelRef.current = false;
     }
-  }, [open, selectedIds.length, defaultCategoryId, categories.length]);
-
-  const entityLabel = entity === 'products' ? 'produtos' : 'clientes';
+  }, [open, selectedIds.length, defaultCategoryId]);
 
   const handleClose = () => {
-    if (busy) return;
+    if (busy) {
+      cancelRef.current = true;
+    }
     onOpenChange(false);
   };
 
-  const resolveIds = async (): Promise<string[] | undefined> => {
+  const resolveTargetIds = async (): Promise<string[] | undefined> => {
     if (scope === 'selected') {
       if (selectedIds.length === 0) {
-        throw new Error(`Nenhum item selecionado para exportar.`);
+        throw new Error(`Selecione pelo menos um item em ${entityLabel} para exportar.`);
       }
       return selectedIds;
     }
     if (scope === 'category' && entity === 'products') {
       if (!categoryId) {
-        throw new Error('Selecione uma categoria.');
+        throw new Error('Escolha uma categoria para exportar.');
       }
       const { data, error } = await supabase
         .from('products')
         .select('id')
         .eq('store_id', storeId)
-        .eq('category_id', categoryId);
+        .eq('category_id', categoryId)
+        .limit(500);
       if (error) throw new Error(error.message);
       const ids = (data ?? []).map((r: any) => String(r.id));
       if (ids.length === 0) {
-        throw new Error('Nenhum produto encontrado nesta categoria.');
+        throw new Error('Nenhum produto encontrado nessa categoria.');
       }
       return ids;
     }
@@ -90,25 +124,33 @@ export default function ChannelExportModal({
   };
 
   const startExport = async () => {
+    if (!storeId) {
+      showError('Loja não identificada.');
+      return;
+    }
+    cancelRef.current = false;
     setBusy(true);
     setPhase('running');
     setProgressPct(1);
-    let progressTimer: ReturnType<typeof setInterval> | null = null;
-    setProgressText(`A preparar exportação de ${entityLabel}...`);
-    try {
-      const targetIds = await resolveIds();
-      const action = entity === 'products' ? 'export_products' : 'export_customers';
-      const idField = entity === 'products' ? 'product_ids' : 'customer_ids';
-      const totalField = entity === 'products' ? 'total_products_in_store' : 'total_customers_in_store';
+    setProgressCounts({ created: 0, skipped: 0, updated: 0, errors: 0 });
+    setProgressText(`Preparando envio de ${entityLabel}...`);
 
+    let progressTimer: ReturnType<typeof setInterval> | null = null;
+    try {
+      const targetIds = await resolveTargetIds();
       let offset = 0;
-      let hasMore = true;
       let totalTarget = targetIds ? targetIds.length : 0;
+      let hasMore = true;
       let created = 0;
+      let updated = 0;
       let skipped = 0;
       let noEmail = 0;
       let errCount = 0;
-      const errorList: Array<{ id: string; name?: string; sku?: string; message: string }> = [];
+      const errorList: ErrorEntry[] = [];
+
+      const action = entity === 'products' ? 'export_products' : 'export_customers';
+      const idField = entity === 'products' ? 'product_ids' : 'customer_ids';
+      const totalField = entity === 'products' ? 'total_products' : 'total_customers';
 
       if (channel === 'yampi' && entity === 'products') {
         let yampiIds = targetIds;
@@ -126,6 +168,7 @@ export default function ChannelExportModal({
         const yampiBatchSize = 5;
 
         for (let i = 0; i < totalTarget; i += yampiBatchSize) {
+          if (cancelRef.current) break;
           const chunk = yampiIds.slice(i, i + yampiBatchSize);
           const batchEnd = Math.min(i + chunk.length, totalTarget);
           const startPct = totalTarget > 0 ? Math.min(95, Math.round((i / totalTarget) * 100)) : 1;
@@ -137,9 +180,7 @@ export default function ChannelExportModal({
             setProgressPct((prev) => (prev < capPct ? prev + 1 : prev));
           }, 350);
 
-          setProgressText(
-            `Enviando ${i + 1}–${batchEnd} de ${totalTarget} ${entityLabel} para Yampi · criados/atualizados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
-          );
+          setProgressText(`Enviando ${i + 1}–${batchEnd} de ${totalTarget} ${entityLabel}`);
 
           const { data, error } = await supabase.functions.invoke('yampi-sync', {
             body: {
@@ -155,10 +196,11 @@ export default function ChannelExportModal({
           if ((data as any)?.error) throw new Error(String((data as any).error));
 
           const d = (data ?? {}) as Record<string, any>;
-          created += Number(d.created ?? 0) + Number(d.updated ?? 0);
+          created += Number(d.created ?? 0);
+          updated += Number(d.updated ?? 0);
           skipped += Number(d.skipped ?? 0);
-          const chunkFailed = Number(d.failed ?? 0);
-          errCount += chunkFailed;
+          errCount += Number(d.failed ?? 0);
+          setProgressCounts({ created, skipped, updated, errors: errCount });
 
           if (Array.isArray(d.errors) && d.errors.length > 0) {
             for (const er of d.errors) {
@@ -178,14 +220,15 @@ export default function ChannelExportModal({
             });
           }
 
-          if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+          if (progressTimer) {
+            clearInterval(progressTimer);
+            progressTimer = null;
+          }
           const pct = totalTarget > 0 ? Math.min(100, Math.round((batchEnd / totalTarget) * 100)) : 100;
           setProgressPct(pct);
-          setProgressText(
-            `${batchEnd} de ${totalTarget} ${entityLabel} processados · criados/atualizados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
-          );
+          setProgressText(`Enviando ${batchEnd} de ${totalTarget} ${entityLabel}`);
 
-          if (batchEnd < totalTarget) {
+          if (batchEnd < totalTarget && !cancelRef.current) {
             await new Promise((r) => setTimeout(r, 800));
           }
         }
@@ -193,18 +236,21 @@ export default function ChannelExportModal({
       }
 
       const batchSize = entity === 'customers' ? 5 : 10;
-      while (hasMore) {
+      while (hasMore && !cancelRef.current) {
         const batchEnd = totalTarget > 0 ? Math.min(offset + batchSize, totalTarget) : offset + batchSize;
         const startPct = totalTarget > 0 ? Math.min(95, Math.round((offset / totalTarget) * 100)) : 1;
         const capPct = totalTarget > 0 ? Math.min(95, Math.round((batchEnd / totalTarget) * 100)) : 90;
+
         setProgressPct((prev) => Math.max(prev, Math.max(1, startPct)));
         if (progressTimer) clearInterval(progressTimer);
         progressTimer = setInterval(() => {
           setProgressPct((prev) => (prev < capPct ? prev + 1 : prev));
         }, 350);
+
         setProgressText(
-          `Enviando ${offset + 1}–${batchEnd}${totalTarget > 0 ? ` de ${totalTarget}` : ''} ${entityLabel} · criados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
+          `Enviando ${offset + 1}–${batchEnd}${totalTarget > 0 ? ` de ${totalTarget}` : ''} ${entityLabel}`,
         );
+
         const body: Record<string, any> = {
           store_id: storeId,
           action,
@@ -229,9 +275,11 @@ export default function ChannelExportModal({
         }
 
         created += Number(d.created_count ?? 0);
+        updated += Number(d.updated_count ?? 0);
         skipped += Number(d.skipped_existing_sku ?? d.skipped_existing ?? 0);
         noEmail += Number(d.skipped_no_email ?? 0);
         errCount += Number(d.errors_count ?? 0);
+        setProgressCounts({ created, skipped, updated, errors: errCount });
 
         if (Array.isArray(d.errors)) {
           for (const er of d.errors) {
@@ -246,38 +294,56 @@ export default function ChannelExportModal({
           }
         }
 
-        offset = Number(d.next_offset ?? offset + 10);
+        offset = Number(d.next_offset ?? offset + batchSize);
         const processed = totalTarget > 0 ? Math.min(offset, totalTarget) : offset;
-        if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+        if (progressTimer) {
+          clearInterval(progressTimer);
+          progressTimer = null;
+        }
         const pct = totalTarget > 0 ? Math.min(100, Math.round((processed / totalTarget) * 100)) : 50;
         setProgressPct(pct);
         setProgressText(
-          `${processed}${totalTarget > 0 ? ` de ${totalTarget}` : ''} ${entityLabel} processados · criados: ${created} · pulados: ${skipped} · erros: ${errCount}`,
+          `${processed}${totalTarget > 0 ? ` de ${totalTarget}` : ''} ${entityLabel} processados`,
         );
 
-        const hit429 = Array.isArray(d.errors) && d.errors.some((er: any) => /429|1015|rate/i.test(String(er?.message ?? '')));
+        const hit429 =
+          Array.isArray(d.errors) &&
+          d.errors.some((er: any) => /429|1015|rate/i.test(String(er?.message ?? '')));
         if (hit429) {
           errorList.unshift({
             id: 'rate-limit',
-            message: 'A Nuvemshop/Cloudflare limitou temporariamente as requisições (429 / Error 1015). A exportação foi pausada para não estender o bloqueio — aguarde alguns minutos antes de tentar novamente.',
+            message:
+              'A Nuvemshop/Cloudflare limitou temporariamente as requisições (429 / Error 1015). A exportação foi pausada para não estender o bloqueio — aguarde alguns minutos antes de tentar novamente.',
           });
           hasMore = false;
           break;
         }
         hasMore = Boolean(d.has_more);
-        if (hasMore) {
+        if (hasMore && !cancelRef.current) {
           await new Promise((r) => setTimeout(r, 1500));
         }
       }
 
-      if (progressTimer) { clearInterval(progressTimer); progressTimer = null; }
+      if (progressTimer) {
+        clearInterval(progressTimer);
+        progressTimer = null;
+      }
       setProgressPct(100);
-      setSummary({ total: totalTarget || offset, created, skipped, noEmail, errors: errCount, errorList });
+      setSummary({
+        total: totalTarget || offset,
+        created,
+        updated,
+        skipped,
+        noEmail,
+        errors: errCount,
+        errorList,
+      });
       setPhase('done');
-      if (errCount === 0) {
+      if (errCount === 0 && !cancelRef.current) {
         showSuccess(`Exportação concluída: ${created} criado(s).`);
       }
     } catch (e) {
+      if (progressTimer) clearInterval(progressTimer);
       showError(e instanceof Error ? e.message : `Erro ao exportar ${entityLabel}.`);
       setPhase('config');
     } finally {
@@ -285,22 +351,96 @@ export default function ChannelExportModal({
     }
   };
 
+  const renderChannelCard = (
+    key: ChannelKey,
+    label: string,
+    accentBg: string,
+    accentText: string,
+    icon: React.ReactNode,
+  ) => {
+    const active = channel === key;
+    return (
+      <button
+        type="button"
+        onClick={() => setChannel(key)}
+        className={
+          'flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition ' +
+          (active
+            ? 'border-[#0094EB] bg-sky-50/70 ring-1 ring-[#0094EB]/30'
+            : 'border-slate-200 bg-white hover:border-slate-300')
+        }
+      >
+        <span
+          className={
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold ' +
+            (active
+              ? 'border-[#0094EB] bg-[#0094EB] text-white'
+              : 'border-slate-300 bg-white text-transparent')
+          }
+        >
+          ✓
+        </span>
+        <span
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${accentBg} ${accentText}`}
+        >
+          {icon}
+        </span>
+        <div className="min-w-0 leading-tight">
+          <p className="truncate text-xs font-bold text-slate-900">{label}</p>
+          <p className="text-[10px] font-medium text-emerald-600">Conectado</p>
+        </div>
+      </button>
+    );
+  };
+
   return (
     <SllModal
       open={open}
-      onOpenChange={(v) => { if (!v) handleClose(); }}
-      title={`Exportar ${entityLabel} (Gestor → Canal)`}
-      size="md"
+      onOpenChange={(v) => {
+        if (!v) handleClose();
+      }}
+      title={modalTitle}
+      size="lg"
       footer={
-        phase === 'done' ? (
-          <div className="flex justify-end">
-            <button type="button" onClick={handleClose} className={sllBtnPrimary}>
-              OK, entendi
+        phase === 'done' && summary ? (
+          <div className="flex w-full justify-center">
+            {summary.errors > 0 && summary.errorList.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => errorBoxRef.current?.scrollIntoView({ behavior: 'smooth' })}
+                className={sllBtnPrimary + ' min-w-[180px]'}
+              >
+                Ver produtos com erro
+              </button>
+            ) : (
+              <button type="button" onClick={handleClose} className={sllBtnPrimary + ' min-w-[160px]'}>
+                Fechar
+              </button>
+            )}
+          </div>
+        ) : phase === 'running' ? (
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                cancelRef.current = true;
+              }}
+              className={sllBtnGhost}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled
+              className={sllBtnPrimary + ' inline-flex items-center gap-1.5 opacity-80'}
+            >
+              <Loader2 size={14} className="animate-spin" />
+              A exportar...
             </button>
           </div>
         ) : (
           <div className="flex items-center justify-end gap-2">
-            <button type="button" disabled={busy} onClick={handleClose} className={sllBtnGhost}>
+            <button type="button" onClick={handleClose} className={sllBtnGhost}>
               Cancelar
             </button>
             <button
@@ -309,19 +449,33 @@ export default function ChannelExportModal({
               onClick={() => void startExport()}
               className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
             >
-              {busy ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-              {busy ? 'A exportar...' : 'Iniciar exportação'}
+              <Send size={14} />
+              Iniciar exportação
             </button>
           </div>
         )
       }
     >
       {phase === 'running' ? (
-        <div className="space-y-4 py-2">
-          <p className="text-sm font-semibold text-[color:var(--sll-p-text)]">
-            Exportação em curso (Gestor → {channel === 'yampi' ? 'Yampi' : 'Nuvemshop'})
-          </p>
-          <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/70 p-4">
+        <div className="space-y-4 py-3">
+          <div className="flex items-center justify-center gap-3 py-1">
+            <div
+              className={
+                'flex h-11 w-11 items-center justify-center rounded-xl ' +
+                (channel === 'yampi'
+                  ? 'bg-violet-100 text-violet-700'
+                  : 'bg-sky-100 text-sky-700')
+              }
+            >
+              {channel === 'yampi' ? <Store size={22} /> : <Cloud size={22} />}
+            </div>
+            <ArrowRight size={18} className="text-[#0094EB]" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-sky-50 text-[#0094EB] ring-1 ring-sky-200">
+              <span className="text-xs font-extrabold tracking-tight">SLL</span>
+            </div>
+          </div>
+
+          <div className="space-y-2.5 rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
             <div className="flex items-center justify-between gap-2 text-xs font-bold text-sky-900">
               <span>{progressText}</span>
               <span className="shrink-0 tabular-nums">{progressPct}%</span>
@@ -332,178 +486,228 @@ export default function ChannelExportModal({
                 style={{ width: `${Math.max(progressPct, 1)}%` }}
               />
             </div>
+            <p className="text-center text-[11px] font-medium text-sky-800">
+              criados: {progressCounts.created} - pulados: {progressCounts.skipped} - atualizados:{' '}
+              {progressCounts.updated} - erros: {progressCounts.errors}
+            </p>
           </div>
+
           <p className="text-xs text-[color:var(--sll-text-muted)]">
-            Mantenha esta janela aberta até concluir. Os dados são enviados em lotes de {entity === 'customers' ? 5 : 10}.
+            Mantenha esta janela aberta até concluir.
           </p>
         </div>
       ) : phase === 'done' && summary ? (
-        <div className="space-y-4">
-          <div className="flex flex-col items-center text-center">
-            {summary.errors > 0 ? (
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
-                <AlertTriangle size={26} />
-              </div>
-            ) : (
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-                <CheckCircle2 size={26} />
-              </div>
-            )}
-            <p className="mt-2 text-sm font-bold text-[color:var(--sll-p-text)]">
-              {summary.errors > 0 ? 'Exportação concluída com avisos' : 'Exportação concluída'}
-            </p>
-            <p className="text-xs text-[color:var(--sll-text-muted)]">
-              {summary.created} criado(s) · {summary.skipped} já existente(s)
-              {entity === 'customers' && summary.noEmail ? ` · ${summary.noEmail} sem e-mail` : ''}
-              {` · ${summary.errors} erro(s)`}
-            </p>
-          </div>
-          {summary.errorList.length > 0 && (
-            <div className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900">
-              <div className="mb-1 flex items-center justify-between gap-2">
-                <p className="font-bold">Itens com erro ({summary.errorList.length}):</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const txt = summary.errorList
-                      .map((er) => `${er.name ? er.name + ' ' : ''}${er.sku ? `[SKU: ${er.sku}] ` : ''}— ${humanizeChannelError(er.message)}`)
-                      .join('\n');
-                    navigator.clipboard?.writeText(txt);
-                    showSuccess('Lista de erros copiada.');
-                  }}
-                  className="cursor-pointer rounded-md border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
-                >
-                  Copiar lista
-                </button>
-              </div>
-              {summary.errorList.map((er, i) => (
-                <div key={i} className="break-words border-t border-amber-200/70 pt-1.5">
-                  <p>
-                    • <strong>{er.name || er.id.slice(0, 8)}</strong>
-                    {er.sku ? <span className="text-amber-800"> · SKU: <code>{er.sku}</code></span> : null}
-                  </p>
-                  <p className="mt-0.5 text-amber-950">{humanizeChannelError(er.message)}</p>
-                  <details className="mt-0.5">
-                    <summary className="cursor-pointer text-[10px] font-medium text-amber-700 hover:underline">
-                      Ver detalhe técnico
-                    </summary>
-                    <p className="mt-0.5 break-all rounded bg-amber-100/70 px-1.5 py-1 font-mono text-[10px] text-amber-900">
-                      {er.message}
-                    </p>
-                  </details>
+        <div className="space-y-4 py-2">
+          {summary.errors === 0 ? (
+            <>
+              <div className="flex flex-col items-center text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                  <CheckCircle2 size={30} />
                 </div>
-              ))}
-            </div>
+                <p className="mt-2.5 text-sm font-bold text-[color:var(--sll-p-text)]">
+                  Exportação concluída
+                </p>
+              </div>
+              <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-center text-xs font-bold text-sky-900">
+                Criados: {summary.created} - Pulados: {summary.skipped} - Atualizados:{' '}
+                {summary.updated} - Erros: 0
+                {entity === 'customers' && summary.noEmail ? ` - Sem e-mail: ${summary.noEmail}` : ''}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-center text-xs font-bold text-sky-900">
+                Criados: {summary.created} - Pulados: {summary.skipped} - Atualizados:{' '}
+                {summary.updated} -{' '}
+                <span className="text-red-600">Erros: {summary.errors}</span>
+                {entity === 'customers' && summary.noEmail ? ` - Sem e-mail: ${summary.noEmail}` : ''}
+              </p>
+
+              {summary.errorList.length > 0 && (
+                <div
+                  ref={errorBoxRef}
+                  className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900"
+                >
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <p className="font-bold">Itens com erro ({summary.errorList.length}):</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const txt = summary.errorList
+                          .map(
+                            (er) =>
+                              `${er.name ? er.name + ' ' : ''}${er.sku ? `[SKU: ${er.sku}] ` : ''}— ${humanizeChannelError(er.message)}`,
+                          )
+                          .join('\n');
+                        navigator.clipboard?.writeText(txt);
+                        showSuccess('Lista de erros copiada.');
+                      }}
+                      className="cursor-pointer rounded-md border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      Copiar lista
+                    </button>
+                  </div>
+                  {summary.errorList.map((er, i) => (
+                    <div key={i} className="break-words border-t border-amber-200/70 pt-1.5">
+                      <p>
+                        • <strong>{er.name || er.id.slice(0, 8)}</strong>
+                        {er.sku ? (
+                          <span className="text-amber-800">
+                            {' '}
+                            · SKU: <code>{er.sku}</code>
+                          </span>
+                        ) : null}
+                      </p>
+                      <p className="mt-0.5 text-amber-950">{humanizeChannelError(er.message)}</p>
+                      <details className="mt-0.5">
+                        <summary className="cursor-pointer text-[10px] font-medium text-amber-700 hover:underline">
+                          Ver detalhe técnico
+                        </summary>
+                        <p className="mt-0.5 break-all rounded bg-amber-100/70 px-1.5 py-1 font-mono text-[10px] text-amber-900">
+                          {er.message}
+                        </p>
+                      </details>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
           )}
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[color:var(--sll-p-text)]">Canal de destino</label>
-            <select
-              value={channel}
-              onChange={(e) => setChannel(e.target.value as 'nuvemshop' | 'yampi')}
-              className="w-full rounded-xl border border-[color:var(--sll-border)] bg-white px-3 py-2 text-sm"
-            >
-              <option value="nuvemshop">Nuvemshop</option>
-              {entity === 'products' && <option value="yampi">Yampi</option>}
-            </select>
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-[color:var(--sll-p-text)]">
+              Escolha a plataforma
+            </label>
+            <div className="rounded-2xl border border-sky-200/80 bg-white p-3">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {renderChannelCard(
+                  'nuvemshop',
+                  'Nuvemshop',
+                  'bg-sky-100',
+                  'text-sky-700',
+                  <Cloud size={18} />,
+                )}
+                {entity === 'products' &&
+                  renderChannelCard(
+                    'yampi',
+                    'Yampi',
+                    'bg-violet-100',
+                    'text-violet-700',
+                    <Store size={18} />,
+                  )}
+              </div>
+              <div className="mt-2.5 flex justify-end">
+                <a
+                  href="/gestor/configuracoes"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0094EB] hover:underline"
+                >
+                  <Settings2 size={12} />
+                  Gerenciar integrações
+                </a>
+              </div>
+            </div>
           </div>
 
           {entity === 'products' && (
-            <div className="space-y-2 rounded-xl border border-[color:var(--sll-border)] bg-slate-50/70 p-3">
-              <p className="text-xs font-bold text-[color:var(--sll-p-text)]">Opções de envio</p>
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-[color:var(--sll-p-text)]">
-                <input
-                  type="checkbox"
-                  checked={createNew}
-                  onChange={(e) => setCreateNew(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300"
-                />
-                <span>Criar produtos que ainda não existem no canal</span>
+            <div className="space-y-2">
+              <label className="text-xs font-bold text-[color:var(--sll-p-text)]">
+                Opções de envio
               </label>
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-[color:var(--sll-p-text)]">
-                <input
-                  type="checkbox"
-                  checked={updateExisting}
-                  onChange={(e) => setUpdateExisting(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300"
-                />
-                <span>Atualizar produtos já existentes no canal</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-[color:var(--sll-p-text)]">
-                <input
-                  type="checkbox"
-                  checked={sendStock}
-                  onChange={(e) => setSendStock(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300"
-                />
-                <span>Enviar / atualizar estoque</span>
-              </label>
+              <div className="space-y-2 rounded-2xl border border-sky-200/80 bg-white p-3">
+                <label className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={createNew}
+                    onChange={(e) => setCreateNew(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 accent-[#0094EB]"
+                  />
+                  <span>Criar produtos que ainda não existem no canal</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={updateExisting}
+                    onChange={(e) => setUpdateExisting(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 accent-[#0094EB]"
+                  />
+                  <span>Atualizar produtos já existentes no canal</span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-2.5 text-xs text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={sendStock}
+                    onChange={(e) => setSendStock(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 accent-[#0094EB]"
+                  />
+                  <span>Enviar / atualizar estoque</span>
+                </label>
+              </div>
             </div>
           )}
 
           <div className="space-y-2">
-            <label className="text-xs font-bold text-[color:var(--sll-p-text)]">O que exportar?</label>
-            <div className="grid gap-2">
+            <label className="text-xs font-bold text-[color:var(--sll-p-text)]">
+              O que exportar?
+            </label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <button
                 type="button"
                 onClick={() => setScope('all')}
                 className={
-                  'rounded-xl border px-3 py-2.5 text-left text-xs transition ' +
+                  'cursor-pointer rounded-xl border px-3 py-2 text-center text-xs font-semibold transition ' +
                   (scope === 'all'
-                    ? 'border-[#0094EB] bg-sky-50 font-bold text-sky-900'
-                    : 'border-[color:var(--sll-border)] bg-white text-slate-700')
+                    ? 'border-[#0094EB] bg-[#0094EB] text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300')
                 }
               >
-                Todos os {entityLabel} da loja
+                Todos os {entityLabel}
               </button>
 
-              {selectedIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setScope('selected')}
+                className={
+                  'cursor-pointer rounded-xl border px-3 py-2 text-center text-xs font-semibold transition ' +
+                  (scope === 'selected'
+                    ? 'border-[#0094EB] bg-[#0094EB] text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300')
+                }
+              >
+                Selecionados ({selectedIds.length})
+              </button>
+
+              {entity === 'products' && (
                 <button
                   type="button"
-                  onClick={() => setScope('selected')}
+                  onClick={() => setScope('category')}
                   className={
-                    'rounded-xl border px-3 py-2.5 text-left text-xs transition ' +
-                    (scope === 'selected'
-                      ? 'border-[#0094EB] bg-sky-50 font-bold text-sky-900'
-                      : 'border-[color:var(--sll-border)] bg-white text-slate-700')
+                    'cursor-pointer rounded-xl border px-3 py-2 text-center text-xs font-semibold transition ' +
+                    (scope === 'category'
+                      ? 'border-[#0094EB] bg-[#0094EB] text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300')
                   }
                 >
-                  Apenas os selecionados ({selectedIds.length})
+                  Categoria específica
                 </button>
               )}
-
-              {entity === 'products' && categories.length > 0 && (
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => setScope('category')}
-                    className={
-                      'w-full rounded-xl border px-3 py-2.5 text-left text-xs transition ' +
-                      (scope === 'category'
-                        ? 'border-[#0094EB] bg-sky-50 font-bold text-sky-900'
-                        : 'border-[color:var(--sll-border)] bg-white text-slate-700')
-                    }
-                  >
-                    Por categoria específica
-                  </button>
-                  {scope === 'category' && (
-                    <select
-                      value={categoryId}
-                      onChange={(e) => setCategoryId(e.target.value)}
-                      className="w-full rounded-xl border border-[color:var(--sll-border)] bg-white px-3 py-2 text-sm"
-                    >
-                      {categories.map((cat) => (
-                        <option key={cat.id} value={cat.id}>
-                          {cat.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-              )}
             </div>
+
+            {entity === 'products' && scope === 'category' && (
+              <select
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-800"
+              >
+                <option value="">Selecione uma categoria...</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
         </div>
       )}
