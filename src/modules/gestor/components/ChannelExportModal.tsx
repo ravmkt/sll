@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  FileSpreadsheet,
   Cloud,
   Loader2,
   Send,
@@ -21,10 +22,11 @@ type Props = {
   selectedIds?: string[];
   categories?: Array<{ id: string; name: string }>;
   defaultCategoryId?: string;
+  onExportSheet?: () => void;
 };
 
 type ScopeMode = 'all' | 'selected' | 'category';
-type ChannelKey = 'nuvemshop' | 'yampi';
+type ChannelKey = 'nuvemshop' | 'yampi' | 'sheet';
 
 type ErrorEntry = {
   id: string;
@@ -51,6 +53,7 @@ export default function ChannelExportModal({
   selectedIds = [],
   categories = [],
   defaultCategoryId = '',
+  onExportSheet,
 }: Props) {
   const [channel, setChannel] = useState<ChannelKey>('nuvemshop');
   const [scope, setScope] = useState<ScopeMode>(selectedIds.length > 0 ? 'selected' : 'all');
@@ -124,6 +127,15 @@ export default function ChannelExportModal({
   };
 
   const startExport = async () => {
+    if (channel === 'sheet' && onExportSheet) {
+      onExportSheet();
+      onOpenChange(false);
+      return;
+    }
+    if (channel === 'yampi' && entity === 'customers') {
+      showError('A exportação direta de clientes para a Yampi será habilitada em breve.');
+      return;
+    }
     if (!storeId) {
       showError('Loja não identificada.');
       return;
@@ -450,7 +462,7 @@ export default function ChannelExportModal({
               className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
             >
               <Send size={14} />
-              Iniciar exportação
+              {channel === 'sheet' ? 'Baixar planilha' : 'Iniciar exportação'}
             </button>
           </div>
         )
@@ -598,17 +610,25 @@ export default function ChannelExportModal({
                     className="h-14 w-14 object-contain"
                   />,
                 )}
-                {entity === 'products' &&
+                {renderChannelCard(
+                  'yampi',
+                  'Yampi',
+                  'bg-white',
+                  '',
+                  <img
+                    src="/assets/platforms/yampi-square.png"
+                    alt="Yampi"
+                    className="h-14 w-14 object-contain"
+                  />,
+                )}
+                {entity === 'customers' &&
+                  onExportSheet &&
                   renderChannelCard(
-                    'yampi',
-                    'Yampi',
-                    'bg-white',
-                    '',
-                    <img
-                      src="/assets/platforms/yampi-square.png"
-                      alt="Yampi"
-                      className="h-14 w-14 object-contain"
-                    />,
+                    'sheet',
+                    'Exportar para planilha',
+                    'bg-sky-50',
+                    'text-[#0094EB]',
+                    <FileSpreadsheet size={24} />,
                   )}
               </div>
               <div className="mt-2.5 flex justify-end">

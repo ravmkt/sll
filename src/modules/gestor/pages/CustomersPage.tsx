@@ -367,18 +367,6 @@ export default function CustomersPage() {
           {canEdit && (
             <button
               type="button"
-              disabled={exporting}
-              onClick={() => void doExport()}
-              className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-              title="Baixar planilha de clientes"
-            >
-              {exporting ? <Loader2 size={15} className="animate-spin text-[color:var(--sll-b-brand)]" /> : <Download size={15} className="text-[color:var(--sll-b-brand)]" />}{' '}
-              {exporting ? 'Exportando...' : 'Baixar planilha'}
-            </button>
-          )}
-          {canEdit && (
-            <button
-              type="button"
               onClick={() => setChannelExportOpen(true)}
               className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               title="Exportar todos ou selecionados para o canal"
@@ -537,7 +525,7 @@ export default function CustomersPage() {
           }}
         />
       )}
-      <ChannelExportModal open={channelExportOpen} onOpenChange={setChannelExportOpen} storeId={storeId ?? ''} entity="customers" selectedIds={Array.from(selected)} />
+      <ChannelExportModal open={channelExportOpen} onOpenChange={setChannelExportOpen} storeId={storeId ?? ''} entity="customers" selectedIds={Array.from(selected)} onExportSheet={() => void doExport()} />
     </div>
   );
 }
