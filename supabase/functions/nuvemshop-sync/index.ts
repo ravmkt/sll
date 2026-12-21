@@ -375,7 +375,7 @@ Deno.serve(async (req) => {
 
       let prodQuery = admin
         .from("products")
-        .select("id, name, short_description, description, price")
+        .select("id, name, sku, short_description, description, price, image_url, images")
         .eq("store_id", storeId)
         .order("id")
         .range(offset, offset + limit - 1);
@@ -392,7 +392,7 @@ Deno.serve(async (req) => {
       if (prodIds.length > 0) {
         const { data: vars } = await admin
           .from("product_variants")
-          .select("id, product_id, sku, price, sale_price, stock, weight_g, width_cm, height_cm, length_cm")
+          .select("id, product_id, sku, price, sale_price, stock, weight_g, width_cm, height_cm, length_cm, image_url")
           .eq("store_id", storeId)
           .in("product_id", prodIds);
         for (const v of (vars ?? []) as any[]) {
@@ -414,7 +414,7 @@ Deno.serve(async (req) => {
       let wouldCreate = 0;
       let created = 0;
       let skipped = 0;
-      const errors: Array<{ product_id: string; message: string }> = [];
+      const errors: Array<{ product_id: string; name?: string; sku?: string; message: string }> = [];
 
       for (const p of (prods ?? []) as any[]) {
         const pVars = varsByProd.get(p.id) ?? [];
@@ -433,10 +433,31 @@ Deno.serve(async (req) => {
 
         const hasMultipleVars = pVars.length > 1;
         const usedValues = new Set<string>();
+        const rawImgs: unknown[] = [];
+        if (p.image_url) rawImgs.push(p.image_url);
+        if (Array.isArray(p.images)) {
+          for (const img of p.images) {
+            if (typeof img === "string") rawImgs.push(img);
+            else if (img && typeof img === "object") {
+              rawImgs.push((img as any).url ?? (img as any).src ?? "");
+            }
+          }
+        }
+        for (const v of pVars) {
+          if (v?.image_url) rawImgs.push(v.image_url);
+        }
+        const imgUrls = Array.from(
+          new Set(
+            rawImgs
+              .map((u) => String(u ?? "").trim())
+              .filter((u) => /^https?:\/\//i.test(u)),
+          ),
+        );
         const payload: Record<string, any> = {
           name: { pt: String(p.name ?? "").trim() || "Produto sem nome" },
           description: { pt: String(p.description ?? p.short_description ?? "").trim() },
           published: true,
+          ...(imgUrls.length > 0 ? { images: imgUrls.map((src) => ({ src })) } : {}),
           ...(hasMultipleVars ? { attributes: [{ pt: "Variação" }] } : {}),
           variants:
             pVars.length > 0
@@ -473,11 +494,16 @@ Deno.serve(async (req) => {
             method: "POST",
             body: JSON.stringify(payload),
           });
+          for (const v of pVars) {
+            if (v?.sku) existingSkus.add(String(v.sku).trim().toLowerCase());
+          }
           created++;
           await new Promise((r) => setTimeout(r, 150));
         } catch (err) {
           errors.push({
             product_id: String(p.id),
+            name: String(p.name ?? ""),
+            sku: String(p.sku ?? pVars[0]?.sku ?? ""),
             message: err instanceof Error ? err.message : String(err),
           });
         }
