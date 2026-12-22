@@ -147,10 +147,52 @@ export default function OrderCardItem({
   const dateStr = formatShortDate(pick(order, 'created_at', 'ordered_at'));
   const cityUf = resolveCityUf(order);
   const total = paidTotal(order);
-  const rawCarrier = String(pick(order, 'shipping_provider', 'carrier', 'shipping_service') ?? '').trim();
-  const carrier = /^ME_/i.test(rawCarrier)
-    ? `Melhor Envio · ${rawCarrier.replace(/^ME_/i, '').replace(/_\d+$/, '').replace(/_/g, ' ')}`
-    : rawCarrier;
+  const rawProvider = String(pick(order, 'shipping_provider', 'label_provider') ?? '').trim();
+  const rawCarrier = String(pick(order, 'carrier', 'shipping_service', 'shipping_provider') ?? '').trim();
+  const rawService = String(pick(order, 'shipping_service', 'carrier') ?? '').trim();
+  const carrierHaystack = `${rawProvider} ${rawCarrier} ${rawService}`.toLowerCase();
+
+  let freightLogo: string | null = null;
+  let freightProviderName = '';
+  if (/^me_/i.test(rawProvider) || /^me_/i.test(rawCarrier) || carrierHaystack.includes('melhor envio') || carrierHaystack.includes('melhorenvio')) {
+    freightLogo = '/assets/platforms/log-melhorenvio-close.png';
+    freightProviderName = 'Melhor Envio';
+  } else if (carrierHaystack.includes('superfrete') || carrierHaystack.includes('super frete')) {
+    freightLogo = '/assets/platforms/log-superfrete-close.png';
+    freightProviderName = 'SuperFrete';
+  } else if (carrierHaystack.includes('conectenvios') || carrierHaystack.includes('connect envios') || carrierHaystack.includes('conect envios')) {
+    freightLogo = '/assets/platforms/log-conectenvios-close.png';
+    freightProviderName = 'ConectEnvios';
+  } else if (carrierHaystack.includes('frenet')) {
+    freightLogo = '/assets/platforms/log-frenet-close.png';
+    freightProviderName = 'Frenet';
+  } else if (carrierHaystack.includes('freterapido') || carrierHaystack.includes('frete rapido') || carrierHaystack.includes('frete rápido')) {
+    freightLogo = '/assets/platforms/log-freterapido-close.png';
+    freightProviderName = 'Frete Rápido';
+  } else if (carrierHaystack.includes('intelipost')) {
+    freightLogo = '/assets/platforms/log-Intelipost-close.png';
+    freightProviderName = 'Intelipost';
+  } else if (carrierHaystack.includes('mandae') || carrierHaystack.includes('mandaê')) {
+    freightLogo = '/assets/platforms/log-mandae-close.png';
+    freightProviderName = 'Mandaê';
+  } else if (carrierHaystack.includes('smartenvios') || carrierHaystack.includes('smart envios')) {
+    freightLogo = '/assets/platforms/log-SmartEnvios-close.png';
+    freightProviderName = 'SmartEnvios';
+  }
+
+  const cleanSub = (s: string) => s
+    .replace(/^ME_/i, '')
+    .replace(/_\d+$/, '')
+    .replace(/_/g, ' ')
+    .replace(/melhor\s*envio|super\s*frete|conect\s*envios|connect\s*envios|frenet|frete\s*r[aá]pido|intelipost|manda[eê]|smart\s*envios/gi, '')
+    .replace(/^[\s·\-–]+|[\s·\-–]+$/g, '')
+    .trim();
+
+  const carrier = freightLogo
+    ? (cleanSub(rawService) || cleanSub(rawCarrier) || '')
+    : (/^ME_/i.test(rawCarrier)
+        ? `Melhor Envio · ${rawCarrier.replace(/^ME_/i, '').replace(/_\d+$/, '').replace(/_/g, ' ')}`
+        : rawCarrier);
   const hasTracking = Boolean(String(order.tracking_code ?? '').trim());
 
   const stage = fulfillmentOf(order);
@@ -245,8 +287,23 @@ export default function OrderCardItem({
         </span>
       </div>
       {/* Integradora / Transportadora */}
-      <div className="flex items-center justify-center text-center">
-        {carrier ? (
+      <div className="flex flex-col items-center justify-center gap-0.5 text-center">
+        {freightLogo ? (
+          <>
+            <img
+              src={freightLogo}
+              alt={freightProviderName}
+              title={freightProviderName}
+              loading="lazy"
+              className="h-5 w-auto max-w-[115px] object-contain"
+            />
+            {carrier && (
+              <span className="text-[11px] font-semibold leading-tight text-[color:var(--sll-text-muted)]">
+                {carrier}
+              </span>
+            )}
+          </>
+        ) : carrier ? (
           <span className="rounded-lg bg-[color:var(--sll-bg)] px-2.5 py-1 text-xs font-bold text-[color:var(--sll-p-text)]">
             {carrier}
           </span>
@@ -342,6 +399,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
