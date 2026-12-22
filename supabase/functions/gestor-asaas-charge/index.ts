@@ -5,6 +5,7 @@ const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const PROD = "https://api.asaas.com/v3";
 const SANDBOX = "https://api-sandbox.asaas.com/v3";
+const MASTER_WALLET_ID = Deno.env.get("ASAAS_MASTER_WALLET_ID") ?? "";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -47,10 +48,36 @@ async function asaas(base: string, key: string, method: string, path: string, bo
 }
 
 async function creds(store: string) {
+  // Prioriza subconta BaaS aprovada (chave no Vault)
+  const { data: baas } = await admin.rpc("gestor_baas_secret_get", { p_store: store });
+  const bRow = Array.isArray(baas) ? baas[0] : baas;
+  if (bRow?.secret && bRow?.kyc_status === "APPROVED") {
+    return {
+      key: bRow.secret as string,
+      base: bRow.environment === "production" ? PROD : SANDBOX,
+      mode: bRow.environment === "production" ? "live" : "sandbox",
+      isBaas: true,
+    };
+  }
+  // Fallback BYOK (chave própria do lojista) — comportamento atual intacto
   const { data, error } = await admin.rpc("gestor_fin_secret_get", { p_store: store, p_provider: "asaas" });
   const row = Array.isArray(data) ? data[0] : data;
   if (error || !row?.secret) throw new HttpError(400, "Chave do Asaas não cadastrada nesta loja");
-  return { key: row.secret as string, base: row.mode === "live" ? PROD : SANDBOX, mode: row.mode as string };
+  return { key: row.secret as string, base: row.mode === "live" ? PROD : SANDBOX, mode: row.mode as string, isBaas: false };
+}
+
+async function resolvePlanSplit(store: string) {
+  if (!MASTER_WALLET_ID) return null;
+  const { data: st } = await admin.from("stores").select("plan_id").eq("id", store).maybeSingle();
+  if (!st?.plan_id) return null;
+  const { data: sp } = await admin
+    .from("asaas_baas_plan_splits")
+    .select("mode, fixed_value, percent_value, is_active")
+    .eq("plan_id", st.plan_id)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (!sp) return null;
+  return sp as { mode: "fixed" | "percent_net"; fixed_value: number; percent_value: number };
 }
 
 async function assertCan(user: SupabaseClient, fn: "gestor_fin_can_sell" | "gestor_fin_can_admin", store: string) {
@@ -137,7 +164,30 @@ async function createCharge(user: SupabaseClient, body: any) {
   };
   if (!isPix && !isBoleto && n > 1) { pay.installmentCount = n; pay.totalValue = gross; } else { pay.value = gross; }
 
+  if (planSplit && MASTER_WALLET_ID) {
+    if (planSplit.mode === "fixed" && Number(planSplit.fixed_value) > 0) {
+      pay.split = [{ walletId: MASTER_WALLET_ID, fixedValue: Number(planSplit.fixed_value) }];
+    } else if (planSplit.mode === "percent_net" && Number(planSplit.percent_value) > 0) {
+      pay.split = [{ walletId: MASTER_WALLET_ID, percentualValue: Number(planSplit.percent_value) }];
+    }
+  }
+
   const p = await asaas(base, key, "POST", "/payments", pay);
+
+  if (planSplit && p?.id) {
+    const splitVal = planSplit.mode === "fixed"
+      ? Number(planSplit.fixed_value)
+      : Math.round((gross * (Number(planSplit.percent_value) / 100)) * 100) / 100;
+    await admin.from("asaas_baas_splits").insert({
+      store_id: ch.store_id,
+      charge_id: ch.id,
+      asaas_payment_id: String(p.id),
+      gross_value: gross,
+      split_mode: planSplit.mode,
+      split_value: splitVal,
+      status: "PENDING",
+    });
+  }
   const extId: string = p.installment ?? p.id;
 
   let payload: string | null = null;
