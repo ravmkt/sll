@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Store } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const BASE = '/assets/platforms/';
@@ -21,6 +20,8 @@ const FAV: Record<string, string> = {
   irroba: 'fav-irroba.jfif',
   lojaintegrada: 'fav-lojaintegrada.jfif',
   instagram: 'fav-instagram.png',
+  bling: 'erp-bling.png',
+  legado: 'erp-bling.png',
 };
 
 /** Logotipo em formato horizontal. */
@@ -37,6 +38,8 @@ const WORD: Record<string, string> = {
   lojaintegrada: 'lojaintegrada.png',
   tiktok: 'tiktok.png',
   instagram: 'instagram.png',
+  bling: 'erp-bling.png',
+  legado: 'erp-bling.png',
 };
 
 type Props = {
@@ -68,9 +71,13 @@ function Logo({ channel, label, kind, size = 28, variant = 'icon', className }: 
   if (kind === 'physical' || channel.startsWith('pdv')) {
     return (
       <span className={cn('inline-flex items-center gap-1.5', className)}>
-        <span style={box} className={cn(base, 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]')}>
-          <Store size={Math.round(size * 0.55)} />
-        </span>
+        <img
+          src="/assets/gestor-logo-ico.png"
+          alt={displayLabel}
+          style={box}
+          loading="lazy"
+          className={cn(base, 'object-contain')}
+        />
         {isWordmark && (
           <span className="text-xs font-semibold text-[color:var(--sll-text-muted)]">{displayLabel}</span>
         )}
@@ -129,3 +136,4 @@ function Logo({ channel, label, kind, size = 28, variant = 'icon', className }: 
 export default function ChannelLogo(props: Props) {
   return <Logo key={`${props.channel}-${props.variant ?? 'icon'}`} {...props} />;
 }
+
