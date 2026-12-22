@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertTriangle, ExternalLink, Loader2, X } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -114,6 +114,19 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   const [editingProf, setEditingProf] = useState<string | null>(null);
   const [editingProfVal, setEditingProfVal] = useState('');
   const [profDropdownOpen, setProfDropdownOpen] = useState(false);
+  const profBoxRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!profDropdownOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (profBoxRef.current && !profBoxRef.current.contains(e.target as Node)) {
+        setProfDropdownOpen(false);
+        setEditingProf(null);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [profDropdownOpen]);
   const [form, setForm] = useState<Form>(EMPTY);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -315,11 +328,6 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
         {editing ? (
           <>
             <Card title="Dados">
-              {!activeId && (
-                <p className="mb-3 text-xs text-[color:var(--sll-b-tx-400)]">
-                  Preencha o <strong>Nome</strong> e pelo menos o <strong>WhatsApp</strong> ou o <strong>CPF / CNPJ</strong>.
-                </p>
-              )}
               <div className="grid gap-3 sm:grid-cols-12">
                 {input('Nome *', 'name', 'text', 'sm:col-span-6', 'Nome completo do cliente')}
                 {input(activeId ? 'CPF / CNPJ' : 'CPF / CNPJ *', 'document', 'text', 'sm:col-span-3', 'Somente números ou formatado')}
@@ -341,7 +349,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
             </Card>
             <Card title="Perfil e observações">
               <div className="grid gap-3">
-                <div className="sm:col-span-2 space-y-1.5 relative">
+                <div ref={profBoxRef} className="sm:col-span-2 space-y-1.5 relative">
                   <label className="block text-xs font-bold text-[color:var(--sll-b-tx-700)]">Profissão (tag)</label>
 
                   {form.profession && (
@@ -364,7 +372,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
                       placeholder="Clique para escolher ou digite uma profissão..."
                       value={newProfName}
                       onFocus={() => setProfDropdownOpen(true)}
-                      onBlur={() => setTimeout(() => setProfDropdownOpen(false), 180)}
+                      
                       onChange={(e) => {
                         setNewProfName(e.target.value);
                         setProfDropdownOpen(true);
@@ -414,7 +422,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
 
                   {profDropdownOpen && (
                     <div
-                      onMouseDown={(e) => e.preventDefault()}
+                      
                       className="absolute left-0 right-0 z-50 mt-1 max-h-52 overflow-auto rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-0,#ffffff)] p-1 shadow-xl"
                     >
                       {professionTags
@@ -619,6 +627,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
 
 
 
