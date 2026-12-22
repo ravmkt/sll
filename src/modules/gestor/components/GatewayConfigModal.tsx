@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Loader2 } from 'lucide-react';
+import { CheckCircle2, KeyRound, Loader2, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -84,6 +84,22 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
   const [expBase, setExpBase] = useState<PayExpiry | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [asaasMode, setAsaasMode] = useState<'byok' | 'baas' | null>(
+    isAsaas ? (gateway.enabled ? 'byok' : null) : 'byok',
+  );
+  const [showModeSwitchHint, setShowModeSwitchHint] = useState(false);
+
+  const selectAsaasMode = (next: 'byok' | 'baas') => {
+    if (asaasMode === next) return;
+    if (asaasMode !== null) {
+      const msg = next === 'baas'
+        ? 'Trocar para "Quero receber pelo Gestor"?\n\nO que muda: suas próximas vendas passam a usar a subconta gerenciada pelo Gestor (com split da SLL Hub e confirmação automática).\nO que não muda: suas configurações de Pix, cartão, parcelas e boleto continuam salvas.'
+        : 'Trocar para "Já tenho conta no Asaas"?\n\nO que muda: o dinheiro volta a cair direto na sua conta Asaas própria (sem split da SLL Hub).\nO que não muda: suas configurações de Pix, cartão, parcelas e boleto continuam salvas.';
+      if (!window.confirm(msg)) return;
+    }
+    setAsaasMode(next);
+    setShowModeSwitchHint(false);
+  };
 
   useEffect(() => {
     let off = false;
@@ -171,7 +187,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
   };
 
   const disconnect = async () => {
-    if (!window.confirm(`Desconectar o ${item.name}? Canais que usam este gateway ficam sem cobrança até você escolher outro. Pedidos já feitos não são afetados.`)) return;
+    if (!window.confirm(`Desconectar o ${item.name}?\n\nO que para de funcionar: novas cobranças de Pix, cartão e boleto por este gateway.\nPedidos já pagos não são afetados. Você poderá reconectar quando quiser.`)) return;
     setBusy(true);
     try {
       await clearGatewayKey(storeId, item.provider);
@@ -246,12 +262,82 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
         <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>
       ) : (
         <div className="space-y-3 text-sm text-[color:var(--sll-text)]">
+          {isAsaas && (
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => selectAsaasMode('byok')}
+                  className={cn(
+                    'flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 text-left transition',
+                    asaasMode === 'byok'
+                      ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
+                      : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] hover:border-[color:var(--sll-b-brand)]',
+                  )}
+                >
+                  <span className="flex w-full items-center justify-between gap-2 font-semibold text-[color:var(--sll-text)]">
+                    <span className="flex items-center gap-1.5"><KeyRound size={15} /> Já tenho conta no Asaas</span>
+                    {asaasMode === 'byok' && gateway.enabled && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        <CheckCircle2 size={12} /> Conectado
+                      </span>
+                    )}
+                  </span>
+                  <span className="sll-caption">Você usa sua chave de API. O dinheiro cai direto na sua conta e o SLL Hub não retém split.</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => selectAsaasMode('baas')}
+                  className={cn(
+                    'flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 text-left transition',
+                    asaasMode === 'baas'
+                      ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
+                      : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] hover:border-[color:var(--sll-b-brand)]',
+                  )}
+                >
+                  <span className="flex items-center gap-1.5 font-semibold text-[color:var(--sll-text)]">
+                    <Wallet size={15} /> Quero receber pelo Gestor
+                  </span>
+                  <span className="sll-caption">Sem chave de API. Criamos sua subconta aqui; taxa única R$ 12,90 e split aplicado nas vendas.</span>
+                </button>
+              </div>
+
+              {asaasMode === 'byok' && gateway.enabled && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[color:var(--sll-text-muted)]">
+                  <span>Conectado com sua conta Asaas ({gateway.mode === 'live' ? 'Produção' : 'Teste'}).</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowModeSwitchHint((v) => !v)}
+                    className="cursor-pointer font-medium text-[color:var(--sll-b-brand)] hover:underline"
+                  >
+                    Prefere receber pelo Gestor? Saiba como
+                  </button>
+                </div>
+              )}
+
+              {showModeSwitchHint && asaasMode === 'byok' && (
+                <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3 text-xs text-[color:var(--sll-text-muted)]">
+                  No modo <strong className="text-[color:var(--sll-text)]">Quero receber pelo Gestor</strong>, o SLL Hub cria uma subconta para você sem precisar gerenciar chave de API. Suas configurações de Pix, cartão, parcelas e boleto são preservadas. Se quiser testar, clique no card <strong className="text-[color:var(--sll-text)]">Quero receber pelo Gestor</strong> acima.
+                </div>
+              )}
+            </div>
+          )}
+
+          {isAsaas && asaasMode === 'baas' && (
+            <AsaasBaasPanel storeId={storeId} canEdit={canEdit} />
+          )}
+
           <div className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
             <span>
               <span className="font-semibold">Gateway ativo</span>
               <span className="sll-caption block">Só gateway ativo e com chave pode ser escolhido nos Canais. Ambiente: {gateway.mode === 'live' ? 'Produção' : 'Teste'}.</span>
             </span>
             <Switch on={active} onChange={setActive} disabled={ro} />
+          </div>
+
+          <div className="pt-1">
+            <h3 className="sll-th">Como você cobra</h3>
           </div>
 
           <p className="rounded-xl border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] p-3 text-sm font-bold text-[color:var(--sll-text)]">
@@ -310,9 +396,10 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
           </MethodRow>
 
           {isAsaas && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}
-            {isAsaas && <AsaasBaasPanel storeId={storeId} canEdit={canEdit} />}
+
         </div>
       )}
     </SllModal>
   );
 }
+

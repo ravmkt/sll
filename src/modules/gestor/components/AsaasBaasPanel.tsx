@@ -8,6 +8,7 @@ import {
   Wallet,
   ArrowUpRight,
   ShieldCheck,
+  FlaskConical,
 } from 'lucide-react';
 import { SllButton } from '@/components/sll/SllButton';
 import { SllCard } from '@/components/sll/SllCard';
@@ -35,7 +36,6 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
   const [status, setStatus] = useState<BaasStatusResponse | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
 
-  // Form de onboarding
   const [form, setForm] = useState<BaasAccountInput>({
     name: '',
     email: '',
@@ -49,7 +49,6 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
     companyType: 'MEI',
   });
 
-  // Form de saque Pix
   const [withdrawVal, setWithdrawVal] = useState('');
   const [pixKey, setPixKey] = useState('');
   const [pixKeyType, setPixKeyType] = useState<'CPF' | 'CNPJ' | 'EMAIL' | 'PHONE' | 'EVP'>('EVP');
@@ -119,44 +118,57 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
     }
   };
 
+  const isSandbox = !status || status.environment === 'sandbox';
   const isApproved = status?.exists && status.kyc_status === 'APPROVED';
   const isWaiting = status?.exists && (status.kyc_status === 'PENDING' || status.kyc_status === 'AWAITING_APPROVAL');
   const isRejected = status?.exists && status.kyc_status === 'REJECTED';
 
   return (
-    <div className="w-full space-y-4">
-      <SllCard className="p-4 sm:p-5">
+    <div className="w-full space-y-3">
+      {/* Faixa bem visível de Sandbox */}
+      {isSandbox && (
+        <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+          <FlaskConical size={15} className="shrink-0" />
+          <span>
+            <strong>Ambiente de teste (Sandbox):</strong> subcontas e cobranças criadas aqui são apenas para validação e não migram para produção.
+          </span>
+        </div>
+      )}
+
+      <SllCard className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Wallet size={18} className="text-[color:var(--sll-b-brand)]" />
-              <h2 className="text-base font-semibold text-[color:var(--sll-b-text)]">
-                Receber pelo Gestor (Asaas BaaS)
-              </h2>
-              {status?.environment === 'sandbox' && (
-                <span className="rounded-full border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--sll-b-text-muted)]">
-                  Ambiente de teste (Sandbox)
+            <div className="flex flex-wrap items-center gap-2">
+              <Wallet size={17} className="text-[color:var(--sll-b-brand)]" />
+              <h3 className="text-sm font-semibold text-[color:var(--sll-text)]">
+                Receber pelo Gestor (subconta gerenciada)
+              </h3>
+              {isSandbox && (
+                <span className="rounded-full border border-amber-500/40 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  Sandbox
                 </span>
               )}
             </div>
-            <p className="text-sm text-[color:var(--sll-b-text-muted)]">
-              Receba Pix, boleto e cartão direto no Gestor, com baixa automática dos pedidos e sem precisar gerenciar chave de API.
+            <p className="text-xs text-[color:var(--sll-text-muted)]">
+              Você preenche os dados uma vez, sem precisar gerar chave de API. O split da SLL Hub é aplicado nas vendas e as taxas ficam sempre visíveis.
             </p>
           </div>
-          <SllButton
-            type="button"
-            variant="secondary"
-            onClick={() => void loadAll()}
-            disabled={loading || busy}
-            className="gap-1.5"
-          >
-            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-            Atualizar status
-          </SllButton>
+          {status?.exists && (
+            <SllButton
+              type="button"
+              variant="secondary"
+              onClick={() => void loadAll()}
+              disabled={loading || busy}
+              className="gap-1.5"
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              Atualizar status
+            </SllButton>
+          )}
         </div>
 
         {/* Selo obrigatório de transparência BaaS */}
-        <div className="mt-4 flex items-center gap-2 rounded-lg border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface-2)] px-3 py-2 text-xs text-[color:var(--sll-b-text-muted)]">
+        <div className="mt-3 flex items-center gap-2 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] px-3 py-2 text-xs text-[color:var(--sll-text-muted)]">
           <ShieldCheck size={15} className="shrink-0 text-[color:var(--sll-b-brand)]" />
           <span>
             Processamento e custódia realizados pelo <strong>Asaas Gestão Financeira Instituição de Pagamento S.A.</strong>
@@ -164,87 +176,115 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
         </div>
 
         {loading ? (
-          <div className="flex items-center gap-2 py-8 text-sm text-[color:var(--sll-b-text-muted)]">
+          <div className="flex items-center gap-2 py-6 text-sm text-[color:var(--sll-text-muted)]">
             <Loader2 size={16} className="animate-spin" />
-            Consultando situação da sua conta...
+            Consultando situação da sua subconta...
           </div>
         ) : !status?.exists ? (
-          <form onSubmit={handleCreate} className="mt-5 space-y-4">
+          <form onSubmit={handleCreate} className="mt-4 space-y-4">
+            {/* Taxas transparentes exibidas ANTES do botão de ativar */}
+            <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
+              <p className="mb-2 text-xs font-semibold text-[color:var(--sll-text)]">
+                Taxas transparentes antes de ativar
+              </p>
+              <div className="grid grid-cols-1 gap-2 text-xs text-[color:var(--sll-text-muted)] sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] p-2">
+                  <strong className="block text-[color:var(--sll-text)]">Pix e Boleto</strong>
+                  R$ 0,99 (3 meses); depois R$ 1,99
+                </div>
+                <div className="rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] p-2">
+                  <strong className="block text-[color:var(--sll-text)]">Cartão à vista</strong>
+                  R$ 0,49 + 2,99% (1,99% promo)
+                </div>
+                <div className="rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] p-2">
+                  <strong className="block text-[color:var(--sll-text)]">Parcelado</strong>
+                  2–6x: 3,49% · 7–12x: 3,99% · 13–21x: 4,29%
+                </div>
+                <div className="rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] p-2">
+                  <strong className="block text-[color:var(--sll-text)]">Débito</strong>
+                  R$ 0,35 + 1,89%
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-[color:var(--sll-text-muted)]">
+                Taxa única de abertura de subconta: <strong className="text-[color:var(--sll-text)]">R$ 12,90</strong> · Sem mensalidade · Split/comissão da SLL Hub exibido em cada cobrança.
+              </p>
+            </div>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-b-text)]">
+              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Razão social ou nome completo *
                 <input
                   required
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-b-text)]">
+              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 E-mail da conta *
                 <input
                   type="email"
                   required
                   value={form.email}
                   onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-b-text)]">
+              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 CPF ou CNPJ *
                 <input
                   required
                   value={form.cpfCnpj}
                   onChange={(e) => setForm((f) => ({ ...f, cpfCnpj: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-b-text)]">
+              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Celular (WhatsApp) *
                 <input
                   required
                   value={form.mobilePhone}
                   onChange={(e) => setForm((f) => ({ ...f, mobilePhone: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-b-text)]">
+              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 CEP *
                 <input
                   required
                   value={form.postalCode}
                   onChange={(e) => setForm((f) => ({ ...f, postalCode: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-b-text)]">
+              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Endereço *
                 <input
                   required
                   value={form.address}
                   onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-b-text)]">
+              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Número *
                 <input
                   required
                   value={form.addressNumber}
                   onChange={(e) => setForm((f) => ({ ...f, addressNumber: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-b-text)]">
+              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Bairro *
                 <input
                   required
                   value={form.province}
                   onChange={(e) => setForm((f) => ({ ...f, province: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
-              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-b-text)]">
+              <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Tipo de empresa
                 <select
                   value={form.companyType}
@@ -254,7 +294,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
                       companyType: e.target.value as BaasAccountInput['companyType'],
                     }))
                   }
-                  className="w-full rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 >
                   <option value="MEI">MEI</option>
                   <option value="LIMITED">LTDA / EIRELI / SLU</option>
@@ -264,10 +304,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <p className="text-xs text-[color:var(--sll-b-text-muted)]">
-                Taxa única de abertura de subconta: <strong>R$ 12,90</strong> (sem mensalidade).
-              </p>
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
               <SllButton type="submit" disabled={!canEdit || busy} className="gap-1.5">
                 {busy && <Loader2 size={15} className="animate-spin" />}
                 Ativar recebimentos pelo Gestor
@@ -275,30 +312,30 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
             </div>
           </form>
         ) : (
-          <div className="mt-5 space-y-4">
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface-2)] p-3 text-sm">
+          <div className="mt-4 space-y-4">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3 text-sm">
               {isApproved && <CheckCircle2 size={18} className="text-emerald-600" />}
               {isWaiting && <Clock size={18} className="text-amber-500" />}
               {isRejected && <AlertCircle size={18} className="text-rose-600" />}
-              <span className="font-medium text-[color:var(--sll-b-text)]">{status.status_label}</span>
+              <span className="font-medium text-[color:var(--sll-text)]">{status.status_label}</span>
             </div>
 
             {isApproved && (
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <div className="rounded-lg border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface-2)] p-4">
-                  <p className="text-xs font-medium uppercase tracking-wide text-[color:var(--sll-b-text-muted)]">
+                <div className="rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4">
+                  <p className="text-xs font-medium uppercase tracking-wide text-[color:var(--sll-text-muted)]">
                     Saldo disponível
                   </p>
-                  <p className="mt-1 text-2xl font-bold text-[color:var(--sll-b-text)]">
+                  <p className="mt-1 text-2xl font-bold text-[color:var(--sll-text)]">
                     {balance === null ? '—' : brl(balance)}
                   </p>
                 </div>
 
                 <form
                   onSubmit={handleWithdraw}
-                  className="space-y-3 rounded-lg border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface-2)] p-4"
+                  className="space-y-3 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4"
                 >
-                  <p className="text-xs font-medium uppercase tracking-wide text-[color:var(--sll-b-text-muted)]">
+                  <p className="text-xs font-medium uppercase tracking-wide text-[color:var(--sll-text-muted)]">
                     Solicitar saque via Pix
                   </p>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -306,12 +343,12 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
                       placeholder="Valor (ex: 100,00)"
                       value={withdrawVal}
                       onChange={(e) => setWithdrawVal(e.target.value)}
-                      className="rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                      className="rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                     />
                     <select
                       value={pixKeyType}
                       onChange={(e) => setPixKeyType(e.target.value as typeof pixKeyType)}
-                      className="rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                      className="rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                     >
                       <option value="EVP">Chave aleatória</option>
                       <option value="CPF">CPF</option>
@@ -323,7 +360,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
                       placeholder="Chave Pix"
                       value={pixKey}
                       onChange={(e) => setPixKey(e.target.value)}
-                      className="rounded-md border border-[color:var(--sll-b-border)] bg-[color:var(--sll-b-surface)] px-3 py-2 text-sm text-[color:var(--sll-b-text)]"
+                      className="rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                     />
                   </div>
                   <SllButton type="submit" disabled={!canEdit || busy} className="gap-1.5">
@@ -335,31 +372,6 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
             )}
           </div>
         )}
-      </SllCard>
-
-      {/* Quadro transparente de taxas */}
-      <SllCard className="p-4 sm:p-5">
-        <h3 className="text-sm font-semibold text-[color:var(--sll-b-text)]">
-          Taxas transparentes (Asaas)
-        </h3>
-        <div className="mt-3 grid grid-cols-1 gap-2 text-xs text-[color:var(--sll-b-text-muted)] sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-md border border-[color:var(--sll-b-border)] p-2.5">
-            <strong className="block text-[color:var(--sll-b-text)]">Pix e Boleto</strong>
-            R$ 0,99 nos 3 primeiros meses; depois R$ 1,99
-          </div>
-          <div className="rounded-md border border-[color:var(--sll-b-border)] p-2.5">
-            <strong className="block text-[color:var(--sll-b-text)]">Cartão à vista</strong>
-            R$ 0,49 + 2,99% (1,99% promo)
-          </div>
-          <div className="rounded-md border border-[color:var(--sll-b-border)] p-2.5">
-            <strong className="block text-[color:var(--sll-b-text)]">Parcelado</strong>
-            2–6x: 3,49% · 7–12x: 3,99% · 13–21x: 4,29%
-          </div>
-          <div className="rounded-md border border-[color:var(--sll-b-border)] p-2.5">
-            <strong className="block text-[color:var(--sll-b-text)]">Débito</strong>
-            R$ 0,35 + 1,89%
-          </div>
-        </div>
       </SllCard>
     </div>
   );
