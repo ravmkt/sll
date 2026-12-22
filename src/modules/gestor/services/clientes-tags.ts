@@ -6,6 +6,37 @@ export type CustomerTag = { tag: string; customers: number };
 
 export const DEFAULT_PROFESSION_TAGS = ['Médico(a)', 'Enfermeiro(a)', 'Dentista'];
 
+function deletedProfKey(storeId: string) {
+  return `sll_deleted_professions:${storeId}`;
+}
+
+function getDeletedProfessions(storeId: string): Set<string> {
+  try {
+    const raw = localStorage.getItem(deletedProfKey(storeId));
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    return new Set(Array.isArray(arr) ? arr.map((x) => String(x).trim().toLowerCase()) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function markProfessionDeleted(storeId: string, name: string) {
+  try {
+    const set = getDeletedProfessions(storeId);
+    set.add(name.trim().toLowerCase());
+    localStorage.setItem(deletedProfKey(storeId), JSON.stringify(Array.from(set)));
+  } catch { /* sem acesso ao storage */ }
+}
+
+function unmarkProfessionDeleted(storeId: string, name: string) {
+  try {
+    const set = getDeletedProfessions(storeId);
+    set.delete(name.trim().toLowerCase());
+    localStorage.setItem(deletedProfKey(storeId), JSON.stringify(Array.from(set)));
+  } catch { /* sem acesso ao storage */ }
+}
+
 export async function listCustomerTags(storeId: string): Promise<CustomerTag[]> {
   const { data, error } = await sb.rpc('gestor_customer_tags', { p_store: storeId });
   if (error) throw new Error(error.message);
@@ -24,6 +55,7 @@ export async function applyTagsByPurchase(storeId: string): Promise<number> {
 }
 
 export async function listProfessionTags(storeId: string): Promise<Array<{ name: string; count: number }>> {
+  const deleted = getDeletedProfessions(storeId);
   const { data } = await sb
     .from('customers')
     .select('profession')
@@ -31,11 +63,14 @@ export async function listProfessionTags(storeId: string): Promise<Array<{ name:
     .not('profession', 'is', null);
 
   const counts = new Map<string, number>();
-  for (const def of DEFAULT_PROFESSION_TAGS) counts.set(def, 0);
+  for (const def of DEFAULT_PROFESSION_TAGS) {
+    if (!deleted.has(def.trim().toLowerCase())) counts.set(def, 0);
+  }
 
   for (const row of (data || []) as Array<{ profession?: string | null }>) {
     const p = String(row.profession ?? '').trim();
     if (!p) continue;
+    if (deleted.has(p.toLowerCase())) continue;
     counts.set(p, (counts.get(p) ?? 0) + 1);
   }
 
@@ -47,6 +82,9 @@ export async function listProfessionTags(storeId: string): Promise<Array<{ name:
 export async function renameProfessionTag(storeId: string, oldName: string, newName: string): Promise<void> {
   const next = newName.trim();
   if (!next || next === oldName) return;
+  unmarkProfessionDeleted(storeId, next);
+  markProfessionDeleted(storeId, oldName);
+
   const { data } = await sb
     .from('customers')
     .select('id, tags')
@@ -66,6 +104,8 @@ export async function renameProfessionTag(storeId: string, oldName: string, newN
 }
 
 export async function deleteProfessionTag(storeId: string, name: string): Promise<void> {
+  markProfessionDeleted(storeId, name);
+
   const { data } = await sb
     .from('customers')
     .select('id, tags')

@@ -114,6 +114,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   const [editingProf, setEditingProf] = useState<string | null>(null);
   const [editingProfVal, setEditingProfVal] = useState('');
   const [profDropdownOpen, setProfDropdownOpen] = useState(false);
+  const [profToDelete, setProfToDelete] = useState<{ name: string; count: number } | null>(null);
   const profBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -504,16 +505,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
                                       type="button"
                                       title="Excluir tag de profissão"
                                       className="cursor-pointer px-1 text-[11px] text-rose-500 opacity-70 hover:opacity-100"
-                                      onClick={() => {
-                                        const msg = pt.count > 0
-                                          ? `Atenção: existe(m) ${pt.count} cliente(s) vinculado(s) à profissão "${pt.name}". Deseja realmente excluir essa tag?`
-                                          : `Deseja excluir a tag de profissão "${pt.name}"?`;
-                                        if (!window.confirm(msg)) return;
-                                        void deleteProfessionTag(storeId, pt.name).then(() => listProfessionTags(storeId).then(setProfessionTags));
-                                        setProfessionTags((prev) => prev.filter((x) => x.name !== pt.name));
-                                        if (active) set('profession', '');
-                                        set('tags', form.tags.filter((t) => t.trim().toLowerCase() !== pt.name.toLowerCase()));
-                                      }}
+                                      onClick={() => setProfToDelete(pt)}
                                     >×</button>
                                   </div>
                                 </>
@@ -619,7 +611,54 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
               <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Pedidos</h3>
               <SllTable columns={ORDER_COLS} rows={orders} rowKey={(o) => o.id} empty="Sem pedidos." minWidth="32rem" />
             </div>
-          </>
+            <SllModal
+        open={Boolean(profToDelete)}
+        onClose={() => setProfToDelete(null)}
+        title="Excluir profissão"
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-[color:var(--sll-p-text)]">
+            {profToDelete && profToDelete.count > 0 ? (
+              <>
+                Atenção: existe(m) <strong>{profToDelete.count} cliente(s)</strong> vinculado(s) à profissão{' '}
+                <strong>"{profToDelete.name}"</strong>. Deseja realmente excluir essa tag?
+              </>
+            ) : (
+              <>
+                Deseja realmente excluir a tag de profissão <strong>"{profToDelete?.name}"</strong>?
+              </>
+            )}
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              className="cursor-pointer rounded-xl border border-[color:var(--sll-b-card-bd)] px-4 py-2 text-xs font-semibold hover:bg-[color:var(--sll-b-bg-100)]"
+              onClick={() => setProfToDelete(null)}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="cursor-pointer rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700"
+              onClick={() => {
+                if (!profToDelete) return;
+                const target = profToDelete;
+                setProfToDelete(null);
+                setProfessionTags((prev) => prev.filter((x) => x.name !== target.name));
+                if (String(form.profession ?? '').trim().toLowerCase() === target.name.toLowerCase()) {
+                  set('profession', '');
+                }
+                set('tags', form.tags.filter((t) => t.trim().toLowerCase() !== target.name.toLowerCase()));
+                void deleteProfessionTag(storeId, target.name).then(() => listProfessionTags(storeId).then(setProfessionTags));
+              }}
+            >
+              Excluir
+            </button>
+          </div>
+        </div>
+      </SllModal>
+    </>
         ) : !err ? (
           <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>
         ) : null}
@@ -627,6 +666,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
 
 
 
