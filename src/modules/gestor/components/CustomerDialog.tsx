@@ -320,12 +320,12 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
                   Preencha o <strong>Nome</strong> e pelo menos o <strong>WhatsApp</strong> ou o <strong>CPF / CNPJ</strong>.
                 </p>
               )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                {input('Nome *', 'name', 'text', 'sm:col-span-2', 'Nome completo do cliente')}
-                {input(activeId ? 'Telefone / WhatsApp' : 'Telefone / WhatsApp *', 'phone', 'text', '', '(45) 99999-8888')}
-                {input(activeId ? 'CPF / CNPJ' : 'CPF / CNPJ *', 'document', 'text', '', 'Somente números ou formatado')}
-                {input('E-mail', 'email', 'email', '', 'cliente@email.com')}
-                {input('Nascimento', 'birth_date', 'date')}
+              <div className="grid gap-3 sm:grid-cols-12">
+                {input('Nome *', 'name', 'text', 'sm:col-span-6', 'Nome completo do cliente')}
+                {input(activeId ? 'CPF / CNPJ' : 'CPF / CNPJ *', 'document', 'text', 'sm:col-span-3', 'Somente números ou formatado')}
+                {input('Nascimento', 'birth_date', 'date', 'sm:col-span-3')}
+                {input(activeId ? 'Telefone / WhatsApp' : 'Telefone / WhatsApp *', 'phone', 'text', 'sm:col-span-6', '(45) 99999-8888')}
+                {input('E-mail', 'email', 'email', 'sm:col-span-6', 'cliente@email.com')}
               </div>
             </Card>
             <Card title="Endereço">
@@ -619,6 +619,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
 
 
 
