@@ -1,3 +1,5 @@
+import { getShippingCatalog, type ShippingMethod } from '../services/fretesCatalogo';
+import { loadIntegratorTrackingLinks } from '../components/RastreamentoLinksCard';
 import { supabase } from '@/lib/supabase';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -765,6 +767,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
