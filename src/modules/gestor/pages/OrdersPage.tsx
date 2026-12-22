@@ -57,7 +57,7 @@ export default function OrdersPage() {
   const lastClickedIdRef = useRef<string | null>(null);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  useEffect(() => { const t = setTimeout(() => setDebouncedSearch(search), 400); return () => clearTimeout(t); }, [search]);
+  useEffect(() => { const t = setTimeout(() => setDebouncedSearch(search), 250); return () => clearTimeout(t); }, [search]);
   const [period, setPeriod] = useState<PeriodValue>(DEFAULT_PERIOD);
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
@@ -769,6 +769,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
