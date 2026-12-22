@@ -546,32 +546,32 @@ export default function OrdersPage() {
       ) : (
         <div className="space-y-3">
           {rows.map((order) => (
-            {statusFilter === '__deleted__' && (
-              <div className="mb-1 flex items-center justify-between rounded-t-xl border border-b-0 border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
-                <span>
-                  <strong>Excluído</strong>
-                  {o.deleted_reason ? ` • Motivo: ${o.deleted_reason}` : ''}
-                  {o.deleted_note ? ` — "${o.deleted_note}"` : ''}
-                </span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      await restoreOrder(String(o.id));
-                      showSuccess('Pedido restaurado com sucesso!');
-                      void load();
-                    } catch (err: any) {
-                      showError(err?.message || 'Não foi possível restaurar o pedido.');
-                    }
-                  }}
-                  className="cursor-pointer rounded-md bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
-                >
-                  Restaurar pedido
-                </button>
-              </div>
-            )}
-            <OrderCardItem
-              key={String(order.id)}
+            <div key={String(order.id)}>
+              {statusFilter === '__deleted__' && (
+                <div className="mb-1 flex items-center justify-between rounded-t-xl border border-b-0 border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+                  <span>
+                    <strong>Excluído</strong>
+                    {order.deleted_reason ? ` • Motivo: ${order.deleted_reason}` : ''}
+                    {order.deleted_note ? ` — "${order.deleted_note}"` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await restoreOrder(String(order.id));
+                        showSuccess('Pedido restaurado com sucesso!');
+                        void load();
+                      } catch (err: any) {
+                        showError(err?.message || 'Não foi possível restaurar o pedido.');
+                      }
+                    }}
+                    className="cursor-pointer rounded-md bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    Restaurar pedido
+                  </button>
+                </div>
+              )}
+              <OrderCardItem
               order={order}
               selected={selected.has(String(order.id))}
               onToggle={toggleSelect}
@@ -594,6 +594,7 @@ export default function OrdersPage() {
               }}
               hasNf={Boolean(notasMap[String(order.id)])}
             />
+            </div>
           ))}
         </div>
       )}
@@ -895,6 +896,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
