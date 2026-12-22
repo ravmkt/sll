@@ -69,7 +69,8 @@ export default function OrdersPage() {
       const res = await listOrders(storeId, {
         search,
         payment: '',
-        fulfillment: statusFilter,
+        fulfillment: '',
+        statusId: statusFilter || undefined,
         channel: channelFilter,
         from: range.from || null,
         to: range.to || null,
@@ -383,7 +384,7 @@ export default function OrdersPage() {
           >
             <option value="">Todos os status</option>
             {statuses.filter((s) => s.active).map((s) => (
-              <option key={s.id} value={s.base_stage || s.id}>{s.name}</option>
+              <option key={s.id} value={s.id}>{s.name}</option>
             ))}
           </select>
         </SllField>
@@ -574,6 +575,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
