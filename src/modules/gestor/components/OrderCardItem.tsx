@@ -100,7 +100,7 @@ function resolvePaymentDisplay(order: Row): {
   if (/alipay/.test(combined)) return { label: 'Alipay', icon: `${PAYMENT_ICON_BASE}alipay.svg`, isInstallment, installments: instNum };
   if (/mir/.test(combined)) return { label: 'MIR', icon: `${PAYMENT_ICON_BASE}mir.svg`, isInstallment, installments: instNum };
   if (/credit|credito|crédito|debit|debito|débito|cart[aã]o/.test(combined)) {
-    return { label: 'Cartão', icon: `${PAYMENT_ICON_BASE}generic.svg`, isInstallment, installments: instNum };
+    return { label: 'Cartão', icon: `${PAYMENT_ICON_BASE}cartao-credito-claro.svg`, isInstallment, installments: instNum };
   }
   if (/boleto|ticket/.test(combined)) return { label: 'Boleto', icon: null, isInstallment: false, installments: null };
   if (/cash|dinheiro/.test(combined)) return { label: 'Dinheiro', icon: `${PAYMENT_ICON_BASE}dinheiro.svg`, isInstallment: false, installments: null };
@@ -399,6 +399,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
