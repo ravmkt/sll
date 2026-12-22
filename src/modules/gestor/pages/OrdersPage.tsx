@@ -596,7 +596,7 @@ export default function OrdersPage() {
 
       {statusIds && (
         <OrderStatusDialog
-          orderIds={statusIds}
+          ids={statusIds}
           onClose={() => setStatusIds(null)}
           onDone={() => {
             setStatusIds(null);
@@ -764,6 +764,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
