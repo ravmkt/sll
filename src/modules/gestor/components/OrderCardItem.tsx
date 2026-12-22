@@ -68,7 +68,11 @@ function resolvePaymentDisplay(order: Row): {
   const rawBrand = String(pick(order, 'card_brand', 'payment_brand') ?? '').toLowerCase();
   const combined = `${rawMethod} ${rawBrand}`;
   const rawInst = pick(order, 'installments', 'payment_installments');
-  const instNum = rawInst != null && rawInst !== '' && Number.isFinite(Number(rawInst)) ? Number(rawInst) : null;
+  let instNum = rawInst != null && rawInst !== '' && Number.isFinite(Number(rawInst)) ? Number(rawInst) : null;
+  if (instNum === null) {
+    const matchInst = combined.match(/\b(\d+)\s*x\b/);
+    if (matchInst) instNum = Number(matchInst[1]);
+  }
   const isInstallment = instNum !== null && instNum > 1;
 
   if (/pix/.test(combined)) {
@@ -324,6 +328,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
