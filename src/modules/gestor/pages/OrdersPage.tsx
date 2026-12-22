@@ -23,7 +23,7 @@ import { listOrderStatuses } from '../services/orderStatuses';
 import type { OrderStatus } from '../services/orderStatuses';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
-  PAGE_SIZE, customerName, fulfillmentOf, listOrders, orderFacets, paidTotal, pick,
+  PAGE_SIZE, customerName, fulfillmentOf, listOrders, orderFacets, paidTotal, pick, softDeleteOrder,
 } from '../services/pedidos';
 import type { Row } from '../services/pedidos';
 import { buildOrdersHtml, fetchDetails } from '../services/pedidosBulk';
@@ -68,6 +68,10 @@ export default function OrdersPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detailId, setDetailId] = useState<string | null>(null);
   const [statusIds, setStatusIds] = useState<string[] | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
+  const [deleteReason, setDeleteReason] = useState<'teste' | 'duplicado' | 'erro' | 'outro'>('teste');
+  const [deleteNote, setDeleteNote] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [notaPrefill, setNotaPrefill] = useState<NfOrderPrefill | null>(null);
   const [notaViewId, setNotaViewId] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -766,9 +770,101 @@ export default function OrdersPage() {
           </div>
         </div>
       )}
-    </div>
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-6 shadow-xl">
+            <h3 className="text-base font-bold text-[color:var(--sll-p-text)]">
+              Excluir pedido #{pick(deleteTarget, 'number') || String(deleteTarget.id).slice(0, 8)}
+            </h3>
+
+            <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+              <p>
+                <strong>Cancelar:</strong> mantém o pedido visível na lista como cancelado (fora do total vendido).
+              </p>
+              <p>
+                <strong>Excluir:</strong> tira o pedido da operação, dos relatórios e do DRE, mas guarda em <em>Pedidos excluídos</em> para restaurar se precisar.
+              </p>
+            </div>
+
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-[color:var(--sll-text-muted)]">
+              <li>O estoque baixado deste pedido volta automaticamente (sem duplicar).</li>
+              <li>Pedidos com <strong>NF-e autorizada</strong> ou <strong>etiqueta postada</strong> são bloqueados até o cancelamento.</li>
+              {['paid', 'approved', 'pago', 'aprovado'].includes(String(deleteTarget.payment_status ?? '').toLowerCase()) && (
+                <li className="text-amber-700 dark:text-amber-300">
+                  <strong>Atenção (pagamento recebido):</strong> excluir não devolve o dinheiro ao cliente. Faça o estorno no gateway/PDV antes se necessário.
+                </li>
+              )}
+              {deleteTarget.channel && !['manual', 'pdv', 'gestor'].includes(String(deleteTarget.channel).toLowerCase()) && (
+                <li className="text-sky-700 dark:text-sky-300">
+                  <strong>Canal externo ({String(deleteTarget.channel)}):</strong> excluir no Gestor não cancela o pedido na origem; ele continua existindo lá.
+                </li>
+              )}
+            </ul>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[color:var(--sll-p-text)]">Motivo da exclusão</label>
+                <select
+                  value={deleteReason}
+                  onChange={(e) => setDeleteReason(e.target.value as 'teste' | 'duplicado' | 'erro' | 'outro')}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                >
+                  <option value="teste">Pedido de teste</option>
+                  <option value="duplicado">Pedido duplicado</option>
+                  <option value="erro">Erro de digitação</option>
+                  <option value="outro">Outro motivo</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-[color:var(--sll-p-text)]">Observação (opcional)</label>
+                <input
+                  type="text"
+                  value={deleteNote}
+                  onChange={(e) => setDeleteNote(e.target.value)}
+                  placeholder="Ex.: criado durante treinamento da equipe"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => setDeleteTarget(null)}
+                className={sllBtnGhost}
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={async () => {
+                  setDeleteBusy(true);
+                  try {
+                    await softDeleteOrder(String(deleteTarget.id), deleteReason, deleteNote);
+                    showSuccess('Pedido excluído com segurança e estoque estornado.');
+                    setDeleteTarget(null);
+                    void load();
+                  } catch (err: any) {
+                    showError(err?.message || 'Não foi possível excluir o pedido.');
+                  } finally {
+                    setDeleteBusy(false);
+                  }
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-60"
+              >
+                {deleteBusy && <Loader2 size={14} className="animate-spin" />}
+                Confirmar exclusão
+              </button>
+            </div>
+          </div>
+        </div>
+      )}    </div>
   );
 }
+
 
 
 
