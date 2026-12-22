@@ -1,3 +1,4 @@
+import { supabase } from '@/lib/supabase';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -764,6 +765,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
