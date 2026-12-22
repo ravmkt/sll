@@ -31,6 +31,7 @@ import type { SaleOrigin } from '../services/canaisVenda';
 import PdvChannelPicker from '../components/PdvChannelPicker';
 import PdvFreightQuote, { type FreightPick } from '../components/PdvFreightQuote';
 import PdvCustomerAddress from '../components/PdvCustomerAddress';
+import CustomerDialog from '../components/CustomerDialog';
 import PdvPixQr from '../components/PdvPixQr';
 import PdvAsaasChargeModal from '../components/PdvAsaasChargeModal';
 import { startAsaasSale } from '../services/asaasCharge';
@@ -102,6 +103,7 @@ export default function PdvPage() {
   const [hits, setHits] = useState<CustomerHit[]>([]);
   const [newCust, setNewCust] = useState<NewCust | null>(null);
   const [custBusy, setCustBusy] = useState(false);
+  const [newCustModalOpen, setNewCustModalOpen] = useState(false);
 
   const [note, setNote] = useState('');
   const [discount, setDiscount] = useState('');
@@ -952,6 +954,25 @@ export default function PdvPage() {
 
       <PdvAsaasChargeModal charge={asaasCharge} onPaid={() => void onAsaasPaid()} onClosed={onAsaasClosed} onKeep={onAsaasKeep} />
 
+      {storeId && (
+        <CustomerDialog
+          storeId={storeId}
+          customerId={null}
+          open={newCustModalOpen}
+          requiredFields={rules.customer_required}
+          onClose={() => setNewCustModalOpen(false)}
+          onSaved={() => {}}
+          onSelectCustomer={(c) => {
+            if (c) {
+              setCustomer(c as CustomerHit);
+              setHits([]);
+              setCustTerm('');
+            }
+            setNewCustModalOpen(false);
+          }}
+        />
+      )}
+
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[1fr_24.5rem]">
         {/* ================= COLUNA ESQUERDA: LOJA/ORIGEM/CLIENTE + BUSCA + ATALHOS + CARRINHO ================= */}
         <div className="flex min-h-0 flex-col gap-2.5">
@@ -1010,7 +1031,7 @@ export default function PdvPage() {
                             onChange={(e) => setCustTerm(e.target.value)}
                           />
                         )}
-                        <button type="button" onClick={() => setNewCust({ name: custTerm.trim(), phone: '', document: '' })} className={sllBtnGhost + ' shrink-0'}>
+                        <button type="button" onClick={() => { if (net.contingency) { setNewCust({ name: custTerm.trim(), phone: '', document: '' }); } else { setNewCustModalOpen(true); } }} className={sllBtnGhost + ' shrink-0'}>
                           <UserPlus size={15} /> Novo
                         </button>
                       </div>
@@ -1632,3 +1653,4 @@ function withPendingBanner(html: string, info: DoneInfo | null): string {
   const banner = `<p style="text-align:center;font-weight:bold;border:1px dashed #000;padding:4px;margin:4px 0">VENDA PENDENTE DE ENVIO<br/>${info.provisional ?? ''}</p>`;
   return /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + banner) : banner + html;
 }
+

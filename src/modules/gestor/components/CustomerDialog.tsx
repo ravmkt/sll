@@ -96,10 +96,11 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
+  requiredFields?: { name?: boolean; cpf?: boolean; whatsapp?: boolean; email?: boolean; address?: boolean };
   onSelectCustomer?: (id: string) => void;
 };
 
-export default function CustomerDialog({ storeId, customerId, open, onClose, onSaved, onSelectCustomer }: Props) {
+export default function CustomerDialog({ storeId, customerId, open, onClose, onSaved, onSelectCustomer, requiredFields }: Props) {
   const { can: allow } = useGestorAccess();
   const [activeId, setActiveId] = useState<string | null>(customerId);
   const [cust, setCust] = useState<CustomerFull | null>(null);
@@ -443,4 +444,5 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
 
