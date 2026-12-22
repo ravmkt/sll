@@ -98,7 +98,7 @@ function Logo({ channel, label, kind, size = 28, variant = 'icon', className }: 
         loading="lazy"
         onError={() => setI((n) => n + 1)}
         style={{ height: size }}
-        className={cn('w-auto max-w-[110px] shrink-0 object-contain object-left', className)}
+        className={cn('w-auto max-w-[140px] shrink-0 object-contain object-left', className)}
       />
     );
   }
@@ -140,5 +140,6 @@ function Logo({ channel, label, kind, size = 28, variant = 'icon', className }: 
 export default function ChannelLogo(props: Props) {
   return <Logo key={`${props.channel}-${props.variant ?? 'icon'}`} {...props} />;
 }
+
 
 

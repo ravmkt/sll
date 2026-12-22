@@ -203,7 +203,7 @@ export default function OrderCardItem({
             {name}
           </span>
           <span className="mt-1 inline-flex items-center">
-            <ChannelLogo channel={ch.key} label={ch.label} size={18} variant="wordmark" />
+            <ChannelLogo channel={ch.key} label={ch.label} size={26} variant="wordmark" />
           </span>
         </button>
       </div>
@@ -342,6 +342,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
