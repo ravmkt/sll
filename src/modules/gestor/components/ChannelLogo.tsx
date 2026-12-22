@@ -58,7 +58,7 @@ function Logo({ channel, label, kind, size = 28, variant = 'icon', className }: 
   const displayLabel = label ?? channel;
 
   const closeFile = wordFile
-    ? wordFile.replace(/\.[^.]+$/, '') + '-close.jpg'
+    ? wordFile.replace(/\.[^.]+$/, '') + '-close.png'
     : undefined;
 
   const srcs = isWordmark
@@ -140,6 +140,7 @@ function Logo({ channel, label, kind, size = 28, variant = 'icon', className }: 
 export default function ChannelLogo(props: Props) {
   return <Logo key={`${props.channel}-${props.variant ?? 'icon'}`} {...props} />;
 }
+
 
 
 
