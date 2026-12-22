@@ -87,8 +87,7 @@ export default function OrdersPage() {
       const res = await listOrders(storeId, {
         search: debouncedSearch,
         payment: '',
-        fulfillment: '',
-        statusId: statusFilter && statusFilter !== '__deleted__' && statusFilter !== '__test__' ? statusFilter : undefined,
+                statusId: statusFilter && statusFilter !== '__deleted__' && statusFilter !== '__test__' ? statusFilter : undefined,
         fulfillment: statusFilter === '__deleted__' ? 'deleted' : statusFilter === '__test__' ? 'test' : undefined,
         sort: (sortOption.split(':')[0] as 'data' | 'total' | 'cli') || 'data',
         dir: (sortOption.split(':')[1] as 'asc' | 'desc') || 'desc',
@@ -375,7 +374,6 @@ export default function OrdersPage() {
             onChanged={(active) => {
               setStatusFilter(active ? '__test__' : '');
               setPage(1);
-              void load();
             }}
           />
           <button
@@ -907,6 +905,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
