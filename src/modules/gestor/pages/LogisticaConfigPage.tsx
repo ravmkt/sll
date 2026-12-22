@@ -13,6 +13,7 @@ import FretePlanilhaCard from '../components/FretePlanilhaCard';
 import FreteGratisCard from '../components/FreteGratisCard';
 import MelhorEnvioCard from '../components/MelhorEnvioCard';
 import FretesVinculosCard from '../components/FretesVinculosCard';
+import RastreamentoLinksCard from '../components/RastreamentoLinksCard';
 import FreteRestricoesCard from '../components/FreteRestricoesCard';
 import FreteRegrasGeraisCard from '../components/FreteRegrasGeraisCard';
 import PackageDefaultsCard, { type SectionSaveHandle } from '../components/PackageDefaultsCard';
@@ -47,12 +48,13 @@ type Row = {
   pickup_hours: string;
 };
 
-type LogisticaTab = 'fretes' | 'integracoes' | 'vinculos' | 'regras' | 'reverso';
+type LogisticaTab = 'fretes' | 'integracoes' | 'vinculos' | 'rastreamento' | 'regras' | 'reverso';
 
 const LOGISTICA_TABS: { key: LogisticaTab; label: string; icon: typeof Truck }[] = [
   { key: 'fretes', label: 'Fretes', icon: Truck },
   { key: 'integracoes', label: 'Integrações', icon: Plug },
   { key: 'vinculos', label: 'Vínculos (Expedição)', icon: Link2 },
+  { key: 'rastreamento', label: 'Rastreamento', icon: Truck },
   { key: 'regras', label: 'Regras e Restrições', icon: SlidersHorizontal },
   { key: 'reverso', label: 'Trocas e Devoluções', icon: ArrowLeftRight },
 ];
@@ -533,6 +535,10 @@ export default function LogisticaConfigPage() {
         {storeId && <FretesVinculosCard storeId={storeId} canEdit={canEdit} />}
       </div>
 
+      <div className={activeTab === 'rastreamento' ? 'space-y-4' : 'hidden'}>
+        {storeId && <RastreamentoLinksCard storeId={storeId} canEdit={canEdit} />}
+      </div>
+
       {/* ABA 4: REGRAS E RESTRIÇÕES */}
       <div className={activeTab === 'regras' ? 'space-y-4' : 'hidden'}>
         {storeId && (
@@ -760,3 +766,4 @@ export default function LogisticaConfigPage() {
     </div>
   );
 }
+
