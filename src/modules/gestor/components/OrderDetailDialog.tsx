@@ -385,7 +385,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
             <div className="flex flex-wrap items-center gap-2">
               <OrderStatusBadge status={state} pickup={pickup} />
               <Pill>{PAYMENT_LABEL[o.payment_status] || o.payment_status || 'Sem pagamento'}</Pill>
-              {o.channel && <Pill>{o.channel}</Pill>}{o.origin && <Pill>{String(o.origin).toUpperCase()}</Pill>}
+              {o.channel && <Pill>{o.channel}</Pill>}{(() => { const sm = String((o as any).source_module ?? '').toLowerCase(); const lbl = sm === 'pdv_whatsapp' ? 'WHATSAPP' : sm === 'pdv_live' ? 'LIVE' : sm === 'pdv_evento' ? 'EVENTO' : sm === 'pdv' ? 'BALCÃO' : ''; return lbl ? <Pill>{lbl}</Pill> : null; })()}
               <span className="ml-auto text-lg font-extrabold text-slate-800 dark:text-white">{brl(data.paid_total ?? (Number(o.total || 0) + Number(o.interest_total || 0)))}</span>
             </div>
 
@@ -760,6 +760,7 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
     </>
   );
 }
+
 
 
 

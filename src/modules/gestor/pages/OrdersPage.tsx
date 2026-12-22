@@ -60,6 +60,11 @@ const levenshtein = (a: string, b: string): number => {
 
 const extractOrderTags = (order: any): string[] => {
   const out: string[] = [];
+  const sm = String(order?.source_module ?? '').trim().toLowerCase();
+  if (sm === 'pdv') out.push('balcao');
+  else if (sm === 'pdv_whatsapp') out.push('whatsapp');
+  else if (sm === 'pdv_live') out.push('live');
+  else if (sm === 'pdv_evento') out.push('evento');
   const origin = String(order?.origin ?? order?.sale_origin ?? '').trim();
   if (origin) out.push(origin);
   if (Array.isArray(order?.tags)) {
@@ -1025,6 +1030,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 

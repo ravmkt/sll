@@ -255,7 +255,12 @@ export default function OrderCardItem({
             <div className="flex flex-wrap items-center gap-1.5">
               <ChannelLogo channel={ch.key} label={ch.label} size={26} variant="wordmark" />
               {(() => {
-                const rawOrg = String(pick(order, 'origin', 'sale_origin') ?? '').trim().toLowerCase();
+                const srcMod = String(pick(order, 'source_module') ?? '').trim().toLowerCase();
+                const rawOrg = srcMod === 'pdv' ? 'balcao'
+                  : srcMod === 'pdv_whatsapp' ? 'whatsapp'
+                  : srcMod === 'pdv_live' ? 'live'
+                  : srcMod === 'pdv_evento' ? 'evento'
+                  : String(pick(order, 'origin', 'sale_origin') ?? '').trim().toLowerCase();
                 const tag = ORIGIN_TAG[rawOrg];
                 if (!tag) return null;
                 return (
@@ -418,6 +423,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
