@@ -233,6 +233,22 @@ export async function reopenOrder(id: string, reason: string): Promise<ReopenRes
   };
 }
 
+export async function softDeleteOrder(
+  id: string,
+  reason: 'teste' | 'duplicado' | 'erro' | 'outro',
+  note?: string,
+): Promise<{ ok: boolean; already_deleted?: boolean; stock_reversed?: any[] }> {
+  const { data, error } = await sb.rpc('gestor_order_soft_delete', {
+    p_order: id,
+    p_reason: reason,
+    p_note: note?.trim() || null,
+  });
+  if (error) throw error;
+  return data;
+}
 
-
-
+export async function restoreOrder(id: string): Promise<{ ok: boolean }> {
+  const { data, error } = await sb.rpc('gestor_order_restore', { p_order: id });
+  if (error) throw error;
+  return data;
+}

@@ -1,4 +1,4 @@
-import { Calendar, Divide, FileText, Layers, MapPin, MessageCircle, Pencil, RefreshCw, Truck } from 'lucide-react';
+import { Calendar, Divide, FileText, Layers, MapPin, MessageCircle, Pencil, RefreshCw, Trash2, Truck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ChannelLogo from './ChannelLogo';
 import OrderStatusTag, { resolveOrderStatus } from './OrderStatusTag';
@@ -17,6 +17,7 @@ type Props = {
   onSendTracking: (order: Row) => void;
   onOpenNf: (order: Row) => void;
   onChangeStatus: (order: Row) => void;
+  onDelete?: (order: Row) => void;
   hasNf?: boolean;
 };
 
@@ -132,6 +133,7 @@ export default function OrderCardItem({
   onSendTracking,
   onOpenNf,
   onChangeStatus,
+  onDelete,
   hasNf,
 }: Props) {
   const id = String(order.id);
@@ -324,10 +326,23 @@ export default function OrderCardItem({
         >
           <RefreshCw size={20} />
         </button>
+
+        {onDelete && (
+          <button
+            type="button"
+            onClick={() => onDelete(order)}
+            title="Excluir pedido (com segurança)"
+            aria-label="Excluir pedido"
+            className={cn(iconBtn, 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30')}
+          >
+            <Trash2 size={18} />
+          </button>
+        )}
       </div>
     </div>
   );
 }
+
 
 
 
