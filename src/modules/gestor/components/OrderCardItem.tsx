@@ -233,7 +233,7 @@ export default function OrderCardItem({
           ) : (
             <span>{pay.label}</span>
           )}
-          {pay.isInstallment && pay.installments && pay.installments > 1 && (
+          {pay.installments && (pay.installments > 1 || (pay.icon && !/pix|dinheiro/i.test(pay.icon))) && (
             <span className="text-[11px] font-bold text-[color:var(--sll-text-muted)]">{pay.installments}x</span>
           )}
         </span>
@@ -324,6 +324,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
