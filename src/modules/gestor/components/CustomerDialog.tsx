@@ -535,34 +535,6 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
                     </div>
                   )}
                 </div>
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-bold text-[color:var(--sll-b-tx-700)]">Tags do cliente</label>
-                  <div className="flex min-h-[2.625rem] flex-wrap items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-2">
-                    {form.tags.map((t) => (
-                      <span
-                        key={t}
-                        className="inline-flex items-center gap-1 rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-1 text-xs font-bold text-[color:var(--sll-b-brand)]"
-                      >
-                        {t}
-                        <button
-                          type="button"
-                          onClick={() => removeTag(t)}
-                          title={`Remover tag "${t}"`}
-                          aria-label={`Remover tag ${t}`}
-                          className="cursor-pointer rounded-full p-0.5 transition hover:bg-[color:var(--sll-b-brand)] hover:text-white"
-                        >
-                          <X size={11} />
-                        </button>
-                      </span>
-                    ))}
-                    <CategoryTagPicker
-                      value={form.tags}
-                      allTags={allTags}
-                      disabled={busy}
-                      onChange={(next) => set('tags', next)}
-                    />
-                  </div>
-                </div>
                 <SllField label="Observações">
                   <textarea className={sllFieldCls} rows={3} value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} />
                 </SllField>
@@ -647,6 +619,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
 
 
 
