@@ -65,6 +65,7 @@ export default function OrdersPage() {
   const [channelFilter, setChannelFilter] = useState('');
   const [channels, setChannels] = useState<string[]>([]);
   const [channelOptions, setChannelOptions] = useState<Array<{ value: string; label: string }>>([]);
+  const [freightFilter, setFreightFilter] = useState('');
   const [statuses, setStatuses] = useState<OrderStatus[]>([]);
   const [notasMap, setNotasMap] = useState<Record<string, NfNota>>({});
 
@@ -154,7 +155,28 @@ export default function OrdersPage() {
     });
   };
 
-  const visibleIds = useMemo(() => rows.map((r) => String(r.id)), [rows]);
+    const filteredRows = useMemo(() => {
+    if (!freightFilter) return rows;
+    return rows.filter((order) => {
+      const rawProvider = String(pick(order, 'shipping_provider', 'label_provider') ?? '').trim();
+      const rawCarrier = String(pick(order, 'carrier', 'shipping_service', 'shipping_provider') ?? '').trim();
+      const rawService = String(pick(order, 'shipping_service', 'carrier') ?? '').trim();
+      const hay = `${rawProvider} ${rawCarrier} ${rawService}`.toLowerCase();
+
+      if (freightFilter === 'none') return !hay.trim();
+      if (freightFilter === 'melhorenvio') return /^me_/i.test(rawProvider) || /^me_/i.test(rawCarrier) || hay.includes('melhor envio') || hay.includes('melhorenvio');
+      if (freightFilter === 'superfrete') return hay.includes('superfrete') || hay.includes('super frete');
+      if (freightFilter === 'conectenvios') return hay.includes('conectenvios') || hay.includes('connect envios') || hay.includes('conect envios');
+      if (freightFilter === 'frenet') return hay.includes('frenet');
+      if (freightFilter === 'freterapido') return hay.includes('freterapido') || hay.includes('frete rapido') || hay.includes('frete rápido');
+      if (freightFilter === 'intelipost') return hay.includes('intelipost');
+      if (freightFilter === 'mandae') return hay.includes('mandae') || hay.includes('mandaê');
+      if (freightFilter === 'smartenvios') return hay.includes('smartenvios') || hay.includes('smart envios');
+      return true;
+    });
+  }, [rows, freightFilter]);
+
+  const visibleIds = useMemo(() => filteredRows.map((r) => String(r.id)), [filteredRows]);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
 
   const toggleSelectAllVisible = () => {
@@ -347,10 +369,11 @@ export default function OrdersPage() {
     setPeriod(DEFAULT_PERIOD);
     setStatusFilter('');
     setChannelFilter('');
+    setFreightFilter('');
     setPage(0);
   };
 
-  const hasFilters = Boolean(search || statusFilter || channelFilter || period.preset !== '30');
+  const hasFilters = Boolean(search || statusFilter || channelFilter || freightFilter || period.preset !== '30');
 
   if (lojaLoading) {
     return (
@@ -482,6 +505,24 @@ export default function OrdersPage() {
             ))}
           </select>
         </SllField>
+          <SllField label="Frete">
+            <select
+              className={sllFieldCls}
+              value={freightFilter}
+              onChange={(e) => { setFreightFilter(e.target.value); setPage(0); }}
+            >
+              <option value="">Todos os fretes</option>
+              <option value="melhorenvio">Melhor Envio</option>
+              <option value="superfrete">SuperFrete</option>
+              <option value="conectenvios">ConectEnvios</option>
+              <option value="frenet">Frenet</option>
+              <option value="freterapido">Frete Rápido</option>
+              <option value="intelipost">Intelipost</option>
+              <option value="mandae">Mandaê</option>
+              <option value="smartenvios">SmartEnvios</option>
+              <option value="none">Sem frete</option>
+            </select>
+          </SllField>
 
 
       </SllFilterBar>
@@ -569,7 +610,7 @@ export default function OrdersPage() {
         </div>
       ) : (
         <div className="space-y-3">
-          {rows.map((order) => (
+          {filteredRows.map((order) => (
             <div key={String(order.id)}>
               {statusFilter === '__deleted__' && (
                 <div className="mb-1 flex items-center justify-between rounded-t-xl border border-b-0 border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
@@ -920,6 +961,8 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
+
 
 
 
