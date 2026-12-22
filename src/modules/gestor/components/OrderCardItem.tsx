@@ -143,7 +143,7 @@ export default function OrderCardItem({
   const pickup = /retir/i.test(String(order.shipping_service ?? ''));
 
   const iconBtn =
-    'inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl text-[color:var(--sll-b-tx-400)] transition-colors hover:bg-[color:var(--sll-b-brand-soft)] hover:text-[color:var(--sll-b-brand)]';
+    'inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-[color:var(--sll-b-tx-400)] transition-colors hover:bg-[color:var(--sll-b-brand-soft)] hover:text-[color:var(--sll-b-brand)]';
 
   return (
     <div
@@ -157,14 +157,14 @@ export default function OrderCardItem({
         }
       }}
       className={cn(
-        'flex cursor-pointer flex-col gap-4 rounded-2xl border bg-[color:var(--sll-b-card-bg)] p-4 shadow-sm transition-colors hover:border-[color:var(--sll-b-brand-border)] sm:flex-row sm:items-center sm:justify-between',
+        'grid cursor-pointer grid-cols-1 items-center gap-3 rounded-2xl border bg-[color:var(--sll-b-card-bg)] px-4 py-3.5 shadow-sm transition-colors hover:border-[color:var(--sll-b-brand-border)] lg:grid-cols-[minmax(250px,1.4fr)_145px_155px_160px_170px_auto] lg:gap-4',
         selected
           ? 'border-[color:var(--sll-b-brand)] ring-1 ring-[color:var(--sll-b-brand-border)]'
           : 'border-[color:var(--sll-b-card-bd)]'
       )}
     >
       {/* Esquerda: Checkbox + Número + Cliente + Canal */}
-      <div className="flex min-w-[200px] items-center gap-3.5">
+      <div className="flex min-w-0 items-center gap-3.5">
         <input
           type="checkbox"
           checked={selected}
@@ -181,7 +181,7 @@ export default function OrderCardItem({
           <span className="text-2xl font-extrabold leading-tight tracking-tight text-[color:var(--sll-b-brand)]">
             #{number}
           </span>
-          <span className="text-base font-semibold text-[color:var(--sll-p-text)]">
+          <span className="truncate max-w-full text-base font-semibold text-[color:var(--sll-p-text)]">
             {name}
           </span>
           <span className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--sll-text-muted)]">
@@ -192,7 +192,7 @@ export default function OrderCardItem({
       </div>
 
       {/* Meta: Data / Itens / Cidade-UF */}
-      <div className="flex flex-col gap-1 border-l border-[color:var(--sll-b-card-bd)] pl-4 text-sm font-medium text-[color:var(--sll-b-brand)]">
+      <div className="flex flex-col items-start gap-1 text-left text-sm font-medium text-[color:var(--sll-b-brand)] lg:border-l lg:border-[color:var(--sll-b-card-bd)] lg:pl-4">
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <Calendar size={14} /> {dateStr}
         </span>
@@ -205,7 +205,7 @@ export default function OrderCardItem({
       </div>
 
       {/* Total + Forma de pagamento */}
-      <div className="flex min-w-[140px] flex-col items-start border-l border-[color:var(--sll-b-card-bd)] pl-4">
+      <div className="flex flex-col items-start text-left lg:border-l lg:border-[color:var(--sll-b-card-bd)] lg:pl-4">
         <span className="text-xs font-semibold text-[color:var(--sll-b-brand)]">Total</span>
         <span className="text-2xl font-extrabold leading-tight tabular-nums text-[color:var(--sll-b-brand)]">
           {brl(total)}
@@ -228,7 +228,7 @@ export default function OrderCardItem({
       </div>
 
       {/* Integradora / Transportadora */}
-      <div className="hidden min-w-[100px] items-center justify-center text-center lg:flex">
+      <div className="flex items-center justify-center text-center">
         {carrier ? (
           <span className="rounded-lg bg-[color:var(--sll-bg)] px-2.5 py-1 text-xs font-bold text-[color:var(--sll-p-text)]">
             {carrier}
@@ -239,7 +239,7 @@ export default function OrderCardItem({
       </div>
 
       {/* Pílula de Status (exibição apenas, cor vinda da configuração) */}
-      <div className="flex min-w-[160px] items-center justify-center">
+      <div className="flex items-center justify-center text-center">
         {configuredStatus ? (
           <div className="scale-110">
             <OrderStatusTag
@@ -257,7 +257,7 @@ export default function OrderCardItem({
 
       {/* Ações à direita na ordem exata: Editar, WhatsApp, Caminhão (rastreio), NF, Alterar status */}
       <div
-        className="flex items-center justify-end gap-1"
+        className="flex items-center justify-end gap-0.5"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -313,6 +313,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
