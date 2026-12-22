@@ -9,7 +9,7 @@ import {
   brl, findDuplicateCustomer, fmtDate, getCustomer, getCustomerOrders, getCustomerProducts, saveCustomer,
 } from '../services/clientes';
 import type { CustomerFull, CustomerOrder, CustomerProduct, DuplicateCustomerMatch } from '../services/clientes';
-import { DEFAULT_PROFESSION_TAGS, deleteProfessionTag, listCustomerTags, listProfessionTags, renameProfessionTag } from '../services/clientes-tags';
+import { addCustomProfession, DEFAULT_PROFESSION_TAGS, deleteProfessionTag, listCustomerTags, listProfessionTags, renameProfessionTag } from '../services/clientes-tags';
 import CategoryTagPicker from './CategoryTagPicker';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
@@ -287,6 +287,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   );
 
   return (
+    <>
     <SllModal open={open} onOpenChange={(v) => { if (!v) onClose(); }} title={title} size="lg" footer={footer}>
       <div className="space-y-4">
         {err && !duplicate && (
@@ -611,6 +612,13 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
               <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">Pedidos</h3>
               <SllTable columns={ORDER_COLS} rows={orders} rowKey={(o) => o.id} empty="Sem pedidos." minWidth="32rem" />
             </div>
+    </>
+        ) : !err ? (
+          <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>
+        ) : null}
+      </div>
+    </SllModal>
+
             <SllModal
         open={Boolean(profToDelete)}
         onOpenChange={(v) => { if (!v) setProfToDelete(null); }}
@@ -659,13 +667,9 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
         </div>
       </SllModal>
     </>
-        ) : !err ? (
-          <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>
-        ) : null}
-      </div>
-    </SllModal>
   );
 }
+
 
 
 

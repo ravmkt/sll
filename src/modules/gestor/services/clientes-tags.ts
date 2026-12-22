@@ -10,6 +10,10 @@ function deletedProfKey(storeId: string) {
   return `sll_deleted_professions:${storeId}`;
 }
 
+function customProfKey(storeId: string) {
+  return `sll_custom_professions:${storeId}`;
+}
+
 function getDeletedProfessions(storeId: string): Set<string> {
   try {
     const raw = localStorage.getItem(deletedProfKey(storeId));
@@ -19,6 +23,23 @@ function getDeletedProfessions(storeId: string): Set<string> {
   } catch {
     return new Set();
   }
+}
+
+function getCustomProfessions(storeId: string): string[] {
+  try {
+    const raw = localStorage.getItem(customProfKey(storeId));
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr.map((x) => String(x).trim()).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomProfessions(storeId: string, list: string[]) {
+  try {
+    localStorage.setItem(customProfKey(storeId), JSON.stringify(list));
+  } catch { /* sem acesso ao storage */ }
 }
 
 function markProfessionDeleted(storeId: string, name: string) {
@@ -35,6 +56,16 @@ function unmarkProfessionDeleted(storeId: string, name: string) {
     set.delete(name.trim().toLowerCase());
     localStorage.setItem(deletedProfKey(storeId), JSON.stringify(Array.from(set)));
   } catch { /* sem acesso ao storage */ }
+}
+
+export function addCustomProfession(storeId: string, name: string) {
+  const next = name.trim();
+  if (!next) return;
+  unmarkProfessionDeleted(storeId, next);
+  const current = getCustomProfessions(storeId);
+  if (!current.some((x) => x.toLowerCase() === next.toLowerCase())) {
+    saveCustomProfessions(storeId, [...current, next]);
+  }
 }
 
 export async function listCustomerTags(storeId: string): Promise<CustomerTag[]> {
@@ -56,6 +87,7 @@ export async function applyTagsByPurchase(storeId: string): Promise<number> {
 
 export async function listProfessionTags(storeId: string): Promise<Array<{ name: string; count: number }>> {
   const deleted = getDeletedProfessions(storeId);
+  const custom = getCustomProfessions(storeId);
   const { data } = await sb
     .from('customers')
     .select('profession')
@@ -65,6 +97,9 @@ export async function listProfessionTags(storeId: string): Promise<Array<{ name:
   const counts = new Map<string, number>();
   for (const def of DEFAULT_PROFESSION_TAGS) {
     if (!deleted.has(def.trim().toLowerCase())) counts.set(def, 0);
+  }
+  for (const c of custom) {
+    if (!deleted.has(c.trim().toLowerCase()) && !counts.has(c)) counts.set(c, 0);
   }
 
   for (const row of (data || []) as Array<{ profession?: string | null }>) {
@@ -82,7 +117,11 @@ export async function listProfessionTags(storeId: string): Promise<Array<{ name:
 export async function renameProfessionTag(storeId: string, oldName: string, newName: string): Promise<void> {
   const next = newName.trim();
   if (!next || next === oldName) return;
-  unmarkProfessionDeleted(storeId, next);
+
+  // Salva o novo nome nas customizadas e remove o antigo antes de recarregar
+  addCustomProfession(storeId, next);
+  const custom = getCustomProfessions(storeId).filter((x) => x.toLowerCase() !== oldName.trim().toLowerCase());
+  saveCustomProfessions(storeId, custom);
   markProfessionDeleted(storeId, oldName);
 
   const { data } = await sb
@@ -105,6 +144,8 @@ export async function renameProfessionTag(storeId: string, oldName: string, newN
 
 export async function deleteProfessionTag(storeId: string, name: string): Promise<void> {
   markProfessionDeleted(storeId, name);
+  const custom = getCustomProfessions(storeId).filter((x) => x.toLowerCase() !== name.trim().toLowerCase());
+  saveCustomProfessions(storeId, custom);
 
   const { data } = await sb
     .from('customers')
