@@ -45,6 +45,12 @@ export default function OrdersPage() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZE);
   const [sortOption, setSortOption] = useState<string>('data:desc');
+  const [trackingOrder, setTrackingOrder] = useState<Row | null>(null);
+  const [manualTrackCode, setManualTrackCode] = useState('');
+  const [manualTrackUrl, setManualTrackUrl] = useState('');
+  const [manualTrackMethodId, setManualTrackMethodId] = useState('');
+  const [savingTrack, setSavingTrack] = useState(false);
+  const [shippingMethods, setShippingMethods] = useState<ShippingMethod[]>([]);
   const lastClickedIdRef = useRef<string | null>(null);
   const [search, setSearch] = useState('');
   const [period, setPeriod] = useState<PeriodValue>(DEFAULT_PERIOD);
@@ -222,7 +228,18 @@ export default function OrdersPage() {
   const handleSendTracking = (order: Row) => {
     const tracking = String(order.tracking_code ?? '').trim();
     if (!tracking) {
-      showError('Este pedido ainda não possui código de rastreio.');
+      setTrackingOrder(order);
+      setManualTrackCode('');
+      setManualTrackUrl(String(order.tracking_url ?? ''));
+      setManualTrackMethodId('');
+      if (storeId && shippingMethods.length === 0) {
+        void getShippingCatalog(storeId)
+          .then((cat) => {
+            const list = (cat?.methods ?? []).filter((m) => Boolean(m.tracking_url && m.tracking_url.trim()));
+            setShippingMethods(list);
+          })
+          .catch(() => {});
+      }
       return;
     }
     const phone = String(pick(order.customer, 'whatsapp', 'phone', 'mobile') ?? pick(order, 'customer_phone', 'whatsapp', 'phone') ?? '');
@@ -247,6 +264,32 @@ export default function OrdersPage() {
       resumo_conferencia: '',
     });
     openWhatsAppMessage(phone, msg);
+  };
+
+    const handleSaveManualTracking = async () => {
+    if (!trackingOrder) return;
+    const code = manualTrackCode.trim();
+    if (!code) {
+      showError('Informe o código de rastreio.');
+      return;
+    }
+    setSavingTrack(true);
+    try {
+      const { error } = await supabase
+        .from('orders')
+        .update({
+          tracking_code: code,
+          tracking_url: manualTrackUrl.trim() || null,
+        })
+        .eq('id', String(trackingOrder.id));
+      if (error) throw error;
+      setTrackingOrder(null);
+      await reload();
+    } catch (e: any) {
+      showError(e?.message || 'Não foi possível salvar o rastreio.');
+    } finally {
+      setSavingTrack(false);
+    }
   };
 
   const handleOpenNf = (order: Row) => {
@@ -603,9 +646,95 @@ export default function OrdersPage() {
           }}
         />
       )}
+      {trackingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+            <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              Adicionar rastreio — Pedido #{String(pick(trackingOrder, 'number', 'external_id') ?? '')}
+            </h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Este pedido ainda não possui código de rastreio. Informe manualmente abaixo.
+            </p>
+
+            <div className="mt-4 space-y-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Código de rastreio
+                </label>
+                <input
+                  type="text"
+                  value={manualTrackCode}
+                  onChange={(e) => setManualTrackCode(e.target.value)}
+                  placeholder="Ex.: AA123456789BR"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[color:var(--sll-b-brand)] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+              </div>
+
+              {shippingMethods.length > 0 && (
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                    Operadora / Transportadora (preenche o link)
+                  </label>
+                  <select
+                    value={manualTrackMethodId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setManualTrackMethodId(id);
+                      const found = shippingMethods.find((m) => m.id === id);
+                      if (found?.tracking_url) {
+                        setManualTrackUrl(found.tracking_url);
+                      }
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[color:var(--sll-b-brand)] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                  >
+                    <option value="">Selecionar operadora cadastrada...</option>
+                    {shippingMethods.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Link de rastreio
+                </label>
+                <input
+                  type="url"
+                  value={manualTrackUrl}
+                  onChange={(e) => setManualTrackUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[color:var(--sll-b-brand)] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setTrackingOrder(null)}
+                className="cursor-pointer rounded-lg border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={savingTrack}
+                onClick={() => void handleSaveManualTracking()}
+                className="cursor-pointer rounded-lg bg-[color:var(--sll-b-brand)] px-4 py-2 text-xs font-bold text-white hover:opacity-90 disabled:opacity-60"
+              >
+                {savingTrack ? 'Salvando...' : 'Salvar rastreio'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+
 
 
 
