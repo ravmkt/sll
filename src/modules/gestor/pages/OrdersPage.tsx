@@ -402,14 +402,20 @@ export default function OrdersPage() {
           </select>
         </SllField>
 
-        {hasFilters && (
-          <div className="flex items-end">
-            <button type="button" onClick={clearFilters} className={sllBtnGhost}>
-              Limpar filtros
-            </button>
-          </div>
-        )}
+
       </SllFilterBar>
+
+      <div className="-mt-3 flex h-5 items-center justify-end px-1">
+        {hasFilters && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="cursor-pointer text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline"
+          >
+            Limpar filtros
+          </button>
+        )}
+      </div>
 
       {/* Barra de seleção em lote + exibição por página */}
       <div className="flex flex-wrap items-center justify-between gap-3 px-1">
@@ -575,6 +581,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
