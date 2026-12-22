@@ -779,11 +779,11 @@ export default function OrdersPage() {
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white">
               Excluir pedido #{pick(deleteTarget, 'number') || String(deleteTarget.id).slice(0, 8)}
             </h3>
 
-            <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+            <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
               <p>
                 <strong>Cancelar:</strong> mantém o pedido visível na lista como cancelado (fora do total vendido).
               </p>
@@ -792,7 +792,7 @@ export default function OrdersPage() {
               </p>
             </div>
 
-            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-600 dark:text-slate-300">
+            <ul className="mt-3.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               <li>O estoque baixado deste pedido volta automaticamente (sem duplicar).</li>
               <li>Pedidos com <strong>NF-e autorizada</strong> ou <strong>etiqueta postada</strong> são bloqueados até o cancelamento.</li>
               {['paid', 'approved', 'pago', 'aprovado'].includes(String(deleteTarget.payment_status ?? '').toLowerCase()) && (
@@ -800,7 +800,7 @@ export default function OrdersPage() {
                   <strong>Atenção (pagamento recebido):</strong> excluir não devolve o dinheiro ao cliente. Faça o estorno no gateway/PDV antes se necessário.
                 </li>
               )}
-              {deleteTarget.channel && !['manual', 'pdv', 'gestor'].includes(String(deleteTarget.channel).toLowerCase()) && (
+              {deleteTarget.channel && !['manual', 'pdv', 'gestor', 'bling'].includes(String(deleteTarget.channel).toLowerCase()) && (
                 <li className="text-sky-700 dark:text-sky-300">
                   <strong>Canal externo ({String(deleteTarget.channel)}):</strong> excluir no Gestor não cancela o pedido na origem; ele continua existindo lá.
                 </li>
@@ -809,7 +809,7 @@ export default function OrdersPage() {
 
             <div className="mt-4 space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-800 dark:text-slate-100">Motivo da exclusão</label>
+                <label className="mb-1.5 block text-sm font-bold text-slate-800 dark:text-slate-100">Motivo da exclusão</label>
                 <select
                   value={deleteReason}
                   onChange={(e) => setDeleteReason(e.target.value as 'teste' | 'duplicado' | 'erro' | 'outro')}
@@ -822,7 +822,7 @@ export default function OrdersPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-800 dark:text-slate-100">Observação (opcional)</label>
+                <label className="mb-1.5 block text-sm font-bold text-slate-800 dark:text-slate-100">Observação (opcional)</label>
                 <input
                   type="text"
                   value={deleteNote}
@@ -869,6 +869,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
