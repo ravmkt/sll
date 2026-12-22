@@ -30,6 +30,8 @@ import { buildOrdersHtml, fetchDetails } from '../services/pedidosBulk';
 import { loadReverseTemplates, openWhatsAppMessage, renderReverseTemplate } from '../utils/reverseMessageTemplates';
 import { whatsappLink } from '../services/contato';
 import OrderCardItem from '../components/OrderCardItem';
+import { TestModeBanner, TestModeToggleButton } from '../components/TestModeBar';
+import { getTestMode } from '../services/testMode';
 import OrdersSelectionBar from '../components/OrdersSelectionBar';
 import { MeCartModal } from '../components/MeCartModal';
 import BatchDispatchModal from '../components/BatchDispatchModal';
@@ -59,7 +61,7 @@ export default function OrdersPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   useEffect(() => { const t = setTimeout(() => setDebouncedSearch(search), 250); return () => clearTimeout(t); }, [search]);
   const [period, setPeriod] = useState<PeriodValue>(DEFAULT_PERIOD);
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState(() => (getTestMode() ? '__test__' : ''));
   const [channelFilter, setChannelFilter] = useState('');
   const [channels, setChannels] = useState<string[]>([]);
   const [statuses, setStatuses] = useState<OrderStatus[]>([]);
@@ -368,6 +370,14 @@ export default function OrdersPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <TestModeToggleButton
+            storeId={storeId}
+            onChanged={(active) => {
+              setStatusFilter(active ? '__test__' : '');
+              setPage(1);
+              void load();
+            }}
+          />
           <button
             type="button"
             onClick={() => navigate('/dashboard/modules/gestor/pdv')}
@@ -897,6 +907,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
