@@ -72,7 +72,7 @@ export async function saveDigitalCertificate(
     }
     fileName = payload.file.name;
     const path = `${storeId}/certificates/cert-${Date.now()}.${ext}`;
-    const { error: upErr } = await sb.storage.from('store-assets').upload(path, payload.file, {
+    const { error: upErr } = await sb.storage.from('nf-certificates').upload(path, payload.file, {
       upsert: true,
       contentType: 'application/x-pkcs12',
     });
@@ -113,7 +113,7 @@ export async function downloadCertificateFile(cert: DigitalCertificate): Promise
   if (!cert.storage_path) {
     throw new Error('Arquivo binário não armazenado na nuvem para este registro.');
   }
-  const { data, error } = await sb.storage.from('store-assets').download(cert.storage_path);
+  const { data, error } = await sb.storage.from('nf-certificates').download(cert.storage_path);
   if (error || !data) throw new Error(error?.message || 'Não foi possível baixar o certificado.');
   const url = URL.createObjectURL(data);
   const a = document.createElement('a');
@@ -127,7 +127,7 @@ export async function downloadCertificateFile(cert: DigitalCertificate): Promise
 
 export async function deleteDigitalCertificate(storeId: string, cert: DigitalCertificate): Promise<void> {
   if (cert.storage_path) {
-    await sb.storage.from('store-assets').remove([cert.storage_path]).catch(() => undefined);
+    await sb.storage.from('nf-certificates').remove([cert.storage_path]).catch(() => undefined);
   }
   const { error } = await sb
     .from('gestor_digital_certificates')
