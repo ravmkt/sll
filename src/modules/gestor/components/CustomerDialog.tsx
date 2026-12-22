@@ -293,7 +293,17 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
         return;
       }
 
-      await saveCustomer(storeId, activeId, form, cust);
+      const savedRes = await saveCustomer(storeId, activeId, form, cust);
+      const savedId = typeof savedRes === 'string' ? savedRes : (savedRes as any)?.id ?? activeId ?? '';
+      if (onSelectCustomer && savedId) {
+        onSelectCustomer({
+          id: savedId,
+          name: form.name.trim(),
+          phone: form.phone?.trim() || null,
+          document: form.document?.trim() || null,
+          email: form.email?.trim() || null,
+        } as any);
+      }
       onSaved();
       onClose();
     } catch (e: any) {
@@ -757,6 +767,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </>
   );
 }
+
 
 
 
