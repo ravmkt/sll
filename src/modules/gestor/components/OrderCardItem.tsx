@@ -331,17 +331,19 @@ export default function OrderCardItem({
           <button
             type="button"
             onClick={() => onDelete(order)}
-            title="Excluir pedido (com segurança)"
+            title="Excluir pedido"
             aria-label="Excluir pedido"
-            className={cn(iconBtn, 'text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30')}
+            className="ml-1 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-300 dark:hover:bg-rose-900/50"
           >
-            <Trash2 size={18} />
+            <Trash2 size={14} />
+            <span className="hidden sm:inline">Excluir pedido</span>
           </button>
         )}
       </div>
     </div>
   );
 }
+
 
 
 

@@ -237,11 +237,15 @@ export async function softDeleteOrder(
   id: string,
   reason: 'teste' | 'duplicado' | 'erro' | 'outro',
   note?: string,
+  deleteCase: 'teste' | 'etiqueta' = 'teste',
+  labelCanceled = false,
 ): Promise<{ ok: boolean; already_deleted?: boolean; stock_reversed?: any[] }> {
   const { data, error } = await sb.rpc('gestor_order_soft_delete', {
     p_order: id,
     p_reason: reason,
     p_note: note?.trim() || null,
+    p_case: deleteCase,
+    p_label_canceled: labelCanceled,
   });
   if (error) throw error;
   return data;
@@ -252,3 +256,4 @@ export async function restoreOrder(id: string): Promise<{ ok: boolean }> {
   if (error) throw error;
   return data;
 }
+
