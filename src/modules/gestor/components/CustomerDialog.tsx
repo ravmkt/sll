@@ -9,7 +9,7 @@ import {
   brl, findDuplicateCustomer, fmtDate, getCustomer, getCustomerOrders, getCustomerProducts, saveCustomer,
 } from '../services/clientes';
 import type { CustomerFull, CustomerOrder, CustomerProduct, DuplicateCustomerMatch } from '../services/clientes';
-import { listCustomerTags } from '../services/clientes-tags';
+import { DEFAULT_PROFESSION_TAGS, deleteProfessionTag, listCustomerTags, listProfessionTags, renameProfessionTag } from '../services/clientes-tags';
 import CategoryTagPicker from './CategoryTagPicker';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 
@@ -107,6 +107,12 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   const [products, setProducts] = useState<CustomerProduct[]>([]);
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [allTags, setAllTags] = useState<string[]>([]);
+  const [professionTags, setProfessionTags] = useState<Array<{ name: string; count: number }>>(
+    DEFAULT_PROFESSION_TAGS.map((name) => ({ name, count: 0 }))
+  );
+  const [newProfName, setNewProfName] = useState('');
+  const [editingProf, setEditingProf] = useState<string | null>(null);
+  const [editingProfVal, setEditingProfVal] = useState('');
   const [form, setForm] = useState<Form>(EMPTY);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -143,6 +149,9 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     if (!open) return;
     setErr('');
     setDuplicate(null);
+    listProfessionTags(storeId)
+      .then((list) => setProfessionTags(list))
+      .catch(() => {});
     listCustomerTags(storeId)
       .then((list) => setAllTags(list.map((t) => t.tag)))
       .catch(() => { /* segue sem sugestões */ });
@@ -331,7 +340,143 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
             </Card>
             <Card title="Classificação">
               <div className="grid gap-3">
-                {input('Profissão', 'profession')}
+                                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="block text-xs font-bold text-[color:var(--sll-b-tx-700)]">Profissão (tag)</label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {professionTags.map((pt) => {
+                      const active = String(form.profession ?? '').trim().toLowerCase() === pt.name.toLowerCase();
+                      const isEditing = editingProf === pt.name;
+                      return (
+                        <div key={pt.name} className="inline-flex items-center gap-1 rounded-full border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-bg)] px-2.5 py-1 text-xs">
+                          {isEditing ? (
+                            <>
+                              <input
+                                autoFocus
+                                className="w-28 rounded bg-transparent text-xs outline-none"
+                                value={editingProfVal}
+                                onChange={(e) => setEditingProfVal(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    const next = editingProfVal.trim();
+                                    if (next && next !== pt.name) {
+                                      void renameProfessionTag(storeId, pt.name, next).then(() => listProfessionTags(storeId).then(setProfessionTags));
+                                      setProfessionTags((prev) => prev.map((x) => (x.name === pt.name ? { ...x, name: next } : x)));
+                                      if (active) {
+                                        set('profession', next);
+                                        set('tags', form.tags.map((t) => (t.toLowerCase() === pt.name.toLowerCase() ? next : t)));
+                                      }
+                                    }
+                                    setEditingProf(null);
+                                  } else if (e.key === 'Escape') {
+                                    setEditingProf(null);
+                                  }
+                                }}
+                              />
+                              <button
+                                type="button"
+                                className="text-[11px] font-bold text-[color:var(--sll-b-brand)]"
+                                onClick={() => {
+                                  const next = editingProfVal.trim();
+                                  if (next && next !== pt.name) {
+                                    void renameProfessionTag(storeId, pt.name, next).then(() => listProfessionTags(storeId).then(setProfessionTags));
+                                    setProfessionTags((prev) => prev.map((x) => (x.name === pt.name ? { ...x, name: next } : x)));
+                                    if (active) {
+                                      set('profession', next);
+                                      set('tags', form.tags.map((t) => (t.toLowerCase() === pt.name.toLowerCase() ? next : t)));
+                                    }
+                                  }
+                                  setEditingProf(null);
+                                }}
+                              >OK</button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (active) {
+                                    set('profession', '');
+                                  } else {
+                                    set('profession', pt.name);
+                                    if (!form.tags.some((t) => t.trim().toLowerCase() === pt.name.toLowerCase())) {
+                                      set('tags', [...form.tags, pt.name]);
+                                    }
+                                  }
+                                }}
+                                className={active ? 'cursor-pointer font-bold text-[color:var(--sll-b-brand)]' : 'cursor-pointer text-[color:var(--sll-p-text)]'}
+                              >
+                                {pt.name}{pt.count > 0 ? ` (${pt.count})` : ''}
+                              </button>
+                              <button
+                                type="button"
+                                title="Editar tag de profissão"
+                                className="ml-0.5 cursor-pointer text-[10px] opacity-60 hover:opacity-100"
+                                onClick={() => { setEditingProf(pt.name); setEditingProfVal(pt.name); }}
+                              >✎</button>
+                              <button
+                                type="button"
+                                title="Excluir tag de profissão"
+                                className="cursor-pointer text-[10px] text-rose-500 opacity-70 hover:opacity-100"
+                                onClick={() => {
+                                  const msg = pt.count > 0
+                                    ? `Atenção: existe(m) ${pt.count} cliente(s) vinculado(s) à profissão "${pt.name}". Deseja realmente excluir essa tag?`
+                                    : `Deseja excluir a tag de profissão "${pt.name}"?`;
+                                  if (!window.confirm(msg)) return;
+                                  void deleteProfessionTag(storeId, pt.name).then(() => listProfessionTags(storeId).then(setProfessionTags));
+                                  setProfessionTags((prev) => prev.filter((x) => x.name !== pt.name));
+                                  if (active) set('profession', '');
+                                  set('tags', form.tags.filter((t) => t.trim().toLowerCase() !== pt.name.toLowerCase()));
+                                }}
+                              >×</button>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      className="flex-1 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-transparent px-2.5 py-1 text-xs outline-none focus:border-[color:var(--sll-b-brand)]"
+                      placeholder="Nova profissão (ex.: Biomédico(a))"
+                      value={newProfName}
+                      onChange={(e) => setNewProfName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          const next = newProfName.trim();
+                          if (!next) return;
+                          if (!professionTags.some((p) => p.name.toLowerCase() === next.toLowerCase())) {
+                            setProfessionTags((prev) => [...prev, { name: next, count: 0 }].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
+                          }
+                          set('profession', next);
+                          if (!form.tags.some((t) => t.trim().toLowerCase() === next.toLowerCase())) {
+                            set('tags', [...form.tags, next]);
+                          }
+                          setNewProfName('');
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="cursor-pointer rounded-lg border border-[color:var(--sll-b-card-bd)] px-2.5 py-1 text-xs font-semibold hover:bg-[color:var(--sll-b-brand-soft)]"
+                      onClick={() => {
+                        const next = newProfName.trim();
+                        if (!next) return;
+                        if (!professionTags.some((p) => p.name.toLowerCase() === next.toLowerCase())) {
+                          setProfessionTags((prev) => [...prev, { name: next, count: 0 }].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')));
+                        }
+                        set('profession', next);
+                        if (!form.tags.some((t) => t.trim().toLowerCase() === next.toLowerCase())) {
+                          set('tags', [...form.tags, next]);
+                        }
+                        setNewProfName('');
+                      }}
+                    >
+                      + Criar
+                    </button>
+                  </div>
+                </div>
                 <div className="space-y-1.5">
                   <label className="block text-xs font-bold text-[color:var(--sll-b-tx-700)]">Tags do cliente</label>
                   <div className="flex min-h-[2.625rem] flex-wrap items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] p-2">
@@ -444,5 +589,6 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
 
 
