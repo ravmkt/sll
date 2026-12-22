@@ -363,11 +363,6 @@ export default function OrdersPage() {
     <div className="space-y-5 pb-28">
       {/* Topo da página */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-[color:var(--sll-p-text)]">Pedidos</h1>
-          <p className="text-sm text-[color:var(--sll-text-muted)]">Todos os canais em uma lista.</p>
-        </div>
-
         <TestModeBanner
         storeId={storeId}
         onCleared={() => {
@@ -376,6 +371,13 @@ export default function OrdersPage() {
           void load();
         }}
       />
+
+      <div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-[color:var(--sll-p-text)]">Pedidos</h1>
+          <p className="text-sm text-[color:var(--sll-text-muted)]">Todos os canais em uma lista.</p>
+        </div>
+
+        
 
       <div className="flex flex-wrap items-center gap-2">
           <TestModeToggleButton
@@ -914,6 +916,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
