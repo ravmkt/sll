@@ -157,7 +157,7 @@ export default function OrderCardItem({
         }
       }}
       className={cn(
-        'grid cursor-pointer grid-cols-1 items-center gap-3 rounded-2xl border bg-[color:var(--sll-b-card-bg)] px-4 py-3.5 shadow-sm transition-colors hover:border-[color:var(--sll-b-brand-border)] lg:grid-cols-[minmax(250px,1.4fr)_145px_155px_160px_170px_auto] lg:gap-4',
+        'grid cursor-pointer grid-cols-1 items-center gap-3 rounded-2xl border bg-[color:var(--sll-b-card-bg)] px-4 py-3.5 shadow-sm transition-colors hover:border-[color:var(--sll-b-brand-border)] lg:grid-cols-[minmax(220px,1.2fr)_minmax(140px,0.85fr)_minmax(150px,0.9fr)_minmax(140px,0.95fr)_minmax(155px,0.95fr)_auto] lg:gap-4',
         selected
           ? 'border-[color:var(--sll-b-brand)] ring-1 ring-[color:var(--sll-b-brand-border)]'
           : 'border-[color:var(--sll-b-card-bd)]'
@@ -176,12 +176,12 @@ export default function OrderCardItem({
         <button
           type="button"
           onClick={() => onOpenDetail(id)}
-          className="flex cursor-pointer flex-col items-start text-left"
+          className="flex min-w-0 flex-1 cursor-pointer flex-col items-start text-left"
         >
           <span className="text-2xl font-extrabold leading-tight tracking-tight text-[color:var(--sll-b-brand)]">
             #{number}
           </span>
-          <span className="truncate max-w-full text-base font-semibold text-[color:var(--sll-p-text)]">
+          <span className="block w-full truncate text-base font-semibold text-[color:var(--sll-p-text)]">
             {name}
           </span>
           <span className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--sll-text-muted)]">
@@ -313,6 +313,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 

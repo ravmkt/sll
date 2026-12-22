@@ -313,7 +313,7 @@ function GestorLayoutInner() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className="w-full flex-1 p-2 sm:p-3">
+          <main className="w-full flex-1 p-3 sm:px-5 sm:py-4">
             <AccessGuard><Outlet /></AccessGuard>
           </main>
           <AppFooter />
@@ -330,6 +330,7 @@ export default function GestorLayout() {
     </ShowMigratedProvider></GestorAccessProvider>
   );
 }
+
 
 
 
