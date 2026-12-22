@@ -664,14 +664,30 @@ export default function OrdersPage() {
                 <input
                   type="text"
                   value={manualTrackCode}
-                  onChange={(e) => setManualTrackCode(e.target.value)}
+                  onChange={(e) => {
+                    const nextCode = e.target.value;
+                    setManualTrackCode(nextCode);
+                    if (manualTrackMethodId) {
+                      let tplUrl = '';
+                      if (manualTrackMethodId.startsWith('int:')) {
+                        const key = manualTrackMethodId.slice(4);
+                        const it = loadIntegratorTrackingLinks(storeId).find((x) => x.key === key);
+                        tplUrl = it?.url ?? '';
+                      } else {
+                        const found = shippingMethods.find((m) => m.id === manualTrackMethodId);
+                        tplUrl = found?.tracking_url ?? '';
+                      }
+                      if (tplUrl) {
+                        setManualTrackUrl(nextCode.trim() ? tplUrl.replace(/\{codigo\}/gi, encodeURIComponent(nextCode.trim())) : tplUrl);
+                      }
+                    }
+                  }}
                   placeholder="Ex.: AA123456789BR"
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[color:var(--sll-b-brand)] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 />
               </div>
 
-              {shippingMethods.length > 0 && (
-                <div>
+              <div>
                   <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
                     Operadora / Transportadora (preenche o link)
                   </label>
@@ -710,7 +726,6 @@ export default function OrdersPage() {
                     ))}
                   </select>
                 </div>
-              )}
 
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
@@ -749,6 +764,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
