@@ -1,4 +1,4 @@
-import { Calendar, Divide, FileText, Layers, MapPin, MessageCircle, RefreshCw, Truck } from 'lucide-react';
+import { Calendar, Divide, FileText, Layers, MapPin, MessageCircle, Pencil, RefreshCw, Truck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ChannelLogo from './ChannelLogo';
 import OrderStatusTag, { resolveOrderStatus } from './OrderStatusTag';
@@ -147,8 +147,17 @@ export default function OrderCardItem({
 
   return (
     <div
+      onClick={() => onOpenDetail(id)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpenDetail(id);
+        }
+      }}
       className={cn(
-        'flex flex-col gap-4 rounded-2xl border bg-[color:var(--sll-b-card-bg)] p-4 shadow-sm transition-colors sm:flex-row sm:items-center sm:justify-between',
+        'flex cursor-pointer flex-col gap-4 rounded-2xl border bg-[color:var(--sll-b-card-bg)] p-4 shadow-sm transition-colors hover:border-[color:var(--sll-b-brand-border)] sm:flex-row sm:items-center sm:justify-between',
         selected
           ? 'border-[color:var(--sll-b-brand)] ring-1 ring-[color:var(--sll-b-brand-border)]'
           : 'border-[color:var(--sll-b-card-bd)]'
@@ -159,6 +168,7 @@ export default function OrderCardItem({
         <input
           type="checkbox"
           checked={selected}
+          onClick={(e) => e.stopPropagation()}
           onChange={() => onToggle(id)}
           aria-label={`Selecionar pedido #${number}`}
           className="h-5 w-5 shrink-0 cursor-pointer accent-[color:var(--sll-b-brand)]"
@@ -245,8 +255,21 @@ export default function OrderCardItem({
         )}
       </div>
 
-      {/* Ações à direita na ordem exata: WhatsApp, Caminhão (rastreio), NF, Alterar status */}
-      <div className="flex items-center justify-end gap-1">
+      {/* Ações à direita na ordem exata: Editar, WhatsApp, Caminhão (rastreio), NF, Alterar status */}
+      <div
+        className="flex items-center justify-end gap-1"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          onClick={() => onOpenDetail(id)}
+          title="Editar pedido"
+          aria-label="Editar pedido"
+          className={cn(iconBtn, 'text-[color:var(--sll-b-brand)]')}
+        >
+          <Pencil size={18} />
+        </button>
+
         <button
           type="button"
           onClick={() => onOpenWhatsApp(order)}
@@ -290,5 +313,6 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
