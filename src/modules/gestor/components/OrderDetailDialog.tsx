@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { FileText, Loader2, Pencil, Plus, RotateCcw, Save } from 'lucide-react';
+import { FileText, Loader2, Pencil, Plus, RotateCcw, Save , MessageCircle } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllTable } from '@/components/sll/SllTable';
@@ -89,6 +89,61 @@ function formatOrderPaymentLabel(raw: unknown): string {
   if (/cash|dinheiro/.test(low)) return 'Dinheiro';
   if (/transfer|ted|doc/.test(low)) return 'Transferência';
   return s;
+}
+
+const DETAIL_PAY_ICON_BASE = '/assets/platforms/payment/flat-rounded/';
+
+function resolveDetailPayment(order: Record<string, any>): {
+  label: string;
+  icon: string | null;
+  installments: number | null;
+} {
+  const rawMethod = String(order.payment_method_structured ?? order.payment_method ?? '').toLowerCase();
+  const rawBrand = String(order.card_brand ?? order.payment_brand ?? '').toLowerCase();
+  const combined = `${rawMethod} ${rawBrand}`.trim();
+  const rawInst = order.installments ?? order.payment_installments;
+  let instNum = rawInst != null && rawInst !== '' && Number.isFinite(Number(rawInst)) ? Number(rawInst) : null;
+  if (instNum === null) {
+    const m = combined.match(/\b(\d+)\s*x\b/);
+    if (m) instNum = Number(m[1]);
+  }
+
+  if (/pix/.test(combined)) {
+    const isParc = (instNum !== null && instNum > 1) || /parcel/.test(combined);
+    return {
+      label: isParc ? (instNum ? `Pix parcelado` : 'Pix parcelado') : 'Pix',
+      icon: `${DETAIL_PAY_ICON_BASE}${isParc ? 'pix-parcelado.svg' : 'pix.svg'}`,
+      installments: isParc ? instNum : null,
+    };
+  }
+  if (/visa/.test(combined)) return { label: 'Visa', icon: `${DETAIL_PAY_ICON_BASE}visa.svg`, installments: instNum };
+  if (/master/.test(combined)) return { label: 'Mastercard', icon: `${DETAIL_PAY_ICON_BASE}mastercard.svg`, installments: instNum };
+  if (/maestro/.test(combined)) return { label: 'Maestro', icon: `${DETAIL_PAY_ICON_BASE}maestro.svg`, installments: instNum };
+  if (/elo/.test(combined)) return { label: 'Elo', icon: `${DETAIL_PAY_ICON_BASE}elo.svg`, installments: instNum };
+  if (/hipercard/.test(combined)) return { label: 'Hipercard', icon: `${DETAIL_PAY_ICON_BASE}hipercard.svg`, installments: instNum };
+  if (/hiper/.test(combined)) return { label: 'Hiper', icon: `${DETAIL_PAY_ICON_BASE}hiper.svg`, installments: instNum };
+  if (/amex|american/.test(combined)) return { label: 'American Express', icon: `${DETAIL_PAY_ICON_BASE}amex.svg`, installments: instNum };
+  if (/diners/.test(combined)) return { label: 'Diners', icon: `${DETAIL_PAY_ICON_BASE}diners.svg`, installments: instNum };
+  if (/discover/.test(combined)) return { label: 'Discover', icon: `${DETAIL_PAY_ICON_BASE}discover.svg`, installments: instNum };
+  if (/jcb/.test(combined)) return { label: 'JCB', icon: `${DETAIL_PAY_ICON_BASE}jcb.svg`, installments: instNum };
+  if (/unionpay/.test(combined)) return { label: 'UnionPay', icon: `${DETAIL_PAY_ICON_BASE}unionpay.svg`, installments: instNum };
+  if (/paypal/.test(combined)) return { label: 'PayPal', icon: `${DETAIL_PAY_ICON_BASE}paypal.svg`, installments: instNum };
+  if (/alipay/.test(combined)) return { label: 'Alipay', icon: `${DETAIL_PAY_ICON_BASE}alipay.svg`, installments: instNum };
+  if (/mir/.test(combined)) return { label: 'MIR', icon: `${DETAIL_PAY_ICON_BASE}mir.svg`, installments: instNum };
+  if (/cash|dinheiro/.test(combined)) return { label: 'Dinheiro', icon: `${DETAIL_PAY_ICON_BASE}dinheiro.svg`, installments: null };
+  if (/boleto|ticket/.test(combined)) return { label: 'Boleto', icon: null, installments: null };
+  if (/credit|credito|crédito|debit|debito|débito|cart[aã]o/.test(combined)) {
+    return { label: 'Cartão de crédito', icon: `${DETAIL_PAY_ICON_BASE}generic.svg`, installments: instNum };
+  }
+  return { label: formatOrderPaymentLabel(order.payment_method), icon: null, installments: null };
+}
+
+function buildWaUrl(rawPhone: unknown, orderNumber?: unknown): string | null {
+  const digits = String(rawPhone ?? '').replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  const phone = digits.startsWith('55') ? digits : `55${digits}`;
+  const msg = orderNumber ? `Olá! Sobre o seu pedido #${orderNumber}:` : 'Olá!';
+  return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
 }
 
 export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged }: Props) {
@@ -339,7 +394,26 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
                 <div className="space-y-4">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div>
-                      <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cliente</div>
+                      <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cliente</div>
+                  {(() => {
+                    const waUrl = buildWaUrl(pick(data.customer, 'phone', 'whatsapp'), o.number);
+                    if (!waUrl) return null;
+                    return (
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="Chamar cliente no WhatsApp"
+                        aria-label="Chamar cliente no WhatsApp"
+                        className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 transition-colors hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"
+                      >
+                        <MessageCircle size={12} />
+                        WhatsApp
+                      </a>
+                    );
+                  })()}
+                </div>
                       <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{customerName(o, data.customer)}</div>
                       <div className="text-xs text-slate-500">
                         <div className="mt-1 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
@@ -360,7 +434,27 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
                     </div>
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pagamento e frete</div>
-                      <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{formatOrderPaymentLabel(o.payment_method)}</div>
+                      {(() => {
+                    const pInfo = resolveDetailPayment(o);
+                    return (
+                      <div className="mt-1 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                        {pInfo.icon && (
+                          <img
+                            src={pInfo.icon}
+                            alt={pInfo.label}
+                            title={pInfo.label}
+                            className="h-5 w-auto object-contain"
+                          />
+                        )}
+                        <span>{pInfo.label}</span>
+                        {pInfo.installments && pInfo.installments >= 1 && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            {pInfo.installments}x
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                       <div className="text-xs text-slate-500">
                         Frete: {[o.shipping_provider, o.shipping_service].filter(Boolean).join(' · ') || 'Não informado'}
                         {Number(o.shipping_cost ?? 0) > 0 ? ` (${brl(o.shipping_cost)})` : ''}
@@ -666,4 +760,5 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
     </>
   );
 }
+
 
