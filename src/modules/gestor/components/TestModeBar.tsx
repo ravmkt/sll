@@ -27,8 +27,10 @@ export function TestModeToggleButton({ storeId, onChanged }: Props) {
       setBusy(true);
       try {
         await seedTestKit(storeId);
-      } catch {
-        // segue ativando o modo mesmo se o seed já existir
+      } catch (err: any) {
+        setBusy(false);
+        alert(err?.message || 'Não foi possível preparar o kit de teste. Tente novamente.');
+        return;
       } finally {
         setBusy(false);
       }
@@ -148,3 +150,4 @@ export function TestModeBanner({ storeId, onCleared }: { storeId?: string | null
     </>
   );
 }
+
