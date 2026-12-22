@@ -126,7 +126,7 @@ export default function OrdersPage() {
   useEffect(() => {
     if (!storeId) return;
     listOrderStatuses(storeId, false, 'sale').then(setStatuses).catch(() => {});
-    orderFacets(storeId).then((f) => setChannels(f.channel || [])).catch(() => {});
+    orderFacets(storeId).then((f) => { setChannels(f.channel || []); setChannelOptions(Array.isArray((f as any).channel_options) ? (f as any).channel_options : []); }).catch(() => {});
   }, [storeId]);
 
   const toggleSelect = (id: string, shiftKey = false) => {
@@ -920,6 +920,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
