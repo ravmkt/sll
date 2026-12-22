@@ -77,6 +77,20 @@ const Pill = ({ children }: { children: ReactNode }) => (
   <span className="inline-flex rounded-full border border-slate-300 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 dark:border-slate-600 dark:text-slate-300">{children}</span>
 );
 
+function formatOrderPaymentLabel(raw: unknown): string {
+  const s = String(raw ?? '').trim();
+  if (!s) return 'Não informado';
+  const low = s.toLowerCase();
+  if (low === 'other' || low === 'outro' || low === 'unknown') return 'Não informado';
+  if (/pix/.test(low)) return 'Pix';
+  if (/credit_card|credit|credito|crédito/.test(low)) return s.length > 12 ? s : 'Cartão de crédito';
+  if (/debit_card|debit|debito|débito/.test(low)) return 'Cartão de débito';
+  if (/boleto|ticket/.test(low)) return 'Boleto';
+  if (/cash|dinheiro/.test(low)) return 'Dinheiro';
+  if (/transfer|ted|doc/.test(low)) return 'Transferência';
+  return s;
+}
+
 export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged }: Props) {
   const { can: allow } = useGestorAccess();
   const { isSeller } = useSellerOnly();
@@ -328,12 +342,25 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
                       <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Cliente</div>
                       <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{customerName(o, data.customer)}</div>
                       <div className="text-xs text-slate-500">
-                        {[pick(data.customer, 'document', 'cpf_cnpj'), pick(data.customer, 'email'), pick(data.customer, 'phone', 'whatsapp')].filter(Boolean).join(' · ') || '-'}
+                        <div className="mt-1 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">
+                  <div>
+                    <span className="font-semibold text-slate-500">CPF/CNPJ:</span>{' '}
+                    {pick(data.customer, 'document', 'cpf_cnpj') || '-'}
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-500">E-mail:</span>{' '}
+                    {pick(data.customer, 'email') || '-'}
+                  </div>
+                  <div>
+                    <span className="font-semibold text-slate-500">Telefone:</span>{' '}
+                    {pick(data.customer, 'phone', 'whatsapp') || '-'}
+                  </div>
+                </div>
                       </div>
                     </div>
                     <div>
                       <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pagamento e frete</div>
-                      <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{o.payment_method || '-'}</div>
+                      <div className="mt-0.5 text-sm font-semibold text-slate-800 dark:text-slate-100">{formatOrderPaymentLabel(o.payment_method)}</div>
                       <div className="text-xs text-slate-500">
                         Frete: {[o.shipping_provider, o.shipping_service].filter(Boolean).join(' · ') || 'Não informado'}
                         {Number(o.shipping_cost ?? 0) > 0 ? ` (${brl(o.shipping_cost)})` : ''}
@@ -639,3 +666,4 @@ export default function OrderDetailDialog({ storeId, orderId, onClose, onChanged
     </>
   );
 }
+
