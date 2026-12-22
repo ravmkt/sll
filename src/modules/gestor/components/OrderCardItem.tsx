@@ -187,9 +187,8 @@ export default function OrderCardItem({
           <span className="block w-full truncate text-base font-semibold text-[color:var(--sll-p-text)]">
             {name}
           </span>
-          <span className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-[color:var(--sll-text-muted)]">
-            <ChannelLogo channel={ch.key} label={ch.label} size={18} />
-            <span>{ch.label}</span>
+          <span className="mt-1 inline-flex items-center">
+            <ChannelLogo channel={ch.key} label={ch.label} size={18} variant="wordmark" />
           </span>
         </button>
       </div>
@@ -316,6 +315,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 

@@ -23,46 +23,109 @@ const FAV: Record<string, string> = {
   instagram: 'fav-instagram.png',
 };
 
-/** Segunda tentativa: logotipo em formato horizontal. */
+/** Logotipo em formato horizontal. */
 const WORD: Record<string, string> = {
-  yampi: 'yampi.png', nuvemshop: 'nuvemshop.png', shopify: 'shopify.png', woocommerce: 'woocommerce.png',
-  tray: 'tray.png', vtex: 'vtex.png', bagy: 'bagy.png', cartpanda: 'cartpanda.png', irroba: 'irroba.png',
-  lojaintegrada: 'lojaintegrada.png', tiktok: 'tiktok.png', instagram: 'instagram.png',
+  yampi: 'yampi.png',
+  nuvemshop: 'nuvemshop.png',
+  shopify: 'shopify.png',
+  woocommerce: 'woocommerce.png',
+  tray: 'tray.png',
+  vtex: 'vtex.png',
+  bagy: 'bagy.png',
+  cartpanda: 'cartpanda.png',
+  irroba: 'irroba.png',
+  lojaintegrada: 'lojaintegrada.png',
+  tiktok: 'tiktok.png',
+  instagram: 'instagram.png',
 };
 
-type Props = { channel: string; label?: string; kind?: string; size?: number; className?: string };
+type Props = {
+  channel: string;
+  label?: string;
+  kind?: string;
+  size?: number;
+  variant?: 'icon' | 'wordmark';
+  className?: string;
+};
 
-function Logo({ channel, label, kind, size = 28, className }: Props) {
-  const srcs = [FAV[channel], WORD[channel]].filter((s): s is string => !!s).map((s) => BASE + s);
+function Logo({ channel, label, kind, size = 28, variant = 'icon', className }: Props) {
+  const isWordmark = variant === 'wordmark';
+  const wordFile = WORD[channel];
+  const favFile = FAV[channel];
+  const displayLabel = label ?? channel;
+
+  const srcs = isWordmark
+    ? [wordFile, favFile].filter((s): s is string => !!s).map((s) => BASE + s)
+    : [favFile, wordFile].filter((s): s is string => !!s).map((s) => BASE + s);
+
   const [i, setI] = useState(0);
+  const currentSrc = srcs[i];
+  const isShowingWord = isWordmark && currentSrc && wordFile && currentSrc.endsWith('/' + wordFile);
+
   const box = { width: size, height: size };
   const base = 'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg';
 
   if (kind === 'physical' || channel.startsWith('pdv')) {
     return (
-      <span style={box} className={cn(base, 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]', className)}>
-        <Store size={Math.round(size * 0.55)} />
+      <span className={cn('inline-flex items-center gap-1.5', className)}>
+        <span style={box} className={cn(base, 'bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]')}>
+          <Store size={Math.round(size * 0.55)} />
+        </span>
+        {isWordmark && (
+          <span className="text-xs font-semibold text-[color:var(--sll-text-muted)]">{displayLabel}</span>
+        )}
       </span>
     );
   }
-  if (i < srcs.length) {
+
+  if (isShowingWord) {
     return (
       <img
-        src={srcs[i]} alt={label ?? channel} style={box} loading="lazy"
+        src={currentSrc}
+        alt={displayLabel}
+        title={displayLabel}
+        loading="lazy"
         onError={() => setI((n) => n + 1)}
-        className={cn(base, 'object-contain', className)}
+        style={{ height: size }}
+        className={cn('w-auto max-w-[110px] shrink-0 object-contain object-left', className)}
       />
     );
   }
+
+  if (i < srcs.length) {
+    return (
+      <span className={cn('inline-flex items-center gap-1.5', className)}>
+        <img
+          src={currentSrc}
+          alt={displayLabel}
+          style={box}
+          loading="lazy"
+          onError={() => setI((n) => n + 1)}
+          className={cn(base, 'object-contain')}
+        />
+        {isWordmark && (
+          <span className="text-xs font-semibold text-[color:var(--sll-text-muted)]">{displayLabel}</span>
+        )}
+      </span>
+    );
+  }
+
   return (
-    <span style={{ ...box, fontSize: Math.round(size * 0.45) }}
-      className={cn(base, 'bg-[color:var(--sll-b-brand-soft)] font-bold uppercase text-[color:var(--sll-b-brand)]', className)}>
-      {(label ?? channel).trim().charAt(0) || '?'}
+    <span className={cn('inline-flex items-center gap-1.5', className)}>
+      <span
+        style={{ ...box, fontSize: Math.round(size * 0.45) }}
+        className={cn(base, 'bg-[color:var(--sll-b-brand-soft)] font-bold uppercase text-[color:var(--sll-b-brand)]')}
+      >
+        {displayLabel.trim().charAt(0) || '?'}
+      </span>
+      {isWordmark && (
+        <span className="text-xs font-semibold text-[color:var(--sll-text-muted)]">{displayLabel}</span>
+      )}
     </span>
   );
 }
 
-/** Logo do canal: icone fav -> logotipo -> letra. Loja fisica usa o icone de loja. */
+/** Logo do canal: icon (quadrado) ou wordmark (horizontal, com fallback para icone + nome). */
 export default function ChannelLogo(props: Props) {
-  return <Logo key={props.channel} {...props} />;
+  return <Logo key={`${props.channel}-${props.variant ?? 'icon'}`} {...props} />;
 }
