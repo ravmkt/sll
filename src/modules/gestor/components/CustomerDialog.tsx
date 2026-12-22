@@ -339,7 +339,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
                 {input('UF', 'state')}
               </div>
             </Card>
-            <Card title="Classificação">
+            <Card title="Perfil e observações">
               <div className="grid gap-3">
                 <div className="sm:col-span-2 space-y-1.5 relative">
                   <label className="block text-xs font-bold text-[color:var(--sll-b-tx-700)]">Profissão (tag)</label>
@@ -619,6 +619,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
 
 
 
