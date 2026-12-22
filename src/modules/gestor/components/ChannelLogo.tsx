@@ -57,13 +57,17 @@ function Logo({ channel, label, kind, size = 28, variant = 'icon', className }: 
   const favFile = FAV[channel];
   const displayLabel = label ?? channel;
 
+  const closeFile = wordFile
+    ? wordFile.replace(/\.[^.]+$/, '') + '-close.jpg'
+    : undefined;
+
   const srcs = isWordmark
-    ? [wordFile, favFile].filter((s): s is string => !!s).map((s) => BASE + s)
+    ? [closeFile, wordFile, favFile].filter((s): s is string => !!s).map((s) => BASE + s)
     : [favFile, wordFile].filter((s): s is string => !!s).map((s) => BASE + s);
 
   const [i, setI] = useState(0);
   const currentSrc = srcs[i];
-  const isShowingWord = isWordmark && currentSrc && wordFile && currentSrc.endsWith('/' + wordFile);
+  const isShowingWord = isWordmark && currentSrc && ((closeFile && currentSrc.endsWith('/' + closeFile)) || (wordFile && currentSrc.endsWith('/' + wordFile)));
 
   const box = { width: size, height: size };
   const base = 'inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg';
@@ -136,4 +140,5 @@ function Logo({ channel, label, kind, size = 28, variant = 'icon', className }: 
 export default function ChannelLogo(props: Props) {
   return <Logo key={`${props.channel}-${props.variant ?? 'icon'}`} {...props} />;
 }
+
 
