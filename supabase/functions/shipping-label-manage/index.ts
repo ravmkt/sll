@@ -57,6 +57,7 @@ Deno.serve(async (req) => {
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const secretsKey = Deno.env.get("SHIPPING_SECRETS_KEY") ?? "";
+  const frenetPartnerToken = Deno.env.get("FRENET_PARTNER_TOKEN") ?? "";
   const authHeader = req.headers.get("Authorization") ?? "";
 
   if (!authHeader.startsWith("Bearer ")) {
@@ -380,9 +381,229 @@ Deno.serve(async (req) => {
       return json({ label: saved });
     }
 
+    // ---------------- FRENET_WALLET ----------------
+    if (action === "frenet_wallet") {
+      if (secretsKey.length < 16) {
+        return json({ error: "SHIPPING_SECRETS_KEY não configurada no servidor." }, 500);
+      }
+      const { data: integ } = await admin
+        .from("shipping_integrations")
+        .select("id, status")
+        .eq("store_id", storeId)
+        .eq("provider", "frenet")
+        .eq("status", "connected")
+        .maybeSingle();
+      if (!integ?.id) {
+        return json({ error: "Frenet não conectada nesta loja.", code: "not_connected" }, 409);
+      }
+      const { data: credData, error: credErr } = await admin.rpc("shipping_secret_get", {
+        p_integration_id: integ.id,
+        p_store_id: storeId,
+        p_key: secretsKey,
+      });
+      const lojistaToken = str(credData?.token ?? credData?.[0]?.token ?? "");
+      if (credErr || !lojistaToken) {
+        return json({ error: "Não foi possível ler o token da Frenet no servidor." }, 500);
+      }
+      try {
+        const wallet = await frenetFetch(lojistaToken, frenetPartnerToken, "/v1/wallet/balance", "GET");
+        const balance = round(Number(wallet?.Balance ?? wallet?.balance ?? 0));
+        return json({ balance, currency: "BRL", raw_supported: true });
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        return json({
+          balance: null,
+          requires_release: status === 401 || status === 403 || status === 404,
+          panel_url: "https://painel.frenet.com.br/",
+          message:
+            status === 401 || status === 403 || status === 404
+              ? "A consulta de saldo via API (getwalletasync) ainda aguarda liberação na sua conta/parceria Frenet. Confira o saldo direto no painel da Frenet."
+              : (err as Error)?.message || "Não foi possível consultar o saldo da Frenet.",
+        });
+      }
+    }
+
+    // ---------------- FRENET_TOPUP ----------------
+    if (action === "frenet_topup") {
+      const value = round(Number(body?.value ?? 0));
+      return json({
+        requires_manual: true,
+        panel_url: "https://painel.frenet.com.br/",
+        suggested_amount: value > 0 ? value : null,
+        message:
+          "A recarga automática via API (Mercado Pago / PreferenceId) depende de liberação White Label/Oneclick na Frenet. Recarregue o valor exato no painel da Frenet e volte aqui sem refazer sua cotação ou lote.",
+      });
+    }
+
+    // ---------------- BUY_FRENET (ONE-CLICK + IDEMPOTÊNCIA) ----------------
+    if (action === "buy_frenet") {
+      if (secretsKey.length < 16) {
+        return json({ error: "SHIPPING_SECRETS_KEY não configurada no servidor." }, 500);
+      }
+      const orderId = str(body?.order_id);
+      const serviceCode = str(body?.service_code ?? body?.service_id);
+      const serviceName = str(body?.service_name) || `Frenet ${serviceCode}`;
+      const quotedPrice = round(Number(body?.price) || 0);
+      const docMode = body?.doc_mode === "invoice" ? "invoice" : "declaration";
+      const invoiceKey = digits(body?.invoice_key);
+      const vol = body?.volume ?? {};
+
+      if (!UUID.test(orderId)) return json({ error: "order_id inválido." }, 400);
+
+      // Idempotência: clique duplo / F5 nunca compra duas etiquetas
+      const { data: existingLabel } = await admin
+        .from("gestor_shipment_labels")
+        .select(LABEL_COLS)
+        .eq("store_id", storeId)
+        .eq("order_id", orderId)
+        .eq("provider", "frenet")
+        .in("status", ["purchased", "printed"])
+        .maybeSingle();
+      if (existingLabel) {
+        return json({ label: existingLabel, idempotent_replay: true });
+      }
+
+      const { data: integ } = await admin
+        .from("shipping_integrations")
+        .select("id, status")
+        .eq("store_id", storeId)
+        .eq("provider", "frenet")
+        .eq("status", "connected")
+        .maybeSingle();
+      if (!integ?.id) {
+        return json({ error: "Frenet não conectada nesta loja.", code: "not_connected" }, 409);
+      }
+
+      const { data: credData, error: credErr } = await admin.rpc("shipping_secret_get", {
+        p_integration_id: integ.id,
+        p_store_id: storeId,
+        p_key: secretsKey,
+      });
+      const lojistaToken = str(credData?.token ?? credData?.[0]?.token ?? "");
+      if (credErr || !lojistaToken) {
+        return json({ error: "Não foi possível ler o token da Frenet no servidor." }, 500);
+      }
+
+      const { data: order, error: oErr } = await admin
+        .from("orders")
+        .select("id, number, subtotal, customer_name, customer_email, customer_phone, customer_document, shipping_zip, shipping_street, shipping_number, shipping_complement, shipping_district, shipping_city, shipping_state")
+        .eq("id", orderId)
+        .eq("store_id", storeId)
+        .maybeSingle();
+      if (oErr || !order) return json({ error: "Pedido não encontrado." }, 404);
+
+      const fromZip = digits(storeRow?.address_zip);
+      const toZip = digits(order.shipping_zip);
+      if (fromZip.length !== 8 || toZip.length !== 8) {
+        return json({ error: "CEP de origem ou destino inválido." }, 422);
+      }
+
+      const payload: Record<string, unknown> = {
+        ServiceCode: serviceCode,
+        SellerCEP: fromZip,
+        RecipientCEP: toZip,
+        RecipientName: str(order.customer_name) || "Cliente",
+        RecipientEmail: str(order.customer_email),
+        RecipientPhone: digits(order.customer_phone),
+        RecipientDocument: digits(order.customer_document),
+        RecipientAddress: str(order.shipping_street),
+        RecipientNumber: str(order.shipping_number) || "S/N",
+        RecipientComplement: str(order.shipping_complement),
+        RecipientDistrict: str(order.shipping_district),
+        RecipientCity: str(order.shipping_city),
+        RecipientState: str(order.shipping_state).toUpperCase().slice(0, 2),
+        ShipmentInvoiceValue: round(Number(order.subtotal ?? 0)),
+        ...(docMode === "invoice" && invoiceKey.length === 44 ? { InvoiceKey: invoiceKey } : {}),
+        ShippingItemArray: [
+          {
+            Height: Math.max(1, Number(vol.height) || 2),
+            Width: Math.max(1, Number(vol.width) || 11),
+            Length: Math.max(1, Number(vol.length) || 16),
+            Weight: Math.max(0.05, Number(vol.weight) || 0.3),
+            Quantity: 1,
+          },
+        ],
+      };
+
+      let apiRes: any;
+      try {
+        apiRes = await frenetFetch(lojistaToken, frenetPartnerToken, "/v1/orders/createshipmentoneclickasync", "POST", payload);
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        if (status === 401 || status === 403 || status === 404) {
+          return json({
+            error: "Emissão interna via Frenet One-Click ainda aguarda liberação na parceria/conta. Finalize este pedido no painel da Frenet sem travar os demais.",
+            code: "oneclick_not_enabled",
+            panel_url: "https://painel.frenet.com.br/",
+          }, 409);
+        }
+        return json({ error: (err as Error)?.message || "Erro ao emitir etiqueta na Frenet." }, 502);
+      }
+
+      const frenetOrderId = str(apiRes?.OrderId ?? apiRes?.orderId ?? apiRes?.id);
+      const trackingCode = str(apiRes?.TrackingNumber ?? apiRes?.trackingCode ?? apiRes?.tracking) || null;
+      const labelUrl = str(apiRes?.LabelUrl ?? apiRes?.labelUrl ?? apiRes?.url) || null;
+      const finalPrice = Number(apiRes?.ShippingPrice ?? apiRes?.price) > 0
+        ? round(Number(apiRes?.ShippingPrice ?? apiRes?.price))
+        : quotedPrice;
+
+      const { data: saved, error: iErr } = await admin
+        .from("gestor_shipment_labels")
+        .insert({
+          store_id: storeId,
+          order_id: orderId,
+          provider: "frenet",
+          provider_order_id: frenetOrderId || null,
+          service_id: Number.isFinite(Number(serviceCode)) ? Number(serviceCode) : null,
+          service_name: serviceName,
+          price: finalPrice,
+          status: "purchased",
+          tracking_code: trackingCode,
+          protocol: frenetOrderId || null,
+          label_url: labelUrl,
+          purchased_at: new Date().toISOString(),
+          baseline_provider: str(body?.baseline_provider) || null,
+          baseline_price: Number(body?.baseline_price) > 0 ? round(Number(body.baseline_price)) : null,
+          savings_amount: Number(body?.savings_amount) > 0 ? round(Number(body.savings_amount)) : null,
+          savings_min_amount: Number(body?.savings_min_amount) >= 0 ? round(Number(body.savings_min_amount)) : null,
+          savings_max_amount: Number(body?.savings_max_amount) >= 0 ? round(Number(body.savings_max_amount)) : null,
+          created_by: user.id,
+        })
+        .select(LABEL_COLS)
+        .single();
+      if (iErr) return json({ error: iErr.message }, 500);
+
+      if (docMode === "invoice" && invoiceKey.length === 44) {
+        await admin.from("orders").update({ invoice_key: invoiceKey }).eq("id", orderId).eq("store_id", storeId);
+      }
+
+      if (trackingCode) {
+        await userClient.rpc("gestor_expedicao_dispatch", {
+          p_order: orderId,
+          p_provider: "Frenet",
+          p_service: serviceName,
+          p_tracking: trackingCode,
+          p_tracking_url: `https://www.frenet.com.br/rastreio/${encodeURIComponent(trackingCode)}`,
+        });
+        void fetch(`${supaUrl}/functions/v1/store-email-manage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: authHeader },
+          body: JSON.stringify({
+            action: "send_tracking",
+            store_id: storeId,
+            order_id: orderId,
+            tracking_code: trackingCode,
+          }),
+        }).catch(() => null);
+      }
+
+      return json({ label: saved });
+    }
+
     return json({ error: "Ação inválida." }, 400);
   } catch (e) {
     console.error("shipping-label-manage:", e);
     return json({ error: (e as Error)?.message || "Erro interno." }, 500);
   }
 });
+
