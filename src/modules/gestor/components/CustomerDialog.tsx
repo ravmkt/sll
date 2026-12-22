@@ -129,7 +129,7 @@ type Props = {
   onClose: () => void;
   onSaved: () => void;
   requiredFields?: { name?: boolean; cpf?: boolean; whatsapp?: boolean; email?: boolean; address?: boolean };
-  onSelectCustomer?: (id: string) => void;
+  onSelectCustomer?: (customer: any) => void;
 };
 
 export default function CustomerDialog({ storeId, customerId, open, onClose, onSaved, onSelectCustomer, requiredFields }: Props) {
@@ -295,7 +295,15 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
 
       const savedRes = await saveCustomer(storeId, activeId, form, cust);
       const savedId = typeof savedRes === 'string' ? savedRes : (savedRes as any)?.id ?? activeId ?? '';
-      if (onSelectCustomer && savedId) { onSelectCustomer(savedId); }
+      if (onSelectCustomer && savedId) {
+        onSelectCustomer({
+          id: savedId,
+          name: form.name.trim(),
+          phone: form.phone?.trim() || null,
+          document: form.document?.trim() || null,
+          email: form.email?.trim() || null,
+        });
+      }
       onSaved();
       onClose();
     } catch (e: any) {
@@ -759,6 +767,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </>
   );
 }
+
 
 
 
