@@ -156,7 +156,7 @@ export async function findDuplicateCustomer(
 
   if (!hasDoc && !hasPhone && !hasEmail) return null;
 
-  const { data } = await sb
+  const { data } = await (supabase as any)
     .from('customers')
     .select('id, name, document, phone, email')
     .eq('store_id', storeId);
@@ -185,6 +185,7 @@ export async function findDuplicateCustomer(
   }
   return null;
 }
+
 
 
 
