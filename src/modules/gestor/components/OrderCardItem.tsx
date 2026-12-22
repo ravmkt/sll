@@ -295,7 +295,7 @@ export default function OrderCardItem({
               alt={freightProviderName}
               title={freightProviderName}
               loading="lazy"
-              className="h-9 w-auto max-w-[160px] object-contain"
+              className="h-14 w-auto max-w-[200px] object-contain"
             />
             {carrier && (
               <span className="text-[11px] font-semibold leading-tight text-[color:var(--sll-text-muted)]">
@@ -399,6 +399,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
