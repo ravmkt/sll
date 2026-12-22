@@ -118,12 +118,13 @@ export async function saveCustomer(storeId: string, id: string | null, f: Omit<C
     updated_at: now,
   };
   const res = id
-    ? await supabase.from('customers').update(payload).eq('id', id)
-    : await supabase.from('customers').insert({ ...payload, store_id: storeId, source_platform: 'manual' });
+    ? await supabase.from('customers').update(payload).eq('id', id).select('id').single()
+    : await supabase.from('customers').insert({ ...payload, store_id: storeId, source_platform: 'manual' }).select('id').single();
   if (res.error) {
     if (res.error.code === '23505') throw new Error('Ja existe um cliente com este e-mail nesta loja.');
     throw res.error;
   }
+  return String((res.data as any)?.id ?? id ?? '');
 }
 
 /** Exclui o cliente. Devolve quantos pedidos ficaram sem cliente vinculado. */
@@ -185,6 +186,7 @@ export async function findDuplicateCustomer(
   }
   return null;
 }
+
 
 
 
