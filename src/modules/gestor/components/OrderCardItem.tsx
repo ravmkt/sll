@@ -98,7 +98,7 @@ function resolvePaymentDisplay(order: Row): {
     return { label: 'Cartão', icon: `${PAYMENT_ICON_BASE}generic.svg`, isInstallment, installments: instNum };
   }
   if (/boleto|ticket/.test(combined)) return { label: 'Boleto', icon: null, isInstallment: false, installments: null };
-  if (/cash|dinheiro/.test(combined)) return { label: 'Dinheiro', icon: ${PAYMENT_ICON_BASE}dinheiro.svg, isInstallment: false, installments: null };
+  if (/cash|dinheiro/.test(combined)) return { label: 'Dinheiro', icon: `${PAYMENT_ICON_BASE}dinheiro.svg`, isInstallment: false, installments: null };
 
   const clean = rawMethod ? rawMethod.charAt(0).toUpperCase() + rawMethod.slice(1) : 'Pagamento';
   return { label: clean, icon: null, isInstallment, installments: instNum };
@@ -324,6 +324,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
