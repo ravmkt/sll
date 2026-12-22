@@ -72,6 +72,15 @@ function suggestTrackingUrl(name: string, provider?: string | null, kind?: strin
   return null;
 }
 
+function isCoveredByIntegratorOrPickup(m: ShippingMethod): boolean {
+  const hay = `${m.kind ?? ''} ${m.provider ?? ''} ${m.name ?? ''}`.toLowerCase();
+  if (/retirada|pickup|balcao|balcão/.test(hay)) return true;
+  if (/melhor[_\s-]*envio|super\s*frete|frenet|kangu|frete\s*rapido|frete\s*rápido|intelipost|smart\s*envios|mandae|mandaê/.test(hay)) {
+    return true;
+  }
+  return false;
+}
+
 export default function RastreamentoLinksCard({ storeId, canEdit }: Props) {
   const [methods, setMethods] = useState<ShippingMethod[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -292,20 +301,21 @@ export default function RastreamentoLinksCard({ storeId, canEdit }: Props) {
           })}
         </div>
 
-        <h3 className="mt-6 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
-          Formas de envio cadastradas / vinculadas
-        </h3>
-        {loading ? (
-          <div className="py-6 text-center text-sm text-[color:var(--sll-text-muted)]">
-            Carregando formas de envio...
-          </div>
-        ) : methods.length === 0 ? (
-          <div className="py-6 text-center text-sm text-[color:var(--sll-text-muted)]">
-            Nenhuma forma de envio cadastrada ainda.
-          </div>
-        ) : (
-          <div className="mt-2 divide-y divide-[color:var(--sll-b-card-bd)]">
-            {methods.map((m) => {
+        {(() => {
+          const directMethods = methods.filter((m) => !isCoveredByIntegratorOrPickup(m));
+          if (!loading && directMethods.length === 0) return null;
+          return (
+            <>
+              <h3 className="mt-6 text-[11px] font-bold uppercase tracking-wider text-[color:var(--sll-text-muted)]">
+                Outras transportadoras e envios próprios
+              </h3>
+              {loading ? (
+                <div className="py-6 text-center text-sm text-[color:var(--sll-text-muted)]">
+                  Carregando formas de envio...
+                </div>
+              ) : (
+                <div className="mt-2 divide-y divide-[color:var(--sll-b-card-bd)]">
+                  {directMethods.map((m) => {
               const val = drafts[m.id] ?? '';
               const isSaving = busyId === m.id;
               return (
@@ -354,11 +364,15 @@ export default function RastreamentoLinksCard({ storeId, canEdit }: Props) {
                     )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          );
+        })()}
       </div>
     </div>
   );
 }
+
