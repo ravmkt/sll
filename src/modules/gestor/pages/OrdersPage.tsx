@@ -56,6 +56,8 @@ export default function OrdersPage() {
   const [shippingMethods, setShippingMethods] = useState<ShippingMethod[]>([]);
   const lastClickedIdRef = useRef<string | null>(null);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => { const t = setTimeout(() => setDebouncedSearch(search), 400); return () => clearTimeout(t); }, [search]);
   const [period, setPeriod] = useState<PeriodValue>(DEFAULT_PERIOD);
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
@@ -77,7 +79,7 @@ export default function OrdersPage() {
     try {
       const range = periodRange(period);
       const res = await listOrders(storeId, {
-        search,
+        search: debouncedSearch,
         payment: '',
         fulfillment: '',
         statusId: statusFilter || undefined,
@@ -108,7 +110,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId, search, period, statusFilter, channelFilter, page, pageSize, sortOption]);
+  }, [storeId, debouncedSearch, period, statusFilter, channelFilter, page, pageSize, sortOption]);
 
   useEffect(() => {
     void load();
@@ -767,6 +769,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
