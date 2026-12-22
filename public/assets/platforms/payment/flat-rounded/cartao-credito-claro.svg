@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="500" viewBox="0 0 780 500">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7DD3FC"/>
+      <stop offset="0.55" stop-color="#38BDF8"/>
+      <stop offset="1" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FDE68A"/>
+      <stop offset="1" stop-color="#F59E0B"/>
+    </linearGradient>
+  </defs>
+  <rect x="10" y="10" width="760" height="480" rx="48" fill="url(#bg)"/>
+  <circle cx="660" cy="70" r="150" fill="#FFFFFF" opacity="0.16"/>
+  <circle cx="720" cy="430" r="180" fill="#FFFFFF" opacity="0.12"/>
+  <rect x="70" y="105" width="120" height="92" rx="16" fill="url(#chip)"/>
+  <path d="M70 151h42m36 0h42M130 105v32m0 28v32" stroke="#B45309" stroke-width="6" opacity="0.45"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" opacity="0.9">
+    <path d="M560 118a52 52 0 0 1 0 74"/>
+    <path d="M596 96a84 84 0 0 1 0 118"/>
+    <path d="M632 74a116 116 0 0 1 0 162"/>
+  </g>
+  <g fill="#FFFFFF" font-family="Arial, Helvetica, sans-serif" font-weight="700">
+    <text x="70" y="310" font-size="58" letter-spacing="6">1234  5678  9012  3456</text>
+    <text x="70" y="405" font-size="30" opacity="0.85">NOME DO TITULAR</text>
+    <text x="520" y="405" font-size="30" opacity="0.85">12/30</text>
+  </g>
+</svg>
