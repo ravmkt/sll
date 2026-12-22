@@ -561,6 +561,11 @@ export default function OrdersPage() {
                 }
                 setStatusIds([String(o.id)]);
               }}
+              onDelete={(o) => {
+                setDeleteReason('teste');
+                setDeleteNote('');
+                setDeleteTarget(o);
+              }}
               hasNf={Boolean(notasMap[String(order.id)])}
             />
           ))}
@@ -864,6 +869,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
