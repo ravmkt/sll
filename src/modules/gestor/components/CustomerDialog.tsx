@@ -1,3 +1,35 @@
+function isValidCpfCnpj(raw: string): boolean | null {
+  const d = raw.replace(/\D/g, '');
+  if (!d) return null;
+  if (d.length === 11) {
+    if (/^(\d)\1{10}$/.test(d)) return false;
+    let sum = 0;
+    for (let i = 0; i < 9; i++) sum += Number(d[i]) * (10 - i);
+    let r = (sum * 10) % 11;
+    if (r === 10) r = 0;
+    if (r !== Number(d[9])) return false;
+    sum = 0;
+    for (let i = 0; i < 10; i++) sum += Number(d[i]) * (11 - i);
+    r = (sum * 10) % 11;
+    if (r === 10) r = 0;
+    return r === Number(d[10]);
+  }
+  if (d.length === 14) {
+    if (/^(\d)\1{13}$/.test(d)) return false;
+    const calc = (len: number) => {
+      let sum = 0;
+      let pos = len - 7;
+      for (let i = len; i >= 1; i--) {
+        sum += Number(d[len - i]) * pos--;
+        if (pos < 2) pos = 9;
+      }
+      const res = sum % 11;
+      return res < 2 ? 0 : 11 - res;
+    };
+    return calc(12) === Number(d[12]) && calc(13) === Number(d[13]);
+  }
+  return null;
+}
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertTriangle, ExternalLink, Loader2, X } from 'lucide-react';
@@ -133,6 +165,33 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [duplicate, setDuplicate] = useState<DuplicateCustomerMatch | null>(null);
+  // dup-realtime-check: cruza CPF/CNPJ, WhatsApp e e-mail em tempo real ao criar cliente
+  useEffect(() => {
+    if (!open || !storeId || activeId || !editing) return;
+    const docDigits = (form.document || '').replace(/\D/g, '');
+    const phoneDigits = (form.phone || '').replace(/\D/g, '');
+    const emailVal = (form.email || '').trim();
+    const hasDoc = docDigits.length === 11 || docDigits.length === 14;
+    const hasPhone = phoneDigits.length >= 10;
+    const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal);
+    if (!hasDoc && !hasPhone && !hasEmail) return;
+
+    const timer = setTimeout(() => {
+      void findDuplicateCustomer(storeId, {
+        document: hasDoc ? form.document : undefined,
+        phone: hasPhone ? form.phone : undefined,
+        email: hasEmail ? emailVal : undefined,
+      } as any)
+        .then((dup) => {
+          if (dup) setDuplicate(dup);
+        })
+        .catch(() => {});
+    }, 550);
+
+    return () => clearTimeout(timer);
+  }, [open, storeId, activeId, editing, form.document, form.phone, form.email]);
+
+  const docValid = isValidCpfCnpj(form.document);
 
   // Busca automatica de endereco ao preencher CEP (8 digitos)
   useEffect(() => {
@@ -294,37 +353,6 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
           <p className="rounded-xl border border-[color:var(--sll-danger)] bg-[color:var(--sll-surface-2)] px-4 py-2 text-sm font-medium text-[color:var(--sll-danger)]">
             {err}
           </p>
-        )}
-
-        {duplicate && (
-          <div className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
-            <div className="flex items-start gap-2.5">
-              <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-              <div className="min-w-0 flex-1 text-sm">
-                <p className="font-bold">
-                  Cliente já cadastrado com este{' '}
-                  {duplicate.matchedBy.map((m) => (m === 'document' ? 'CPF/CNPJ' : 'WhatsApp')).join(' e ')}:
-                </p>
-                <div className="mt-2 rounded-lg border border-amber-200/80 bg-white/80 p-3 text-xs dark:border-amber-800/50 dark:bg-slate-900/60">
-                  <p className="text-sm font-extrabold text-[color:var(--sll-p-text)]">{duplicate.name}</p>
-                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[color:var(--sll-b-tx-400)]">
-                    {duplicate.document && <span>CPF/CNPJ: <strong className="font-mono text-[color:var(--sll-p-text)]">{duplicate.document}</strong></span>}
-                    {duplicate.phone && <span>WhatsApp: <strong className="font-mono text-[color:var(--sll-p-text)]">{duplicate.phone}</strong></span>}
-                    {duplicate.email && <span>E-mail: <strong className="text-[color:var(--sll-p-text)]">{duplicate.email}</strong></span>}
-                  </div>
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => openExistingDuplicate(duplicate.id)}
-                className={sllBtnPrimary + ' !py-1.5 !text-xs'}
-              >
-                <ExternalLink size={14} /> Abrir cadastro existente
-              </button>
-            </div>
-          </div>
         )}
 
         {editing ? (
@@ -666,9 +694,58 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
           </div>
         </div>
       </SllModal>
+      <SllModal
+        open={Boolean(duplicate)}
+        onOpenChange={(v) => { if (!v) setDuplicate(null); }}
+        title="Cliente já cadastrado"
+        size="sm"
+      >
+        {duplicate && (
+          <div className="space-y-4">
+            <p className="text-sm text-[color:var(--sll-p-text)]">
+              Encontramos um cliente na sua base com o mesmo{' '}
+              <strong>
+                {duplicate.matchedBy
+                  .map((m) => (m === 'document' ? 'CPF/CNPJ' : m === 'email' ? 'E-mail' : 'WhatsApp'))
+                  .join(' e ')}
+              </strong>
+              :
+            </p>
+            <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-100)] p-3 text-xs space-y-1">
+              <p className="text-sm font-extrabold text-[color:var(--sll-p-text)]">{duplicate.name}</p>
+              {duplicate.document && (
+                <p>CPF/CNPJ: <strong className="font-mono text-[color:var(--sll-p-text)]">{duplicate.document}</strong></p>
+              )}
+              {duplicate.phone && (
+                <p>WhatsApp: <strong className="font-mono text-[color:var(--sll-p-text)]">{duplicate.phone}</strong></p>
+              )}
+              {duplicate.email && (
+                <p>E-mail: <strong className="text-[color:var(--sll-p-text)]">{duplicate.email}</strong></p>
+              )}
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="cursor-pointer rounded-xl border border-[color:var(--sll-b-card-bd)] px-4 py-2 text-xs font-semibold hover:bg-[color:var(--sll-b-bg-100)]"
+                onClick={() => setDuplicate(null)}
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                className={sllBtnPrimary + ' !py-2 !text-xs'}
+                onClick={() => openExistingDuplicate(duplicate.id)}
+              >
+                Abrir cadastro existente
+              </button>
+            </div>
+          </div>
+        )}
+      </SllModal>
     </>
   );
 }
+
 
 
 
