@@ -23,7 +23,7 @@ export default function OrdersSelectionBar({
   if (count <= 0) return null;
 
   return (
-    <div className="fixed bottom-5 left-1/2 z-40 flex min-w-[340px] max-w-[92vw] -translate-x-1/2 items-center justify-between gap-6 rounded-2xl border-2 border-[color:var(--sll-b-brand)] bg-white px-5 py-3 shadow-2xl dark:bg-slate-900">
+    <div className="fixed bottom-5 left-1/2 z-40 flex w-[420px] max-w-[92vw] -translate-x-1/2 items-center justify-between gap-6 rounded-2xl border-2 border-[color:var(--sll-b-brand)] bg-white px-5 py-3 shadow-2xl dark:bg-slate-900">
       <div className="flex items-center gap-3">
         <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[color:var(--sll-b-brand)] text-white">
           <Check size={16} strokeWidth={3} />
@@ -45,3 +45,4 @@ export default function OrdersSelectionBar({
     </div>
   );
 }
+

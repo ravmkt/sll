@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FileText, Loader2, Plus, Printer, RefreshCw, ShoppingCart, Tag,
@@ -43,6 +43,8 @@ export default function OrdersPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState<number>(PAGE_SIZE);
+  const lastClickedIdRef = useRef<string | null>(null);
   const [search, setSearch] = useState('');
   const [period, setPeriod] = useState<PeriodValue>(DEFAULT_PERIOD);
   const [statusFilter, setStatusFilter] = useState('');
@@ -72,7 +74,7 @@ export default function OrdersPage() {
         from: range.from || null,
         to: range.to || null,
         page,
-        pageSize: PAGE_SIZE,
+        pageSize,
       });
       setRows(res.rows || []);
       setTotal(Number(res.total || 0));
@@ -93,7 +95,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId, search, period, statusFilter, channelFilter, page]);
+  }, [storeId, search, period, statusFilter, channelFilter, page, pageSize]);
 
   useEffect(() => {
     void load();
@@ -105,11 +107,42 @@ export default function OrdersPage() {
     orderFacets(storeId).then((f) => setChannels(f.channel || [])).catch(() => {});
   }, [storeId]);
 
-  const toggleSelect = (id: string) => {
+  const toggleSelect = (id: string, shiftKey = false) => {
+    const visibleIds = rows.map((r) => String(r.id));
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const lastId = lastClickedIdRef.current;
+
+      if (shiftKey && lastId && visibleIds.includes(lastId) && visibleIds.includes(id)) {
+        const start = visibleIds.indexOf(lastId);
+        const end = visibleIds.indexOf(id);
+        const [from, to] = start < end ? [start, end] : [end, start];
+        const shouldSelect = !prev.has(id);
+        for (let i = from; i <= to; i++) {
+          if (shouldSelect) next.add(visibleIds[i]);
+          else next.delete(visibleIds[i]);
+        }
+      } else {
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+      }
+
+      lastClickedIdRef.current = id;
+      return next;
+    });
+  };
+
+  const visibleIds = useMemo(() => rows.map((r) => String(r.id)), [rows]);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
+
+  const toggleSelectAllVisible = () => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        visibleIds.forEach((id) => next.delete(id));
+      } else {
+        visibleIds.forEach((id) => next.add(id));
+      }
       return next;
     });
   };
@@ -343,6 +376,44 @@ export default function OrdersPage() {
         )}
       </SllFilterBar>
 
+      {/* Barra de seleção em lote + exibição por página */}
+      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <label className="inline-flex cursor-pointer select-none items-center gap-2.5 text-sm font-semibold text-[color:var(--sll-p-text)]">
+          <input
+            type="checkbox"
+            checked={allVisibleSelected}
+            onChange={toggleSelectAllVisible}
+            disabled={visibleIds.length === 0}
+            className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+          />
+          <span>
+            Selecionar todos
+            {selected.size > 0 && (
+              <span className="ml-1.5 text-xs font-bold text-[color:var(--sll-b-brand)]">
+                ({selected.size} selecionado{selected.size === 1 ? '' : 's'})
+              </span>
+            )}
+          </span>
+        </label>
+
+        <div className="flex items-center gap-2 text-xs font-semibold text-[color:var(--sll-text-muted)]">
+          <span>Exibir:</span>
+          <select
+            aria-label="Pedidos por página"
+            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            value={pageSize}
+            onChange={(e) => {
+              setPageSize(Number(e.target.value));
+              setPage(0);
+            }}
+          >
+            {[10, 20, 50, 100].map((n) => (
+              <option key={n} value={n}>{n} por página</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       {/* Lista de cartões de pedido */}
       {loading ? (
         <div className="flex min-h-[200px] items-center justify-center rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)]">
@@ -379,10 +450,10 @@ export default function OrdersPage() {
       )}
 
       {/* Paginação */}
-      {total > PAGE_SIZE && (
+      {total > pageSize && (
         <SllPager
           page={page}
-          pageSize={PAGE_SIZE}
+          pageSize={pageSize}
           total={total}
           onPage={(p) => setPage(p)}
         />
@@ -469,6 +540,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 

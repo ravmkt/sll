@@ -10,7 +10,7 @@ import type { Row } from '../services/pedidos';
 type Props = {
   order: Row;
   selected: boolean;
-  onToggle: (id: string) => void;
+  onToggle: (id: string, shiftKey?: boolean) => void;
   statuses: OrderStatus[];
   onOpenDetail: (id: string) => void;
   onOpenWhatsApp: (order: Row) => void;
@@ -168,8 +168,11 @@ export default function OrderCardItem({
         <input
           type="checkbox"
           checked={selected}
-          onClick={(e) => e.stopPropagation()}
-          onChange={() => onToggle(id)}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle(id, e.shiftKey);
+          }}
+          onChange={() => {}}
           aria-label={`Selecionar pedido #${number}`}
           className="h-5 w-5 shrink-0 cursor-pointer accent-[color:var(--sll-b-brand)]"
         />
@@ -313,6 +316,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
