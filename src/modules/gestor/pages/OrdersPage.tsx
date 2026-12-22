@@ -23,7 +23,7 @@ import { listOrderStatuses } from '../services/orderStatuses';
 import type { OrderStatus } from '../services/orderStatuses';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
-  PAGE_SIZE, customerName, fulfillmentOf, listOrders, orderFacets, paidTotal, pick, softDeleteOrder,
+  PAGE_SIZE, customerName, fulfillmentOf, listOrders, orderFacets, paidTotal, pick, softDeleteOrder, restoreOrder,
 } from '../services/pedidos';
 import type { Row } from '../services/pedidos';
 import { buildOrdersHtml, fetchDetails } from '../services/pedidosBulk';
@@ -86,7 +86,8 @@ export default function OrdersPage() {
         search: debouncedSearch,
         payment: '',
         fulfillment: '',
-        statusId: statusFilter || undefined,
+        statusId: statusFilter && statusFilter !== '__deleted__' ? statusFilter : undefined,
+        fulfillment: statusFilter === '__deleted__' ? 'deleted' : undefined,
         sort: (sortOption.split(':')[0] as 'data' | 'total' | 'cli') || 'data',
         dir: (sortOption.split(':')[1] as 'asc' | 'desc') || 'desc',
         channel: channelFilter,
@@ -438,6 +439,7 @@ export default function OrdersPage() {
             onChange={(e) => { setStatusFilter(e.target.value); setPage(0); }}
           >
             <option value="">Todos os status</option>
+            <option value="__deleted__">Excluídos</option>
             {statuses.filter((s) => s.active).map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
@@ -544,6 +546,30 @@ export default function OrdersPage() {
       ) : (
         <div className="space-y-3">
           {rows.map((order) => (
+            {statusFilter === '__deleted__' && (
+              <div className="mb-1 flex items-center justify-between rounded-t-xl border border-b-0 border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
+                <span>
+                  <strong>Excluído</strong>
+                  {o.deleted_reason ? ` • Motivo: ${o.deleted_reason}` : ''}
+                  {o.deleted_note ? ` — "${o.deleted_note}"` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await restoreOrder(String(o.id));
+                      showSuccess('Pedido restaurado com sucesso!');
+                      void load();
+                    } catch (err: any) {
+                      showError(err?.message || 'Não foi possível restaurar o pedido.');
+                    }
+                  }}
+                  className="cursor-pointer rounded-md bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                >
+                  Restaurar pedido
+                </button>
+              </div>
+            )}
             <OrderCardItem
               key={String(order.id)}
               order={order}
@@ -869,6 +895,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
