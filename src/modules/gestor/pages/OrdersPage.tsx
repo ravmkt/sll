@@ -64,6 +64,7 @@ export default function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState(() => (getTestMode() ? '__test__' : ''));
   const [channelFilter, setChannelFilter] = useState('');
   const [channels, setChannels] = useState<string[]>([]);
+  const [channelOptions, setChannelOptions] = useState<Array<{ value: string; label: string }>>([]);
   const [statuses, setStatuses] = useState<OrderStatus[]>([]);
   const [notasMap, setNotasMap] = useState<Record<string, NfNota>>({});
 
@@ -473,8 +474,11 @@ export default function OrdersPage() {
             onChange={(e) => { setChannelFilter(e.target.value); setPage(0); }}
           >
             <option value="">Todos os canais</option>
-            {channels.map((ch) => (
-              <option key={ch} value={ch}>{ch}</option>
+            {(channelOptions.length > 0
+              ? channelOptions
+              : channels.map((ch) => ({ value: ch, label: ch }))
+            ).map((ch) => (
+              <option key={ch.value} value={ch.value}>{ch.label}</option>
             ))}
           </select>
         </SllField>
@@ -916,6 +920,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
