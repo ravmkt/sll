@@ -360,7 +360,19 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
             <Card title="Dados">
               <div className="grid gap-3 sm:grid-cols-12">
                 {input('Nome *', 'name', 'text', 'sm:col-span-6', 'Nome completo do cliente')}
-                {input(activeId ? 'CPF / CNPJ' : 'CPF / CNPJ *', 'document', 'text', 'sm:col-span-3', 'Somente números ou formatado')}
+                <div className="sm:col-span-3">
+                  {input(activeId ? 'CPF / CNPJ' : 'CPF / CNPJ *', 'document', 'text', '', 'Somente números ou formatado')}
+                  {docValid === false && (
+                    <p className="mt-1 text-[11px] font-semibold text-rose-500">
+                      {(form.document || '').replace(/\D/g, '').length === 14 ? 'CNPJ inválido' : 'CPF inválido'}
+                    </p>
+                  )}
+                  {docValid === true && (
+                    <p className="mt-1 text-[11px] font-semibold text-emerald-600">
+                      {(form.document || '').replace(/\D/g, '').length === 14 ? 'CNPJ válido' : 'CPF válido'}
+                    </p>
+                  )}
+                </div>
                 {input('Nascimento', 'birth_date', 'date', 'sm:col-span-3')}
                 {input(activeId ? 'Telefone / WhatsApp' : 'Telefone / WhatsApp *', 'phone', 'text', 'sm:col-span-6', '(45) 99999-8888')}
                 {input('E-mail', 'email', 'email', 'sm:col-span-6', 'cliente@email.com')}
@@ -745,6 +757,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </>
   );
 }
+
 
 
 

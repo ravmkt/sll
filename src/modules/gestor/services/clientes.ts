@@ -136,63 +136,54 @@ export async function deleteCustomer(storeId: string, id: string): Promise<numbe
 export type DuplicateCustomerMatch = {
   id: string;
   name: string;
-  email: string | null;
-  phone: string | null;
   document: string | null;
-  matchedBy: ('document' | 'phone')[];
+  phone: string | null;
+  email: string | null;
+  matchedBy: Array<'document' | 'phone' | 'email'>;
 };
 
-const normDocDigits = (v: string | null | undefined): string => {
-  const d = (v ?? '').replace(/\D/g, '');
-  if (d.length >= 9 && d.length <= 11) return d.padStart(11, '0');
-  if (d.length >= 12 && d.length <= 14) return d.padStart(14, '0');
-  return '';
-};
-
-const normPhoneDigits = (v: string | null | undefined): string => {
-  let d = (v ?? '').replace(/\D/g, '');
-  if (d.startsWith('00')) d = d.slice(2);
-  if ((d.length === 12 || d.length === 13) && d.startsWith('55')) d = d.slice(2);
-  return d.length >= 10 ? d : '';
-};
-
-/** Verifica se já existe cliente na loja com o mesmo CPF/CNPJ ou WhatsApp. */
 export async function findDuplicateCustomer(
   storeId: string,
-  params: { phone?: string | null; document?: string | null; excludeId?: string | null },
+  params: { document?: string | null; phone?: string | null; email?: string | null; excludeId?: string | null }
 ): Promise<DuplicateCustomerMatch | null> {
-  const targetDoc = normDocDigits(params.document);
-  const targetPhone = normPhoneDigits(params.phone);
-  if (!targetDoc && !targetPhone) return null;
+  const docDigits = String(params.document ?? '').replace(/\D/g, '');
+  const phoneDigits = String(params.phone ?? '').replace(/\D/g, '');
+  const emailNorm = String(params.email ?? '').trim().toLowerCase();
 
-  for (let from = 0; ; from += 1000) {
-    let q = supabase
-      .from('customers')
-      .select('id, name, email, phone, document')
-      .eq('store_id', storeId)
-      .order('id', { ascending: true })
-      .range(from, from + 999);
+  const hasDoc = docDigits.length === 11 || docDigits.length === 14;
+  const hasPhone = phoneDigits.length >= 10;
+  const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm);
 
-    if (params.excludeId) {
-      q = q.neq('id', params.excludeId);
+  if (!hasDoc && !hasPhone && !hasEmail) return null;
+
+  const { data } = await sb
+    .from('customers')
+    .select('id, name, document, phone, email')
+    .eq('store_id', storeId);
+
+  for (const row of (data || []) as Array<{ id: string; name: string; document?: string | null; phone?: string | null; email?: string | null }>) {
+    if (params.excludeId && row.id === params.excludeId) continue;
+    const matchedBy: Array<'document' | 'phone' | 'email'> = [];
+    const rDoc = String(row.document ?? '').replace(/\D/g, '');
+    const rPhone = String(row.phone ?? '').replace(/\D/g, '');
+    const rEmail = String(row.email ?? '').trim().toLowerCase();
+
+    if (hasDoc && rDoc && rDoc === docDigits) matchedBy.push('document');
+    if (hasPhone && rPhone && rPhone === phoneDigits) matchedBy.push('phone');
+    if (hasEmail && rEmail && rEmail === emailNorm) matchedBy.push('email');
+
+    if (matchedBy.length > 0) {
+      return {
+        id: row.id,
+        name: row.name,
+        document: row.document ?? null,
+        phone: row.phone ?? null,
+        email: row.email ?? null,
+        matchedBy,
+      };
     }
-
-    const { data, error } = await q;
-    if (error) throw error;
-    const rows = (data ?? []) as { id: string; name: string; email: string | null; phone: string | null; document: string | null }[];
-
-    for (const r of rows) {
-      const matchedBy: ('document' | 'phone')[] = [];
-      if (targetDoc && normDocDigits(r.document) === targetDoc) matchedBy.push('document');
-      if (targetPhone && normPhoneDigits(r.phone) === targetPhone) matchedBy.push('phone');
-      if (matchedBy.length > 0) {
-        return { ...r, matchedBy };
-      }
-    }
-
-    if (rows.length < 1000) break;
   }
-
   return null;
 }
+
 
