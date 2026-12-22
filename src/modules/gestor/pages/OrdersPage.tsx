@@ -156,20 +156,54 @@ export default function OrdersPage() {
     let sold = 0;
     let pending = 0;
     let canceled = 0;
+    const statusById = new Map(statuses.map((s) => [s.id, s]));
+
     for (const r of selectedRows) {
       const val = paidTotal(r);
       const stage = fulfillmentOf(r);
       const pay = String(r.payment_status ?? '').toLowerCase();
-      if (r.canceled_at || stage === 'canceled' || ['canceled', 'cancelled', 'refunded'].includes(pay)) {
+      const rawStatus = String(r.status ?? '').toLowerCase();
+      const cfg = r.order_status_id ? statusById.get(String(r.order_status_id)) : undefined;
+      const cfgName = String(cfg?.name ?? '').toLowerCase();
+
+      const isCanceled =
+        Boolean(r.canceled_at) ||
+        stage === 'canceled' ||
+        Boolean(cfg?.is_cancel) ||
+        ['canceled', 'cancelled', 'refunded'].includes(pay) ||
+        ['canceled', 'cancelled', 'refunded'].includes(rawStatus);
+
+      const isSoldByStage = [
+        'production',
+        'separating',
+        'ready',
+        'shipped',
+        'out_for_delivery',
+        'delivered',
+        'completed',
+      ].includes(stage);
+
+      const isPending =
+        !isCanceled &&
+        !isSoldByStage &&
+        (
+          stage === 'pending' ||
+          ['pending', 'waiting_payment'].includes(pay) ||
+          /pendente|aguardando/i.test(cfgName)
+        ) &&
+        !['paid', 'approved'].includes(pay) &&
+        !/aprovad|pago|produc|separa|pronto|enviad|entreg|retir|conclu|finaliz/i.test(cfgName);
+
+      if (isCanceled) {
         canceled += val;
-      } else if (['paid', 'approved'].includes(pay)) {
-        sold += val;
-      } else {
+      } else if (isPending) {
         pending += val;
+      } else {
+        sold += val;
       }
     }
     return { sold, pending, canceled };
-  }, [selectedRows]);
+  }, [selectedRows, statuses]);
 
   const handleOpenWhatsApp = (order: Row) => {
     const phone = String(pick(order.customer, 'whatsapp', 'phone', 'mobile') ?? pick(order, 'customer_phone', 'whatsapp', 'phone') ?? '');
@@ -540,6 +574,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
