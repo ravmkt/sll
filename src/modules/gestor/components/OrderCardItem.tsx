@@ -54,46 +54,55 @@ function resolveReadableChannel(order: Row): { key: string; label: string } {
   };
 }
 
-function resolvePaymentDisplay(order: Row): { label: string; isPix: boolean; isInstallment: boolean; installments: number | null } {
+const PAYMENT_ICON_BASE = '/assets/platforms/payment/flat-rounded/';
+
+function resolvePaymentDisplay(order: Row): {
+  label: string;
+  icon: string | null;
+  isInstallment: boolean;
+  installments: number | null;
+} {
   const rawMethod = String(
     pick(order, 'payment_method', 'payment_type', 'payment_brand', 'card_brand') ?? ''
   ).toLowerCase();
-  const rawBrand = String(pick(order, 'card_brand', 'payment_brand') ?? '').trim();
+  const rawBrand = String(pick(order, 'card_brand', 'payment_brand') ?? '').toLowerCase();
+  const combined = `${rawMethod} ${rawBrand}`;
   const rawInst = pick(order, 'installments', 'payment_installments');
   const instNum = rawInst != null && rawInst !== '' && Number.isFinite(Number(rawInst)) ? Number(rawInst) : null;
   const isInstallment = instNum !== null && instNum > 1;
-  const isPix = /pix/.test(rawMethod);
 
-  if (isPix) {
+  if (/pix/.test(combined)) {
+    const isPixParc = isInstallment || /parcel/.test(combined);
     return {
-      label: isInstallment ? `Pix ${instNum}x` : 'Pix',
-      isPix: true,
-      isInstallment,
+      label: isPixParc ? (isInstallment ? `Pix parcelado ${instNum}x` : 'Pix parcelado') : 'Pix',
+      icon: `${PAYMENT_ICON_BASE}${isPixParc ? 'pix-parcelado.svg' : 'pix.svg'}`,
+      isInstallment: isPixParc,
       installments: instNum,
     };
   }
-  if (/visa/.test(rawMethod) || /visa/i.test(rawBrand)) {
-    return { label: isInstallment ? `Visa ${instNum}x` : 'Visa', isPix: false, isInstallment, installments: instNum };
+  if (/visa/.test(combined)) return { label: 'Visa', icon: `${PAYMENT_ICON_BASE}visa.svg`, isInstallment, installments: instNum };
+  if (/master/.test(combined)) return { label: 'Mastercard', icon: `${PAYMENT_ICON_BASE}mastercard.svg`, isInstallment, installments: instNum };
+  if (/maestro/.test(combined)) return { label: 'Maestro', icon: `${PAYMENT_ICON_BASE}maestro.svg`, isInstallment, installments: instNum };
+  if (/elo/.test(combined)) return { label: 'Elo', icon: `${PAYMENT_ICON_BASE}elo.svg`, isInstallment, installments: instNum };
+  if (/hipercard/.test(combined)) return { label: 'Hipercard', icon: `${PAYMENT_ICON_BASE}hipercard.svg`, isInstallment, installments: instNum };
+  if (/hiper/.test(combined)) return { label: 'Hiper', icon: `${PAYMENT_ICON_BASE}hiper.svg`, isInstallment, installments: instNum };
+  if (/amex|american/.test(combined)) return { label: 'American Express', icon: `${PAYMENT_ICON_BASE}amex.svg`, isInstallment, installments: instNum };
+  if (/diners/.test(combined)) return { label: 'Diners', icon: `${PAYMENT_ICON_BASE}diners.svg`, isInstallment, installments: instNum };
+  if (/discover/.test(combined)) return { label: 'Discover', icon: `${PAYMENT_ICON_BASE}discover.svg`, isInstallment, installments: instNum };
+  if (/jcb/.test(combined)) return { label: 'JCB', icon: `${PAYMENT_ICON_BASE}jcb.svg`, isInstallment, installments: instNum };
+  if (/unionpay/.test(combined)) return { label: 'UnionPay', icon: `${PAYMENT_ICON_BASE}unionpay.svg`, isInstallment, installments: instNum };
+  if (/paypal/.test(combined)) return { label: 'PayPal', icon: `${PAYMENT_ICON_BASE}paypal.svg`, isInstallment, installments: instNum };
+  if (/alipay/.test(combined)) return { label: 'Alipay', icon: `${PAYMENT_ICON_BASE}alipay.svg`, isInstallment, installments: instNum };
+  if (/mir/.test(combined)) return { label: 'MIR', icon: `${PAYMENT_ICON_BASE}mir.svg`, isInstallment, installments: instNum };
+  if (/credit|credito|crédito|debit|debito|débito|cart[aã]o/.test(combined)) {
+    return { label: 'Cartão', icon: `${PAYMENT_ICON_BASE}generic.svg`, isInstallment, installments: instNum };
   }
-  if (/master/.test(rawMethod) || /master/i.test(rawBrand)) {
-    return { label: isInstallment ? `Mastercard ${instNum}x` : 'Mastercard', isPix: false, isInstallment, installments: instNum };
-  }
-  if (/boleto|ticket/.test(rawMethod)) {
-    return { label: 'Boleto', isPix: false, isInstallment: false, installments: null };
-  }
-  if (/credit|credito|cartao/.test(rawMethod)) {
-    const base = rawBrand || 'Cartão';
-    return { label: isInstallment ? `${base} ${instNum}x` : base, isPix: false, isInstallment, installments: instNum };
-  }
-  if (/debit|debito/.test(rawMethod)) {
-    return { label: rawBrand ? `Débito ${rawBrand}` : 'Débito', isPix: false, isInstallment: false, installments: null };
-  }
-  if (/cash|dinheiro/.test(rawMethod)) {
-    return { label: 'Dinheiro', isPix: false, isInstallment: false, installments: null };
-  }
-  const cleanMethod = rawMethod ? rawMethod.charAt(0).toUpperCase() + rawMethod.slice(1) : 'Pagamento'; return { label: rawBrand || cleanMethod, isPix: false, isInstallment, installments: instNum };
-}
+  if (/boleto|ticket/.test(combined)) return { label: 'Boleto', icon: null, isInstallment: false, installments: null };
+  if (/cash|dinheiro/.test(combined)) return { label: 'Dinheiro', icon: null, isInstallment: false, installments: null };
 
+  const clean = rawMethod ? rawMethod.charAt(0).toUpperCase() + rawMethod.slice(1) : 'Pagamento';
+  return { label: clean, icon: null, isInstallment, installments: instNum };
+}
 function formatShortDate(v: string | null | undefined): string {
   if (!v) return '-';
   const d = new Date(v);
@@ -212,23 +221,23 @@ export default function OrderCardItem({
         <span className="text-2xl font-extrabold leading-tight tabular-nums text-[color:var(--sll-b-brand)]">
           {brl(total)}
         </span>
-        <span className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--sll-p-text)]">
-          {pay.isPix && (
-            <span className="inline-flex items-center gap-0.5 text-emerald-600" title={pay.label}>
-              <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-emerald-500/15 text-[10px] font-black">
-                ◆
-              </span>
-              {pay.isInstallment && (
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-violet-600 text-white" title="Pix parcelado">
-                  <Divide size={10} />
-                </span>
-              )}
-            </span>
+        <span className="mt-1 inline-flex items-center gap-1.5 text-xs font-bold text-[color:var(--sll-p-text)]" title={pay.label}>
+          {pay.icon ? (
+            <img
+              src={pay.icon}
+              alt={pay.label}
+              title={pay.label}
+              loading="lazy"
+              className="h-5 w-auto object-contain"
+            />
+          ) : (
+            <span>{pay.label}</span>
           )}
-          <span>{pay.label}</span>
+          {pay.isInstallment && pay.installments && pay.installments > 1 && (
+            <span className="text-[11px] font-bold text-[color:var(--sll-text-muted)]">{pay.installments}x</span>
+          )}
         </span>
       </div>
-
       {/* Integradora / Transportadora */}
       <div className="flex items-center justify-center text-center">
         {carrier ? (
@@ -315,6 +324,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
