@@ -279,7 +279,7 @@ export default function OrdersPage() {
         .from('orders')
         .update({
           tracking_code: code,
-          tracking_url: manualTrackUrl.trim() || null,
+          tracking_url: manualTrackUrl.trim() ? manualTrackUrl.trim().replace(/\{codigo\}/gi, encodeURIComponent(code)) : null,
         })
         .eq('id', String(trackingOrder.id));
       if (error) throw error;
@@ -682,7 +682,7 @@ export default function OrdersPage() {
                       setManualTrackMethodId(id);
                       const found = shippingMethods.find((m) => m.id === id);
                       if (found?.tracking_url) {
-                        setManualTrackUrl(found.tracking_url);
+                        setManualTrackUrl(manualTrackCode.trim() ? found.tracking_url.replace(/\{codigo\}/gi, encodeURIComponent(manualTrackCode.trim())) : found.tracking_url);
                       }
                     }}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[color:var(--sll-b-brand)] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -734,6 +734,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 

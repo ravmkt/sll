@@ -11,9 +11,19 @@ type Props = {
   canEdit: boolean;
 };
 
-function suggestTrackingUrl(name: string, provider?: string | null): string | null {
-  const hay = `${name} ${provider ?? ''}`.toLowerCase();
-  if (/melhor\s*envio/.test(hay)) return 'https://www.melhorrastreio.com.br/';
+function suggestTrackingUrl(name: string, provider?: string | null, kind?: string | null): string | null {
+  const k = String(kind ?? '').toLowerCase();
+  const hay = `${name} ${provider ?? ''} ${k}`.toLowerCase();
+
+  // Integradoras com rastreio proprio (prioridade sobre nome do servico como SEDEX/PAC)
+  if (/melhor[_\s-]*envio/.test(k) || /melhor\s*envio/.test(hay)) {
+    return 'https://www.melhorrastreio.com.br/rastreio/{codigo}';
+  }
+  if (/frenet/.test(hay)) return 'https://www.frenet.com.br/rastreio/{codigo}';
+  if (/kangu/.test(hay)) return 'https://www.kangu.com.br/rastreio/{codigo}';
+  if (/super\s*frete/.test(hay)) return 'https://rastreio.superfrete.com/#/tracking/{codigo}';
+
+  // Transportadoras diretas
   if (/correios|\bpac\b|\bsedex\b/.test(hay)) return 'https://rastreamento.correios.com.br/app/index.php';
   if (/jadlog/.test(hay)) return 'https://www.jadlog.com.br/tracking';
   if (/loggi/.test(hay)) return 'https://www.loggi.com/rastreador/';
@@ -21,13 +31,10 @@ function suggestTrackingUrl(name: string, provider?: string | null): string | nu
   if (/latam\s*cargo/.test(hay)) return 'https://www.latamcargo.com/pt/trackshipment';
   if (/total\s*express/.test(hay)) return 'https://tracking.totalexpress.com.br/';
   if (/j\s*&\s*t|jt\s*express/.test(hay)) return 'https://www.jtexpress.com.br/trajectoryQuery';
-  if (/frenet/.test(hay)) return 'https://www.frenet.com.br/rastreio/';
-  if (/kangu/.test(hay)) return 'https://www.kangu.com.br/rastreio/';
   if (/braspress/.test(hay)) return 'https://www.braspress.com/rastreamento/';
   if (/buslog/.test(hay)) return 'https://www.buslog.com.br/rastreamento';
   return null;
 }
-
 export default function RastreamentoLinksCard({ storeId, canEdit }: Props) {
   const [methods, setMethods] = useState<ShippingMethod[]>([]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -94,8 +101,8 @@ export default function RastreamentoLinksCard({ storeId, canEdit }: Props) {
 
     for (const m of methods) {
       const current = (nextDrafts[m.id] ?? '').trim();
-      if (current) continue;
-      const suggested = suggestTrackingUrl(m.name, m.provider);
+      if (current && current.includes('{codigo}')) continue;
+      const suggested = suggestTrackingUrl(m.name, m.provider, m.kind);
       if (suggested) {
         nextDrafts[m.id] = suggested;
         try {
@@ -138,7 +145,7 @@ export default function RastreamentoLinksCard({ storeId, canEdit }: Props) {
         <div>
           <h2 className="text-base font-bold text-[color:var(--sll-p-text)]">Links de rastreamento</h2>
           <p className="mt-0.5 text-xs text-[color:var(--sll-text-muted)]">
-            Cadastre o link de rastreio para cada forma de envio. Ao informar um código manualmente no pedido, o link será preenchido automaticamente.
+            Cadastre o link de rastreio de cada forma de envio. Use {codigo} no link (ex.: https://www.melhorrastreio.com.br/rastreio/{codigo}) para o cliente clicar e já abrir o rastreio preenchido.
           </p>
         </div>
         {editable && methods.length > 0 && (
@@ -227,3 +234,4 @@ export default function RastreamentoLinksCard({ storeId, canEdit }: Props) {
     </div>
   );
 }
+
