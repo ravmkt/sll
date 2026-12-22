@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, MapPin } from 'lucide-react';
+import { AlertTriangle, Loader2, MapPin } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -61,12 +61,12 @@ export default function PdvCustomerAddress({ storeId, customerId, onZip }: {
         const a = fromRpc(data);
         const z = digits(a.zip);
         setAddr(a);
-        setEditing(z.length !== 8);
+        setEditing(false);
         onZipRef.current(z.length === 8 ? z : '');
       } catch (e) {
         if (!alive) return;
         setMsg((e as Error).message);
-        setEditing(true);
+        setEditing(false);
       } finally {
         if (alive) setLoading(false);
       }
@@ -135,15 +135,25 @@ export default function PdvCustomerAddress({ storeId, customerId, onZip }: {
   }
 
   return (
-    <div className="mt-2 space-y-2 rounded-xl border border-[color:var(--sll-b-card-bd)] p-2">
+    <div className="mt-2 space-y-2">
       {!editing ? (
-        <div className="flex items-center justify-between gap-2">
-          <p className="flex min-w-0 items-center gap-1.5 text-xs text-[color:var(--sll-b-tx-500)]">
-            <MapPin size={13} className="shrink-0" />
-            <span className="truncate">{line}</span>
-          </p>
-          <button type="button" onClick={() => setEditing(true)} className={sllBtnGhost + ' shrink-0'}>Editar</button>
-        </div>
+        digits(addr.zip).length !== 8 ? (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 dark:border-amber-500/40 dark:bg-amber-500/10">
+            <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+              <AlertTriangle size={14} className="shrink-0" />
+              <span className="truncate">{msg ? `Falta endereço (${msg})` : 'Falta endereço'}</span>
+            </p>
+            <button type="button" onClick={() => setEditing(true)} className={sllBtnGhost + ' shrink-0 !py-1 !text-xs'}>Informar endereço</button>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-1.5 text-xs text-[color:var(--sll-b-tx-500)]">
+              <MapPin size={13} className="shrink-0" />
+              <span className="truncate">{line}</span>
+            </p>
+            <button type="button" onClick={() => setEditing(true)} className={sllBtnGhost + ' shrink-0'}>Editar</button>
+          </div>
+        )
       ) : (
         <>
           {digits(addr.zip).length !== 8 && (
@@ -191,7 +201,7 @@ export default function PdvCustomerAddress({ storeId, customerId, onZip }: {
             <button type="button" disabled={saving} onClick={() => void save()} className={sllBtnPrimary}>
               {saving && <Loader2 size={15} className="animate-spin" />}Salvar endereço
             </button>
-            {digits(addr.zip).length === 8 && !saving && (
+            {!saving && (
               <button type="button" onClick={() => { setEditing(false); setMsg(null); }} className={sllBtnGhost}>Cancelar</button>
             )}
           </div>
