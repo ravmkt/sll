@@ -21,6 +21,13 @@ type Props = {
   hasNf?: boolean;
 };
 
+const ORIGIN_TAG: Record<string, { label: string; cls: string }> = {
+  balcao: { label: 'Balcão', cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700' },
+  whatsapp: { label: 'WhatsApp', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30' },
+  live: { label: 'Live', cls: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30' },
+  evento: { label: 'Evento', cls: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30' },
+};
+
 const CHANNEL_LABEL: Record<string, string> = {
   nuvemshop: 'Nuvemshop',
   yampi: 'Yampi',
@@ -245,7 +252,19 @@ export default function OrderCardItem({
             {name}
           </span>
           <span className="mt-1 inline-flex items-center">
-            <ChannelLogo channel={ch.key} label={ch.label} size={26} variant="wordmark" />
+            <div className="flex flex-wrap items-center gap-1.5">
+              <ChannelLogo channel={ch.key} label={ch.label} size={26} variant="wordmark" />
+              {(() => {
+                const rawOrg = String(pick(order, 'origin', 'sale_origin') ?? '').trim().toLowerCase();
+                const tag = ORIGIN_TAG[rawOrg];
+                if (!tag) return null;
+                return (
+                  <span className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${tag.cls}`}>
+                    {tag.label}
+                  </span>
+                );
+              })()}
+            </div>
           </span>
         </button>
       </div>
@@ -399,6 +418,7 @@ export default function OrderCardItem({
     </div>
   );
 }
+
 
 
 
