@@ -778,8 +778,8 @@ export default function OrdersPage() {
 
       {deleteTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-6 shadow-xl">
-            <h3 className="text-base font-bold text-[color:var(--sll-p-text)]">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Excluir pedido #{pick(deleteTarget, 'number') || String(deleteTarget.id).slice(0, 8)}
             </h3>
 
@@ -792,7 +792,7 @@ export default function OrdersPage() {
               </p>
             </div>
 
-            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-[color:var(--sll-text-muted)]">
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-slate-600 dark:text-slate-300">
               <li>O estoque baixado deste pedido volta automaticamente (sem duplicar).</li>
               <li>Pedidos com <strong>NF-e autorizada</strong> ou <strong>etiqueta postada</strong> são bloqueados até o cancelamento.</li>
               {['paid', 'approved', 'pago', 'aprovado'].includes(String(deleteTarget.payment_status ?? '').toLowerCase()) && (
@@ -809,7 +809,7 @@ export default function OrdersPage() {
 
             <div className="mt-4 space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-bold text-[color:var(--sll-p-text)]">Motivo da exclusão</label>
+                <label className="mb-1 block text-xs font-bold text-slate-800 dark:text-slate-100">Motivo da exclusão</label>
                 <select
                   value={deleteReason}
                   onChange={(e) => setDeleteReason(e.target.value as 'teste' | 'duplicado' | 'erro' | 'outro')}
@@ -822,7 +822,7 @@ export default function OrdersPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-[color:var(--sll-p-text)]">Observação (opcional)</label>
+                <label className="mb-1 block text-xs font-bold text-slate-800 dark:text-slate-100">Observação (opcional)</label>
                 <input
                   type="text"
                   value={deleteNote}
@@ -869,6 +869,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
