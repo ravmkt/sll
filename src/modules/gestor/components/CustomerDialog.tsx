@@ -535,7 +535,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
                     </div>
                   )}
                 </div>
-                <SllField label="Observações">
+                <SllField label="Observações" className="sm:col-span-2 w-full">
                   <textarea className={sllFieldCls} rows={3} value={form.notes ?? ''} onChange={(e) => set('notes', e.target.value)} />
                 </SllField>
               </div>
@@ -619,6 +619,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
 
 
 
