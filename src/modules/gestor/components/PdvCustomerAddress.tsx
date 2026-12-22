@@ -30,11 +30,13 @@ const fromRpc = (d: any): Addr => ({
   state: String(d?.state ?? ''),
 });
 
-export default function PdvCustomerAddress({ storeId, customerId, onZip, renderHeader }: {
+export default function PdvCustomerAddress({ storeId, customerId, onZip, renderHeader, onEditClick, refreshKey }: {
   storeId: string;
   customerId: string;
   onZip: (zipDigits: string) => void;
   renderHeader?: (action: React.ReactNode) => React.ReactNode;
+  onEditClick?: () => void;
+  refreshKey?: number;
 }) {
   const [addr, setAddr] = useState<Addr>(EMPTY);
   const [loading, setLoading] = useState(true);
@@ -73,7 +75,7 @@ export default function PdvCustomerAddress({ storeId, customerId, onZip, renderH
       }
     })();
     return () => { alive = false; };
-  }, [storeId, customerId]);
+  }, [storeId, customerId, refreshKey]);
 
   const patch = (p: Partial<Addr>) => setAddr((a) => ({ ...a, ...p }));
 
@@ -129,7 +131,7 @@ export default function PdvCustomerAddress({ storeId, customerId, onZip, renderH
   ) : !hasZip ? (
     <button
       type="button"
-      onClick={() => setEditing((v) => !v)}
+      onClick={() => (onEditClick ? onEditClick() : setEditing((v) => !v))}
       className="flex h-[var(--sll-control-h)] shrink-0 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300"
       title={msg || 'Cliente sem endereço cadastrado'}
     >
@@ -139,7 +141,7 @@ export default function PdvCustomerAddress({ storeId, customerId, onZip, renderH
   ) : (
     <button
       type="button"
-      onClick={() => setEditing((v) => !v)}
+      onClick={() => (onEditClick ? onEditClick() : setEditing((v) => !v))}
       className={sllBtnGhost + ' !h-[var(--sll-control-h)] shrink-0 px-3'}
     >
       Editar
@@ -216,3 +218,4 @@ export default function PdvCustomerAddress({ storeId, customerId, onZip, renderH
     </div>
   );
 }
+

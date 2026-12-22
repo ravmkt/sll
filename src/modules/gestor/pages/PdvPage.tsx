@@ -104,6 +104,8 @@ export default function PdvPage() {
   const [newCust, setNewCust] = useState<NewCust | null>(null);
   const [custBusy, setCustBusy] = useState(false);
   const [newCustModalOpen, setNewCustModalOpen] = useState(false);
+  const [editingCustId, setEditingCustId] = useState<string | null>(null);
+  const [addrRefreshKey, setAddrRefreshKey] = useState(0);
 
   const [note, setNote] = useState('');
   const [discount, setDiscount] = useState('');
@@ -957,11 +959,11 @@ export default function PdvPage() {
       {storeId && (
         <CustomerDialog
           storeId={storeId}
-          customerId={null}
-          open={newCustModalOpen}
+          customerId={editingCustId}
+          open={newCustModalOpen || !!editingCustId}
           requiredFields={rules.customer_required}
-          onClose={() => setNewCustModalOpen(false)}
-          onSaved={() => {}}
+          onClose={() => { setNewCustModalOpen(false); setEditingCustId(null); }}
+          onSaved={() => { setAddrRefreshKey((k) => k + 1); }}
           onSelectCustomer={(c) => {
             if (c) {
               setCustomer(c as CustomerHit);
@@ -969,6 +971,7 @@ export default function PdvPage() {
               setCustTerm('');
             }
             setNewCustModalOpen(false);
+            setEditingCustId(null);
           }}
         />
       )}
@@ -988,6 +991,8 @@ export default function PdvPage() {
                       <PdvCustomerAddress
                         storeId={storeId}
                         customerId={customer.id}
+                        refreshKey={addrRefreshKey}
+                        onEditClick={() => setEditingCustId(customer.id)}
                         onZip={setCustZip}
                         renderHeader={(addrAction) => (
                           <div className="flex items-center gap-2">
@@ -1674,5 +1679,6 @@ function withPendingBanner(html: string, info: DoneInfo | null): string {
   const banner = `<p style="text-align:center;font-weight:bold;border:1px dashed #000;padding:4px;margin:4px 0">VENDA PENDENTE DE ENVIO<br/>${info.provisional ?? ''}</p>`;
   return /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + banner) : banner + html;
 }
+
 
 
