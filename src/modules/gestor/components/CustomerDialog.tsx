@@ -498,14 +498,14 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
                                     <button
                                       type="button"
                                       title="Editar tag de profissão"
-                                      className="cursor-pointer px-1 text-[11px] opacity-60 hover:opacity-100"
+                                      className="cursor-pointer px-1.5 py-0.5 text-sm opacity-70 hover:opacity-100"
                                       onClick={() => { setEditingProf(pt.name); setEditingProfVal(pt.name); }}
                                     >✎</button>
                                     <button
                                       type="button"
                                       title="Excluir tag de profissão"
-                                      className="cursor-pointer px-1 text-[11px] text-rose-500 opacity-70 hover:opacity-100"
-                                      onClick={() => setProfToDelete(pt)}
+                                      className="cursor-pointer rounded px-2 py-0.5 text-base font-bold leading-none text-rose-500 opacity-80 hover:bg-rose-50 hover:opacity-100"
+                                      onClick={(e) => { e.stopPropagation(); setProfToDelete(pt); }}
                                     >×</button>
                                   </div>
                                 </>
@@ -613,7 +613,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
             </div>
             <SllModal
         open={Boolean(profToDelete)}
-        onClose={() => setProfToDelete(null)}
+        onOpenChange={(v) => { if (!v) setProfToDelete(null); }}
         title="Excluir profissão"
         size="sm"
       >
@@ -666,6 +666,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
 
 
 
