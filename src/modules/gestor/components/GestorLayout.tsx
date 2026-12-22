@@ -1,4 +1,4 @@
-﻿import { createPortal } from 'react-dom';
+import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ElementType } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -313,7 +313,7 @@ function GestorLayoutInner() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+          <main className="w-full flex-1 p-2 sm:p-3">
             <AccessGuard><Outlet /></AccessGuard>
           </main>
           <AppFooter />
@@ -330,6 +330,7 @@ export default function GestorLayout() {
     </ShowMigratedProvider></GestorAccessProvider>
   );
 }
+
 
 
 
