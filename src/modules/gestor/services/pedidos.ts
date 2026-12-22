@@ -10,6 +10,8 @@ export interface OrderFilters {
   payment: string;
   fulfillment: string;
   statusId?: string;
+  sort?: 'data' | 'total' | 'cli';
+  dir?: 'asc' | 'desc';
   channel: string;
   page: number;
   pageSize?: number;
@@ -139,6 +141,8 @@ export async function listOrders(storeId: string, f: OrderFilters): Promise<{ to
     p_payment: f.payment || null,
     p_fulfillment: f.fulfillment || null,
     p_status_id: f.statusId || null,
+    p_sort: f.sort || 'data',
+    p_dir: f.dir || 'desc',
     p_channel: f.channel || null,
     p_from: f.from || null,
     p_to: f.to || null,
@@ -228,6 +232,7 @@ export async function reopenOrder(id: string, reason: string): Promise<ReopenRes
     message: typeof d.message === 'string' ? d.message : null,
   };
 }
+
 
 
 

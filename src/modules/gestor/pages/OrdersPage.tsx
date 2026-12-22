@@ -44,6 +44,7 @@ export default function OrdersPage() {
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZE);
+  const [sortOption, setSortOption] = useState<string>('data:desc');
   const lastClickedIdRef = useRef<string | null>(null);
   const [search, setSearch] = useState('');
   const [period, setPeriod] = useState<PeriodValue>(DEFAULT_PERIOD);
@@ -71,6 +72,8 @@ export default function OrdersPage() {
         payment: '',
         fulfillment: '',
         statusId: statusFilter || undefined,
+        sort: (sortOption.split(':')[0] as 'data' | 'total' | 'cli') || 'data',
+        dir: (sortOption.split(':')[1] as 'asc' | 'desc') || 'desc',
         channel: channelFilter,
         from: range.from || null,
         to: range.to || null,
@@ -96,7 +99,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId, search, period, statusFilter, channelFilter, page, pageSize]);
+  }, [storeId, search, period, statusFilter, channelFilter, page, pageSize, sortOption]);
 
   useEffect(() => {
     void load();
@@ -437,8 +440,29 @@ export default function OrdersPage() {
           </span>
         </label>
 
-        <div className="flex items-center gap-2 text-xs font-semibold text-[color:var(--sll-text-muted)]">
-          <span>Exibir:</span>
+        <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-[color:var(--sll-text-muted)]">
+          <div className="flex items-center gap-2">
+            <span>Ordenar:</span>
+            <select
+              aria-label="Ordenar pedidos"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+              value={sortOption}
+              onChange={(e) => {
+                setSortOption(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="data:desc">Data (mais recentes)</option>
+              <option value="data:asc">Data (mais antigos)</option>
+              <option value="total:desc">Valor total (maior → menor)</option>
+              <option value="total:asc">Valor total (menor → maior)</option>
+              <option value="cli:asc">Nome do cliente (A → Z)</option>
+              <option value="cli:desc">Nome do cliente (Z → A)</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span>Exibir:</span>
           <select
             aria-label="Pedidos por página"
             className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800 dark:text-white"
@@ -452,6 +476,7 @@ export default function OrdersPage() {
               <option key={n} value={n}>{n} por página</option>
             ))}
           </select>
+          </div>
         </div>
       </div>
 
@@ -581,6 +606,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
