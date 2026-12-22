@@ -88,17 +88,24 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     isAsaas ? (gateway.enabled ? 'byok' : null) : 'byok',
   );
   const [showModeSwitchHint, setShowModeSwitchHint] = useState(false);
+  const [pendingMode, setPendingMode] = useState<'byok' | 'baas' | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const selectAsaasMode = (next: 'byok' | 'baas') => {
     if (asaasMode === next) return;
     if (asaasMode !== null) {
-      const msg = next === 'baas'
-        ? 'Trocar para "Quero receber pelo Gestor"?\n\nO que muda: suas próximas vendas passam a usar a subconta gerenciada pelo Gestor (com split da SLL Hub e confirmação automática).\nO que não muda: suas configurações de Pix, cartão, parcelas e boleto continuam salvas.'
-        : 'Trocar para "Já tenho conta no Asaas"?\n\nO que muda: o dinheiro volta a cair direto na sua conta Asaas própria (sem split da SLL Hub).\nO que não muda: suas configurações de Pix, cartão, parcelas e boleto continuam salvas.';
-      if (!window.confirm(msg)) return;
+      setPendingMode(next);
+      return;
     }
     setAsaasMode(next);
     setShowModeSwitchHint(false);
+  };
+
+  const applyPendingMode = () => {
+    if (!pendingMode) return;
+    setAsaasMode(pendingMode);
+    setShowModeSwitchHint(false);
+    setPendingMode(null);
   };
 
   useEffect(() => {
@@ -186,8 +193,12 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     }
   };
 
-  const disconnect = async () => {
-    if (!window.confirm(`Desconectar o ${item.name}?\n\nO que para de funcionar: novas cobranças de Pix, cartão e boleto por este gateway.\nPedidos já pagos não são afetados. Você poderá reconectar quando quiser.`)) return;
+  const disconnect = () => {
+    setConfirmDisconnect(true);
+  };
+
+  const executeDisconnect = async () => {
+    setConfirmDisconnect(false);
     setBusy(true);
     try {
       await clearGatewayKey(storeId, item.provider);
@@ -241,6 +252,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
   ) : null;
 
   return (
+    <>
     <SllModal
       open
       onOpenChange={(o) => { if (!o && !busy) onClose(); }}
@@ -248,7 +260,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
       size="lg"
       footer={(
         <>
-          {canEdit && <button type="button" disabled={busy} onClick={() => void disconnect()} className="mr-auto cursor-pointer text-sm font-semibold text-[color:var(--sll-danger)] hover:underline disabled:opacity-50">Desconectar</button>}
+          {canEdit && <button type="button" disabled={busy} onClick={disconnect} className="mr-auto cursor-pointer text-sm font-semibold text-[color:var(--sll-danger)] hover:underline disabled:opacity-50">Desconectar</button>}
           <button type="button" disabled={busy} onClick={onClose} className={sllBtnGhost}>{canEdit ? 'Cancelar' : 'Fechar'}</button>
           {canEdit && (
             <button type="button" disabled={busy || !ready} onClick={() => void save()} className={sllBtnPrimary}>
@@ -400,6 +412,82 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
         </div>
       )}
     </SllModal>
+
+    {/* Modal de confirmação de troca de modo (padrão SLL Hub) */}
+    {pendingMode && (
+      <SllModal
+        open
+        onOpenChange={(o) => { if (!o) setPendingMode(null); }}
+        title={
+          pendingMode === 'baas'
+            ? 'Trocar para "Quero receber pelo Gestor"?'
+            : 'Trocar para "Já tenho conta no Asaas"?'
+        }
+        size="sm"
+        footer={(
+          <>
+            <button type="button" onClick={() => setPendingMode(null)} className={sllBtnGhost}>
+              Cancelar
+            </button>
+            <button type="button" onClick={applyPendingMode} className={sllBtnPrimary}>
+              Confirmar troca
+            </button>
+          </>
+        )}
+      >
+        <div className="space-y-3 text-sm text-[color:var(--sll-text)]">
+          <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
+            <p className="font-semibold">O que muda</p>
+            <p className="mt-1 text-[color:var(--sll-text-muted)]">
+              {pendingMode === 'baas'
+                ? 'Suas próximas vendas passam a usar a subconta gerenciada pelo Gestor (com split da SLL Hub e confirmação automática).'
+                : 'O dinheiro volta a cair direto na sua conta Asaas própria (sem split da SLL Hub).'}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
+            <p className="font-semibold">O que não muda</p>
+            <p className="mt-1 text-[color:var(--sll-text-muted)]">
+              Suas configurações de Pix, cartão, parcelas e boleto continuam salvas.
+            </p>
+          </div>
+        </div>
+      </SllModal>
+    )}
+
+    {/* Modal de confirmação de desconexão (padrão SLL Hub) */}
+    {confirmDisconnect && (
+      <SllModal
+        open
+        onOpenChange={(o) => { if (!o) setConfirmDisconnect(false); }}
+        title={`Desconectar o ${item.name}?`}
+        size="sm"
+        footer={(
+          <>
+            <button type="button" onClick={() => setConfirmDisconnect(false)} className={sllBtnGhost}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => void executeDisconnect()}
+              className="cursor-pointer rounded-lg bg-[color:var(--sll-danger)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+            >
+              Desconectar
+            </button>
+          </>
+        )}
+      >
+        <div className="space-y-2 text-sm text-[color:var(--sll-text)]">
+          <p>
+            <strong>O que para de funcionar:</strong> novas cobranças de Pix, cartão e boleto por este gateway.
+          </p>
+          <p className="text-[color:var(--sll-text-muted)]">
+            Pedidos já pagos não são afetados. Você poderá reconectar quando quiser.
+          </p>
+        </div>
+      </SllModal>
+    )}
+    </>
   );
 }
+
 
