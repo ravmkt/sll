@@ -38,6 +38,36 @@ import BatchDispatchModal from '../components/BatchDispatchModal';
 
 const DEFAULT_PERIOD: PeriodValue = { preset: '30', from: '', to: '' };
 
+const normalizeTagText = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+const levenshtein = (a: string, b: string): number => {
+  const m = a.length;
+  const n = b.length;
+  if (!m) return n;
+  if (!n) return m;
+  const dp = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+};
+
+const extractOrderTags = (order: any): string[] => {
+  const out: string[] = [];
+  const origin = String(order?.origin ?? order?.sale_origin ?? '').trim();
+  if (origin) out.push(origin);
+  if (Array.isArray(order?.tags)) {
+    for (const t of order.tags) if (t) out.push(String(t));
+  }
+  return Array.from(new Set(out));
+};
+
 export default function OrdersPage() {
   const navigate = useNavigate();
   const { can: allow } = useGestorAccess();
@@ -175,6 +205,26 @@ export default function OrdersPage() {
       return true;
     });
   }, [rows, freightFilter]);
+
+  const tagSuggestion = useMemo(() => {
+    const q = normalizeTagText(search);
+    if (q.length < 3) return null;
+    const allTags = new Set<string>(['balcao', 'whatsapp', 'live', 'evento']);
+    for (const r of rows) {
+      for (const t of extractOrderTags(r)) allTags.add(t);
+    }
+    let best: { tag: string; dist: number } | null = null;
+    for (const t of allTags) {
+      const nt = normalizeTagText(t);
+      if (nt === q || nt.includes(q)) return null;
+      const dist = levenshtein(q, nt);
+      const maxDist = nt.length <= 5 ? 2 : 3;
+      if (dist <= maxDist && (!best || dist < best.dist)) {
+        best = { tag: t, dist };
+      }
+    }
+    return best?.tag ?? null;
+  }, [rows, search]);
 
   const visibleIds = useMemo(() => filteredRows.map((r) => String(r.id)), [filteredRows]);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
@@ -469,7 +519,7 @@ export default function OrdersPage() {
           <SllSearch
             value={search}
             onChange={(v) => { setSearch(v); setPage(0); }}
-            placeholder="Número, cliente, e-mail ou SKU" /></div>
+            placeholder="Número, cliente, e-mail, SKU ou tag" /></div>
 
         <SllPeriodFilter
             value={period}
@@ -526,6 +576,20 @@ export default function OrdersPage() {
 
 
       </SllFilterBar>
+
+      {tagSuggestion && (
+        <div className="-mt-1 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">
+          <span>Você quis dizer:</span>
+          <button
+            type="button"
+            onClick={() => { setSearch(tagSuggestion); setPage(0); }}
+            className="cursor-pointer font-bold underline hover:opacity-80"
+          >
+            {tagSuggestion}
+          </button>
+          <span>?</span>
+        </div>
+      )}
 
       <div className="-mt-3 flex h-5 items-center justify-end px-1">
         {hasFilters && (
@@ -961,6 +1025,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
