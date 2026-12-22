@@ -17,6 +17,7 @@ import { channelName, getChannelsConfig } from '../services/canaisConfig';
 import GatewayFeesPanel from '../components/GatewayFeesPanel';
 import GatewaysPanel from '../components/GatewaysPanel';
 import AsaasWebhookPanel from '../components/AsaasWebhookPanel';
+import AsaasBaasPanel from '../components/AsaasBaasPanel';
 import ExpirationCard from '../components/ExpirationCard';
 import { expiryError, getPaymentExpiry, savePaymentExpiry } from '../services/financeiro';
 import type { PayExpiry } from '../services/financeiro';
@@ -641,7 +642,8 @@ export default function FinanceiroConfigPage() {
               </Card>
             );
           })}
-          {form.gateways.asaas.has_secret && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}
+          <AsaasBaasPanel storeId={storeId} canEdit={canEdit} />
+        {form.gateways.asaas.has_secret && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}
           <p className="sll-caption">Mercado Pago e Stripe: em breve.</p>
         </>
       )}
