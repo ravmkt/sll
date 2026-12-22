@@ -23,7 +23,7 @@ import { listOrderStatuses } from '../services/orderStatuses';
 import type { OrderStatus } from '../services/orderStatuses';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
-  PAGE_SIZE, customerName, fulfillmentOf, listOrders, orderFacets, paidTotal, pick, softDeleteOrder, restoreOrder,
+  PAGE_SIZE, customerName, fulfillmentOf, listOrders, orderFacets, paidTotal, pick, softDeleteOrder, restoreOrder, clearTestOrders,
 } from '../services/pedidos';
 import type { Row } from '../services/pedidos';
 import { buildOrdersHtml, fetchDetails } from '../services/pedidosBulk';
@@ -86,8 +86,8 @@ export default function OrdersPage() {
         search: debouncedSearch,
         payment: '',
         fulfillment: '',
-        statusId: statusFilter && statusFilter !== '__deleted__' ? statusFilter : undefined,
-        fulfillment: statusFilter === '__deleted__' ? 'deleted' : undefined,
+        statusId: statusFilter && statusFilter !== '__deleted__' && statusFilter !== '__test__' ? statusFilter : undefined,
+        fulfillment: statusFilter === '__deleted__' ? 'deleted' : statusFilter === '__test__' ? 'test' : undefined,
         sort: (sortOption.split(':')[0] as 'data' | 'total' | 'cli') || 'data',
         dir: (sortOption.split(':')[1] as 'asc' | 'desc') || 'desc',
         channel: channelFilter,
@@ -440,6 +440,7 @@ export default function OrdersPage() {
           >
             <option value="">Todos os status</option>
             <option value="__deleted__">Excluídos</option>
+            <option value="__test__">Pedidos de teste</option>
             {statuses.filter((s) => s.active).map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
@@ -896,6 +897,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 

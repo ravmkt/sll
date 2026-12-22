@@ -257,3 +257,8 @@ export async function restoreOrder(id: string): Promise<{ ok: boolean }> {
   return data;
 }
 
+export async function clearTestOrders(storeId: string): Promise<{ ok: boolean; cleared: number }> {
+  const { data, error } = await sb.rpc('gestor_orders_clear_tests', { p_store: storeId });
+  if (error) throw error;
+  return data;
+}
