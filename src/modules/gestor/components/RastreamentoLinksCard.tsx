@@ -145,7 +145,7 @@ export default function RastreamentoLinksCard({ storeId, canEdit }: Props) {
         <div>
           <h2 className="text-base font-bold text-[color:var(--sll-p-text)]">Links de rastreamento</h2>
           <p className="mt-0.5 text-xs text-[color:var(--sll-text-muted)]">
-            Cadastre o link de rastreio de cada forma de envio. Use {codigo} no link (ex.: https://www.melhorrastreio.com.br/rastreio/{codigo}) para o cliente clicar e já abrir o rastreio preenchido.
+            Cadastre o link de rastreio de cada forma de envio. Use {'{codigo}'} no link (ex.: https://www.melhorrastreio.com.br/rastreio/{'{codigo}'}) para o cliente clicar e já abrir o rastreio preenchido.
           </p>
         </div>
         {editable && methods.length > 0 && (
@@ -234,4 +234,5 @@ export default function RastreamentoLinksCard({ storeId, canEdit }: Props) {
     </div>
   );
 }
+
 
