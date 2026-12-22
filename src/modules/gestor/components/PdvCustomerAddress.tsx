@@ -30,10 +30,11 @@ const fromRpc = (d: any): Addr => ({
   state: String(d?.state ?? ''),
 });
 
-export default function PdvCustomerAddress({ storeId, customerId, onZip }: {
+export default function PdvCustomerAddress({ storeId, customerId, onZip, renderHeader }: {
   storeId: string;
   customerId: string;
   onZip: (zipDigits: string) => void;
+  renderHeader?: (action: React.ReactNode) => React.ReactNode;
 }) {
   const [addr, setAddr] = useState<Addr>(EMPTY);
   const [loading, setLoading] = useState(true);
@@ -119,94 +120,99 @@ export default function PdvCustomerAddress({ storeId, customerId, onZip }: {
     }
   };
 
-  const line = [
-    [addr.street, addr.number].filter(Boolean).join(', '),
-    addr.district,
-    addr.city && addr.state ? `${addr.city}/${addr.state}` : addr.city,
-    addr.zip,
-  ].filter(Boolean).join(' · ');
+  const hasZip = digits(addr.zip).length === 8;
 
-  if (loading) {
+  const actionBtn = loading ? (
+    <span className="flex h-[var(--sll-control-h)] shrink-0 items-center px-2 text-xs text-[color:var(--sll-b-tx-400)]">
+      <Loader2 size={14} className="animate-spin" />
+    </span>
+  ) : !hasZip ? (
+    <button
+      type="button"
+      onClick={() => setEditing((v) => !v)}
+      className="flex h-[var(--sll-control-h)] shrink-0 items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300"
+      title={msg || 'Cliente sem endereço cadastrado'}
+    >
+      <AlertTriangle size={14} className="shrink-0" />
+      Falta endereço
+    </button>
+  ) : (
+    <button
+      type="button"
+      onClick={() => setEditing((v) => !v)}
+      className={sllBtnGhost + ' !h-[var(--sll-control-h)] shrink-0 px-3'}
+    >
+      Editar
+    </button>
+  );
+
+  const editor = editing ? (
+    <div className="mt-2 space-y-2 rounded-xl border border-[color:var(--sll-b-card-bd)] p-3">
+      {!hasZip && (
+        <p className="text-xs text-[color:var(--sll-b-tx-500)]">Cliente sem CEP. Informe para cotar o frete.</p>
+      )}
+      <div className="grid grid-cols-6 gap-2">
+        <div className="col-span-2">
+          <SllField label={looking ? 'CEP (buscando...)' : 'CEP'}>
+            <input className={sllFieldCls} inputMode="numeric" placeholder="00000-000" value={addr.zip} onChange={(e) => onZipChange(e.target.value)} />
+          </SllField>
+        </div>
+        <div className="col-span-4">
+          <SllField label="Rua">
+            <input className={sllFieldCls} value={addr.street} onChange={(e) => patch({ street: e.target.value })} />
+          </SllField>
+        </div>
+        <div className="col-span-2">
+          <SllField label="Número">
+            <input className={sllFieldCls} value={addr.number} onChange={(e) => patch({ number: e.target.value })} />
+          </SllField>
+        </div>
+        <div className="col-span-4">
+          <SllField label="Complemento">
+            <input className={sllFieldCls} value={addr.complement} onChange={(e) => patch({ complement: e.target.value })} />
+          </SllField>
+        </div>
+        <div className="col-span-3">
+          <SllField label="Bairro">
+            <input className={sllFieldCls} value={addr.district} onChange={(e) => patch({ district: e.target.value })} />
+          </SllField>
+        </div>
+        <div className="col-span-2">
+          <SllField label="Cidade">
+            <input className={sllFieldCls} value={addr.city} onChange={(e) => patch({ city: e.target.value })} />
+          </SllField>
+        </div>
+        <div className="col-span-1">
+          <SllField label="UF">
+            <input className={sllFieldCls} maxLength={2} value={addr.state} onChange={(e) => patch({ state: e.target.value.toUpperCase() })} />
+          </SllField>
+        </div>
+      </div>
+      {msg && <p className="text-xs text-[color:var(--sll-b-tx-600)]">{msg}</p>}
+      <div className="flex gap-2">
+        <button type="button" disabled={saving} onClick={() => void save()} className={sllBtnPrimary}>
+          {saving && <Loader2 size={15} className="animate-spin" />}Salvar endereço
+        </button>
+        {!saving && (
+          <button type="button" onClick={() => { setEditing(false); setMsg(null); }} className={sllBtnGhost}>Cancelar</button>
+        )}
+      </div>
+    </div>
+  ) : null;
+
+  if (renderHeader) {
     return (
-      <p className="mt-2 flex items-center gap-1.5 text-xs text-[color:var(--sll-b-tx-400)]">
-        <Loader2 size={13} className="animate-spin" /> Carregando endereço...
-      </p>
+      <>
+        {renderHeader(actionBtn)}
+        {editor}
+      </>
     );
   }
 
   return (
     <div className="mt-2 space-y-2">
-      {!editing ? (
-        digits(addr.zip).length !== 8 ? (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 dark:border-amber-500/40 dark:bg-amber-500/10">
-            <p className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-              <AlertTriangle size={14} className="shrink-0" />
-              <span className="truncate">{msg ? `Falta endereço (${msg})` : 'Falta endereço'}</span>
-            </p>
-            <button type="button" onClick={() => setEditing(true)} className={sllBtnGhost + ' shrink-0 !py-1 !text-xs'}>Informar endereço</button>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between gap-2">
-            <p className="flex min-w-0 items-center gap-1.5 text-xs text-[color:var(--sll-b-tx-500)]">
-              <MapPin size={13} className="shrink-0" />
-              <span className="truncate">{line}</span>
-            </p>
-            <button type="button" onClick={() => setEditing(true)} className={sllBtnGhost + ' shrink-0'}>Editar</button>
-          </div>
-        )
-      ) : (
-        <>
-          {digits(addr.zip).length !== 8 && (
-            <p className="text-xs text-[color:var(--sll-b-tx-500)]">Cliente sem CEP. Informe para cotar o frete.</p>
-          )}
-          <div className="grid grid-cols-6 gap-2">
-            <div className="col-span-2">
-              <SllField label={looking ? 'CEP (buscando...)' : 'CEP'}>
-                <input className={sllFieldCls} inputMode="numeric" placeholder="00000-000" value={addr.zip} onChange={(e) => onZipChange(e.target.value)} />
-              </SllField>
-            </div>
-            <div className="col-span-4">
-              <SllField label="Rua">
-                <input className={sllFieldCls} value={addr.street} onChange={(e) => patch({ street: e.target.value })} />
-              </SllField>
-            </div>
-            <div className="col-span-2">
-              <SllField label="Número">
-                <input className={sllFieldCls} value={addr.number} onChange={(e) => patch({ number: e.target.value })} />
-              </SllField>
-            </div>
-            <div className="col-span-4">
-              <SllField label="Complemento">
-                <input className={sllFieldCls} value={addr.complement} onChange={(e) => patch({ complement: e.target.value })} />
-              </SllField>
-            </div>
-            <div className="col-span-3">
-              <SllField label="Bairro">
-                <input className={sllFieldCls} value={addr.district} onChange={(e) => patch({ district: e.target.value })} />
-              </SllField>
-            </div>
-            <div className="col-span-2">
-              <SllField label="Cidade">
-                <input className={sllFieldCls} value={addr.city} onChange={(e) => patch({ city: e.target.value })} />
-              </SllField>
-            </div>
-            <div className="col-span-1">
-              <SllField label="UF">
-                <input className={sllFieldCls} maxLength={2} value={addr.state} onChange={(e) => patch({ state: e.target.value.toUpperCase() })} />
-              </SllField>
-            </div>
-          </div>
-          {msg && <p className="text-xs text-[color:var(--sll-b-tx-600)]">{msg}</p>}
-          <div className="flex gap-2">
-            <button type="button" disabled={saving} onClick={() => void save()} className={sllBtnPrimary}>
-              {saving && <Loader2 size={15} className="animate-spin" />}Salvar endereço
-            </button>
-            {!saving && (
-              <button type="button" onClick={() => { setEditing(false); setMsg(null); }} className={sllBtnGhost}>Cancelar</button>
-            )}
-          </div>
-        </>
-      )}
+      {actionBtn}
+      {editor}
     </div>
   );
 }

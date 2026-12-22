@@ -983,18 +983,39 @@ export default function PdvPage() {
 
               <div className="min-w-0">
                 {customer ? (
-                  <div>
-                    <div className="flex h-[var(--sll-control-h)] items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3">
-                      <div className="min-w-0 truncate text-xs">
-                        <span className="font-bold text-[color:var(--sll-p-text)]">{customer.name}</span>
-                        {(customer.document || customer.phone) && (
-                          <span className="ml-2 text-[color:var(--sll-b-tx-400)]">{[customer.document, customer.phone].filter(Boolean).join(' · ')}</span>
+                  <SllField label="Cliente">
+                    {storeId ? (
+                      <PdvCustomerAddress
+                        storeId={storeId}
+                        customerId={customer.id}
+                        onZip={setCustZip}
+                        renderHeader={(addrAction) => (
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-[var(--sll-control-h)] min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3">
+                              <div className="min-w-0 truncate text-xs">
+                                <span className="font-bold text-[color:var(--sll-p-text)]">{customer.name}</span>
+                                {(customer.document || customer.phone) && (
+                                  <span className="ml-2 text-[color:var(--sll-b-tx-400)]">{[customer.document, customer.phone].filter(Boolean).join(' · ')}</span>
+                                )}
+                              </div>
+                              <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn + ' !h-6 !w-6'}><X size={13} /></button>
+                            </div>
+                            {addrAction}
+                          </div>
                         )}
+                      />
+                    ) : (
+                      <div className="flex h-[var(--sll-control-h)] items-center justify-between gap-2 rounded-xl bg-[color:var(--sll-b-brand-soft)] px-3">
+                        <div className="min-w-0 truncate text-xs">
+                          <span className="font-bold text-[color:var(--sll-p-text)]">{customer.name}</span>
+                          {(customer.document || customer.phone) && (
+                            <span className="ml-2 text-[color:var(--sll-b-tx-400)]">{[customer.document, customer.phone].filter(Boolean).join(' · ')}</span>
+                          )}
+                        </div>
+                        <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn + ' !h-6 !w-6'}><X size={13} /></button>
                       </div>
-                      <button type="button" title="Trocar cliente" onClick={() => setCustomer(null)} className={qtyBtn + ' !h-6 !w-6'}><X size={13} /></button>
-                    </div>
-                    {storeId && <PdvCustomerAddress storeId={storeId} customerId={customer.id} onZip={setCustZip} />}
-                  </div>
+                    )}
+                  </SllField>
                 ) : pendingCust ? (
                   <div className="flex h-[var(--sll-control-h)] items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 dark:bg-amber-950/30">
                     <div className="min-w-0 truncate text-xs">
@@ -1653,4 +1674,5 @@ function withPendingBanner(html: string, info: DoneInfo | null): string {
   const banner = `<p style="text-align:center;font-weight:bold;border:1px dashed #000;padding:4px;margin:4px 0">VENDA PENDENTE DE ENVIO<br/>${info.provisional ?? ''}</p>`;
   return /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + banner) : banner + html;
 }
+
 
