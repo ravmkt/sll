@@ -680,14 +680,29 @@ export default function OrdersPage() {
                     onChange={(e) => {
                       const id = e.target.value;
                       setManualTrackMethodId(id);
-                      const found = shippingMethods.find((m) => m.id === id);
-                      if (found?.tracking_url) {
-                        setManualTrackUrl(manualTrackCode.trim() ? found.tracking_url.replace(/\{codigo\}/gi, encodeURIComponent(manualTrackCode.trim())) : found.tracking_url);
+                      let tplUrl = '';
+                      if (id.startsWith('int:')) {
+                        const key = id.slice(4);
+                        const it = loadIntegratorTrackingLinks(storeId).find((x) => x.key === key);
+                        tplUrl = it?.url ?? '';
+                      } else {
+                        const found = shippingMethods.find((m) => m.id === id);
+                        tplUrl = found?.tracking_url ?? '';
+                      }
+                      if (tplUrl) {
+                        setManualTrackUrl(manualTrackCode.trim() ? tplUrl.replace(/\{codigo\}/gi, encodeURIComponent(manualTrackCode.trim())) : tplUrl);
                       }
                     }}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[color:var(--sll-b-brand)] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   >
                     <option value="">Selecionar operadora cadastrada...</option>
+                    {loadIntegratorTrackingLinks(storeId)
+                      .filter((it) => Boolean(it.url && it.url.trim()))
+                      .map((it) => (
+                        <option key={`int:${it.key}`} value={`int:${it.key}`}>
+                          {it.name}
+                        </option>
+                      ))}
                     {shippingMethods.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
@@ -734,6 +749,7 @@ export default function OrdersPage() {
     </div>
   );
 }
+
 
 
 
