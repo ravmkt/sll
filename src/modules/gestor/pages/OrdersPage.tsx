@@ -368,7 +368,16 @@ export default function OrdersPage() {
           <p className="text-sm text-[color:var(--sll-text-muted)]">Todos os canais em uma lista.</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <TestModeBanner
+        storeId={storeId}
+        onCleared={() => {
+          setStatusFilter('__test__');
+          setPage(1);
+          void load();
+        }}
+      />
+
+      <div className="flex flex-wrap items-center gap-2">
           <TestModeToggleButton
             storeId={storeId}
             onChanged={(active) => {
@@ -905,6 +914,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
