@@ -12,6 +12,7 @@ import type { GatewayFee, GatewaySettings, StoreGateway } from '../services/fina
 import type { GatewayCatalogItem } from '../services/gatewayCatalog';
 import { setGatewayEnabled } from '../services/meiosPagamento';
 import AsaasWebhookPanel from './AsaasWebhookPanel';
+import AsaasBaasPanel from './AsaasBaasPanel';
 import ExpirationCard from './ExpirationCard';
 import GatewayLogo from './GatewayLogo';
 
@@ -309,6 +310,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
           </MethodRow>
 
           {isAsaas && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}
+            {isAsaas && <AsaasBaasPanel storeId={storeId} canEdit={canEdit} />}
         </div>
       )}
     </SllModal>
