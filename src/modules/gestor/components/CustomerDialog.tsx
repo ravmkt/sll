@@ -112,6 +112,28 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
   const [err, setErr] = useState('');
   const [duplicate, setDuplicate] = useState<DuplicateCustomerMatch | null>(null);
 
+  // Busca automatica de endereco ao preencher CEP (8 digitos)
+  useEffect(() => {
+    if (!open || !editing) return;
+    const digits = String(form.zip ?? '').replace(/\D/g, '');
+    if (digits.length !== 8) return;
+    let cancelled = false;
+    fetch(`https://viacep.com.br/ws/${digits}/json/`)
+      .then((r) => r.json())
+      .then((d: { erro?: boolean; logradouro?: string; bairro?: string; localidade?: string; uf?: string }) => {
+        if (cancelled || !d || d.erro) return;
+        setForm((prev) => ({
+          ...prev,
+          street: prev.street || d.logradouro || '',
+          district: prev.district || d.bairro || '',
+          city: d.localidade || prev.city,
+          state: d.uf || prev.state,
+        }));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [open, editing, form.zip]);
+
   useEffect(() => {
     setActiveId(customerId);
   }, [customerId, open]);
@@ -421,3 +443,4 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </SllModal>
   );
 }
+
