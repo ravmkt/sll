@@ -383,117 +383,46 @@ export default function IntegracoesPage() {
             <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {PLATFORM_CATALOG.map((item) => {
               const ch = platforms.find((c) => c.channel.toLowerCase() === item.key);
               const info = ch ? inst[ch.channel] : undefined;
-              const whName = ch
-                ? (cfg?.warehouses.find((w) => w.id === ch.warehouse_id)?.name ?? 'Depósito padrão')
-                : null;
-              const busy = ch ? busyChannel === ch.channel : false;
+              const isConnected = !!ch?.active;
+              const isPending = !isConnected && !!info?.required && !info.installed;
 
               return (
-                <div
+                <button
                   key={item.key}
-                  role="button"
-                  tabIndex={0}
+                  type="button"
                   onClick={() => setInstallFor(ch?.channel ?? item.key)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      setInstallFor(ch?.channel ?? item.key);
-                    }
-                  }}
-                  className={cn(cardCls, 'cursor-pointer transition hover:border-[color:var(--sll-b-brand)]')}
+                  className={cn(
+                    cardCls,
+                    'flex min-h-[168px] flex-col items-center justify-between p-4 text-center cursor-pointer transition hover:border-[color:var(--sll-b-brand)]'
+                  )}
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <ChannelLogo channel={item.key} label={ch ? channelTitle(ch) : item.label} kind={ch?.kind} size={36} />
-                        <div>
-                          <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">
-                            {ch ? channelTitle(ch) : item.label}
-                          </h3>
-                          <p className="text-xs text-[color:var(--sll-text-muted)]">
-                            {item.native ? 'Integração nativa' : 'Integração via GTM'}
-                          </p>
-                        </div>
-                      </div>
-                      {ch?.active ? (
-                        <span className={okChip}><CheckCircle2 size={12} /> Ativo</span>
-                      ) : info?.required && !info.installed ? (
-                        <span className={warnChip}>Pendente</span>
-                      ) : (
-                        <span className={mutedChip}>{ch ? 'Inativo' : (item.native ? 'Nativa' : 'Via GTM')}</span>
-                      )}
-                    </div>
-
-                    <div className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] px-3 py-2 text-xs text-[color:var(--sll-text-muted)]">
-                      {whName ? (
-                        <>Depósito vinculado: <strong className="text-[color:var(--sll-text)]">{whName}</strong></>
-                      ) : item.native ? (
-                        <>Clique para conectar sua conta <strong>{item.label}</strong> diretamente.</>
-                      ) : (
-                        <>Clique para abrir as instruções de instalação no <strong>Google Tag Manager</strong>.</>
-                      )}
-                    </div>
+                  <div className="flex w-full justify-end">
+                    {isConnected ? (
+                      <span className={okChip}>Conectado</span>
+                    ) : isPending ? (
+                      <span className={warnChip}>Pendente</span>
+                    ) : (
+                      <span className={mutedChip}>{ch ? 'Inativo' : 'Não conectado'}</span>
+                    )}
                   </div>
 
-                  {ch ? (
-                    <div
-                      className="flex flex-wrap items-center gap-2 border-t border-[color:var(--sll-border)] pt-3"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Link
-                        to={`/dashboard/modules/gestor/canais?canal=${encodeURIComponent(ch.channel)}`}
-                        className={sllBtnPrimary + ' flex-1 justify-center'}
-                      >
-                        <Settings2 size={14} /> Configurar
-                      </Link>
-
-                      {info?.required && cfg?.can_edit && (
-                        <button
-                          type="button"
-                          onClick={() => setInstallFor(ch.channel)}
-                          title="Saúde da conexão"
-                          className={sllBtnGhost + ' !px-2.5'}
-                        >
-                          <Activity size={15} />
-                        </button>
-                      )}
-
-                      {cfg?.can_edit && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => void toggleChannel(ch)}
-                          className={sllBtnGhost}
-                        >
-                          {busy ? <Loader2 size={14} className="animate-spin" /> : ch.active ? 'Desativar' : 'Ativar'}
-                        </button>
-                      )}
-
-                      {cfg?.can_edit && ch.channel !== 'pdv' && (
-                        <button
-                          type="button"
-                          onClick={() => setDeleteFor(ch.channel)}
-                          title="Excluir integração"
-                          className={sllBtnGhost + ' !px-2.5 !text-[color:var(--sll-danger)]'}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="flex items-center border-t border-[color:var(--sll-border)] pt-3">
-                      <span className={sllBtnPrimary + ' w-full justify-center'}>
-                        {item.native ? `Conectar ${item.label}` : 'Integrar via GTM'}
-                      </span>
-                    </div>
-                  )}
-                </div>
+                  <div className="my-3 flex h-24 w-full items-center justify-center">
+                    <ChannelLogo
+                      channel={item.key}
+                      label={ch ? channelTitle(ch) : item.label}
+                      kind={ch?.kind}
+                      size={80}
+                      className="h-20 max-h-24 w-auto max-w-[85%] object-contain mix-blend-multiply"
+                    />
+                  </div>
+                </button>
               );
             })}
+
 
             {platforms
               .filter((ch) => !PLATFORM_CATALOG.some((p) => p.key === ch.channel.toLowerCase()))
@@ -743,3 +672,4 @@ export default function IntegracoesPage() {
     </div>
   );
 }
+
