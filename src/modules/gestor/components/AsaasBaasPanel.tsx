@@ -376,3 +376,4 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
     </div>
   );
 }
+
