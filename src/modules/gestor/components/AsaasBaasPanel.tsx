@@ -281,6 +281,19 @@ export default function AsaasBaasPanel({ storeId, canEdit, onStatusChange }: Pro
           </div>
         ) : !status?.exists ? (
           <form onSubmit={handleCreate} className="mt-4 space-y-4">
+          <div className="space-y-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 text-sm text-[color:var(--sll-text)]">
+            <p className="font-semibold">
+              Antes de criar, quanto custa:
+            </p>
+            <p className="text-xs leading-relaxed text-[color:var(--sll-text-muted)]">
+              <strong className="text-[color:var(--sll-text)]">Taxa única de abertura R$ 12,90</strong>, paga uma vez só, sem mensalidade. Depois, só quando vender:
+              Pix/boleto R$ 0,99 (3 meses, depois R$ 1,99); cartão à vista R$ 0,49 + 1,99% promo (2,99%);
+              parcelado 2–6x 3,49%, 7–12x 3,99%, 13–21x 4,29%; débito R$ 0,35 + 1,89%.
+            </p>
+            <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-800 dark:text-emerald-300">
+              Exemplo: vendeu <strong>R$ 100,00 no Pix</strong> → você recebe <strong>R$ 99,01</strong>.
+            </p>
+          </div>
             <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
               <p className="mb-2 text-xs font-semibold text-[color:var(--sll-text)]">
                 Taxas transparentes antes de ativar
