@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Loader2, ArrowLeft } from 'lucide-react';
+import { Loader2, ArrowLeft, X } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
@@ -57,15 +57,128 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
     }
   };
 
+  // Tela 1 e Tela 2 (intro) do Asaas: card único cinza-claro azulado, sem faixa branca de título em cima
+  if (isAsaas && (step === 'ask' || step === 'no_intro')) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-[2px]"
+        onClick={() => { if (!busy) onClose(); }}
+      >
+        <div
+          className="relative w-full max-w-xl rounded-2xl border border-slate-200/80 bg-[#eef4fb] p-6 shadow-2xl sm:p-8"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onClose}
+            aria-label="Fechar"
+            className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800"
+          >
+            <X size={20} />
+          </button>
+
+          {step === 'no_intro' && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setStep('ask')}
+              className="absolute left-4 top-4 inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-200/70 hover:text-slate-900"
+            >
+              <ArrowLeft size={14} /> Voltar
+            </button>
+          )}
+
+          {/* Logo do Asaas centralizado nas duas telas */}
+          <div className="mb-5 flex justify-center pt-1">
+            <img
+              src="/gateways/asaas.svg"
+              alt="Asaas"
+              className="h-10 w-auto object-contain"
+              onError={(e) => {
+                // Fallback para o GatewayLogo caso o path do svg seja diferente
+                e.currentTarget.style.display = 'none';
+              }}
+            />
+          </div>
+
+          {step === 'ask' && (
+            <div className="flex flex-col items-center space-y-6 pb-2 text-center">
+              <h2 className="text-xl font-semibold text-slate-900">
+                Você já possui conta no Asaas?
+              </h2>
+              <div className="flex w-full max-w-xs flex-col gap-3 sm:flex-row sm:justify-center">
+                <button
+                  type="button"
+                  onClick={() => setStep('yes')}
+                  className="flex-1 cursor-pointer rounded-xl border-2 border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 transition hover:border-[color:var(--sll-b-brand)]"
+                >
+                  Sim
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep('no_intro')}
+                  className="flex-1 cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90"
+                >
+                  Não
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === 'no_intro' && (
+            <div className="space-y-5 text-center">
+              <p className="text-base leading-relaxed text-slate-700">
+                A gente cria pra você aqui dentro.<br />
+                <strong className="text-slate-900">Taxa única de abertura R$ 12,90</strong>, sem mensalidade.
+              </p>
+
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-white/90 p-5 text-left shadow-sm">
+                <p className="text-base font-semibold text-slate-900">
+                  Depois, só paga quando vender:
+                </p>
+                <ul className="space-y-2 text-sm text-slate-700">
+                  <li className="flex flex-col sm:flex-row sm:justify-between sm:gap-2">
+                    <strong className="text-slate-900">Pix e Boleto</strong>
+                    <span>R$ 0,99 (3 primeiros meses; depois R$ 1,99)</span>
+                  </li>
+                  <li className="flex flex-col sm:flex-row sm:justify-between sm:gap-2">
+                    <strong className="text-slate-900">Cartão à vista</strong>
+                    <span>R$ 0,49 + 1,99% promo (2,99%)</span>
+                  </li>
+                  <li className="flex flex-col sm:flex-row sm:justify-between sm:gap-2">
+                    <strong className="text-slate-900">Cartão parcelado</strong>
+                    <span>2–6x 3,49% · 7–12x 3,99% · 13–21x 4,29%</span>
+                  </li>
+                  <li className="flex flex-col sm:flex-row sm:justify-between sm:gap-2">
+                    <strong className="text-slate-900">Débito</strong>
+                    <span>R$ 0,35 + 1,89%</span>
+                  </li>
+                </ul>
+                <p className="mt-3 rounded-lg border border-emerald-500/35 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-800">
+                  Exemplo: vendeu <strong>R$ 100,00 no Pix</strong> → você recebe <strong>R$ 99,01</strong>.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setStep('no_form')}
+                className="w-full cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-8 py-3.5 text-base font-semibold text-white transition hover:opacity-90 sm:w-auto"
+              >
+                Criar minha conta
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <SllModal
       open
       onOpenChange={(o) => { if (!o && !busy) onClose(); }}
-      title={
-        isAsaas && step === 'ask'
-          ? ''
-          : <GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={40} />
-      }
+      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={40} />}
       size={step === 'no_form' ? 'lg' : 'md'}
       footer={
         step === 'yes' ? (
@@ -80,7 +193,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
       }
     >
       <div className="space-y-4">
-        {isAsaas && step !== 'ask' && (
+        {isAsaas && (
           <button
             type="button"
             disabled={busy}
@@ -91,33 +204,6 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
           </button>
         )}
 
-        {/* TELA 1: Logo do Asaas no meio + pergunta simples + Sim / Não */}
-        {isAsaas && step === 'ask' && (
-          <div className="flex flex-col items-center space-y-5 py-4 text-center">
-            <GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={52} />
-            <h2 className="text-lg font-semibold text-[color:var(--sll-text)]">
-              Você já possui conta no Asaas?
-            </h2>
-            <div className="flex w-full max-w-xs flex-col gap-3 sm:flex-row sm:justify-center">
-              <button
-                type="button"
-                onClick={() => setStep('yes')}
-                className="flex-1 cursor-pointer rounded-xl border-2 border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-6 py-3 text-sm font-semibold text-[color:var(--sll-text)] transition hover:border-[color:var(--sll-b-brand)]"
-              >
-                Sim
-              </button>
-              <button
-                type="button"
-                onClick={() => setStep('no_intro')}
-                className="flex-1 cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90"
-              >
-                Não
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* SIM: cola chave, pronto */}
         {step === 'yes' && (
           <div>
             <SllField label={item.keyLabel ?? 'Chave de API'}>
@@ -134,40 +220,6 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
           </div>
         )}
 
-        {/* NÃO (intro): Taxas claras na frente + exemplo em reais + botão Criar minha conta */}
-        {isAsaas && step === 'no_intro' && (
-          <div className="space-y-4 py-2 text-center">
-            <p className="text-base text-[color:var(--sll-text)]">
-              A gente cria pra você aqui dentro.<br />
-              <strong>Taxa única de abertura R$ 12,90</strong>, sem mensalidade.
-            </p>
-
-            <div className="space-y-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 text-left text-xs text-[color:var(--sll-text-muted)]">
-              <p className="font-semibold text-[color:var(--sll-text)]">
-                Depois, só paga quando vender:
-              </p>
-              <ul className="space-y-1">
-                <li><strong className="text-[color:var(--sll-text)]">Pix e Boleto:</strong> R$ 0,99 (nos 3 primeiros meses; depois R$ 1,99)</li>
-                <li><strong className="text-[color:var(--sll-text)]">Cartão à vista:</strong> R$ 0,49 + 1,99% promo (2,99%)</li>
-                <li><strong className="text-[color:var(--sll-text)]">Cartão parcelado:</strong> 2–6x 3,49% · 7–12x 3,99% · 13–21x 4,29%</li>
-                <li><strong className="text-[color:var(--sll-text)]">Débito:</strong> R$ 0,35 + 1,89%</li>
-              </ul>
-              <p className="mt-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 font-medium text-emerald-800 dark:text-emerald-300">
-                Exemplo: vendeu <strong>R$ 100,00 no Pix</strong> → você recebe <strong>R$ 99,01</strong>.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setStep('no_form')}
-              className="w-full cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90 sm:w-auto"
-            >
-              Criar minha conta
-            </button>
-          </div>
-        )}
-
-        {/* NÃO (form / status): Tela 2 e Tela 3 */}
         {isAsaas && step === 'no_form' && (
           <AsaasBaasPanel
             storeId={storeId}
