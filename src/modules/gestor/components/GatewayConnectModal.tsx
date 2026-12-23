@@ -34,7 +34,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
       const mode = await saveGatewayKey(storeId, item.provider, key.trim());
       await setGatewayEnabled(storeId, canal, item.provider, true);
       showSuccess(`${item.name} conectado (${mode === 'live' ? 'produção' : 'teste'}).`);
-      onConnected(item.provider);
+      if (isAsaas && asaasMode) sessionStorage.setItem('sll_asaas_mode_' + storeId, asaasMode); onConnected(item.provider);
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -46,7 +46,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
     setBusy(true);
     try {
       if (!registered) await addGateway(storeId, item.provider);
-      onConnected(item.provider);
+      if (isAsaas && asaasMode) sessionStorage.setItem('sll_asaas_mode_' + storeId, asaasMode); onConnected(item.provider);
     } catch (e) {
       showError((e as Error).message);
     } finally {

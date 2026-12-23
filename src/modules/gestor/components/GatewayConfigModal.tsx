@@ -88,9 +88,12 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
   // Escolha grande sempre visível no topo para Asaas.
   // Se desconectado (gateway.enabled = false), abre sem prender em BYOK (null)
   // permitindo clicar livremente em qualquer um dos dois modos.
-  const [asaasMode, setAsaasMode] = useState<'byok' | 'baas' | null>(
-    isAsaas ? (gateway.enabled ? 'byok' : null) : 'byok',
-  );
+  const [asaasMode, setAsaasMode] = useState<'byok' | 'baas' | null>(() => {
+    if (!isAsaas) return 'byok';
+    const saved = sessionStorage.getItem('sll_asaas_mode_' + storeId);
+    if (saved === 'byok' || saved === 'baas') return saved;
+    return gateway.enabled ? 'byok' : null;
+  });
   const [pendingMode, setPendingMode] = useState<'byok' | 'baas' | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
@@ -101,12 +104,12 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
       setPendingMode(next);
       return;
     }
-    setAsaasMode(next);
+    if (isAsaas) sessionStorage.setItem('sll_asaas_mode_' + storeId, next); setAsaasMode(next);
   };
 
   const applyPendingMode = () => {
     if (!pendingMode) return;
-    setAsaasMode(pendingMode);
+    if (isAsaas) sessionStorage.setItem('sll_asaas_mode_' + storeId, pendingMode); setAsaasMode(pendingMode);
     setPendingMode(null);
   };
 
@@ -348,7 +351,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
                   <span>
                     <span className="font-semibold">Gateway ativo</span>
-                    <span className="sll-caption block">Só gateway ativo e com chave pode ser escolhido nos Canais. Ambiente: {gateway.mode === 'live' ? 'Produção' : 'Teste'}.</span>
+                    <span className="sll-caption block">Só gateway ativo (com chave própria ou subconta aprovada pelo Gestor) pode ser escolhido nos Canais. Ambiente: {gateway.mode === 'live' ? 'Produção' : 'Teste'}.</span>
                   </span>
                   <Switch on={active} onChange={setActive} disabled={ro} />
                 </div>
