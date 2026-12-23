@@ -331,16 +331,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
   const activeProvider = selected ? PROVIDERS.find((p) => p.key === selected) ?? null : null;
 
   return (
-    <section className={sectionCls}>
-      <div className="mb-4">
-        <div className="flex items-center gap-2">
-          <Plug size={18} className="text-[color:var(--sll-b-brand)]" />
-          <h3 className="sll-card-title">Integrações</h3>
-        </div>
-        <p className="sll-caption mt-1">
-          Clique em uma integração para configurar ou gerenciar a conexão.
-        </p>
-      </div>
+    <div>
 
       {loading ? (
         <div className="flex justify-center py-6">
@@ -402,7 +393,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   )}
                 </div>
 
-                <div className="my-3 flex h-24 w-full items-center justify-center px-6 py-4">
+                <div className="my-3 flex h-24 w-full items-center justify-center">
                   <img
                     src={p.logo}
                     alt={p.name}
@@ -688,6 +679,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
           </div>
         </SllModal>
       )}
-    </section>
+    </div>
   );
 }
+
