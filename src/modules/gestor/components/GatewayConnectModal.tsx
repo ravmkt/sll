@@ -46,7 +46,6 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
     setBusy(true);
     try {
       if (!registered) await addGateway(storeId, item.provider);
-      await setGatewayEnabled(storeId, canal, item.provider, true);
       onConnected(item.provider);
     } catch (e) {
       showError((e as Error).message);
