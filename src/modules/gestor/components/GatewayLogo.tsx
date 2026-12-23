@@ -38,7 +38,7 @@ export default function GatewayLogo({ provider, file, name, size = 52, className
         draggable={false}
         onError={() => setIdx((i) => i + 1)}
         style={{ height: size }}
-        className={cn('block w-auto max-w-[18rem] object-contain object-left', className)}
+        className={cn('block w-auto max-w-[18rem] object-contain mix-blend-multiply object-left', className)}
       />
     );
   }
@@ -66,7 +66,7 @@ export default function GatewayLogo({ provider, file, name, size = 52, className
         loading="lazy"
         draggable={false}
         onError={() => setIdx((i) => i + 1)}
-        className="h-full w-full object-contain"
+        className="h-full w-full object-contain mix-blend-multiply"
       />
     </div>
   );

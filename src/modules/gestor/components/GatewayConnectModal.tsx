@@ -94,7 +94,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
             <img
               src="/assets/platforms/gate-asaas.png"
               alt="Asaas"
-              className="h-10 w-auto object-contain"
+              className="h-16 w-auto object-contain mix-blend-multiply"
               onError={(e) => {
                 // Fallback para o GatewayLogo caso o path do svg seja diferente
                 e.currentTarget.style.display = 'none';
