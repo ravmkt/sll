@@ -52,6 +52,63 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
   const [withdrawVal, setWithdrawVal] = useState('');
   const [pixKey, setPixKey] = useState('');
   const [pixKeyType, setPixKeyType] = useState<'CPF' | 'CNPJ' | 'EMAIL' | 'PHONE' | 'EVP'>('EVP');
+  const [cnpjLoading, setCnpjLoading] = useState(false);
+  const [cepLoading, setCepLoading] = useState(false);
+
+  const handleCnpjChange = async (raw: string) => {
+    setForm((f) => ({ ...f, cpfCnpj: raw }));
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length !== 14) return;
+    setCnpjLoading(true);
+    try {
+      const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
+      if (!res.ok) return;
+      const d = await res.json();
+      setForm((f) => ({
+        ...f,
+        name: d?.razao_social ? String(d.razao_social) : f.name,
+        email: f.email || (d?.email ? String(d.email).toLowerCase() : ''),
+        mobilePhone: f.mobilePhone || (d?.ddd_telefone_1 ? String(d.ddd_telefone_1).replace(/\D/g, '') : ''),
+        postalCode: d?.cep ? String(d.cep).replace(/\D/g, '') : f.postalCode,
+        address: d?.logradouro ? String(d.logradouro) : f.address,
+        addressNumber: d?.numero ? String(d.numero) : f.addressNumber,
+        province: d?.bairro ? String(d.bairro) : f.province,
+        companyType:
+          d?.opcao_pelo_mei === true
+            ? 'MEI'
+            : typeof d?.natureza_juridica === 'string' && /LTDA|LIMITADA|EIRELI|UNIPESSOAL/i.test(d.natureza_juridica)
+              ? 'LIMITED'
+              : f.companyType,
+      }));
+    } catch {
+      // falha silenciosa: usuário pode preencher manualmente
+    } finally {
+      setCnpjLoading(false);
+    }
+  };
+
+  const handleCepChange = async (raw: string) => {
+    setForm((f) => ({ ...f, postalCode: raw }));
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length !== 8) return;
+    setCepLoading(true);
+    try {
+      const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && !data.erro) {
+        setForm((f) => ({
+          ...f,
+          address: data.logradouro ? String(data.logradouro) : f.address,
+          province: data.bairro ? String(data.bairro) : f.province,
+        }));
+      }
+    } catch {
+      // falha silenciosa: usuário pode preencher manualmente
+    } finally {
+      setCepLoading(false);
+    }
+  };
 
   const loadAll = async () => {
     setLoading(true);
@@ -231,11 +288,13 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
                 />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
-                CPF ou CNPJ *
+                <span className="inline-flex items-center gap-1">
+                  CPF ou CNPJ * {cnpjLoading && <Loader2 size={12} className="animate-spin text-[color:var(--sll-b-brand)]" />}
+                </span>
                 <input
                   required
                   value={form.cpfCnpj}
-                  onChange={(e) => setForm((f) => ({ ...f, cpfCnpj: e.target.value }))}
+                  onChange={(e) => void handleCnpjChange(e.target.value)}
                   className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
@@ -249,11 +308,13 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
                 />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
-                CEP *
+                <span className="inline-flex items-center gap-1">
+                  CEP * {cepLoading && <Loader2 size={12} className="animate-spin text-[color:var(--sll-b-brand)]" />}
+                </span>
                 <input
                   required
                   value={form.postalCode}
-                  onChange={(e) => setForm((f) => ({ ...f, postalCode: e.target.value }))}
+                  onChange={(e) => void handleCepChange(e.target.value)}
                   className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
                 />
               </label>
@@ -376,5 +437,6 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
     </div>
   );
 }
+
 
 
