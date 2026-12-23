@@ -301,14 +301,14 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
                     )}
                   >
                     <span className="flex w-full items-center justify-between gap-2 font-semibold text-[color:var(--sll-text)]">
-                      <span className="flex items-center gap-2"><KeyRound size={16} /> Já tenho conta Asaas</span>
+                      <span className="flex items-center gap-2"><KeyRound size={16} /> Sim, já tenho</span>
                       {gateway.enabled && asaasMode === 'byok' && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                           <CheckCircle2 size={12} /> Modo ativo
                         </span>
                       )}
                     </span>
-                    <span className="sll-caption">Você usa sua própria chave de API. O dinheiro cai direto na sua conta e o SLL Hub não retém split.</span>
+                    <span className="sll-caption">Cole sua chave de API para conectar sua conta.</span>
                   </button>
 
                   <button
@@ -322,26 +322,26 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
                     )}
                   >
                     <span className="flex w-full items-center justify-between gap-2 font-semibold text-[color:var(--sll-text)]">
-                      <span className="flex items-center gap-2"><Wallet size={16} /> Quero receber pelo Gestor</span>
+                      <span className="flex items-center gap-2"><Wallet size={16} /> Não tenho (criar aqui)</span>
                       {gateway.enabled && asaasMode === 'baas' && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
                           <CheckCircle2 size={12} /> Modo ativo
                         </span>
                       )}
                     </span>
-                    <span className="sll-caption">Sem chave de API. Criamos sua subconta aqui; taxa única R$ 12,90 e split aplicado nas vendas.</span>
+                    <span className="sll-caption">A gente cria pra você aqui dentro. Taxa única R$ 12,90, sem mensalidade.</span>
                   </button>
                 </div>
 
                 {asaasMode === null && (
                   <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3 text-center text-xs text-[color:var(--sll-text-muted)]">
-                    Escolha acima como deseja receber pelo Asaas para continuar.
+                    Você já tem conta no Asaas? Escolha uma opção acima.
                   </p>
                 )}
               </div>
             )}
 
-            {/* Formulário exclusivo do modo BaaS (Quero receber pelo Gestor) */}
+            {/* Formulário exclusivo do modo BaaS (Não tenho (criar aqui)) */}
             {isAsaas && asaasMode === 'baas' && (
               <AsaasBaasPanel storeId={storeId} canEdit={canEdit} onStatusChange={(st) => setBaasApproved(!!(st?.exists && st.kyc_status === 'APPROVED'))} />
             )}
@@ -431,8 +431,8 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
           onOpenChange={(o) => { if (!o) setPendingMode(null); }}
           title={
             pendingMode === 'baas'
-              ? 'Trocar para "Quero receber pelo Gestor"?'
-              : 'Trocar para "Já tenho conta Asaas"?'
+              ? 'Trocar para "Não tenho (criar aqui)"?'
+              : 'Trocar para "Sim, já tenho"?'
           }
           size="sm"
           footer={(

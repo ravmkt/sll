@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { KeyRound, Loader2, Wallet } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Loader2, ArrowLeft } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
@@ -20,22 +19,24 @@ type Props = {
   onConnected: (provider: string) => void;
 };
 
+type AsaasStep = 'ask' | 'yes' | 'no_intro' | 'no_form';
+
 export default function GatewayConnectModal({ storeId, canal, item, registered, onClose, onConnected }: Props) {
   const isAsaas = item.provider === 'asaas';
-  const [asaasMode, setAsaasMode] = useState<'byok' | 'baas' | null>(isAsaas ? null : 'byok');
+  const [step, setStep] = useState<AsaasStep>(isAsaas ? 'ask' : 'yes');
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
-  const [baasApproved, setBaasApproved] = useState(false);
 
-  const submit = async () => {
+  const submitKey = async () => {
     if (!key.trim()) { showError(`Cole a chave do ${item.name}.`); return; }
     setBusy(true);
     try {
       if (!registered) await addGateway(storeId, item.provider);
       const mode = await saveGatewayKey(storeId, item.provider, key.trim());
       await setGatewayEnabled(storeId, canal, item.provider, true);
+      if (isAsaas) sessionStorage.setItem('sll_asaas_mode_' + storeId, 'byok');
       showSuccess(`${item.name} conectado (${mode === 'live' ? 'produção' : 'teste'}).`);
-      if (isAsaas && asaasMode) sessionStorage.setItem('sll_asaas_mode_' + storeId, asaasMode); onConnected(item.provider);
+      onConnected(item.provider);
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -43,11 +44,12 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
     }
   };
 
-  const finishBaas = async () => {
+  const finishApprovedBaas = async () => {
     setBusy(true);
     try {
       if (!registered) await addGateway(storeId, item.provider);
-      if (isAsaas && asaasMode) sessionStorage.setItem('sll_asaas_mode_' + storeId, asaasMode); onConnected(item.provider);
+      sessionStorage.setItem('sll_asaas_mode_' + storeId, 'baas');
+      onConnected(item.provider);
     } catch (e) {
       showError((e as Error).message);
     } finally {
@@ -59,70 +61,59 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
     <SllModal
       open
       onOpenChange={(o) => { if (!o && !busy) onClose(); }}
-      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={44} />}
-      size={isAsaas ? 'lg' : 'md'}
-      footer={(
-        <>
-          <button type="button" disabled={busy} onClick={onClose} className={sllBtnGhost}>Cancelar</button>
-          {(!isAsaas || asaasMode === 'byok') && (
-            <button type="button" disabled={busy} onClick={() => void submit()} className={sllBtnPrimary}>
-              {busy && <Loader2 size={15} className="animate-spin" />}Validar e conectar
+      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={40} />}
+      size={step === 'no_form' ? 'lg' : 'md'}
+      footer={
+        step === 'yes' ? (
+          <>
+            <button type="button" disabled={busy} onClick={onClose} className={sllBtnGhost}>Cancelar</button>
+            <button type="button" disabled={busy} onClick={() => void submitKey()} className={sllBtnPrimary}>
+              {busy && <Loader2 size={15} className="animate-spin" />}
+              Conectar
             </button>
-          )}
-          {isAsaas && asaasMode === 'baas' && baasApproved && (
-            <button type="button" disabled={busy} onClick={() => void finishBaas()} className={sllBtnPrimary}>
-              {busy && <Loader2 size={15} className="animate-spin" />}Concluir e configurar
-            </button>
-          )}
-        </>
-      )}
+          </>
+        ) : undefined
+      }
     >
       <div className="space-y-4">
-        {isAsaas && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setAsaasMode('byok')}
-                className={cn(
-                  'flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border-2 p-4 text-left transition',
-                  asaasMode === 'byok'
-                    ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
-                    : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] hover:border-[color:var(--sll-b-brand)]',
-                )}
-              >
-                <span className="flex items-center gap-2 font-semibold text-[color:var(--sll-text)]">
-                  <KeyRound size={16} /> Já tenho conta Asaas
-                </span>
-                <span className="sll-caption">Você usa sua própria chave de API. O dinheiro cai direto na sua conta e o SLL Hub não retém split.</span>
-              </button>
+        {isAsaas && step !== 'ask' && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setStep(step === 'no_form' ? 'no_intro' : 'ask')}
+            className="inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-[color:var(--sll-text-muted)] hover:text-[color:var(--sll-text)]"
+          >
+            <ArrowLeft size={14} /> Voltar
+          </button>
+        )}
 
+        {/* TELA 1: Pergunta simples */}
+        {isAsaas && step === 'ask' && (
+          <div className="space-y-5 py-4 text-center">
+            <h2 className="text-lg font-semibold text-[color:var(--sll-text)]">
+              Você já tem conta no Asaas?
+            </h2>
+            <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
               <button
                 type="button"
-                onClick={() => setAsaasMode('baas')}
-                className={cn(
-                  'flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border-2 p-4 text-left transition',
-                  asaasMode === 'baas'
-                    ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
-                    : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] hover:border-[color:var(--sll-b-brand)]',
-                )}
+                onClick={() => setStep('yes')}
+                className="cursor-pointer rounded-xl border-2 border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-6 py-3 text-sm font-semibold text-[color:var(--sll-text)] transition hover:border-[color:var(--sll-b-brand)]"
               >
-                <span className="flex items-center gap-2 font-semibold text-[color:var(--sll-text)]">
-                  <Wallet size={16} /> Quero receber pelo Gestor
-                </span>
-                <span className="sll-caption">Sem chave de API. Criamos sua subconta aqui; taxa única R$ 12,90 e split aplicado nas vendas.</span>
+                Sim, já tenho
+              </button>
+              <button
+                type="button"
+                onClick={() => setStep('no_intro')}
+                className="cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90"
+              >
+                Não tenho
               </button>
             </div>
-
-            {asaasMode === null && (
-              <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3 text-center text-xs text-[color:var(--sll-text-muted)]">
-                Escolha acima como deseja receber pelo Asaas para continuar.
-              </p>
-            )}
           </div>
         )}
 
-        {(!isAsaas || asaasMode === 'byok') && (
+        {/* SIM: cola chave, pronto */}
+        {step === 'yes' && (
           <div>
             <SllField label={item.keyLabel ?? 'Chave de API'}>
               <input
@@ -135,14 +126,33 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
               />
             </SllField>
             <p className="sll-caption mt-2">{item.keyHelp}</p>
-            <p className="sll-caption mt-2">
-              A chave é testada no {item.name} e guardada em cofre no servidor. Ela nunca aparece nesta tela depois de salva. O ambiente (teste ou produção) é detectado pela própria chave.
-            </p>
           </div>
         )}
 
-        {isAsaas && asaasMode === 'baas' && (
-          <AsaasBaasPanel storeId={storeId} canEdit onStatusChange={(st) => setBaasApproved(!!(st?.exists && st.kyc_status === 'APPROVED'))} />
+        {/* NÃO (intro): 1 frase + 1 botão */}
+        {isAsaas && step === 'no_intro' && (
+          <div className="space-y-5 py-4 text-center">
+            <p className="text-base text-[color:var(--sll-text)]">
+              A gente cria pra você aqui dentro.<br />
+              <strong>Taxa única R$ 12,90, sem mensalidade.</strong>
+            </p>
+            <button
+              type="button"
+              onClick={() => setStep('no_form')}
+              className="cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-6 py-3 text-sm font-semibold text-white transition hover:opacity-90"
+            >
+              Criar minha conta
+            </button>
+          </div>
+        )}
+
+        {/* NÃO (form / status): Tela 2 e Tela 3 */}
+        {isAsaas && step === 'no_form' && (
+          <AsaasBaasPanel
+            storeId={storeId}
+            canEdit
+            onContinueApproved={() => void finishApprovedBaas()}
+          />
         )}
       </div>
     </SllModal>
