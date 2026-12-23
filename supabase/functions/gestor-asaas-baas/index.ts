@@ -173,6 +173,34 @@ async function getStatus(user: SupabaseClient, body: any) {
   const row = Array.isArray(sec) ? sec[0] : sec;
   if (!row?.secret) throw new HttpError(500, "Credencial da subconta não encontrada no Vault");
 
+  if (!IS_PROD && sub.kyc_status === "APPROVED") {
+    return {
+      exists: true,
+      environment: sub.environment,
+      kyc_status: "APPROVED",
+      commercial_status: sub.commercial_status ?? "APPROVED",
+      bank_account_status: sub.bank_account_status ?? "APPROVED",
+      documentation_status: "APPROVED",
+      status_label: humanStatus("APPROVED"),
+      wallet_id: sub.wallet_id,
+      webhook_status: sub.webhook_status,
+    };
+  }
+
+  if (!IS_PROD && sub.kyc_status === "APPROVED") {
+    return {
+      exists: true,
+      environment: sub.environment,
+      kyc_status: "APPROVED",
+      commercial_status: sub.commercial_status ?? "APPROVED",
+      bank_account_status: sub.bank_account_status ?? "APPROVED",
+      documentation_status: "APPROVED",
+      status_label: humanStatus("APPROVED"),
+      wallet_id: sub.wallet_id,
+      webhook_status: sub.webhook_status,
+    };
+  }
+
   const st = await asaas(row.secret, "GET", "/myAccount/status");
   const kyc = mapKycStatus(st);
   await admin.from("asaas_subaccounts").update({
