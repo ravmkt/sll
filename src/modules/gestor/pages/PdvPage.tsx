@@ -35,6 +35,7 @@ import CustomerDialog from '../components/CustomerDialog';
 import PdvPixQr from '../components/PdvPixQr';
 import PdvAsaasChargeModal from '../components/PdvAsaasChargeModal';
 import { startAsaasSale } from '../services/asaasCharge';
+import { getBaasStatus } from '../services/asaasBaas';
 import type { AsaasPending } from '../services/asaasCharge';
 import { pixEffectiveCached } from '../services/pdvPix';
 import { useGestorAccess } from '../hooks/useGestorAccess';
@@ -87,6 +88,7 @@ export default function PdvPage() {
   const [warehouse, setWarehouse] = useState<string | null>(null);
   const [origin, setOrigin] = useState<SaleOrigin>('balcao');
   const [fin, setFin] = useState<FinConfig | null>(null);
+  const [baasApproved, setBaasApproved] = useState(false);
   const [source, setSource] = useState<'online' | 'cache'>('online');
   const [cachedAt, setCachedAt] = useState<number | null>(null);
   const [flat, setFlat] = useState<Record<string, number> | null>(null);
@@ -115,6 +117,15 @@ export default function PdvPage() {
   const [payRows, setPayRows] = useState<PayRow[]>([]);
   const [freightPick, setFreightPick] = useState<FreightPick | null>(null);
   const [asaasCharge, setAsaasCharge] = useState<AsaasPending | null>(null);
+
+  useEffect(() => {
+    if (!storeId) { setBaasApproved(false); return; }
+    let on = true;
+    getBaasStatus(storeId)
+      .then((st) => { if (on) setBaasApproved(!!(st?.exists && st.kyc_status === 'APPROVED')); })
+      .catch(() => { if (on) setBaasApproved(false); });
+    return () => { on = false; };
+  }, [storeId]);
 
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Receipt | null>(null);
@@ -377,8 +388,8 @@ export default function PdvPage() {
   const preTotal = r2(merchNet + ship);
 
   const methods = useMemo<FinMethodKey[]>(
-    () => (Array.isArray(fin?.methods) ? fin.methods : []).filter((m) => m.enabled && m.scope !== 'ecommerce' && (m.method !== 'boleto' || (fin?.gateway_provider === 'asaas' && !!fin?.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret)))).map((m) => m.method),
-    [fin],
+    () => (Array.isArray(fin?.methods) ? fin.methods : []).filter((m) => m.enabled && m.scope !== 'ecommerce' && (m.method !== 'boleto' || baasApproved || (fin?.gateway_provider === 'asaas' && !!fin?.gateways.some((g) => g.provider === 'asaas' && g.enabled && g.has_secret)))).map((m) => m.method),
+    [fin, baasApproved],
   );
 
   const methodDiscountPctMap = useMemo(() => {
@@ -418,8 +429,8 @@ export default function PdvPage() {
     [methods],
   );
 
-  const asaasReady = !!fin && fin.gateway_provider === 'asaas'
-    && (Array.isArray(fin.gateways) ? fin.gateways : []).some((g) => g.provider === 'asaas' && g.enabled && g.has_secret);
+  const asaasReady = baasApproved || (!!fin && fin.gateway_provider === 'asaas'
+    && (Array.isArray(fin.gateways) ? fin.gateways : []).some((g) => g.provider === 'asaas' && g.enabled && g.has_secret));
   const pixViaGateway = (fin?.pix_mode ?? 'gateway') === 'gateway';
   const isRowAsaas = (m: FinMethodKey) =>
     asaasReady && !net.contingency && ((m === 'pix' && pixViaGateway) || m === 'credit' || m === 'boleto');
