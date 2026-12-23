@@ -148,7 +148,7 @@ function build(f: Form): { error: string } | { payload: FinPayload } {
   const gateways: FinPayload['gateways'] = [];
   for (const p of CONNECT) {
     const g = f.gateways[p.key];
-    if (g.enabled && !g.has_secret) return { error: `Cadastre a chave do ${p.name} antes de ativar.` };
+    if (g.enabled && !g.has_secret && g.provider !== 'asaas') return { error: `Cadastre a chave do ${p.name} antes de ativar.` };
     if (g.exists || g.has_secret) gateways.push({ provider: p.key, enabled: g.enabled, mode: g.mode, has_secret: g.has_secret });
   }
 
