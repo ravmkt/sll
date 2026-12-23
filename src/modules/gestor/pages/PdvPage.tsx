@@ -1090,14 +1090,14 @@ export default function PdvPage() {
             <div className="relative z-20 shrink-0" onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setOpen(new Set()); } }}>
               <SllSearch value={search} onChange={setSearch} placeholder="Buscar produto, categoria, variação ou SKU..." />
               {showList && (
-                <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-30 overflow-hidden rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-card-bg)] shadow-xl">
-                  <div className="flex items-center justify-between border-b border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-[11px]">
+                <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-50 overflow-hidden rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-surface,#ffffff)] shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100,#f1f5f9)] px-3 py-1.5 text-[11px]">
                     <span className="font-semibold text-[color:var(--sll-b-tx-400)]">{list.length} {list.length === 1 ? 'resultado' : 'resultados'}</span>
                     <button type="button" onClick={() => { setSearch(''); setOpen(new Set()); }} className="cursor-pointer font-semibold text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]">
                       Fechar (Esc)
                     </button>
                   </div>
-                  <ul className="max-h-72 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto">
+                  <ul className="max-h-72 divide-y divide-[color:var(--sll-b-bd-200)] overflow-auto bg-[color:var(--sll-surface,#ffffff)]">
                     {list.slice(0, limit).map((p) => {
                       const vs = Array.isArray(variants.get(p.id)) ? (variants.get(p.id) as VariantRow[]) : [];
                       const multi = hasRealVariants(vs);
@@ -1679,6 +1679,7 @@ function withPendingBanner(html: string, info: DoneInfo | null): string {
   const banner = `<p style="text-align:center;font-weight:bold;border:1px dashed #000;padding:4px;margin:4px 0">VENDA PENDENTE DE ENVIO<br/>${info.provisional ?? ''}</p>`;
   return /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + banner) : banner + html;
 }
+
 
 
 
