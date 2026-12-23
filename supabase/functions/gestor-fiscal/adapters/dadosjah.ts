@@ -48,10 +48,10 @@ export class DadosJahAdapter implements FiscalProvider {
       method: "POST",
       body: JSON.stringify({ email: SYSTEM_EMAIL, password: SYSTEM_PASSWORD }),
     });
-    if (!r.ok || !r.json?.accessToken) {
+    const token = r.json?.data?.accessToken ?? r.json?.accessToken; if (!r.ok || !token) {
       return { ok: false, error: errMsg(r.json, "Falha ao autenticar sistema na Dados Jah.") };
     }
-    return { ok: true, accessToken: r.json.accessToken };
+    return { ok: true, accessToken: token };
   }
 
   /** POST /v1/auth/user/login — token do emitente */
@@ -60,10 +60,10 @@ export class DadosJahAdapter implements FiscalProvider {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
-    if (!r.ok || !r.json?.accessToken) {
+    const token = r.json?.data?.accessToken ?? r.json?.accessToken; if (!r.ok || !token) {
       return { ok: false, error: errMsg(r.json, "Falha ao autenticar emitente na Dados Jah.") };
     }
-    return { ok: true, accessToken: r.json.accessToken };
+    return { ok: true, accessToken: token };
   }
 
   /** POST /v1/user — cadastra cliente/emitente (usa token de sistema) */
@@ -429,3 +429,4 @@ export class DadosJahAdapter implements FiscalProvider {
     };
   }
 }
+

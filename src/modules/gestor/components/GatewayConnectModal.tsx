@@ -18,11 +18,13 @@ type Props = {
   onConnected: (provider: string) => void;
 };
 
-type AsaasStep = 'ask' | 'yes' | 'no_intro' | 'no_form';
+type Step = 'ask' | 'yes' | 'no_intro' | 'no_form';
 
 export default function GatewayConnectModal({ storeId, canal, item, registered, onClose, onConnected }: Props) {
   const isAsaas = item.provider === 'asaas';
-  const [step, setStep] = useState<AsaasStep>(isAsaas ? 'ask' : 'yes');
+  const isPagarme = item.provider === 'pagarme';
+  const hasWizard = isAsaas || isPagarme;
+  const [step, setStep] = useState<Step>(hasWizard ? 'ask' : 'yes');
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -75,7 +77,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
       }
     >
       <div className="space-y-4">
-        {isAsaas && step !== 'ask' && (
+        {hasWizard && step !== 'ask' && (
           <button
             type="button"
             disabled={busy}
@@ -86,21 +88,20 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
           </button>
         )}
 
-        {/* Logo centralizado do mesmo tamanho nas telas iniciais */}
-        {isAsaas && (step === 'ask' || step === 'no_intro') && (
+        {hasWizard && (step === 'ask' || step === 'no_intro') && (
           <div className="flex justify-center pt-1">
             <img
-              src="/assets/platforms/gate-asaas.png"
-              alt="Asaas"
+              src={`/assets/platforms/${item.logo}`}
+              alt={item.name}
               className="h-16 w-auto object-contain mix-blend-multiply"
             />
           </div>
         )}
 
-        {isAsaas && step === 'ask' && (
+        {hasWizard && step === 'ask' && (
           <div className="flex flex-col items-center space-y-5 pb-3 text-center">
             <h2 className="text-lg font-semibold text-[color:var(--sll-text)]">
-              Você já possui conta no Asaas?
+              Você já possui conta no {item.name}?
             </h2>
             <div className="flex w-full max-w-xs flex-col gap-3 sm:flex-row sm:justify-center">
               <button
@@ -134,6 +135,11 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
               />
             </SllField>
             <p className="sll-caption mt-2">{item.keyHelp}</p>
+            {isPagarme && (
+              <p className="mt-3 rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-3 py-2 text-xs text-[color:var(--sll-text)]">
+                Recomendamos começar pela chave de <strong>teste (sk_test_...)</strong> para validar Pix, cartão e estorno antes de ativar em produção.
+              </p>
+            )}
           </div>
         )}
 
@@ -143,7 +149,6 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
               A gente cria pra você aqui dentro.<br />
               <strong>Taxa única de abertura R$ 12,90</strong>, sem mensalidade.
             </p>
-
             <div className="space-y-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-5 text-left">
               <p className="text-base font-semibold text-[color:var(--sll-text)]">
                 Depois, só paga quando vender:
@@ -170,13 +175,56 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
                 Exemplo: vendeu <strong>R$ 100,00 no Pix</strong> → você recebe <strong>R$ 99,01</strong>.
               </p>
             </div>
-
             <button
               type="button"
               onClick={() => setStep('no_form')}
               className="w-full cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-8 py-3.5 text-base font-semibold text-white transition hover:opacity-90 sm:w-auto"
             >
               Criar minha conta
+            </button>
+          </div>
+        )}
+
+        {isPagarme && step === 'no_intro' && (
+          <div className="space-y-4 pb-2 text-center">
+            <p className="text-base leading-relaxed text-[color:var(--sll-text)]">
+              Taxas diretas do seu contrato Pagar.me.<br />
+              Sem taxa extra do SLL Hub nesta etapa.
+            </p>
+            <div className="space-y-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-5 text-left">
+              <p className="text-base font-semibold text-[color:var(--sll-text)]">
+                Simulação prática de venda (R$ 100,00):
+              </p>
+              <ul className="space-y-2 text-sm text-[color:var(--sll-text-muted)]">
+                <li className="flex flex-col sm:flex-row sm:justify-between sm:gap-2">
+                  <strong className="text-[color:var(--sll-text)]">Pix</strong>
+                  <span>Consulte a taxa do seu plano no painel Pagar.me</span>
+                </li>
+                <li className="flex flex-col sm:flex-row sm:justify-between sm:gap-2">
+                  <strong className="text-[color:var(--sll-text)]">Boleto</strong>
+                  <span>Taxa fixa por boleto pago</span>
+                </li>
+                <li className="flex flex-col sm:flex-row sm:justify-between sm:gap-2">
+                  <strong className="text-[color:var(--sll-text)]">Cartão à vista e parcelado</strong>
+                  <span>% + tarifa conforme seu recebimento</span>
+                </li>
+              </ul>
+              <p className="mt-3 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-sm font-medium text-emerald-800 dark:text-emerald-300">
+                Exemplo ilustrativo (Pix 0,99%): vendeu <strong>R$ 100,00</strong> → recebe cerca de <strong>R$ 99,01</strong>.
+              </p>
+              <details className="text-xs text-[color:var(--sll-text-muted)]">
+                <summary className="cursor-pointer font-medium text-[color:var(--sll-text)]">Saiba mais (split e estorno)</summary>
+                <p className="mt-1 leading-relaxed">
+                  Quando sua loja usa divisão automática (split), o pagamento só é liberado depois que seu cadastro de recebedor estiver aprovado no Pagar.me. Estornos e contestações aparecem em linguagem simples no pedido.
+                </p>
+              </details>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep('yes')}
+              className="w-full cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-8 py-3.5 text-base font-semibold text-white transition hover:opacity-90 sm:w-auto"
+            >
+              Já tenho minha chave de teste
             </button>
           </div>
         )}
