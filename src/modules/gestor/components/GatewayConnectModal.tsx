@@ -92,7 +92,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
           {/* Logo do Asaas centralizado nas duas telas */}
           <div className="mb-5 flex justify-center pt-1">
             <img
-              src="/gateways/asaas.svg"
+              src="/assets/platforms/gate-asaas.png"
               alt="Asaas"
               className="h-10 w-auto object-contain"
               onError={(e) => {
