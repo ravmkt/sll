@@ -25,6 +25,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
   const [asaasMode, setAsaasMode] = useState<'byok' | 'baas' | null>(isAsaas ? null : 'byok');
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
+  const [baasApproved, setBaasApproved] = useState(false);
 
   const submit = async () => {
     if (!key.trim()) { showError(`Cole a chave do ${item.name}.`); return; }
@@ -68,7 +69,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
               {busy && <Loader2 size={15} className="animate-spin" />}Validar e conectar
             </button>
           )}
-          {isAsaas && asaasMode === 'baas' && (
+          {isAsaas && asaasMode === 'baas' && baasApproved && (
             <button type="button" disabled={busy} onClick={() => void finishBaas()} className={sllBtnPrimary}>
               {busy && <Loader2 size={15} className="animate-spin" />}Concluir e configurar
             </button>
@@ -140,8 +141,8 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
           </div>
         )}
 
-        {isAsaas && asaasMode === 'baas' && (
-          <AsaasBaasPanel storeId={storeId} canEdit />
+        {isAsaas && asaasMode === 'baas' && baasApproved && (
+          <AsaasBaasPanel storeId={storeId} canEdit onStatusChange={(st) => setBaasApproved(!!(st?.exists && st.kyc_status === 'APPROVED'))} />
         )}
       </div>
     </SllModal>

@@ -9,6 +9,8 @@ import {
   ArrowUpRight,
   ShieldCheck,
   FlaskConical,
+  FileUp,
+  ExternalLink,
 } from 'lucide-react';
 import { SllButton } from '@/components/sll/SllButton';
 import { SllCard } from '@/components/sll/SllCard';
@@ -25,14 +27,16 @@ import {
 interface Props {
   storeId: string;
   canEdit: boolean;
+  onStatusChange?: (status: BaasStatusResponse | null) => void;
 }
 
 const brl = (v: number) =>
   v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
+export default function AsaasBaasPanel({ storeId, canEdit, onStatusChange }: Props) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [showKycGuide, setShowKycGuide] = useState(false);
   const [status, setStatus] = useState<BaasStatusResponse | null>(null);
   const [balance, setBalance] = useState<number | null>(null);
 
@@ -70,7 +74,6 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
       let fullAddress = [tipoLog, log].filter(Boolean).join(' ').trim();
       let bairro = d?.bairro ? String(d.bairro).trim() : '';
 
-      // Se a BrasilAPI nao trouxer logradouro/bairro, tenta ViaCEP como fallback
       if ((!fullAddress || !bairro) && cepDigits.length === 8) {
         try {
           const vcRes = await fetch(`https://viacep.com.br/ws/${cepDigits}/json/`);
@@ -111,7 +114,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
         companyType: d?.opcao_pelo_mei === true ? 'MEI' : isLimited ? 'LIMITED' : isIndividual ? 'INDIVIDUAL' : f.companyType,
       }));
     } catch {
-      // falha silenciosa: usuário pode preencher manualmente
+      // falha silenciosa
     } finally {
       setCnpjLoading(false);
     }
@@ -134,7 +137,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
         }));
       }
     } catch {
-      // falha silenciosa: usuário pode preencher manualmente
+      // falha silenciosa
     } finally {
       setCepLoading(false);
     }
@@ -145,6 +148,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
     try {
       const st = await getBaasStatus(storeId);
       setStatus(st);
+      onStatusChange?.(st);
       if (st.exists && st.kyc_status === 'APPROVED') {
         try {
           const b = await getBaasBalance(storeId);
@@ -154,6 +158,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
         }
       }
     } catch (e) {
+      onStatusChange?.(null);
       showError(e instanceof Error ? e.message : 'Não foi possível consultar a conta BaaS.');
     } finally {
       setLoading(false);
@@ -210,9 +215,17 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
   const isWaiting = status?.exists && (status.kyc_status === 'PENDING' || status.kyc_status === 'AWAITING_APPROVAL');
   const isRejected = status?.exists && status.kyc_status === 'REJECTED';
 
+  const statusAny = status as unknown as Record<string, unknown> | null;
+  const pendingDocs = Array.isArray(statusAny?.pending_documents)
+    ? (statusAny?.pending_documents as Array<Record<string, unknown>>)
+    : [];
+  const onboardingUrl =
+    typeof statusAny?.onboarding_url === 'string' && statusAny.onboarding_url
+      ? statusAny.onboarding_url
+      : null;
+
   return (
     <div className="w-full space-y-3">
-      {/* Faixa bem visível de Sandbox */}
       {isSandbox && (
         <div className="flex items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300">
           <FlaskConical size={15} className="shrink-0" />
@@ -254,7 +267,6 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
           )}
         </div>
 
-        {/* Selo obrigatório de transparência BaaS */}
         <div className="mt-3 flex items-center gap-2 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] px-3 py-2 text-xs text-[color:var(--sll-text-muted)]">
           <ShieldCheck size={15} className="shrink-0 text-[color:var(--sll-b-brand)]" />
           <span>
@@ -269,7 +281,6 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
           </div>
         ) : !status?.exists ? (
           <form onSubmit={handleCreate} className="mt-4 space-y-4">
-            {/* Taxas transparentes exibidas ANTES do botão de ativar */}
             <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
               <p className="mb-2 text-xs font-semibold text-[color:var(--sll-text)]">
                 Taxas transparentes antes de ativar
@@ -297,96 +308,62 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
               </p>
             </div>
 
+            {isSandbox && (
+              <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+                <strong>Dica Sandbox:</strong> use um nome comercial <strong>sem números e sem caracteres especiais</strong> (ex.: <code>Loja Teste SLL Hub</code>) para facilitar a aprovação automática no ambiente de teste.
+              </p>
+            )}
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Razão social ou nome completo *
-                <input
-                  required
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
-                />
+                <input required value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]" />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 E-mail da conta *
-                <input
-                  type="email"
-                  required
-                  value={form.email}
-                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
-                />
+                <input type="email" required value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]" />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 <span className="inline-flex items-center gap-1">
                   CPF ou CNPJ * {cnpjLoading && <Loader2 size={12} className="animate-spin text-[color:var(--sll-b-brand)]" />}
                 </span>
-                <input
-                  required
-                  value={form.cpfCnpj}
-                  onChange={(e) => void handleCnpjChange(e.target.value)}
-                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
-                />
+                <input required value={form.cpfCnpj} onChange={(e) => void handleCnpjChange(e.target.value)}
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]" />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Celular (WhatsApp) *
-                <input
-                  required
-                  value={form.mobilePhone}
-                  onChange={(e) => setForm((f) => ({ ...f, mobilePhone: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
-                />
+                <input required value={form.mobilePhone} onChange={(e) => setForm((f) => ({ ...f, mobilePhone: e.target.value }))}
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]" />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 <span className="inline-flex items-center gap-1">
                   CEP * {cepLoading && <Loader2 size={12} className="animate-spin text-[color:var(--sll-b-brand)]" />}
                 </span>
-                <input
-                  required
-                  value={form.postalCode}
-                  onChange={(e) => void handleCepChange(e.target.value)}
-                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
-                />
+                <input required value={form.postalCode} onChange={(e) => void handleCepChange(e.target.value)}
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]" />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Endereço *
-                <input
-                  required
-                  value={form.address}
-                  onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
-                />
+                <input required value={form.address} onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]" />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Número *
-                <input
-                  required
-                  value={form.addressNumber}
-                  onChange={(e) => setForm((f) => ({ ...f, addressNumber: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
-                />
+                <input required value={form.addressNumber} onChange={(e) => setForm((f) => ({ ...f, addressNumber: e.target.value }))}
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]" />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Bairro *
-                <input
-                  required
-                  value={form.province}
-                  onChange={(e) => setForm((f) => ({ ...f, province: e.target.value }))}
-                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
-                />
+                <input required value={form.province} onChange={(e) => setForm((f) => ({ ...f, province: e.target.value }))}
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]" />
               </label>
               <label className="space-y-1 text-xs font-medium text-[color:var(--sll-text)]">
                 Tipo de empresa
-                <select
-                  value={form.companyType}
-                  onChange={(e) =>
-                    setForm((f) => ({
-                      ...f,
-                      companyType: e.target.value as BaasAccountInput['companyType'],
-                    }))
-                  }
-                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]"
-                >
+                <select value={form.companyType}
+                  onChange={(e) => setForm((f) => ({ ...f, companyType: e.target.value as BaasAccountInput['companyType'] }))}
+                  className="w-full rounded-md border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] px-3 py-2 text-sm text-[color:var(--sll-text)]">
                   <option value="MEI">MEI</option>
                   <option value="LIMITED">LTDA / EIRELI / SLU</option>
                   <option value="INDIVIDUAL">Empresário Individual</option>
@@ -410,6 +387,72 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
               {isRejected && <AlertCircle size={18} className="text-rose-600" />}
               <span className="font-medium text-[color:var(--sll-text)]">{status.status_label}</span>
             </div>
+
+            {!isApproved && (
+              <div className="space-y-3 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4">
+                <p className="text-xs text-[color:var(--sll-text)]">
+                  As opções de <strong>Pix, cartão, parcelas e boleto</strong> só serão liberadas depois que o Asaas aprovar a sua subconta. Você <strong>não</strong> precisa cadastrar chave de API.
+                </p>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {onboardingUrl ? (
+                    <a
+                      href={onboardingUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[color:var(--sll-b-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
+                    >
+                      <ExternalLink size={16} />
+                      Enviar dados e documentos
+                    </a>
+                  ) : (
+                    <SllButton
+                      type="button"
+                      onClick={() => setShowKycGuide((v) => !v)}
+                      className="gap-2 px-4 py-2.5 text-sm font-semibold"
+                    >
+                      <FileUp size={16} />
+                      Enviar dados e documentos
+                    </SllButton>
+                  )}
+
+                  <SllButton
+                    type="button"
+                    variant="secondary"
+                    onClick={() => void loadAll()}
+                    disabled={loading || busy}
+                    className="gap-1.5"
+                  >
+                    <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+                    Atualizar status
+                  </SllButton>
+                </div>
+
+                {(showKycGuide || pendingDocs.length > 0) && (
+                  <div className="space-y-2 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-surface)] p-3 text-xs text-[color:var(--sll-text)]">
+                    <p className="font-semibold">O que falta para aprovar:</p>
+                    {pendingDocs.length > 0 ? (
+                      <ul className="list-disc space-y-1 pl-4 text-[color:var(--sll-text-muted)]">
+                        {pendingDocs.map((doc, idx) => {
+                          const title = String(doc.title ?? doc.type ?? `Documento ${idx + 1}`);
+                          const desc = doc.description ? ` — ${String(doc.description)}` : '';
+                          return (
+                            <li key={idx}>
+                              <strong className="text-[color:var(--sll-text)]">{title}</strong>
+                              {desc}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <p className="text-[color:var(--sll-text-muted)]">
+                        O Asaas ainda não liberou um link externo de envio para esta subconta. Confirme se os dados comerciais foram preenchidos corretamente e clique em <strong>Atualizar status</strong> em alguns instantes.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {isApproved && (
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -467,8 +510,3 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
     </div>
   );
 }
-
-
-
-
-

@@ -96,6 +96,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
   });
   const [pendingMode, setPendingMode] = useState<'byok' | 'baas' | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [baasApproved, setBaasApproved] = useState(false);
 
   const selectAsaasMode = (next: 'byok' | 'baas') => {
     if (asaasMode === next) return;
@@ -252,7 +253,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     </div>
   ) : null;
 
-  const showChargeConfig = !isAsaas || asaasMode !== null;
+  const showChargeConfig = !isAsaas || asaasMode === 'byok' || (asaasMode === 'baas' && baasApproved);
 
   return (
     <>
@@ -342,7 +343,7 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
 
             {/* Formulário exclusivo do modo BaaS (Quero receber pelo Gestor) */}
             {isAsaas && asaasMode === 'baas' && (
-              <AsaasBaasPanel storeId={storeId} canEdit={canEdit} />
+              <AsaasBaasPanel storeId={storeId} canEdit={canEdit} onStatusChange={(st) => setBaasApproved(!!(st?.exists && st.kyc_status === 'APPROVED'))} />
             )}
 
             {/* Configurações de cobrança (aparece após escolher um modo no Asaas, ou sempre nos outros gateways) */}
