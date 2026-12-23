@@ -437,32 +437,36 @@ export default function IntegracoesPage() {
             <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {MARKETPLACE_CATALOG.map((item) => (
               <div
                 key={item.key}
-                className={cn(cardCls, 'cursor-not-allowed opacity-70 grayscale select-none')}
+                className={cn(
+                  cardCls,
+                  'flex min-h-[168px] flex-col items-center justify-between p-4 text-center cursor-not-allowed opacity-75 select-none'
+                )}
               >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <ChannelLogo channel={item.key} label={item.label} size={36} className="grayscale" />
-                      <div>
-                        <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">{item.label}</h3>
-                        <p className="text-xs text-[color:var(--sll-text-muted)]">Marketplace</p>
-                      </div>
-                    </div>
-                    <span className={mutedChip}>Em breve</span>
-                  </div>
-
-                  <div className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] px-3 py-2 text-xs text-[color:var(--sll-text-muted)]">
-                    Integração com <strong>{item.label}</strong> em desenvolvimento.
-                  </div>
+                <div className="flex w-full justify-end">
+                  <span className={mutedChip}>Em breve</span>
                 </div>
 
-                <div className="flex items-center border-t border-[color:var(--sll-border)] pt-3">
-                  <span className={sllBtnGhost + ' w-full justify-center pointer-events-none'}>
-                    Em breve
+                <div className="my-3 flex h-24 w-full items-center justify-center">
+                  <img
+                    src={`/assets/platforms/${item.key}.png`}
+                    alt={item.label}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                      const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                      if (fb) fb.style.display = 'inline-block';
+                    }}
+                    className="h-14 max-h-16 w-auto max-w-[72%] object-contain mix-blend-multiply grayscale opacity-60"
+                  />
+                  <span
+                    style={{ display: 'none' }}
+                    className="text-xl font-extrabold text-[color:var(--sll-text-muted)]"
+                  >
+                    {item.label}
                   </span>
                 </div>
               </div>
@@ -671,6 +675,7 @@ export default function IntegracoesPage() {
     </div>
   );
 }
+
 
 
 
