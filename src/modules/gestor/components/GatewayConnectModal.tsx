@@ -141,7 +141,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
           </div>
         )}
 
-        {isAsaas && asaasMode === 'baas' && baasApproved && (
+        {isAsaas && asaasMode === 'baas' && (
           <AsaasBaasPanel storeId={storeId} canEdit onStatusChange={(st) => setBaasApproved(!!(st?.exists && st.kyc_status === 'APPROVED'))} />
         )}
       </div>
