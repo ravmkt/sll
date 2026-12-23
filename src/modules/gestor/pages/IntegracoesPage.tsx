@@ -415,7 +415,7 @@ export default function IntegracoesPage() {
                       src={`/assets/platforms/${item.key}.png`}
                       alt={ch ? channelTitle(ch) : item.label}
                       loading="lazy"
-                      className="h-20 max-h-24 w-auto max-w-[85%] object-contain mix-blend-multiply"
+                      className="h-14 max-h-16 w-auto max-w-[72%] object-contain mix-blend-multiply"
                     />
                   </div>
                 </button>
@@ -671,5 +671,6 @@ export default function IntegracoesPage() {
     </div>
   );
 }
+
 
 
