@@ -98,7 +98,7 @@ export async function saveDigitalCertificate(
 
   if (fileName) row.file_name = fileName;
   if (storagePath) row.storage_path = storagePath;
-  if (payload.password) row.password_hint = `${payload.password.slice(0, 1)}***${payload.password.slice(-1)}`;
+  // Senha e hint nunca sao gravados no navegador ou em tabela acessivel ao cliente.
 
   const { data, error } = await sb
     .from('gestor_digital_certificates')
@@ -175,3 +175,4 @@ export async function createCertificateOrder(
   if (error) throw new Error(error.message);
   return data as CertificateOrder;
 }
+
