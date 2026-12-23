@@ -84,27 +84,29 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
   const [expBase, setExpBase] = useState<PayExpiry | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  // Escolha grande sempre visível no topo para Asaas.
+  // Se desconectado (gateway.enabled = false), abre sem prender em BYOK (null)
+  // permitindo clicar livremente em qualquer um dos dois modos.
   const [asaasMode, setAsaasMode] = useState<'byok' | 'baas' | null>(
     isAsaas ? (gateway.enabled ? 'byok' : null) : 'byok',
   );
-  const [showModeSwitchHint, setShowModeSwitchHint] = useState(false);
   const [pendingMode, setPendingMode] = useState<'byok' | 'baas' | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const selectAsaasMode = (next: 'byok' | 'baas') => {
     if (asaasMode === next) return;
-    if (asaasMode !== null) {
+    // Só pede confirmação se o gateway já estiver conectado/ativo no modo atual
+    if (gateway.enabled && asaasMode !== null) {
       setPendingMode(next);
       return;
     }
     setAsaasMode(next);
-    setShowModeSwitchHint(false);
   };
 
   const applyPendingMode = () => {
     if (!pendingMode) return;
     setAsaasMode(pendingMode);
-    setShowModeSwitchHint(false);
     setPendingMode(null);
   };
 
@@ -193,10 +195,6 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     }
   };
 
-  const disconnect = () => {
-    setConfirmDisconnect(true);
-  };
-
   const executeDisconnect = async () => {
     setConfirmDisconnect(false);
     setBusy(true);
@@ -251,243 +249,250 @@ export default function GatewayConfigModal({ storeId, canal, canEdit, item, gate
     </div>
   ) : null;
 
+  const showChargeConfig = !isAsaas || asaasMode !== null;
+
   return (
     <>
-    <SllModal
-      open
-      onOpenChange={(o) => { if (!o && !busy) onClose(); }}
-      title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={44} />}
-      size="lg"
-      footer={(
-        <>
-          {canEdit && <button type="button" disabled={busy} onClick={disconnect} className="mr-auto cursor-pointer text-sm font-semibold text-[color:var(--sll-danger)] hover:underline disabled:opacity-50">Desconectar</button>}
-          <button type="button" disabled={busy} onClick={onClose} className={sllBtnGhost}>{canEdit ? 'Cancelar' : 'Fechar'}</button>
-          {canEdit && (
-            <button type="button" disabled={busy || !ready} onClick={() => void save()} className={sllBtnPrimary}>
-              {busy && <Loader2 size={15} className="animate-spin" />}Salvar
-            </button>
-          )}
-        </>
-      )}
-    >
-      {!ready ? (
-        <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>
-      ) : (
-        <div className="space-y-3 text-sm text-[color:var(--sll-text)]">
-          {isAsaas && (
-            <div className="space-y-2">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={() => selectAsaasMode('byok')}
-                  className={cn(
-                    'flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 text-left transition',
-                    asaasMode === 'byok'
-                      ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
-                      : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] hover:border-[color:var(--sll-b-brand)]',
-                  )}
-                >
-                  <span className="flex w-full items-center justify-between gap-2 font-semibold text-[color:var(--sll-text)]">
-                    <span className="flex items-center gap-1.5"><KeyRound size={15} /> Já tenho conta no Asaas</span>
-                    {asaasMode === 'byok' && gateway.enabled && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                        <CheckCircle2 size={12} /> Conectado
-                      </span>
-                    )}
-                  </span>
-                  <span className="sll-caption">Você usa sua chave de API. O dinheiro cai direto na sua conta e o SLL Hub não retém split.</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => selectAsaasMode('baas')}
-                  className={cn(
-                    'flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-3 text-left transition',
-                    asaasMode === 'baas'
-                      ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
-                      : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] hover:border-[color:var(--sll-b-brand)]',
-                  )}
-                >
-                  <span className="flex items-center gap-1.5 font-semibold text-[color:var(--sll-text)]">
-                    <Wallet size={15} /> Quero receber pelo Gestor
-                  </span>
-                  <span className="sll-caption">Sem chave de API. Criamos sua subconta aqui; taxa única R$ 12,90 e split aplicado nas vendas.</span>
-                </button>
-              </div>
-
-              {asaasMode === 'byok' && gateway.enabled && (
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-[color:var(--sll-text-muted)]">
-                  <span>Conectado com sua conta Asaas ({gateway.mode === 'live' ? 'Produção' : 'Teste'}).</span>
+      <SllModal
+        open
+        onOpenChange={(o) => { if (!o && !busy) onClose(); }}
+        title={<GatewayLogo bare provider={item.provider} file={item.logo} name={item.name} size={44} />}
+        size="lg"
+        footer={(
+          <>
+            {canEdit && gateway.enabled && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmDisconnect(true)}
+                className="mr-auto cursor-pointer text-sm font-semibold text-[color:var(--sll-danger)] hover:underline disabled:opacity-50"
+              >
+                Desconectar
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={onClose} className={sllBtnGhost}>{canEdit ? 'Cancelar' : 'Fechar'}</button>
+            {canEdit && showChargeConfig && (
+              <button type="button" disabled={busy || !ready} onClick={() => void save()} className={sllBtnPrimary}>
+                {busy && <Loader2 size={15} className="animate-spin" />}Salvar
+              </button>
+            )}
+          </>
+        )}
+      >
+        {!ready ? (
+          <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>
+        ) : (
+          <div className="space-y-3 text-sm text-[color:var(--sll-text)]">
+            {isAsaas && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <button
                     type="button"
-                    onClick={() => setShowModeSwitchHint((v) => !v)}
-                    className="cursor-pointer font-medium text-[color:var(--sll-b-brand)] hover:underline"
+                    onClick={() => selectAsaasMode('byok')}
+                    className={cn(
+                      'flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border-2 p-4 text-left transition',
+                      asaasMode === 'byok'
+                        ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
+                        : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] hover:border-[color:var(--sll-b-brand)]',
+                    )}
                   >
-                    Prefere receber pelo Gestor? Saiba como
+                    <span className="flex w-full items-center justify-between gap-2 font-semibold text-[color:var(--sll-text)]">
+                      <span className="flex items-center gap-2"><KeyRound size={16} /> Já tenho conta Asaas</span>
+                      {gateway.enabled && asaasMode === 'byok' && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 size={12} /> Modo ativo
+                        </span>
+                      )}
+                    </span>
+                    <span className="sll-caption">Você usa sua própria chave de API. O dinheiro cai direto na sua conta e o SLL Hub não retém split.</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => selectAsaasMode('baas')}
+                    className={cn(
+                      'flex cursor-pointer flex-col items-start gap-1.5 rounded-xl border-2 p-4 text-left transition',
+                      asaasMode === 'baas'
+                        ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
+                        : 'border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] hover:border-[color:var(--sll-b-brand)]',
+                    )}
+                  >
+                    <span className="flex w-full items-center justify-between gap-2 font-semibold text-[color:var(--sll-text)]">
+                      <span className="flex items-center gap-2"><Wallet size={16} /> Quero receber pelo Gestor</span>
+                      {gateway.enabled && asaasMode === 'baas' && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                          <CheckCircle2 size={12} /> Modo ativo
+                        </span>
+                      )}
+                    </span>
+                    <span className="sll-caption">Sem chave de API. Criamos sua subconta aqui; taxa única R$ 12,90 e split aplicado nas vendas.</span>
                   </button>
                 </div>
-              )}
 
-              {showModeSwitchHint && asaasMode === 'byok' && (
-                <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3 text-xs text-[color:var(--sll-text-muted)]">
-                  No modo <strong className="text-[color:var(--sll-text)]">Quero receber pelo Gestor</strong>, o SLL Hub cria uma subconta para você sem precisar gerenciar chave de API. Suas configurações de Pix, cartão, parcelas e boleto são preservadas. Se quiser testar, clique no card <strong className="text-[color:var(--sll-text)]">Quero receber pelo Gestor</strong> acima.
-                </div>
-              )}
-            </div>
-          )}
-
-          {isAsaas && asaasMode === 'baas' && (
-            <AsaasBaasPanel storeId={storeId} canEdit={canEdit} />
-          )}
-
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
-            <span>
-              <span className="font-semibold">Gateway ativo</span>
-              <span className="sll-caption block">Só gateway ativo e com chave pode ser escolhido nos Canais. Ambiente: {gateway.mode === 'live' ? 'Produção' : 'Teste'}.</span>
-            </span>
-            <Switch on={active} onChange={setActive} disabled={ro} />
-          </div>
-
-          <div className="pt-1">
-            <h3 className="sll-th">Como você cobra</h3>
-          </div>
-
-          <p className="rounded-xl border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] p-3 text-sm font-bold text-[color:var(--sll-text)]">
-            {fromGw
-              ? `O ${item.name} informa a taxa líquida real após a venda. Defina abaixo as parcelas sem juros e, se quiser repassar juros nas parcelas seguintes, preencha a taxa por parcela (%).`
-              : `O ${item.name} não informa as taxas. Preencha abaixo para o Financeiro calcular o valor líquido de cada venda.`}
-          </p>
-
-          <MethodRow title="Pix" on={f.pix} onToggle={(v) => set({ pix: v })} disabled={ro}>
-            {pixBody}
-          </MethodRow>
-
-          <MethodRow title="Cartão de crédito" on={f.credit} onToggle={(v) => set({ credit: v })} disabled={ro}>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <SllField label="Máximo de parcelas (1 a 24)">
-                <input className={sllFieldCls + ' text-center'} inputMode="numeric" disabled={ro} value={f.maxI} onChange={(e) => set({ maxI: e.target.value.replace(/\D/g, '') })} />
-              </SllField>
-              <SllField label="Parcelas sem juros (até)">
-                <input className={sllFieldCls + ' text-center'} inputMode="numeric" disabled={ro} value={f.free} onChange={(e) => set({ free: e.target.value.replace(/\D/g, '') })} />
-              </SllField>
-              <SllField label="Parcela mínima (R$)">{feeInp(f.minV, (s) => set({ minV: s }), '0,00')}</SllField>
-            </div>
-
-            <div className="mb-2 mt-4 flex flex-wrap items-center justify-between gap-2">
-              <p className="sll-th">Taxa por parcela (%) — repasse acima das parcelas sem juros</p>
-              {isAsaas && canEdit && (
-                <button type="button" disabled={ro} onClick={applyAsaasDefaultFees} className={sllBtnGhost + ' !py-1 !text-xs'}>
-                  Preencher tabela padrão Asaas
-                </button>
-              )}
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-              {Array.from({ length: maxN }, (_, i) => i + 1).map((n) => (
-                <SllField key={n} label={`Crédito ${n}x %`}>
-                  {feeInp(f.credFees[n] ?? '', (s) => set({ credFees: { ...f.credFees, [n]: s } }))}
-                </SllField>
-              ))}
-              {maxN === 0 && <p className="col-span-full sll-caption">Informe o máximo de parcelas.</p>}
-            </div>
-          </MethodRow>
-
-          {expOn && f.credit && (
-            <ExpirationCard rowTitle title="Validade do link de cartão"
-              hint="Tempo que o cliente tem para pagar pelo link de cartão. Depois disso a cobrança expira."
-              minutes={expOn.card_min} disabled={expLocked} onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))} />
-          )}
-
-          <MethodRow title="Cartão de débito" on={f.debit} onToggle={(v) => set({ debit: v })} disabled={ro}>
-            {fromGw ? null : (
-              <div className="max-w-[12rem]"><SllField label="Taxa (%)">{feeInp(f.debFee, (s) => set({ debFee: s }))}</SllField></div>
+                {asaasMode === null && (
+                  <p className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3 text-center text-xs text-[color:var(--sll-text-muted)]">
+                    Escolha acima como deseja receber pelo Asaas para continuar.
+                  </p>
+                )}
+              </div>
             )}
-          </MethodRow>
 
-          <MethodRow title="Boleto" on={f.boleto} onToggle={(v) => set({ boleto: v })} disabled={ro}>
-            {boletoBody}
-          </MethodRow>
+            {/* Formulário exclusivo do modo BaaS (Quero receber pelo Gestor) */}
+            {isAsaas && asaasMode === 'baas' && (
+              <AsaasBaasPanel storeId={storeId} canEdit={canEdit} />
+            )}
 
-          {isAsaas && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}
+            {/* Configurações de cobrança (aparece após escolher um modo no Asaas, ou sempre nos outros gateways) */}
+            {showChargeConfig && (
+              <>
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
+                  <span>
+                    <span className="font-semibold">Gateway ativo</span>
+                    <span className="sll-caption block">Só gateway ativo e com chave pode ser escolhido nos Canais. Ambiente: {gateway.mode === 'live' ? 'Produção' : 'Teste'}.</span>
+                  </span>
+                  <Switch on={active} onChange={setActive} disabled={ro} />
+                </div>
 
-        </div>
+                <div className="pt-1">
+                  <h3 className="sll-th">Como você cobra</h3>
+                </div>
+
+                <p className="rounded-xl border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] p-3 text-sm font-bold text-[color:var(--sll-text)]">
+                  {fromGw
+                    ? `O ${item.name} informa a taxa líquida real após a venda. Defina abaixo as parcelas sem juros e, se quiser repassar juros nas parcelas seguintes, preencha a taxa por parcela (%).`
+                    : `O ${item.name} não informa as taxas. Preencha abaixo para o Financeiro calcular o valor líquido de cada venda.`}
+                </p>
+
+                <MethodRow title="Pix" on={f.pix} onToggle={(v) => set({ pix: v })} disabled={ro}>
+                  {pixBody}
+                </MethodRow>
+
+                <MethodRow title="Cartão de crédito" on={f.credit} onToggle={(v) => set({ credit: v })} disabled={ro}>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <SllField label="Máximo de parcelas (1 a 24)">
+                      <input className={sllFieldCls + ' text-center'} inputMode="numeric" disabled={ro} value={f.maxI} onChange={(e) => set({ maxI: e.target.value.replace(/\D/g, '') })} />
+                    </SllField>
+                    <SllField label="Parcelas sem juros (até)">
+                      <input className={sllFieldCls + ' text-center'} inputMode="numeric" disabled={ro} value={f.free} onChange={(e) => set({ free: e.target.value.replace(/\D/g, '') })} />
+                    </SllField>
+                    <SllField label="Parcela mínima (R$)">{feeInp(f.minV, (s) => set({ minV: s }), '0,00')}</SllField>
+                  </div>
+
+                  <div className="mb-2 mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <p className="sll-th">Taxa por parcela (%) — repasse acima das parcelas sem juros</p>
+                    {isAsaas && canEdit && (
+                      <button type="button" disabled={ro} onClick={applyAsaasDefaultFees} className={sllBtnGhost + ' !py-1 !text-xs'}>
+                        Preencher tabela padrão Asaas
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+                    {Array.from({ length: maxN }, (_, i) => i + 1).map((n) => (
+                      <SllField key={n} label={`Crédito ${n}x %`}>
+                        {feeInp(f.credFees[n] ?? '', (s) => set({ credFees: { ...f.credFees, [n]: s } }))}
+                      </SllField>
+                    ))}
+                    {maxN === 0 && <p className="col-span-full sll-caption">Informe o máximo de parcelas.</p>}
+                  </div>
+                </MethodRow>
+
+                {expOn && f.credit && (
+                  <ExpirationCard rowTitle title="Validade do link de cartão"
+                    hint="Tempo que o cliente tem para pagar pelo link de cartão. Depois disso a cobrança expira."
+                    minutes={expOn.card_min} disabled={expLocked} onChange={(m) => setExp((x) => (x ? { ...x, card_min: m } : x))} />
+                )}
+
+                <MethodRow title="Cartão de débito" on={f.debit} onToggle={(v) => set({ debit: v })} disabled={ro}>
+                  {fromGw ? null : (
+                    <div className="max-w-[12rem]"><SllField label="Taxa (%)">{feeInp(f.debFee, (s) => set({ debFee: s }))}</SllField></div>
+                  )}
+                </MethodRow>
+
+                <MethodRow title="Boleto" on={f.boleto} onToggle={(v) => set({ boleto: v })} disabled={ro}>
+                  {boletoBody}
+                </MethodRow>
+
+                {/* Painel de webhook manual só faz sentido no modo BYOK */}
+                {isAsaas && asaasMode === 'byok' && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}
+              </>
+            )}
+          </div>
+        )}
+      </SllModal>
+
+      {/* Modal de confirmação de troca de modo */}
+      {pendingMode && (
+        <SllModal
+          open
+          onOpenChange={(o) => { if (!o) setPendingMode(null); }}
+          title={
+            pendingMode === 'baas'
+              ? 'Trocar para "Quero receber pelo Gestor"?'
+              : 'Trocar para "Já tenho conta Asaas"?'
+          }
+          size="sm"
+          footer={(
+            <>
+              <button type="button" onClick={() => setPendingMode(null)} className={sllBtnGhost}>
+                Cancelar
+              </button>
+              <button type="button" onClick={applyPendingMode} className={sllBtnPrimary}>
+                Confirmar troca
+              </button>
+            </>
+          )}
+        >
+          <div className="space-y-3 text-sm text-[color:var(--sll-text)]">
+            <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
+              <p className="font-semibold">O que muda</p>
+              <p className="mt-1 text-[color:var(--sll-text-muted)]">
+                {pendingMode === 'baas'
+                  ? 'Suas próximas vendas passam a usar a subconta gerenciada pelo Gestor (com split da SLL Hub e confirmação automática).'
+                  : 'O dinheiro volta a cair direto na sua conta Asaas própria (sem split da SLL Hub).'}
+              </p>
+            </div>
+            <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
+              <p className="font-semibold">O que não muda</p>
+              <p className="mt-1 text-[color:var(--sll-text-muted)]">
+                Suas configurações de Pix, cartão, parcelas e boleto continuam salvas.
+              </p>
+            </div>
+          </div>
+        </SllModal>
       )}
-    </SllModal>
 
-    {/* Modal de confirmação de troca de modo (padrão SLL Hub) */}
-    {pendingMode && (
-      <SllModal
-        open
-        onOpenChange={(o) => { if (!o) setPendingMode(null); }}
-        title={
-          pendingMode === 'baas'
-            ? 'Trocar para "Quero receber pelo Gestor"?'
-            : 'Trocar para "Já tenho conta no Asaas"?'
-        }
-        size="sm"
-        footer={(
-          <>
-            <button type="button" onClick={() => setPendingMode(null)} className={sllBtnGhost}>
-              Cancelar
-            </button>
-            <button type="button" onClick={applyPendingMode} className={sllBtnPrimary}>
-              Confirmar troca
-            </button>
-          </>
-        )}
-      >
-        <div className="space-y-3 text-sm text-[color:var(--sll-text)]">
-          <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
-            <p className="font-semibold">O que muda</p>
-            <p className="mt-1 text-[color:var(--sll-text-muted)]">
-              {pendingMode === 'baas'
-                ? 'Suas próximas vendas passam a usar a subconta gerenciada pelo Gestor (com split da SLL Hub e confirmação automática).'
-                : 'O dinheiro volta a cair direto na sua conta Asaas própria (sem split da SLL Hub).'}
+      {/* Modal de confirmação de desconexão */}
+      {confirmDisconnect && (
+        <SllModal
+          open
+          onOpenChange={(o) => { if (!o) setConfirmDisconnect(false); }}
+          title={`Desconectar o ${item.name}?`}
+          size="sm"
+          footer={(
+            <>
+              <button type="button" onClick={() => setConfirmDisconnect(false)} className={sllBtnGhost}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void executeDisconnect()}
+                className="cursor-pointer rounded-lg bg-[color:var(--sll-danger)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+              >
+                Desconectar
+              </button>
+            </>
+          )}
+        >
+          <div className="space-y-2 text-sm text-[color:var(--sll-text)]">
+            <p>
+              <strong>O que para de funcionar:</strong> novas cobranças de Pix, cartão e boleto por este gateway.
+            </p>
+            <p className="text-[color:var(--sll-text-muted)]">
+              Pedidos já pagos não são afetados. Você poderá reconectar quando quiser.
             </p>
           </div>
-          <div className="rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3">
-            <p className="font-semibold">O que não muda</p>
-            <p className="mt-1 text-[color:var(--sll-text-muted)]">
-              Suas configurações de Pix, cartão, parcelas e boleto continuam salvas.
-            </p>
-          </div>
-        </div>
-      </SllModal>
-    )}
-
-    {/* Modal de confirmação de desconexão (padrão SLL Hub) */}
-    {confirmDisconnect && (
-      <SllModal
-        open
-        onOpenChange={(o) => { if (!o) setConfirmDisconnect(false); }}
-        title={`Desconectar o ${item.name}?`}
-        size="sm"
-        footer={(
-          <>
-            <button type="button" onClick={() => setConfirmDisconnect(false)} className={sllBtnGhost}>
-              Cancelar
-            </button>
-            <button
-              type="button"
-              onClick={() => void executeDisconnect()}
-              className="cursor-pointer rounded-lg bg-[color:var(--sll-danger)] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
-            >
-              Desconectar
-            </button>
-          </>
-        )}
-      >
-        <div className="space-y-2 text-sm text-[color:var(--sll-text)]">
-          <p>
-            <strong>O que para de funcionar:</strong> novas cobranças de Pix, cartão e boleto por este gateway.
-          </p>
-          <p className="text-[color:var(--sll-text-muted)]">
-            Pedidos já pagos não são afetados. Você poderá reconectar quando quiser.
-          </p>
-        </div>
-      </SllModal>
-    )}
+        </SllModal>
+      )}
     </>
   );
 }
-
-
