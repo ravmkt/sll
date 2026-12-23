@@ -407,7 +407,7 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                     src={p.logo}
                     alt={p.name}
                     className={
-                      'max-h-12 w-auto max-w-[10.5rem] object-contain ' +
+                      'h-20 max-h-24 w-auto max-w-[85%] object-contain mix-blend-multiply ' +
                       (!p.available ? 'grayscale opacity-75' : '')
                     }
                   />
