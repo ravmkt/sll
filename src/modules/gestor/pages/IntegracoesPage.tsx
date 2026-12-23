@@ -411,11 +411,10 @@ export default function IntegracoesPage() {
                   </div>
 
                   <div className="my-3 flex h-24 w-full items-center justify-center">
-                    <ChannelLogo
-                      channel={item.key}
-                      label={ch ? channelTitle(ch) : item.label}
-                      kind={ch?.kind}
-                      size={80}
+                    <img
+                      src={`/assets/platforms/${item.key}.png`}
+                      alt={ch ? channelTitle(ch) : item.label}
+                      loading="lazy"
                       className="h-20 max-h-24 w-auto max-w-[85%] object-contain mix-blend-multiply"
                     />
                   </div>
@@ -672,4 +671,5 @@ export default function IntegracoesPage() {
     </div>
   );
 }
+
 
