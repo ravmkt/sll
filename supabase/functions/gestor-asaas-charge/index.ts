@@ -146,7 +146,8 @@ async function createCharge(user: SupabaseClient, body: any) {
     return { charge_id: ch.id, external_id: ch.external_id, url: ch.external_url, pix_payload: ch.pix_payload, boleto_line: ch.raw?.boleto_line ?? null, bank_slip_url: ch.raw?.bank_slip_url ?? null, expires_at: ch.due_at, reused: true };
   }
 
-  const { key, base } = await creds(ch.store_id);
+  const { key, base, isBaas } = await creds(ch.store_id);
+  const planSplit = isBaas ? await resolvePlanSplit(ch.store_id) : null;
   const { data: order } = await admin.from("orders").select("id, number, customer_id, store_id").eq("id", ch.order_id).maybeSingle();
   if (!order || order.store_id !== ch.store_id) throw new HttpError(404, "Pedido não encontrado");
 
@@ -213,7 +214,8 @@ async function cancelRemote(user: SupabaseClient, body: any) {
   await assertCan(user, "gestor_fin_can_sell", ch.store_id);
   if (ch.status === "received") throw new HttpError(409, "Cobrança já paga");
   if (!ch.external_id) return { ok: true, skipped: "sem_cobranca_no_asaas" };
-  const { key, base } = await creds(ch.store_id);
+  const { key, base, isBaas } = await creds(ch.store_id);
+  const planSplit = isBaas ? await resolvePlanSplit(ch.store_id) : null;
   const path = String(ch.external_id).startsWith("ins_") ? `/installments/${ch.external_id}` : `/payments/${ch.external_id}`;
   try {
     await asaas(base, key, "DELETE", path);
@@ -276,3 +278,4 @@ Deno.serve(async (req: Request) => {
     return json({ error: msg }, status);
   }
 });
+
