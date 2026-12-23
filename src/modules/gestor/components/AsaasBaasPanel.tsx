@@ -93,6 +93,9 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
         natCode === 2305 ||
         /LTDA|LIMITADA|EIRELI|UNIPESSOAL|SLU/i.test(natText) ||
         /\bLTDA\b/i.test(razaoText);
+      const isIndividual =
+        natCode === 2135 ||
+        /EMPRES[AÁ]RIO\s*\(?INDIVIDUAL\)?/i.test(natText);
 
       const phoneRaw = d?.ddd_telefone_1 || d?.ddd_telefone_2 || '';
 
@@ -105,7 +108,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
         address: fullAddress || f.address,
         addressNumber: d?.numero ? String(d.numero).trim() : f.addressNumber,
         province: bairro || f.province,
-        companyType: d?.opcao_pelo_mei === true ? 'MEI' : isLimited ? 'LIMITED' : f.companyType,
+        companyType: d?.opcao_pelo_mei === true ? 'MEI' : isLimited ? 'LIMITED' : isIndividual ? 'INDIVIDUAL' : f.companyType,
       }));
     } catch {
       // falha silenciosa: usuário pode preencher manualmente
@@ -464,6 +467,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
     </div>
   );
 }
+
 
 
 
