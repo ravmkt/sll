@@ -30,7 +30,21 @@ export interface BaasAccountInput {
 
 async function callBaas<T>(payload: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('gestor-asaas-baas', { body: payload });
-  if (error) throw new Error(error.message || 'Erro ao comunicar com o Asaas BaaS');
+  if (error) {
+    let msg = error.message || 'Erro ao comunicar com o Asaas BaaS';
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const body = await ctx.json();
+        if (body?.error || body?.message) {
+          msg = String(body.error || body.message);
+        }
+      } catch {
+        // mantém a mensagem padrão caso o body não seja JSON
+      }
+    }
+    throw new Error(msg);
+  }
   if (data?.error) throw new Error(String(data.error));
   return data as T;
 }
@@ -61,3 +75,4 @@ export const requestBaasTransfer = (
     pix_key: pixKey,
     pix_key_type: pixKeyType,
   });
+
