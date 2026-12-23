@@ -210,7 +210,14 @@ export default function ShippingIntegrationsCard({
             >
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-bold text-[color:var(--sll-text)]">{p.name}</span>
+                  <div className="flex h-24 w-full items-center justify-center py-2">
+  <img
+    src={p.logo}
+    alt={p.name}
+    loading="lazy"
+    className="h-20 max-h-24 w-auto max-w-[85%] object-contain mix-blend-multiply"
+  />
+</div>
                   <div className="flex items-center gap-1.5">
                     {item?.is_default && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[color:var(--sll-b-brand-soft)] px-2 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-brand)]">
@@ -300,3 +307,4 @@ export default function ShippingIntegrationsCard({
     </div>
   );
 }
+
