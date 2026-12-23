@@ -64,21 +64,48 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
       const res = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${digits}`);
       if (!res.ok) return;
       const d = await res.json();
+      const cepDigits = d?.cep ? String(d.cep).replace(/\D/g, '') : '';
+      const tipoLog = d?.descricao_tipo_de_logradouro ? String(d.descricao_tipo_de_logradouro).trim() : '';
+      const log = d?.logradouro ? String(d.logradouro).trim() : '';
+      let fullAddress = [tipoLog, log].filter(Boolean).join(' ').trim();
+      let bairro = d?.bairro ? String(d.bairro).trim() : '';
+
+      // Se a BrasilAPI nao trouxer logradouro/bairro, tenta ViaCEP como fallback
+      if ((!fullAddress || !bairro) && cepDigits.length === 8) {
+        try {
+          const vcRes = await fetch(`https://viacep.com.br/ws/${cepDigits}/json/`);
+          if (vcRes.ok) {
+            const vc = await vcRes.json();
+            if (vc && !vc.erro) {
+              if (!fullAddress && vc.logradouro) fullAddress = String(vc.logradouro).trim();
+              if (!bairro && vc.bairro) bairro = String(vc.bairro).trim();
+            }
+          }
+        } catch { /* mantem o que veio */ }
+      }
+
+      const natCode = Number(d?.codigo_natureza_juridica || 0);
+      const natText = String(d?.natureza_juridica || '');
+      const razaoText = String(d?.razao_social || '');
+      const isLimited =
+        natCode === 2062 ||
+        natCode === 2240 ||
+        natCode === 2305 ||
+        /LTDA|LIMITADA|EIRELI|UNIPESSOAL|SLU/i.test(natText) ||
+        /\bLTDA\b/i.test(razaoText);
+
+      const phoneRaw = d?.ddd_telefone_1 || d?.ddd_telefone_2 || '';
+
       setForm((f) => ({
         ...f,
         name: d?.razao_social ? String(d.razao_social) : f.name,
         email: f.email || (d?.email ? String(d.email).toLowerCase() : ''),
-        mobilePhone: f.mobilePhone || (d?.ddd_telefone_1 ? String(d.ddd_telefone_1).replace(/\D/g, '') : ''),
-        postalCode: d?.cep ? String(d.cep).replace(/\D/g, '') : f.postalCode,
-        address: d?.logradouro ? String(d.logradouro) : f.address,
-        addressNumber: d?.numero ? String(d.numero) : f.addressNumber,
-        province: d?.bairro ? String(d.bairro) : f.province,
-        companyType:
-          d?.opcao_pelo_mei === true
-            ? 'MEI'
-            : typeof d?.natureza_juridica === 'string' && /LTDA|LIMITADA|EIRELI|UNIPESSOAL/i.test(d.natureza_juridica)
-              ? 'LIMITED'
-              : f.companyType,
+        mobilePhone: f.mobilePhone || (phoneRaw ? String(phoneRaw).replace(/\D/g, '') : ''),
+        postalCode: cepDigits || f.postalCode,
+        address: fullAddress || f.address,
+        addressNumber: d?.numero ? String(d.numero).trim() : f.addressNumber,
+        province: bairro || f.province,
+        companyType: d?.opcao_pelo_mei === true ? 'MEI' : isLimited ? 'LIMITED' : f.companyType,
       }));
     } catch {
       // falha silenciosa: usuário pode preencher manualmente
@@ -437,6 +464,7 @@ export default function AsaasBaasPanel({ storeId, canEdit }: Props) {
     </div>
   );
 }
+
 
 
 
