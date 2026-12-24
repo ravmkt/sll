@@ -63,7 +63,7 @@ export default function MigracaoCompletaPage() {
   const total = (arquivos ?? []).reduce((s, a) => s + (a.rows || 0), 0);
   const pendentes = (arquivos ?? []).filter((c) => c.type !== 'desconhecido' && c.rows > 0 && !resultados[c.name]?.ok);
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
+    <div className="space-y-5">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Backup Completo do Bling</h1>
         <p className="mt-1 text-sm text-gray-500">
@@ -326,3 +326,4 @@ export function ModalConclusaoMigracaoCentralizado(props: {
     </div>
   );
 }
+

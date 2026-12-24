@@ -7,7 +7,7 @@ export default function GestorSecaoPage({ slug }: { slug: string }) {
   const Icon = s.icon;
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-6">
+    <div className="space-y-5">
       <div className="flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] text-[color:var(--sll-b-brand)]">
           <Icon size={22} />
@@ -36,4 +36,5 @@ export default function GestorSecaoPage({ slug }: { slug: string }) {
     </div>
   );
 }
+
 
