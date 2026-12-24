@@ -258,7 +258,7 @@ export default function ProposalsPage() {
   const cardKeys: (ProposalStatus | 'all')[] = ['all', 'draft', 'sent', 'revised', 'approved', 'converted'];
 
   return (
-    <div className="space-y-5 p-6">
+    <div className="space-y-5">
       <SllPageHeader
         title="Propostas Comerciais"
         subtitle=""
@@ -366,6 +366,7 @@ export default function ProposalsPage() {
     </div>
   );
 }
+
 
 
 
