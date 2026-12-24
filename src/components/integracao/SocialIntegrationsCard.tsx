@@ -170,103 +170,92 @@ export function SocialIntegrationsCard({ storeId, only, variant = "default" }: {
   const showTt = !only || only === "tiktok";
 
   if (variant === "hub") {
-    const cardCls = "flex h-full flex-col justify-between gap-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-5 shadow-sm";
-    const okChip = "inline-flex items-center gap-1.5 rounded-full border border-[color:var(--sll-success)] bg-[color:color-mix(in_srgb,var(--sll-success)_10%,transparent)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-success)]";
-    const mutedChip = "inline-flex items-center gap-1.5 rounded-full border border-[color:var(--sll-border)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-text-muted)]";
-
     return (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {showIg && (
-          <div className={cardCls}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white shadow-sm">
-                  <InstagramIcon className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">Instagram</h3>
-                  <p className="text-xs text-[color:var(--sll-text-muted)]">Rede social</p>
-                </div>
-              </div>
+          <button
+            type="button"
+            disabled={loading || disconnecting === "instagram"}
+            onClick={() => (isIgConnected ? handleDisconnect("instagram") : handleConnectInstagram())}
+            className="flex min-h-[168px] flex-col items-center justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 text-center shadow-sm cursor-pointer transition hover:border-[color:var(--sll-b-brand)] disabled:opacity-60"
+          >
+            <div className="flex w-full justify-end">
               {isIgConnected ? (
-                <span className={okChip}><CheckCircle2 size={12} /> Ativo</span>
+                <span className="rounded-full border border-emerald-500/60 bg-emerald-500/10 px-3 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  Conectado
+                </span>
               ) : (
-                <span className={mutedChip}>Não conectado</span>
+                <span className="rounded-full border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-text-muted)]">
+                  Não conectado
+                </span>
               )}
             </div>
 
-            <div className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] px-3.5 py-2.5 text-xs text-[color:var(--sll-text-muted)]">
-              {isIgConnected
-                ? <>Conta vinculada: <strong className="text-[color:var(--sll-p-text)]">@{igAccount?.account_username || igAccount?.account_name || "Instagram"}</strong></>
-                : <>Sincronize vídeos, stories e reels do <strong>Instagram</strong> para exibir na vitrine.</>}
+            <div className="my-3 flex h-24 w-full items-center justify-center">
+              <img
+                src="/assets/platforms/instagram.png"
+                alt="Instagram"
+                loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                  const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                  if (fb) fb.style.display = "inline-block";
+                }}
+                className="h-14 max-h-16 w-auto max-w-[72%] object-contain mix-blend-multiply"
+              />
+              <span
+                style={{ display: "none" }}
+                className="text-xl font-extrabold text-[color:var(--sll-p-text)]"
+              >
+                Instagram
+              </span>
             </div>
-
-            <div className="flex items-center gap-2 border-t border-[color:var(--sll-border)] pt-3">
-              {isIgConnected ? (
-                <>
-                  <button type="button" onClick={fetchIntegrations} disabled={loading} className={sllBtnGhost + " inline-flex flex-1 items-center justify-center gap-1.5 text-xs"}>
-                    <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Atualizar
-                  </button>
-                  <button type="button" onClick={() => handleDisconnect("instagram")} disabled={disconnecting === "instagram"} className={sllBtnGhost + " inline-flex items-center justify-center gap-1.5 text-xs text-rose-600"}>
-                    {disconnecting === "instagram" ? <Loader2 size={13} className="animate-spin" /> : <Unlink size={13} />} Desconectar
-                  </button>
-                </>
-              ) : (
-                <button type="button" onClick={handleConnectInstagram} disabled={loading} className={sllBtnPrimary + " w-full justify-center"}>
-                  {loading && <Loader2 size={14} className="animate-spin" />} Conectar Instagram
-                </button>
-              )}
-            </div>
-          </div>
+          </button>
         )}
 
         {showTt && (
-          <div className={cardCls}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-black text-white shadow-sm">
-                  <TikTokIcon className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">TikTok</h3>
-                  <p className="text-xs text-[color:var(--sll-text-muted)]">Rede social</p>
-                </div>
-              </div>
+          <button
+            type="button"
+            disabled={loading || disconnecting === "tiktok"}
+            onClick={() => (isTtConnected ? handleDisconnect("tiktok") : handleConnectTikTok())}
+            className="flex min-h-[168px] flex-col items-center justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 text-center shadow-sm cursor-pointer transition hover:border-[color:var(--sll-b-brand)] disabled:opacity-60"
+          >
+            <div className="flex w-full justify-end">
               {isTtConnected ? (
-                <span className={okChip}><CheckCircle2 size={12} /> Ativo</span>
+                <span className="rounded-full border border-emerald-500/60 bg-emerald-500/10 px-3 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                  Conectado
+                </span>
               ) : (
-                <span className={mutedChip}>Não conectado</span>
+                <span className="rounded-full border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-text-muted)]">
+                  Não conectado
+                </span>
               )}
             </div>
 
-            <div className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] px-3.5 py-2.5 text-xs text-[color:var(--sll-text-muted)]">
-              {isTtConnected
-                ? <>Conta vinculada: <strong className="text-[color:var(--sll-p-text)]">{ttAccount?.account_username || ttAccount?.account_name || "TikTok"}</strong></>
-                : <>Importe vídeos da sua conta <strong>TikTok</strong> para transformar em vídeos interativos.</>}
+            <div className="my-3 flex h-24 w-full items-center justify-center">
+              <img
+                src="/assets/platforms/tiktok.png"
+                alt="TikTok"
+                loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                  const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                  if (fb) fb.style.display = "inline-block";
+                }}
+                className="h-14 max-h-16 w-auto max-w-[72%] object-contain mix-blend-multiply"
+              />
+              <span
+                style={{ display: "none" }}
+                className="text-xl font-extrabold text-[color:var(--sll-p-text)]"
+              >
+                TikTok
+              </span>
             </div>
-
-            <div className="flex items-center gap-2 border-t border-[color:var(--sll-border)] pt-3">
-              {isTtConnected ? (
-                <>
-                  <button type="button" onClick={fetchIntegrations} disabled={loading} className={sllBtnGhost + " inline-flex flex-1 items-center justify-center gap-1.5 text-xs"}>
-                    <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Atualizar
-                  </button>
-                  <button type="button" onClick={() => handleDisconnect("tiktok")} disabled={disconnecting === "tiktok"} className={sllBtnGhost + " inline-flex items-center justify-center gap-1.5 text-xs text-rose-600"}>
-                    {disconnecting === "tiktok" ? <Loader2 size={13} className="animate-spin" /> : <Unlink size={13} />} Desconectar
-                  </button>
-                </>
-              ) : (
-                <button type="button" onClick={handleConnectTikTok} disabled={loading} className={sllBtnPrimary + " w-full justify-center"}>
-                  {loading && <Loader2 size={14} className="animate-spin" />} Conectar TikTok
-                </button>
-              )}
-            </div>
-          </div>
+          </button>
         )}
       </div>
     );
   }
-
   return (    <div className={only ? "space-y-4" : "rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 lg:p-10 shadow-sm space-y-6"}>
       <div className={`${only ? "hidden " : ""}flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4`}>
         <div>
@@ -452,3 +441,4 @@ export function SocialIntegrationsCard({ storeId, only, variant = "default" }: {
     </div>
   );
 }
+
