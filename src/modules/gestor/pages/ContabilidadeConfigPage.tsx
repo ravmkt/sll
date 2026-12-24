@@ -19,7 +19,7 @@ import type {
   AccountingIntegrationMeta, ContabilidadeSettings, IntegrationConfig, ScheduleFrequency,
 } from '../services/contabilidadeConfig';
 
-type TabKey = 'contador' | 'agendamento' | 'arquivos';
+type TabKey = 'contador' | 'integracoes' | 'agendamento' | 'arquivos';
 
 const WEEKDAYS = [
   { value: 1, label: 'Segunda-feira' },
@@ -230,6 +230,7 @@ export default function ContabilidadeConfigPage() {
 
   const tabs: { key: TabKey; label: string; icon: any }[] = [
     { key: 'contador', label: 'Dados do contador', icon: UserCheck },
+    { key: 'integracoes', label: 'Integrações', icon: Plug },
     { key: 'agendamento', label: 'Agendamento', icon: CalendarClock },
     { key: 'arquivos', label: `Arquivos (${selectedCount})`, icon: FileArchive },
   ];
@@ -423,64 +424,56 @@ export default function ContabilidadeConfigPage() {
             </div>
           </section>
 
-          {/* Cards de Integrações Contábeis Disponíveis */}
-          <section className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
-            <div>
-              <h3 className="text-base font-extrabold text-slate-800 dark:text-white">Integrações com Sistemas Contábeis</h3>
-              <p className="text-xs text-slate-500">
-                Clique em uma plataforma abaixo para conectar via API e sincronizar XMLs e lançamentos direto com o sistema do seu contador.
-              </p>
-            </div>
+                  </div>
+      )}
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {ACCOUNTING_INTEGRATIONS.map((item) => {
-                const cfg = form.integrations[item.key];
-                const isConnected = Boolean(cfg?.active && cfg?.api_key);
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => openIntegration(item)}
-                    className={cn(
-                      'group flex cursor-pointer flex-col justify-between rounded-2xl border p-4 text-left transition hover:shadow-md',
-                      isConnected
-                        ? 'border-emerald-300 bg-emerald-50/40 dark:border-emerald-700/60 dark:bg-emerald-950/20'
-                        : 'border-slate-200 bg-[color:var(--sll-b-bg-0)] hover:border-[color:var(--sll-b-brand)] dark:border-slate-700',
-                    )}
+      {/* ==================== ABA: INTEGRAÇÕES ==================== */}
+      {tab === 'integracoes' && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {ACCOUNTING_INTEGRATIONS.map((item) => {
+            const cfg = form.integrations[item.key];
+            const isConnected = Boolean(cfg?.active && cfg?.api_key);
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => openIntegration(item)}
+                className="flex min-h-[168px] flex-col items-center justify-between rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-4 text-center shadow-sm cursor-pointer transition hover:border-[color:var(--sll-b-brand)]"
+              >
+                <div className="flex w-full justify-end">
+                  {isConnected ? (
+                    <span className="rounded-full border border-emerald-500/60 bg-emerald-500/10 px-3 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      Conectado
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-text-muted)]">
+                      Não conectado
+                    </span>
+                  )}
+                </div>
+
+                <div className="my-3 flex h-24 w-full items-center justify-center">
+                  <img
+                    src={`/assets/platforms/cont-${item.key}.png`}
+                    alt={item.name}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                      const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
+                      if (fb) fb.style.display = 'inline-block';
+                    }}
+                    className="h-14 max-h-16 w-auto max-w-[72%] object-contain mix-blend-multiply"
+                  />
+                  <span
+                    style={{ display: 'none' }}
+                    className="text-xl font-extrabold text-[color:var(--sll-p-text)]"
                   >
-                    <div>
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <div className={cn('flex h-11 w-11 items-center justify-center rounded-xl text-sm font-black tracking-tight', item.accentBg, item.accentText)}>
-                          {item.initials}
-                        </div>
-                        {isConnected ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">
-                            <CheckCircle2 size={11} /> Conectado
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                            {item.badge}
-                          </span>
-                        )}
-                      </div>
-
-                      <h4 className="text-sm font-extrabold text-slate-800 group-hover:text-[color:var(--sll-b-brand)] dark:text-white">
-                        {item.name}
-                      </h4>
-                      <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                        {item.tagline}
-                      </p>
-                    </div>
-
-                    <div className="mt-4 flex items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs font-bold text-[color:var(--sll-b-brand)] dark:border-slate-800">
-                      <Plug size={13} />
-                      <span>{isConnected ? 'Gerenciar integração' : 'Configurar integração'}</span>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+                    {item.name}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -781,4 +774,5 @@ export default function ContabilidadeConfigPage() {
     </div>
   );
 }
+
 
