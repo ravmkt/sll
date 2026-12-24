@@ -67,8 +67,8 @@ export interface BackupDestinationMeta {
 export const BACKUP_DESTINATIONS: BackupDestinationMeta[] = [
   {
     key: 'sll_cloud',
-    name: 'Nuvem SLL (Restauração Rápida)',
-    tagline: 'Pontos de restauração com 1 clique. Consome espaço do seu plano.',
+    name: 'SLLhub Cloud',
+    tagline: 'Backup interno dentro do próprio SLL Hub. Consome o espaço de armazenamento do seu plano.',
     badge: 'Nativo · 1 Clique',
     accentBg: 'bg-sky-100 dark:bg-sky-950/60',
     accentText: 'text-sky-700 dark:text-sky-300',

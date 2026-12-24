@@ -660,7 +660,7 @@ export default function BackupConfigPage() {
         <SllModal
           open
           onOpenChange={(o) => { if (!o && !saving && !testingCloud) setDestModal(null); }}
-          title={`Local do Backup — ${destModal.name}`}
+          title={destModal.key === 'sll_cloud' ? 'SLLhub Cloud — Backup Interno' : `Local do Backup — ${destModal.name}`}
           footer={
             <>
               <button type="button" className={sllBtnGhost} disabled={saving || testingCloud} onClick={() => setDestModal(null)}>
@@ -731,6 +731,19 @@ export default function BackupConfigPage() {
                 onChange={(e) => setDestDraft((d) => ({ ...d, active: e.target.checked }))}
               />
             </label>
+
+            {destModal.key === 'sll_cloud' && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                <div className="space-y-1">
+                  <p className="font-bold">Atenção sobre o armazenamento</p>
+                  <p>
+                    Este backup é realizado e salvo <strong>dentro do próprio SLL Hub</strong>. Os arquivos gerados{' '}
+                    <strong>ocupam o espaço de armazenamento do seu plano</strong>.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {destModal.key === 'google_drive' && (
               <div className="space-y-2.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40 p-3.5">
