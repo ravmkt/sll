@@ -1,4 +1,4 @@
-﻿import { maskDocument, maskEmail } from '../utils/privacy';
+import { maskDocument, maskEmail } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Mail, MessageCircle, Pencil, Plus , Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -186,7 +186,7 @@ export default function SuppliersPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Fornecedores</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Fornecedores</h1>
           <p className="text-sm text-slate-500">Cadastro usado na reposição, nas compras e no custo dos produtos.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

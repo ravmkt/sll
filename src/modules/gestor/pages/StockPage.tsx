@@ -1,4 +1,4 @@
-﻿import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import {
   ArrowDown, ChevronDown, ChevronRight, ChevronUp, Download, History, List, ListTree, Loader2,
@@ -641,7 +641,7 @@ export default function StockPage() {
     <div className="space-y-5 pb-24">
       <div className="flex flex-col items-start gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Estoque</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Estoque</h1>
         </div>
         <div className="flex flex-wrap justify-start gap-2">
           {allow('estoque', 'exportar') && (
@@ -1095,6 +1095,7 @@ export default function StockPage() {
     </div>
   );
 }
+
 
 
 

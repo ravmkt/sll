@@ -340,7 +340,7 @@ export default function CustomersPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Clientes</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Clientes</h1>
           <p className="text-sm text-slate-500">O total gasto considera só pedidos pagos e não cancelados.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -529,6 +529,7 @@ export default function CustomersPage() {
     </div>
   );
 }
+
 
 
 

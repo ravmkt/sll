@@ -452,7 +452,7 @@ export default function OrdersPage() {
       />
 
       <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-[color:var(--sll-p-text)]">Vendas</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Vendas</h1>
           <p className="text-sm text-[color:var(--sll-text-muted)]"></p>
         </div>
 
@@ -1030,6 +1030,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 

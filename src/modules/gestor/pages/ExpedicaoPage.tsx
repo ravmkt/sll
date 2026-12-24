@@ -1030,7 +1030,7 @@ export default function ExpedicaoPage() {
     <div className={'space-y-4 ' + (selected.size > 0 ? 'pb-20' : '')}>
       <div className="flex flex-wrap items-center justify-between gap-3 lg:flex-nowrap">
         <div className="min-w-0">
-          <h1 className="text-2xl font-bold tracking-tight">Expedição</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Expedição</h1>
 
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 whitespace-nowrap sm:flex-nowrap">
@@ -1398,6 +1398,7 @@ export default function ExpedicaoPage() {
     </div>
   );
 }
+
 
 
 

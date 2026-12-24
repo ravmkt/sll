@@ -202,7 +202,7 @@ export default function GestorPage() {
       <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold">Gestor</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Gestor</h1>
             <p className="text-sm text-muted-foreground">Produtos, estoque por variação e histórico de movimentos.</p>
           </div>
           <div className="relative w-full sm:w-72">

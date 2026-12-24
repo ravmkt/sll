@@ -1,4 +1,4 @@
-﻿import { maskEmail } from '../utils/privacy';
+import { maskEmail } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Copy, KeyRound, Loader2, Mail, Pencil, Plus, Settings2, Store as StoreIcon, Wand2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -373,7 +373,7 @@ export default function TeamPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Usuários</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Usuários</h1>
           <p className="text-sm text-slate-500">Quem acessa o Gestor, o tipo de cada um e o que pode fazer. O dono tem acesso total e não aparece na lista.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -455,7 +455,7 @@ export default function EtiquetasConfigPage() {
               <ArrowLeft size={16} /> Voltar
             </button>
             <div>
-              <h1 className="text-xl font-bold tracking-tight">Modelo de Etiqueta</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Modelo de Etiqueta</h1>
               <p className="text-xs text-slate-500">Clique nos campos à esquerda para adicionar e arraste na etiqueta. Os dados da empresa vêm direto de Configurações &gt; Empresa.</p>
             </div>
           </div>

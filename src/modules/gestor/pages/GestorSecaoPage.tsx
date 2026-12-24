@@ -13,7 +13,7 @@ export default function GestorSecaoPage({ slug }: { slug: string }) {
           <Icon size={22} />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-slate-800">{s.title}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">{s.title}</h1>
           <p className="text-sm text-slate-500">{s.description}</p>
         </div>
       </div>
@@ -36,3 +36,4 @@ export default function GestorSecaoPage({ slug }: { slug: string }) {
     </div>
   );
 }
+

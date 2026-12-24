@@ -65,7 +65,7 @@ export default function MigracaoCompletaPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6">
       <div>
-        <h1 className="text-2xl font-bold">Backup Completo do Bling</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-[var(--sll-text)]">Backup Completo do Bling</h1>
         <p className="mt-1 text-sm text-gray-500">
           O jeito mais rápido de migrar: gere o backup no Bling (Backup → Gerar arquivo, formato CSV), extraia o ZIP e envie todos os CSVs aqui de uma vez. Importe tudo de uma vez ou card por card — a importação roda em segundo plano e você pode continuar navegando pelo sistema.
         </p>
