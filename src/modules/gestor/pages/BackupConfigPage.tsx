@@ -659,300 +659,195 @@ export default function BackupConfigPage() {
       {destModal && (
         <SllModal
           open
-          onOpenChange={(o) => { if (!o && !saving && !testingCloud) setDestModal(null); }}
-          title={destModal.key === 'sll_cloud' ? 'SLL Hub - Backup interno' : `Local do Backup — ${destModal.name}`}
+          size="md"
+          onOpenChange={(o) => { if (!o) setDestModal(null); }}
+          title={
+            destModal.key === 'sll_cloud'
+              ? 'SLL Hub Cloud - Backup interno'
+              : destModal.key === 'google_drive'
+                ? 'Google Drive'
+                : destModal.key === 'dropbox'
+                  ? 'Dropbox'
+                  : destModal.isLocalFolder
+                    ? 'Servidor/computador - Backup externo'
+                    : destModal.name
+          }
           footer={
-            <>
-              <button type="button" className={sllBtnGhost} disabled={saving || testingCloud} onClick={() => setDestModal(null)}>
+            <div className="flex w-full items-center justify-end gap-2">
+              <button
+                type="button"
+                className={sllBtnGhost}
+                onClick={() => setDestModal(null)}
+              >
                 Cancelar
               </button>
-              {destModal.needsToken || destModal.isWebhookOrS3 || ['google_drive', 'dropbox', 'onedrive'].includes(destModal.key) ? (
-                <button
-                  type="button"
-                  className={sllBtnGhost}
-                  disabled={saving || testingCloud || !destDraft.active}
-                  onClick={() => void handleTestCloudSend()}
-                >
-                  {testingCloud ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                  Testar envio agora
-                </button>
-              ) : null}
-              {canEdit && (
-                <button
-                  type="button"
-                  className={sllBtnPrimary}
-                  disabled={!canEdit}
-                  onClick={() => {
-                    if (!destModal || !storeId) return;
-                    const nextDestinations = { ...form.destinations, [destModal.key]: destDraft };
-                    const nextActiveCount = Object.values(nextDestinations).filter((d) => d?.active).length;
-                    const pausedByZero = nextActiveCount === 0 && form.enabled;
-                    const nextForm = {
-                      ...form,
-                      destinations: nextDestinations,
-                      enabled: nextActiveCount === 0 ? false : form.enabled,
-                    };
-                    setForm(nextForm);
-                    setDestModal(null);
-                    void saveBackupSettings(storeId, nextForm)
-                      .then(() => {
-                        setDirty(false);
-                        if (pausedByZero) {
-                          showError('Agendamento pausado: você desligou todos os locais de backup. Ative pelo menos um destino para reativar o backup automático.');
-                        } else {
-                          showSuccess(destModal.name + ' atualizado e salvo com sucesso!');
-                        }
-                      })
-                      .catch((e) => showError('Erro ao salvar ' + destModal.name + ': ' + (e as Error).message));
-                  }}
-                >
-                  {destModal.key === 'sll_cloud' ? 'Salvar' : 'Aplicar alteração'}
-                </button>
-              )}
-            </>
+              <button
+                type="button"
+                className={sllBtnPrimary}
+                disabled={!canEdit}
+                onClick={() => {
+                  if (!destModal || !storeId) return;
+                  const nextDestinations = { ...form.destinations, [destModal.key]: destDraft };
+                  const nextActiveCount = Object.values(nextDestinations).filter((d) => d?.active).length;
+                  const pausedByZero = nextActiveCount === 0 && form.enabled;
+                  const nextForm = {
+                    ...form,
+                    destinations: nextDestinations,
+                    enabled: nextActiveCount === 0 ? false : form.enabled,
+                  };
+                  setForm(nextForm);
+                  setDestModal(null);
+                  void saveBackupSettings(storeId, nextForm)
+                    .then(() => {
+                      setDirty(false);
+                      if (pausedByZero) {
+                        showError('Agendamento pausado: você desligou todos os locais de backup. Ative pelo menos um destino para reativar o backup automático.');
+                      } else {
+                        showSuccess(destModal.name + ' salvo com sucesso!');
+                      }
+                    })
+                    .catch((e) => showError('Erro ao salvar ' + destModal.name + ': ' + (e as Error).message));
+                }}
+              >
+                Salvar
+              </button>
+            </div>
           }
         >
-          {destModal.key === 'sll_cloud' ? (
-            <div className="space-y-5 py-1">
-              <p className="text-sm leading-relaxed text-[color:var(--sll-p-text-muted)]">
-                Cópia de segurança guardada dentro do próprio SLL Hub. Ocupa o armazenamento do seu plano.
-              </p>
+          <div className="space-y-5 py-2 text-center">
+            {destModal.logo && (
+              <div className="flex justify-center">
+                <img
+                  src={destModal.logo}
+                  alt={destModal.name}
+                  className="h-11 w-auto object-contain"
+                />
+              </div>
+            )}
 
+            <p className="mx-auto max-w-sm text-sm leading-relaxed text-[color:var(--sll-p-text-muted)]">
+              {destModal.key === 'dropbox' && (
+                <>Cópia de segurança guardada dentro do seu Dropbox.<br />Não ocupa o armazenamento do seu plano.</>
+              )}
+              {destModal.key === 'google_drive' && (
+                <>Cópia de segurança guardada dentro do seu Google Drive.<br />Não ocupa o armazenamento do seu plano.</>
+              )}
+              {destModal.key === 'sll_cloud' && (
+                <>Cópia de segurança guardada dentro do próprio SLL Hub.<br />Ocupa o armazenamento do seu plano.</>
+              )}
+              {destModal.isLocalFolder && (
+                <>Cópia de segurança guardada dentro do seu computador/servidor.<br />Não ocupa o armazenamento do seu plano.</>
+              )}
+            </p>
+
+            {(destModal.key === 'dropbox' || destModal.key === 'google_drive') && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/30 px-4 py-3 text-left">
+                <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                  {destDraft.refresh_token || destDraft.access_token
+                    ? (destDraft.account_email
+                        ? `Conta conectada: ${destDraft.account_email}`
+                        : `Conta ${destModal.key === 'dropbox' ? 'Dropbox' : 'Google Drive'} conectada`)
+                    : `Autorize o acesso à sua conta ${destModal.key === 'dropbox' ? 'Dropbox' : 'Google Drive'}:`}
+                </span>
+
+                {destDraft.refresh_token || destDraft.access_token ? (
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => {
+                      const cleared = {
+                        ...destDraft,
+                        active: false,
+                        access_token: '',
+                        refresh_token: '',
+                        account_email: '',
+                        updated_at: new Date().toISOString(),
+                      };
+                      setDestDraft(cleared);
+                      if (storeId) {
+                        const nextDestinations = { ...form.destinations, [destModal.key]: cleared };
+                        const nextActiveCount = Object.values(nextDestinations).filter((d) => d?.active).length;
+                        const pausedByZero = nextActiveCount === 0 && form.enabled;
+                        const nextForm = {
+                          ...form,
+                          destinations: nextDestinations,
+                          enabled: nextActiveCount === 0 ? false : form.enabled,
+                        };
+                        setForm(nextForm);
+                        void saveBackupSettings(storeId, nextForm)
+                          .then(() => {
+                            if (pausedByZero) {
+                              showError('Agendamento pausado: você desconectou todos os locais de backup.');
+                            } else {
+                              showSuccess(`${destModal.name} desconectado com sucesso!`);
+                            }
+                          })
+                          .catch((e) => showError(`Erro ao desconectar: ${(e as Error).message}`));
+                      }
+                    }}
+                    className="shrink-0 rounded-lg border border-red-300 bg-white px-5 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/40"
+                  >
+                    Desconectar
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() =>
+                      void (destModal.key === 'dropbox'
+                        ? startDropboxOAuth()
+                        : startGoogleDriveOAuth()
+                      ).catch((e) => showError((e as Error).message))
+                    }
+                    className={sllBtnPrimary + ' shrink-0 !px-6 !py-2 !text-xs'}
+                  >
+                    Conectar
+                  </button>
+                )}
+              </div>
+            )}
+
+            {(destModal.key === 'sll_cloud' || destModal.isLocalFolder) && (
               <button
                 type="button"
                 disabled={!canEdit}
                 onClick={() => setDestDraft((d) => ({ ...d, active: !d.active }))}
-                className={`flex w-full items-center justify-between rounded-2xl border px-5 py-4 text-left transition ${
+                className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition ${
                   destDraft.active
-                    ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/50'
+                    ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/30'
                     : 'border-slate-200 bg-transparent dark:border-slate-700'
                 }`}
               >
                 <span className="text-base font-bold text-slate-800 dark:text-white">
                   Ativar backup
                 </span>
-                <span className="flex items-center gap-3">
-                  <span className={`text-sm font-bold ${destDraft.active ? 'text-[color:var(--sll-b-brand)]' : 'text-slate-500 dark:text-slate-400'}`}>
+                <span className="flex items-center gap-2.5">
+                  <span className={`text-xs font-bold ${destDraft.active ? 'text-[color:var(--sll-b-brand)]' : 'text-slate-500 dark:text-slate-400'}`}>
                     {destDraft.active ? 'Ligado' : 'Desligado'}
                   </span>
                   <span
-                    className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors ${
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors ${
                       destDraft.active ? 'bg-[color:var(--sll-b-brand)]' : 'bg-slate-300 dark:bg-slate-600'
                     }`}
                   >
                     <span
-                      className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
-                        destDraft.active ? 'translate-x-7' : 'translate-x-1'
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                        destDraft.active ? 'translate-x-6' : 'translate-x-1'
                       }`}
                     />
                   </span>
                 </span>
               </button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-            <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
-              <FolderSync size={18} className="mt-0.5 shrink-0 text-[color:var(--sll-b-brand)]" />
-              <div>
-                <p>{destModal.tagline}</p>
-                {destModal.tokenHelp && <p className="mt-1 font-semibold text-slate-700 dark:text-slate-200">{destModal.tokenHelp}</p>}
-              </div>
-            </div>
-
-            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-sm font-bold dark:border-slate-700">
-              <span>Ativar backup neste destino</span>
-              <input
-                type="checkbox"
-                disabled={!canEdit}
-                className="h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
-                checked={destDraft.active}
-                onChange={(e) => setDestDraft((d) => ({ ...d, active: e.target.checked }))}
-              />
-            </label>
-
-            {destModal.key === 'sll_cloud' && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                <div className="space-y-1">
-                  <p className="font-bold">Atenção sobre o armazenamento</p>
-                  <p>
-                    Este backup é realizado e salvo <strong>dentro do próprio SLL Hub</strong>. Os arquivos gerados{' '}
-                    <strong>ocupam o espaço de armazenamento do seu plano</strong>.
-                  </p>
-                </div>
-              </div>
             )}
 
-            {destModal.key === 'google_drive' && (
-              <div className="space-y-2.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40 p-3.5">
-                <p className="text-xs font-bold text-slate-800 dark:text-white">
-                  {destDraft.refresh_token || destDraft.access_token
-                    ? `Conta conectada${destDraft.account_email ? `: ${destDraft.account_email}` : ' com sucesso'}`
-                    : 'Autorize o acesso à sua conta Google Drive:'}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void startGoogleDriveOAuth().catch((e) => showError((e as Error).message))}
-                    className={sllBtnPrimary + ' !py-2 !text-xs'}
-                  >
-                    {destDraft.refresh_token || destDraft.access_token ? 'Reconectar / Trocar conta Google' : 'Conectar com Google Drive'}
-                  </button>
-                  {(destDraft.refresh_token || destDraft.access_token) && canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const cleared = {
-                          ...destDraft,
-                          active: false,
-                          access_token: '',
-                          refresh_token: '',
-                          account_email: '',
-                          updated_at: new Date().toISOString(),
-                        };
-                        setDestDraft(cleared);
-                        if (destModal && storeId) {
-                          const nextDestinations = { ...form.destinations, [destModal.key]: cleared };
-                          const nextForm = { ...form, destinations: nextDestinations };
-                          setForm(nextForm);
-                          void saveBackupSettings(storeId, nextForm)
-                            .then(() => showSuccess(`${destModal.name} desconectado e salvo com sucesso!`))
-                            .catch((e) => showError(`Erro ao desconectar: ${(e as Error).message}`));
-                        }
-                      }}
-                      className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/40"
-                    >
-                      Desconectar
-                    </button>
-                  )}
-                </div>
-                {oauthStatus === 'connecting' && (
-                  <p className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                    <Loader2 size={13} className="animate-spin" />
-                    Concluindo autorização do Google...
-                  </p>
-                )}
-              </div>
-            )}
-            {(destModal.key === 'dropbox' || destModal.key === 'onedrive') && (
-              <div className="space-y-2.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40 p-3.5">
-                <p className="text-xs font-bold text-slate-800 dark:text-white">
-                  {destDraft.refresh_token || destDraft.access_token
-                    ? `Conta conectada${destDraft.account_email ? `: ${destDraft.account_email}` : ' com sucesso'}`
-                    : destModal.key === 'dropbox'
-                      ? 'Autorize o acesso à sua conta Dropbox:'
-                      : 'Autorize o acesso à sua conta Microsoft OneDrive:'}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void (destModal.key === 'dropbox'
-                      ? startDropboxOAuth().catch((e) => showError((e as Error).message))
-                      : startOneDriveOAuth().catch((e) => showError((e as Error).message)))}
-                    className={sllBtnPrimary + ' !py-2 !text-xs'}
-                  >
-                    {destDraft.refresh_token || destDraft.access_token
-                      ? (destModal.key === 'dropbox' ? 'Reconectar / Trocar conta Dropbox' : 'Reconectar / Trocar conta OneDrive')
-                      : (destModal.key === 'dropbox' ? 'Conectar com Dropbox' : 'Conectar com OneDrive')}
-                  </button>
-                  {(destDraft.refresh_token || destDraft.access_token) && canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const cleared = {
-                          ...destDraft,
-                          active: false,
-                          access_token: '',
-                          refresh_token: '',
-                          account_email: '',
-                          updated_at: new Date().toISOString(),
-                        };
-                        setDestDraft(cleared);
-                        if (destModal && storeId) {
-                          const nextDestinations = { ...form.destinations, [destModal.key]: cleared };
-                          const nextForm = { ...form, destinations: nextDestinations };
-                          setForm(nextForm);
-                          void saveBackupSettings(storeId, nextForm)
-                            .then(() => showSuccess(`${destModal.name} desconectado e salvo com sucesso!`))
-                            .catch((e) => showError(`Erro ao desconectar: ${(e as Error).message}`));
-                        }
-                      }}
-                      className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/40"
-                    >
-                      Desconectar
-                    </button>
-                  )}
-                </div>
-                {oauthStatus === 'connecting' && (
-                  <p className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                    <Loader2 size={13} className="animate-spin" />
-                    Concluindo autorização...
-                  </p>
-                )}
-              </div>
-            )}
-
-            {destModal.isLocalFolder && (
-              <div className="space-y-2 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40 p-3.5">
-                <p className="text-xs font-bold text-slate-800 dark:text-white">
-                  Gravação direta em HD Externo, Pen Drive ou Pasta do Servidor:
-                </p>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                  Clique abaixo para apontar a pasta no seu computador ou unidade de rede. Se nenhuma pasta for escolhida, o navegador baixa automaticamente na pasta Downloads.
-                </p>
-                <button type="button" onClick={() => void handlePickLocalFolder()} className={sllBtnPrimary + ' !py-2 !text-xs'}>
-                  <FolderOpen size={14} />
-                  {pickedFolderName ? `Pasta selecionada: ${pickedFolderName} (Trocar)` : 'Escolher pasta no PC / HD Externo'}
-                </button>
-              </div>
-            )}
-
-            {destModal.folderLabel ? (<SllField label={destModal.folderLabel}>
-              <input
-                disabled={!canEdit}
-                className={sllFieldCls}
-                placeholder={destModal.folderPlaceholder}
-                value={destDraft.folder || ''}
-                onChange={(e) => setDestDraft((d) => ({ ...d, folder: e.target.value }))}
-              />
-            </SllField>) : null}
-
-            {destModal.needsToken && (
-              <SllField label={`${destModal.tokenLabel || 'Token de Acesso'} *`}>
-                <input
-                  disabled={!canEdit}
-                  className={sllFieldCls + ' font-mono'}
-                  placeholder="Cole aqui o Access Token da API"
-                  value={destDraft.access_token || ''}
-                  onChange={(e) => setDestDraft((d) => ({ ...d, access_token: e.target.value }))}
-                />
-              </SllField>
-            )}
-
-            {destModal.isWebhookOrS3 && (
-              <>
-                <SllField label="URL do Servidor / Webhook (HTTP POST) *">
-                  <input
-                    disabled={!canEdit}
-                    className={sllFieldCls + ' font-mono'}
-                    placeholder="https://meu-servidor-loja.com.br/api/backup"
-                    value={destDraft.endpoint || ''}
-                    onChange={(e) => setDestDraft((d) => ({ ...d, endpoint: e.target.value }))}
-                  />
-                </SllField>
-                <SllField label="Chave / Header Authorization (opcional)">
-                  <input
-                    disabled={!canEdit}
-                    className={sllFieldCls + ' font-mono'}
-                    placeholder="Bearer meu-token-secreto"
-                    value={destDraft.access_token || ''}
-                    onChange={(e) => setDestDraft((d) => ({ ...d, access_token: e.target.value }))}
-                  />
-                </SllField>
-              </>
+            {oauthStatus === 'connecting' && (destModal.key === 'dropbox' || destModal.key === 'google_drive') && (
+              <p className="flex items-center justify-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                <Loader2 size={13} className="animate-spin" />
+                Concluindo autorização...
+              </p>
             )}
           </div>
-                  )}\n        </SllModal>
+        </SllModal>
       )}
 
       {/* ==================== MODAL: RESTAURAR BACKUP ==================== */}
