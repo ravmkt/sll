@@ -720,7 +720,7 @@ export default function BackupConfigPage() {
                 <img
                   src={destModal.logo}
                   alt={destModal.name}
-                  className="h-11 w-auto object-contain"
+                  className="h-16 w-auto bg-transparent object-contain dark:drop-shadow-[0_0_8px_rgba(255,255,255,0.12)]"
                 />
               </div>
             )}
@@ -811,7 +811,13 @@ export default function BackupConfigPage() {
               <button
                 type="button"
                 disabled={!canEdit}
-                onClick={() => setDestDraft((d) => ({ ...d, active: !d.active }))}
+                onClick={() => {
+                  const nextActive = !destDraft.active;
+                  setDestDraft((d) => ({ ...d, active: nextActive }));
+                  if (destModal.isLocalFolder && nextActive && !pickedFolderName) {
+                    void handlePickLocalFolder();
+                  }
+                }}
                 className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition ${
                   destDraft.active
                     ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/30'
@@ -838,6 +844,42 @@ export default function BackupConfigPage() {
                   </span>
                 </span>
               </button>
+            )}
+
+            {(destModal.key === 'google_drive' || destModal.key === 'dropbox') && (
+              <div className="text-left">
+                <SllField label={destModal.key === 'dropbox' ? 'Pasta no Dropbox (começando com /)' : 'Pasta de destino no Google Drive'}>
+                  <input
+                    disabled={!canEdit}
+                    className={sllFieldCls}
+                    placeholder={destModal.key === 'dropbox' ? '/SLL Hub Backups' : 'SLL Hub Backups'}
+                    value={destDraft.folder || ''}
+                    onChange={(e) => setDestDraft((d) => ({ ...d, folder: e.target.value }))}
+                  />
+                </SllField>
+              </div>
+            )}
+
+            {destModal.isLocalFolder && (
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-left dark:border-slate-700 dark:bg-slate-800/40">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs">
+                    <span className="font-bold text-slate-700 dark:text-slate-200">Pasta selecionada: </span>
+                    <span className="font-mono text-slate-600 dark:text-slate-300">
+                      {pickedFolderName || destDraft.folder || 'Nenhuma pasta escolhida ainda'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => void handlePickLocalFolder()}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[color:var(--sll-b-brand-border)] bg-white px-3 py-1.5 text-xs font-bold text-[color:var(--sll-b-brand)] transition hover:bg-[color:var(--sll-b-brand-soft)] dark:bg-transparent"
+                  >
+                    <FolderOpen size={13} />
+                    {pickedFolderName || destDraft.folder ? 'Trocar pasta' : 'Escolher pasta'}
+                  </button>
+                </div>
+              </div>
             )}
 
             {oauthStatus === 'connecting' && (destModal.key === 'dropbox' || destModal.key === 'google_drive') && (
