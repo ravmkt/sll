@@ -253,7 +253,7 @@ export default function CaixaPage() {
 
   if (lojaLoading && !storeId) {
     return (
-      <div className="sll-page">
+      <div className="space-y-5">
         <SllPageHeader title="Controle de Caixa" />
         <div className="mt-4 h-36 animate-pulse rounded-xl bg-[color:var(--sll-surface-2)]" />
       </div>
@@ -267,10 +267,10 @@ export default function CaixaPage() {
   ];
 
   return (
-    <div className="sll-page space-y-5">
+    <div className="space-y-5">
       <SllPageHeader
         title="Controle de Caixa"
-        subtitle="Acompanhamento consolidado de entradas, gavetas dos PDVs e movimentações."
+        subtitle=""
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <SllButton type="button" variant="secondary" onClick={() => void refresh()} className="min-h-[40px]">
