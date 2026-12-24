@@ -1,3 +1,4 @@
+import { HardDrive } from 'lucide-react';
 import { Calculator } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -26,9 +27,10 @@ import { useGestorAccess } from '../hooks/useGestorAccess';
 
 import MelhorEnvioCard from '../components/MelhorEnvioCard';
 import { ContabilidadeIntegracoesPanel } from '../components/ContabilidadeIntegracoesPanel';
+import { BackupDestinosPanel } from '../components/BackupDestinosPanel';
 import { SocialIntegrationsCard } from '@/components/integracao/SocialIntegrationsCard';
 
-type CategoriaTab = 'plataformas' | 'marketplaces' | 'gateways' | 'logistica' | 'contabilidade' | 'whatsapp' | 'redes';
+type CategoriaTab = 'plataformas' | 'marketplaces' | 'gateways' | 'logistica' | 'contabilidade' | 'armazenamento' | 'whatsapp' | 'redes';
 type InstallInfo = { required: boolean; installed: boolean; method: string | null };
 
 const MARKETPLACE_KEYS = new Set(['mercadolivre', 'mercado_livre', 'shopee', 'tiktok', 'amazon', 'magalu', 'shein']);
@@ -106,7 +108,7 @@ export default function IntegracoesPage() {
   const [params, setParams] = useSearchParams();
   const rawTab = params.get('categoria') as CategoriaTab | null;
   const activeTab: CategoriaTab =
-    rawTab && ['plataformas', 'marketplaces', 'gateways', 'logistica', 'contabilidade', 'whatsapp', 'redes'].includes(rawTab)
+    rawTab && ['plataformas', 'marketplaces', 'gateways', 'logistica', 'contabilidade', 'armazenamento', 'whatsapp', 'redes'].includes(rawTab)
       ? rawTab
       : 'plataformas';
 
@@ -251,6 +253,7 @@ export default function IntegracoesPage() {
     { key: 'logistica', label: 'Logística', icon: Truck },
     { key: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
     { key: 'contabilidade', label: 'Contabilidade', icon: Calculator },
+    { key: 'armazenamento', label: 'Armazenamento', icon: HardDrive },
     { key: 'redes', label: 'Redes Sociais', icon: Smartphone },
   ];
 
@@ -508,6 +511,17 @@ export default function IntegracoesPage() {
         )
       )}
 
+      {/* CATEGORIA: ARMAZENAMENTO */}
+      {activeTab === 'armazenamento' && (
+        storeId ? (
+          <BackupDestinosPanel storeId={storeId} />
+        ) : (
+          <div className="flex justify-center py-16">
+            <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
+          </div>
+        )
+      )}
+
       {/* CATEGORIA 6: REDES SOCIAIS */}
       {activeTab === 'redes' && (
         <div className="space-y-4">
@@ -689,6 +703,7 @@ export default function IntegracoesPage() {
     </div>
   );
 }
+
 
 
 
