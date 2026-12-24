@@ -407,7 +407,7 @@ export default function GestorHomePage() {
         key: 'pedidos',
         label: 'Pedidos de Vendas',
         desc: 'Gestão e acompanhamento',
-        to: '/dashboard/modules/gestor/pedidos',
+        to: '/dashboard/modules/gestor/vendas',
         icon: ShoppingCart,
         show: can('pedidos', 'ver'),
       },
@@ -837,7 +837,7 @@ export default function GestorHomePage() {
           <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-xs">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Pedidos de venda</span>
-              <Link to="/dashboard/modules/gestor/pedidos" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
+              <Link to="/dashboard/modules/gestor/vendas" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
                 Ver todos
               </Link>
             </div>
@@ -1222,3 +1222,4 @@ export default function GestorHomePage() {
     </div>
   );
 }
+

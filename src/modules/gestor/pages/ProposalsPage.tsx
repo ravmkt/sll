@@ -173,7 +173,7 @@ export default function ProposalsPage() {
         await convertProposal(p.id);
         showSuccess('Pedido criado a partir da proposta.');
         setConfirm(null);
-        navigate('/dashboard/modules/gestor/pedidos');
+        navigate('/dashboard/modules/gestor/vendas');
       }
     } catch (e) { showError(msg(e)); } finally { setBusy(false); }
   };
@@ -366,6 +366,7 @@ export default function ProposalsPage() {
     </div>
   );
 }
+
 
 
 

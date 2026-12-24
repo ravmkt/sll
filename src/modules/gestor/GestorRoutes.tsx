@@ -44,7 +44,8 @@ export default function GestorRoutes() {
         <Route index element={<GestorHomePage />} />
         <Route path="produtos" element={<ProductsPage />} />
         <Route path="categorias" element={<CatalogPage />} />
-        <Route path="pedidos" element={<OrdersPage />} />
+        <Route path="vendas" element={<OrdersPage />} />
+        <Route path="pedidos" element={<Navigate to="/dashboard/modules/gestor/vendas" replace />} />
             <Route path="clientes" element={<CustomersPage />} />
         <Route path="fornecedores" element={<SuppliersPage />} />
         <Route path="expedicao" element={<ExpedicaoPage />} />
@@ -90,6 +91,7 @@ export default function GestorRoutes() {
     </Routes>
   );
 }
+
 
 
 

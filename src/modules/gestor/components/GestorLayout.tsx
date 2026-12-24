@@ -35,7 +35,7 @@ const GROUPS: Group[] = [
   {
     key: 'vendas', label: 'Vendas', icon: ShoppingCart,
     items: [
-      { label: 'Vendas', to: `${BASE}/pedidos` },
+      { label: 'Vendas', to: `${BASE}/vendas` },
       { label: 'PDV', to: `${BASE}/pdv`, href: '/dashboard/modules/pdv', newTab: true },
       { label: 'Notas Fiscais', to: `${BASE}/notas-fiscais` },
       { label: 'Propostas Comerciais', to: `${BASE}/propostas` },
@@ -330,6 +330,7 @@ export default function GestorLayout() {
     </ShowMigratedProvider></GestorAccessProvider>
   );
 }
+
 
 
 
