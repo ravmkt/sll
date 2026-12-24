@@ -6,7 +6,7 @@ export default function GestorBannerCarousel({ storeId }: { storeId?: string | n
   const [items, setItems] = useState([] as ActiveItem[]);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [winCols, setWinCols] = useState(3);
+  const [winCols, setWinCols] = useState(5);
   const counted = useRef(new Set() as Set<string>);
   const dragStartX = useRef(null as number | null);
   const dragged = useRef(false);
@@ -14,7 +14,7 @@ export default function GestorBannerCarousel({ storeId }: { storeId?: string | n
   useEffect(() => {
     const updateCols = () => {
       const w = window.innerWidth;
-      setWinCols(w >= 1024 ? 3 : w >= 640 ? 2 : 1);
+      setWinCols(w >= 1280 ? 5 : w >= 1024 ? 4 : w >= 640 ? 2 : 1);
     };
     updateCols();
     window.addEventListener('resize', updateCols);
@@ -132,14 +132,14 @@ export default function GestorBannerCarousel({ storeId }: { storeId?: string | n
                     src={it.image_url}
                     alt={it.title}
                     draggable={false}
-                    className={cols === 1 ? 'block h-auto max-h-48 w-full object-cover' : 'block h-36 w-full object-cover sm:h-40'}
+                    className={cols === 1 ? 'block h-auto max-h-36 w-full object-cover' : 'block h-24 w-full object-cover sm:h-28'}
                   />
                 </button>
               ) : (
                 <div
                   onClick={() => openBanner(it)}
                   className={
-                    'flex h-36 flex-col justify-between rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-4 sm:h-40 ' +
+                    'flex h-24 flex-col justify-between rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3 sm:h-28 ' +
                     (it.cta_url ? 'cursor-pointer' : 'cursor-default')
                   }
                 >
@@ -198,3 +198,4 @@ export default function GestorBannerCarousel({ storeId }: { storeId?: string | n
     </section>
   );
 }
+
