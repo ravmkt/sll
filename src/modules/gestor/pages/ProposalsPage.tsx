@@ -261,7 +261,7 @@ export default function ProposalsPage() {
     <div className="space-y-5 p-6">
       <SllPageHeader
         title="Propostas Comerciais"
-        subtitle="Monte orçamentos, acompanhe a resposta do cliente e converta em pedido."
+        subtitle=""
         actions={perms.create && (
           <button type="button" className={sllBtnPrimary} onClick={() => setModal({ id: null })}><Plus size={16} />Nova proposta</button>
         )}
@@ -366,6 +366,7 @@ export default function ProposalsPage() {
     </div>
   );
 }
+
 
 
 
