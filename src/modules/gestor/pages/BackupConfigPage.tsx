@@ -712,15 +712,25 @@ export default function BackupConfigPage() {
                   {(destDraft.refresh_token || destDraft.access_token) && canEdit && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setDestDraft((d) => ({
-                          ...d,
+                      onClick={() => {
+                        const cleared = {
+                          ...destDraft,
                           active: false,
                           access_token: '',
                           refresh_token: '',
                           account_email: '',
-                        }))
-                      }
+                          updated_at: new Date().toISOString(),
+                        };
+                        setDestDraft(cleared);
+                        if (destModal && storeId) {
+                          const nextDestinations = { ...form.destinations, [destModal.key]: cleared };
+                          const nextForm = { ...form, destinations: nextDestinations };
+                          setForm(nextForm);
+                          void saveBackupSettings(storeId, nextForm)
+                            .then(() => showSuccess(`${destModal.name} desconectado e salvo com sucesso!`))
+                            .catch((e) => showError(`Erro ao desconectar: ${(e as Error).message}`));
+                        }
+                      }}
                       className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/40"
                     >
                       Desconectar
@@ -759,15 +769,25 @@ export default function BackupConfigPage() {
                   {(destDraft.refresh_token || destDraft.access_token) && canEdit && (
                     <button
                       type="button"
-                      onClick={() =>
-                        setDestDraft((d) => ({
-                          ...d,
+                      onClick={() => {
+                        const cleared = {
+                          ...destDraft,
                           active: false,
                           access_token: '',
                           refresh_token: '',
                           account_email: '',
-                        }))
-                      }
+                          updated_at: new Date().toISOString(),
+                        };
+                        setDestDraft(cleared);
+                        if (destModal && storeId) {
+                          const nextDestinations = { ...form.destinations, [destModal.key]: cleared };
+                          const nextForm = { ...form, destinations: nextDestinations };
+                          setForm(nextForm);
+                          void saveBackupSettings(storeId, nextForm)
+                            .then(() => showSuccess(`${destModal.name} desconectado e salvo com sucesso!`))
+                            .catch((e) => showError(`Erro ao desconectar: ${(e as Error).message}`));
+                        }
+                      }}
                       className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/40"
                     >
                       Desconectar
