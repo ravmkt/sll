@@ -660,7 +660,7 @@ export default function BackupConfigPage() {
         <SllModal
           open
           onOpenChange={(o) => { if (!o && !saving && !testingCloud) setDestModal(null); }}
-          title={destModal.key === 'sll_cloud' ? 'SLLhub Cloud — Backup Interno' : `Local do Backup — ${destModal.name}`}
+          title={destModal.key === 'sll_cloud' ? 'SLL Hub - Backup interno' : `Local do Backup — ${destModal.name}`}
           footer={
             <>
               <button type="button" className={sllBtnGhost} disabled={saving || testingCloud} onClick={() => setDestModal(null)}>
@@ -706,13 +706,51 @@ export default function BackupConfigPage() {
                       .catch((e) => showError('Erro ao salvar ' + destModal.name + ': ' + (e as Error).message));
                   }}
                 >
-                  Aplicar alteração
+                  {destModal.key === 'sll_cloud' ? 'Salvar' : 'Aplicar alteração'}
                 </button>
               )}
             </>
           }
         >
-          <div className="space-y-4">
+          {destModal.key === 'sll_cloud' ? (
+            <div className="space-y-5 py-1">
+              <p className="text-sm leading-relaxed text-[color:var(--sll-p-text-muted)]">
+                Cópia de segurança guardada dentro do próprio SLL Hub. Ocupa o armazenamento do seu plano.
+              </p>
+
+              <button
+                type="button"
+                disabled={!canEdit}
+                onClick={() => setDestDraft((d) => ({ ...d, active: !d.active }))}
+                className={`flex w-full items-center justify-between rounded-2xl border px-5 py-4 text-left transition ${
+                  destDraft.active
+                    ? 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/50'
+                    : 'border-slate-200 bg-transparent dark:border-slate-700'
+                }`}
+              >
+                <span className="text-base font-bold text-slate-800 dark:text-white">
+                  Ativar backup
+                </span>
+                <span className="flex items-center gap-3">
+                  <span className={`text-sm font-bold ${destDraft.active ? 'text-[color:var(--sll-b-brand)]' : 'text-slate-500 dark:text-slate-400'}`}>
+                    {destDraft.active ? 'Ligado' : 'Desligado'}
+                  </span>
+                  <span
+                    className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors ${
+                      destDraft.active ? 'bg-[color:var(--sll-b-brand)]' : 'bg-slate-300 dark:bg-slate-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
+                        destDraft.active ? 'translate-x-7' : 'translate-x-1'
+                      }`}
+                    />
+                  </span>
+                </span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4">
             <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
               <FolderSync size={18} className="mt-0.5 shrink-0 text-[color:var(--sll-b-brand)]" />
               <div>
@@ -914,7 +952,7 @@ export default function BackupConfigPage() {
               </>
             )}
           </div>
-        </SllModal>
+                  )}\n        </SllModal>
       )}
 
       {/* ==================== MODAL: RESTAURAR BACKUP ==================== */}
