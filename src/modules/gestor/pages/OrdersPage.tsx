@@ -149,7 +149,7 @@ export default function OrdersPage() {
         setNotasMap({});
       }
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erro ao carregar pedidos.');
+      showError(e instanceof Error ? e.message : 'Erro ao carregar vendas.');
     } finally {
       setLoading(false);
     }
@@ -399,7 +399,7 @@ export default function OrdersPage() {
   const handlePrintSelected = async () => {
     const ids = Array.from(selected);
     if (ids.length === 0) {
-      showError('Selecione pelo menos um pedido para imprimir.');
+      showError('Selecione pelo menos uma venda para imprimir.');
       return;
     }
     try {
@@ -452,7 +452,7 @@ export default function OrdersPage() {
       />
 
       <div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-[color:var(--sll-p-text)]">Pedidos</h1>
+          <h1 className="text-3xl font-extrabold tracking-tight text-[color:var(--sll-p-text)]">Vendas</h1>
           <p className="text-sm text-[color:var(--sll-text-muted)]">Todos os canais em uma lista.</p>
         </div>
 
@@ -471,7 +471,7 @@ export default function OrdersPage() {
             onClick={() => navigate('/dashboard/modules/gestor/pdv')}
             className={sllBtnPrimary}
           >
-            <Plus size={16} /> Novo pedido
+            <Plus size={16} /> Nova venda
           </button>
           <button
             type="button"
@@ -490,7 +490,7 @@ export default function OrdersPage() {
             type="button"
             onClick={() => {
               if (selected.size === 0) {
-                showError('Selecione pelo menos um pedido para cotar etiquetas.');
+                showError('Selecione pelo menos uma venda para cotar etiquetas.');
                 return;
               }
               setBatchOpen(true);
@@ -506,7 +506,7 @@ export default function OrdersPage() {
             type="button"
             onClick={() => {
               if (selected.size === 0) {
-                showError('Selecione pelo menos um pedido para alterar o status.');
+                showError('Selecione pelo menos uma venda para alterar o status.');
                 return;
               }
               setStatusIds(Array.from(selected));
@@ -538,7 +538,7 @@ export default function OrdersPage() {
           >
             <option value="">Todos os status</option>
             <option value="__deleted__">Excluídos</option>
-            <option value="__test__">Pedidos de teste</option>
+            <option value="__test__">Vendas de teste</option>
             {statuses.filter((s) => s.active).map((s) => (
               <option key={s.id} value={s.id}>{s.name}</option>
             ))}
@@ -632,7 +632,7 @@ export default function OrdersPage() {
           <div className="flex items-center gap-2">
             <span>Ordenar:</span>
             <select
-              aria-label="Ordenar pedidos"
+              aria-label="Ordenar vendas"
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800 dark:text-white"
               value={sortOption}
               onChange={(e) => {
@@ -652,7 +652,7 @@ export default function OrdersPage() {
           <div className="flex items-center gap-2">
             <span>Exibir:</span>
           <select
-            aria-label="Pedidos por página"
+            aria-label="Vendas por página"
             className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-slate-800 dark:text-white"
             value={pageSize}
             onChange={(e) => {
@@ -675,7 +675,7 @@ export default function OrdersPage() {
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-10 text-center text-sm text-[color:var(--sll-text-muted)]">
-          Nenhum pedido encontrado para os filtros selecionados.
+          Nenhuma venda encontrada para os filtros selecionados.
         </div>
       ) : (
         <div className="space-y-3">
@@ -693,15 +693,15 @@ export default function OrdersPage() {
                     onClick={async () => {
                       try {
                         await restoreOrder(String(order.id));
-                        showSuccess('Pedido restaurado com sucesso!');
+                        showSuccess('Venda restaurada com sucesso!');
                         void load();
                       } catch (err: any) {
-                        showError(err?.message || 'Não foi possível restaurar o pedido.');
+                        showError(err?.message || 'Não foi possível restaurar a venda.');
                       }
                     }}
                     className="cursor-pointer rounded-md bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-700"
                   >
-                    Restaurar pedido
+                    Restaurar venda
                   </button>
                 </div>
               )}
@@ -825,10 +825,10 @@ export default function OrdersPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-              Adicionar rastreio — Pedido #{String(pick(trackingOrder, 'number', 'external_id') ?? '')}
+              Adicionar rastreio — Venda #{String(pick(trackingOrder, 'number', 'external_id') ?? '')}
             </h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Este pedido ainda não possui código de rastreio. Informe manualmente abaixo.
+              Esta venda ainda não possui código de rastreio. Informe manualmente abaixo.
             </p>
 
             <div className="mt-4 space-y-3">
@@ -941,21 +941,21 @@ export default function OrdersPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-700 dark:bg-slate-900">
             <h3 className="text-lg font-bold text-slate-900 dark:text-white">
-              Excluir pedido #{pick(deleteTarget, 'number') || String(deleteTarget.id).slice(0, 8)}
+              Excluir venda #{pick(deleteTarget, 'number') || String(deleteTarget.id).slice(0, 8)}
             </h3>
 
             <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
               <p>
-                <strong>Cancelar:</strong> mantém o pedido visível na lista como cancelado (fora do total vendido).
+                <strong>Cancelar:</strong> mantém a venda visível na lista como cancelada (fora do total vendido).
               </p>
               <p>
-                <strong>Excluir:</strong> tira o pedido da operação, dos relatórios e do DRE, mas guarda em <em>Pedidos excluídos</em> para restaurar se precisar.
+                <strong>Excluir:</strong> tira a venda da operação, dos relatórios e do DRE, mas guarda em <em>Vendas excluídas</em> para restaurar se precisar.
               </p>
             </div>
 
             <ul className="mt-3.5 list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-              <li>O estoque baixado deste pedido volta automaticamente (sem duplicar).</li>
-              <li>Pedidos com <strong>NF-e autorizada</strong> ou <strong>etiqueta postada</strong> são bloqueados até o cancelamento.</li>
+              <li>O estoque baixado desta venda volta automaticamente (sem duplicar).</li>
+              <li>Vendas com <strong>NF-e autorizada</strong> ou <strong>etiqueta postada</strong> são bloqueados até o cancelamento.</li>
               {['paid', 'approved', 'pago', 'aprovado'].includes(String(deleteTarget.payment_status ?? '').toLowerCase()) && (
                 <li className="text-amber-700 dark:text-amber-300">
                   <strong>Atenção (pagamento recebido):</strong> excluir não devolve o dinheiro ao cliente. Faça o estorno no gateway/PDV antes se necessário.
@@ -963,7 +963,7 @@ export default function OrdersPage() {
               )}
               {deleteTarget.channel && !['manual', 'pdv', 'gestor', 'bling'].includes(String(deleteTarget.channel).toLowerCase()) && (
                 <li className="text-sky-700 dark:text-sky-300">
-                  <strong>Canal externo ({String(deleteTarget.channel)}):</strong> excluir no Gestor não cancela o pedido na origem; ele continua existindo lá.
+                  <strong>Canal externo ({String(deleteTarget.channel)}):</strong> excluir no Gestor não cancela a venda na origem; ela continua existindo lá.
                 </li>
               )}
             </ul>
@@ -976,8 +976,8 @@ export default function OrdersPage() {
                   onChange={(e) => setDeleteReason(e.target.value as 'teste' | 'duplicado' | 'erro' | 'outro')}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                 >
-                  <option value="teste">Pedido de teste</option>
-                  <option value="duplicado">Pedido duplicado</option>
+                  <option value="teste">Venda de teste</option>
+                  <option value="duplicado">Venda duplicada</option>
                   <option value="erro">Erro de digitação</option>
                   <option value="outro">Outro motivo</option>
                 </select>
@@ -1010,11 +1010,11 @@ export default function OrdersPage() {
                   setDeleteBusy(true);
                   try {
                     await softDeleteOrder(String(deleteTarget.id), deleteReason, deleteNote);
-                    showSuccess('Pedido excluído com segurança e estoque estornado.');
+                    showSuccess('Venda excluída com segurança e estoque estornado.');
                     setDeleteTarget(null);
                     void load();
                   } catch (err: any) {
-                    showError(err?.message || 'Não foi possível excluir o pedido.');
+                    showError(err?.message || 'Não foi possível excluir a venda.');
                   } finally {
                     setDeleteBusy(false);
                   }
@@ -1030,6 +1030,7 @@ export default function OrdersPage() {
       )}    </div>
   );
 }
+
 
 
 
