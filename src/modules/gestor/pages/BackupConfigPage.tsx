@@ -416,9 +416,7 @@ export default function BackupConfigPage() {
           </div>
         </section>
 
-      {/* ==================== HISTÓRICO DE BACKUPS RECENTES ==================== */}
-      {history.length > 0 && (
-        {/* ==================== CARD 1: AGENDAMENTO, STATUS E AÇÕES ==================== */}
+      {/* ==================== CARD 1: AGENDAMENTO, STATUS E AÇÕES ==================== */}
       <section className="space-y-5 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4 dark:border-slate-800">
           <div className="flex items-center gap-3">
@@ -618,7 +616,9 @@ export default function BackupConfigPage() {
         </div>
       </section>
 
-      <section className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+      {/* ==================== HISTÓRICO DE BACKUPS RECENTES ==================== */}
+      {history.length > 0 && (
+        <section className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
           <div className="flex items-center gap-2">
             <History size={17} className="text-[color:var(--sll-b-brand)]" />
             <h3 className="text-sm font-extrabold text-slate-800 dark:text-white">Histórico de Backups Realizados</h3>
