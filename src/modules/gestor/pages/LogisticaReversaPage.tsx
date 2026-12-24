@@ -1,4 +1,4 @@
-﻿import { maskDocument } from '../utils/privacy';
+import { maskDocument } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -802,10 +802,10 @@ export default function LogisticaReversaPage() {
   }
 
   return (
-    <div className="sll-page space-y-5">
+    <div className="space-y-5">
       <SllPageHeader
         title="Trocas e Devoluções"
-        subtitle="Registre trocas presenciais no balcão, coletas locais por motoboy e postagens reversas de pedidos online com retorno automático ao estoque."
+        subtitle=""
         actions={
           <div className="flex flex-wrap items-center gap-2">
 
@@ -1914,6 +1914,7 @@ export default function LogisticaReversaPage() {
     </div>
   );
 }
+
 
 
 
