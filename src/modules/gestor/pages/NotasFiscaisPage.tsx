@@ -1,4 +1,4 @@
-﻿import { maskDocument } from '../utils/privacy';
+import { maskDocument } from '../utils/privacy';
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, FileText, Loader2, MessageCircle, Plus, Printer, Settings } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -512,7 +512,7 @@ export default function NotasFiscaisPage() {
     <div className="space-y-5">
       <SllPageHeader
         title="Notas Fiscais"
-        subtitle="Controle manual e importação XML das notas fiscais dos pedidos."
+        subtitle=""
         actions={
           <>
             {canCreate && (
@@ -626,6 +626,7 @@ export default function NotasFiscaisPage() {
     </div>
   );
 }
+
 
 
 
