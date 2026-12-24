@@ -179,28 +179,68 @@ export function BackupDestinosPanel({ storeId }: { storeId: string }) {
             </label>
 
             {activeDest.key === 'google_drive' && (
-              <button
-                type="button"
-                className={sllBtnPrimary}
-                onClick={() => void startGoogleDriveOAuth().catch((e) => showError((e as Error).message))}
-              >
-                {draft.refresh_token || draft.access_token ? 'Reconectar / Trocar conta Google' : 'Conectar com Google Drive'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={sllBtnPrimary}
+                  onClick={() => void startGoogleDriveOAuth().catch((e) => showError((e as Error).message))}
+                >
+                  {draft.refresh_token || draft.access_token ? 'Reconectar / Trocar conta Google' : 'Conectar com Google Drive'}
+                </button>
+                {(draft.refresh_token || draft.access_token) && (
+                  <button
+                    type="button"
+                    className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/40"
+                    onClick={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        active: false,
+                        access_token: '',
+                        refresh_token: '',
+                        account_email: '',
+                      }))
+                    }
+                  >
+                    Desconectar
+                  </button>
+                )}
+              </div>
             )}
 
             {(activeDest.key === 'dropbox' || activeDest.key === 'onedrive') && (
-              <button
-                type="button"
-                className={sllBtnPrimary}
-                onClick={() =>
-                  void (activeDest.key === 'dropbox'
-                    ? startDropboxOAuth()
-                    : startOneDriveOAuth()
-                  ).catch((e) => showError((e as Error).message))
-                }
-              >
-                {activeDest.key === 'dropbox' ? 'Conectar com Dropbox' : 'Conectar com OneDrive'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={sllBtnPrimary}
+                  onClick={() =>
+                    void (activeDest.key === 'dropbox'
+                      ? startDropboxOAuth()
+                      : startOneDriveOAuth()
+                    ).catch((e) => showError((e as Error).message))
+                  }
+                >
+                  {draft.refresh_token || draft.access_token
+                    ? (activeDest.key === 'dropbox' ? 'Reconectar / Trocar conta Dropbox' : 'Reconectar / Trocar conta OneDrive')
+                    : (activeDest.key === 'dropbox' ? 'Conectar com Dropbox' : 'Conectar com OneDrive')}
+                </button>
+                {(draft.refresh_token || draft.access_token) && (
+                  <button
+                    type="button"
+                    className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/40"
+                    onClick={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        active: false,
+                        access_token: '',
+                        refresh_token: '',
+                        account_email: '',
+                      }))
+                    }
+                  >
+                    Desconectar
+                  </button>
+                )}
+              </div>
             )}
 
             <SllField label="Pasta / caminho de destino">

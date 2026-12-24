@@ -701,13 +701,33 @@ export default function BackupConfigPage() {
                     ? `Conta conectada${destDraft.account_email ? `: ${destDraft.account_email}` : ' com sucesso'}`
                     : 'Autorize o acesso à sua conta Google Drive:'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => void startGoogleDriveOAuth().catch((e) => showError((e as Error).message))}
-                  className={sllBtnPrimary + ' !py-2 !text-xs'}
-                >
-                  {destDraft.refresh_token || destDraft.access_token ? 'Reconectar / Trocar conta Google' : 'Conectar com Google Drive'}
-                </button>                {oauthStatus === 'connecting' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void startGoogleDriveOAuth().catch((e) => showError((e as Error).message))}
+                    className={sllBtnPrimary + ' !py-2 !text-xs'}
+                  >
+                    {destDraft.refresh_token || destDraft.access_token ? 'Reconectar / Trocar conta Google' : 'Conectar com Google Drive'}
+                  </button>
+                  {(destDraft.refresh_token || destDraft.access_token) && canEdit && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDestDraft((d) => ({
+                          ...d,
+                          active: false,
+                          access_token: '',
+                          refresh_token: '',
+                          account_email: '',
+                        }))
+                      }
+                      className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/40"
+                    >
+                      Desconectar
+                    </button>
+                  )}
+                </div>
+                {oauthStatus === 'connecting' && (
                   <p className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
                     <Loader2 size={13} className="animate-spin" />
                     Concluindo autorização do Google...
@@ -718,19 +738,42 @@ export default function BackupConfigPage() {
             {(destModal.key === 'dropbox' || destModal.key === 'onedrive') && (
               <div className="space-y-2.5 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)]/40 p-3.5">
                 <p className="text-xs font-bold text-slate-800 dark:text-white">
-                  {destModal.key === 'dropbox'
-                    ? 'Autorize o acesso à sua conta Dropbox:'
-                    : 'Autorize o acesso à sua conta Microsoft OneDrive:'}
+                  {destDraft.refresh_token || destDraft.access_token
+                    ? `Conta conectada${destDraft.account_email ? `: ${destDraft.account_email}` : ' com sucesso'}`
+                    : destModal.key === 'dropbox'
+                      ? 'Autorize o acesso à sua conta Dropbox:'
+                      : 'Autorize o acesso à sua conta Microsoft OneDrive:'}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => void (destModal.key === 'dropbox'
-                    ? startDropboxOAuth().catch((e) => showError((e as Error).message))
-                    : startOneDriveOAuth().catch((e) => showError((e as Error).message)))}
-                  className={sllBtnPrimary + ' !py-2 !text-xs'}
-                >
-                  {destModal.key === 'dropbox' ? 'Conectar com Dropbox' : 'Conectar com OneDrive'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void (destModal.key === 'dropbox'
+                      ? startDropboxOAuth().catch((e) => showError((e as Error).message))
+                      : startOneDriveOAuth().catch((e) => showError((e as Error).message)))}
+                    className={sllBtnPrimary + ' !py-2 !text-xs'}
+                  >
+                    {destDraft.refresh_token || destDraft.access_token
+                      ? (destModal.key === 'dropbox' ? 'Reconectar / Trocar conta Dropbox' : 'Reconectar / Trocar conta OneDrive')
+                      : (destModal.key === 'dropbox' ? 'Conectar com Dropbox' : 'Conectar com OneDrive')}
+                  </button>
+                  {(destDraft.refresh_token || destDraft.access_token) && canEdit && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDestDraft((d) => ({
+                          ...d,
+                          active: false,
+                          access_token: '',
+                          refresh_token: '',
+                          account_email: '',
+                        }))
+                      }
+                      className="rounded-lg border border-red-300 bg-white px-3 py-2 text-xs font-bold text-red-600 transition hover:bg-red-50 dark:border-red-800 dark:bg-transparent dark:text-red-400 dark:hover:bg-red-950/40"
+                    >
+                      Desconectar
+                    </button>
+                  )}
+                </div>
                 {oauthStatus === 'connecting' && (
                   <p className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
                     <Loader2 size={13} className="animate-spin" />
