@@ -356,7 +356,14 @@ export default function BackupConfigPage() {
           <button
             type="button"
             disabled={!canEdit}
-            onClick={() => { setForm((f) => ({ ...f, enabled: !f.enabled })); setDirty(true); }}
+            onClick={() => {
+              if (!form.enabled && activeDestinationsCount === 0) {
+                showError('Ative pelo menos um local de backup (SLLhub cloud, Google Drive, Dropbox ou Servidor) antes de ligar o backup automático.');
+                return;
+              }
+              setForm((f) => ({ ...f, enabled: !f.enabled }));
+              setDirty(true);
+            }}
             className={cn(
               'inline-flex cursor-pointer items-center gap-3 rounded-xl border px-4 py-2.5 text-sm font-bold transition',
               form.enabled
@@ -542,6 +549,11 @@ export default function BackupConfigPage() {
               <h2 className="text-base font-extrabold text-slate-800 dark:text-white">Local do Backup (Computador, HD Externo, Servidor & Nuvem)</h2>
               <p className="text-xs text-slate-500">
                 Escolha onde salvar seus backups ({activeDestinationsCount} destino(s) ativo(s)). Clique em um card para configurar.
+                {activeDestinationsCount === 0 && (
+                  <span className="mt-2 block rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+                    Agendamento pausado: nenhum local de backup está ativo no momento. Ative pelo menos um destino abaixo para poder ligar o backup automático.
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -666,8 +678,34 @@ export default function BackupConfigPage() {
                 </button>
               ) : null}
               {canEdit && (
-                <button type="button" className={sllBtnPrimary} disabled={saving || testingCloud} onClick={() => void saveDestinationModal()}>
-                  {saving && <Loader2 size={15} className="animate-spin" />}
+                <button
+                  type="button"
+                  className={sllBtnPrimary}
+                  disabled={!canEdit}
+                  onClick={() => {
+                    if (!destModal || !storeId) return;
+                    const nextDestinations = { ...form.destinations, [destModal.key]: destDraft };
+                    const nextActiveCount = Object.values(nextDestinations).filter((d) => d?.active).length;
+                    const pausedByZero = nextActiveCount === 0 && form.enabled;
+                    const nextForm = {
+                      ...form,
+                      destinations: nextDestinations,
+                      enabled: nextActiveCount === 0 ? false : form.enabled,
+                    };
+                    setForm(nextForm);
+                    setDestModal(null);
+                    void saveBackupSettings(storeId, nextForm)
+                      .then(() => {
+                        setDirty(false);
+                        if (pausedByZero) {
+                          showError('Agendamento pausado: você desligou todos os locais de backup. Ative pelo menos um destino para reativar o backup automático.');
+                        } else {
+                          showSuccess(destModal.name + ' atualizado e salvo com sucesso!');
+                        }
+                      })
+                      .catch((e) => showError('Erro ao salvar ' + destModal.name + ': ' + (e as Error).message));
+                  }}
+                >
                   Aplicar alteração
                 </button>
               )}
