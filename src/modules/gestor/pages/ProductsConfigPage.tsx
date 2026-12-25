@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Check, Layers, Loader2, Lock, Pencil, Plus, Save, Tag, Trash2, Warehouse as WarehouseIcon, X,
+  Barcode, Check, Layers, Loader2, Lock, Pencil, Plus, Save, Tag, Trash2, Warehouse as WarehouseIcon, X,
 } from 'lucide-react';
 import type { ElementType } from 'react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { showError, showSuccess } from '@/utils/toast';
 import { listWarehouses, saveWarehouse, type Warehouse } from '@/shared/products/lookups';
 import CategoriesPanel from '../components/CategoriesPanel';
+import EanPoolPanel from '../components/EanPoolPanel';
 import { useGestorAccess } from '../hooks/useGestorAccess';
 import {
   deleteVariationPreset,
@@ -23,7 +24,7 @@ import {
   type VariationPreset,
 } from '@/services/variationPresetsService';
 
-type ConfigTab = 'categorias' | 'variacoes' | 'depositos';
+type ConfigTab = 'categorias' | 'variacoes' | 'depositos' | 'ean';
 
 const SUGGESTED_TEMPLATES: { name: string; values: string[] }[] = [
   { name: 'Tamanho', values: ['PP', 'P', 'M', 'G', 'GG', 'XG'] },
@@ -40,10 +41,11 @@ export default function ProductsConfigPage() {
   const canEditStock = can('configuracoes', 'editar') || can('estoque', 'editar');
 
   const asked = params.get('aba') as ConfigTab | null;
-  const tab: ConfigTab = asked === 'variacoes' || asked === 'depositos' ? asked : 'categorias';
+  const tab: ConfigTab = asked === 'variacoes' || asked === 'depositos' || asked === 'ean' ? asked : 'categorias';
   const setTab = (next: ConfigTab) => setParams(next === 'categorias' ? {} : { aba: next }, { replace: true });
 
   const [catCount, setCatCount] = useState<number | null>(null);
+  const [eanCount, setEanCount] = useState<number | null>(null);
   const [catCreateOpen, setCatCreateOpen] = useState(false);
 
   const [presets, setPresets] = useState<VariationPreset[]>([]);
@@ -202,6 +204,7 @@ export default function ProductsConfigPage() {
     { key: 'categorias', label: 'Categorias', icon: Tag, count: catCount },
     { key: 'variacoes', label: 'Variações', icon: Layers, count: presets.length },
     { key: 'depositos', label: 'Depósitos', icon: WarehouseIcon, count: warehouses.length },
+    { key: 'ean', label: 'Gestão EAN', icon: Barcode, count: eanCount },
   ];
 
   const headerAction = () => {
@@ -291,6 +294,7 @@ export default function ProductsConfigPage() {
       </div>
 
       {/* ==================== ABA 1: CATEGORIAS ==================== */}
+      {tab === 'ean' && storeId && <EanPoolPanel storeId={storeId} canEdit={canEdit} onCountChange={setEanCount} />}
       {tab === 'categorias' && (
         <section className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-5 shadow-sm">
           <CategoriesPanel

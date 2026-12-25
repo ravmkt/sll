@@ -1,3 +1,6 @@
+import { useEffect, useRef } from 'react';
+import { useLoja } from '@/contexts/LojaContext';
+import { peekNextAvailableEan } from '@/modules/gestor/services/eanPoolService';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Loader2, Plus, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -89,6 +92,18 @@ export default function GeralTab({ storeId, product, onChange }: Props) {
   };
   const removeTag = (t: string) => onChange({ tags: product.tags.filter((x) => x !== t) });
   const suggestions = known.filter((t) => !product.tags.includes(t));
+
+  const { storeId: eanStoreId } = useLoja();
+  const autoEanTriedRef = useRef(false);
+
+  useEffect(() => {
+    if (autoEanTriedRef.current) return;
+    if (!eanStoreId || product.id || (product.gtin && product.gtin.trim() !== '')) return;
+    autoEanTriedRef.current = true;
+    void peekNextAvailableEan(eanStoreId, true).then((code) => {
+      if (code) onChange({ gtin: code });
+    });
+  }, [eanStoreId, product.id, product.gtin, onChange]);
 
   const gtinInvalid = !isValidGtin(product.gtin);
 
