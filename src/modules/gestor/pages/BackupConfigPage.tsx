@@ -601,6 +601,7 @@ export default function BackupConfigPage() {
 
           <div className="flex flex-wrap items-center gap-2">
             {canEdit && (
+              <>
               <button
                 type="button"
                 disabled={testingRestore || history.length === 0}
@@ -658,6 +659,7 @@ export default function BackupConfigPage() {
               >
                 <RotateCcw size={15} /> Restaurar backup
               </button>
+              </>
             )}
 
             {canEdit && (
