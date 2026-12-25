@@ -1,7 +1,6 @@
 import { supabase } from '@/lib/supabase';
 
 import FreightCalculatorLeadsTab from '@/components/admin/FreightCalculatorLeadsTab';
-import { supabase } from '@/lib/supabase';
 import { KpiGrid, Thumb, itemKpis, couponKpis } from '@/components/admin/MarketingKpi';
 import CouponRanking from '@/components/admin/CouponRanking';
 import MarketingChart from '@/components/admin/MarketingChart';
