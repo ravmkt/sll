@@ -14,7 +14,7 @@ import ModuloPlanoModal from "@/components/planos/ModuloPlanoModal";
 import PlanosFaq from "@/components/planos/PlanosFaq";
 import { addonIcon } from "@/components/planos/addonIcon";
 import { brl } from "@/components/planos/planosShared";
-import { startModuleTrial, TRIAL_DENIED_TEXT } from "@/services/subscriptions/startModuleTrial";
+import { startModuleTrial } from "@/services/subscriptions/startModuleTrial";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import {
   getCatalogCombos,
@@ -91,7 +91,7 @@ export default function Planos() {
   const [current, setCurrent] = useState<{ tier: string | null } | null>(null);
   const [startingTrial, setStartingTrial] = useState(false);
   const requestedModule = (params.get("modulo") || "").trim().toLowerCase();
-  const hasRequestedModuleInCatalog = requestedModule ? byModule.some(([s]) => s === requestedModule) : true;
+  const hasRequestedModuleInCatalog = requestedModule ? plans.some((p) => p.module_slug === requestedModule) : true;
 
   async function handleStartModuleTrial(slug: string) {
     if (!storeId) { toast.error("Selecione uma loja para iniciar o teste."); return; }
@@ -99,10 +99,14 @@ export default function Planos() {
     try {
       const res = await startModuleTrial(storeId, slug);
       if (res.status === "started" || res.status === "already_active") {
-        toast.success("Teste do Gestor ativado! Abrindo o módulo...");
+        toast.success(`Teste grátis do ${slug === "gestor" ? "Gestor" : slug} ativado!`);
         navigate("/dashboard/modules/gestor");
+      } else if (res.reason === "store_url_required") {
+        toast.warning("Para ativar o teste, preencha a URL da loja em Configurações > Loja.", {
+          action: { label: "Abrir Configurações", onClick: () => navigate("/dashboard/settings") },
+        });
       } else {
-        toast.warning(res.reason ? TRIAL_DENIED_TEXT[res.reason] : "Não foi possível iniciar o teste agora.");
+        toast.warning("Não foi possível iniciar o teste agora.");
       }
     } catch (err: any) {
       toast.error(err?.message || "Não foi possível iniciar o teste agora.");
@@ -243,13 +247,13 @@ export default function Planos() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
                 <span className="inline-block rounded-full bg-blue-50 px-3 py-0.5 text-[11px] font-black uppercase text-[color:var(--sll-b-brand)]">
-                  Módulo selecionado: {requestedModule}
+                  Módulo: {requestedModule}
                 </span>
                 <h2 className="text-xl font-black text-slate-900">
                   {requestedModule === "gestor" ? "Gestor (ERP, Estoque, Pedidos e PDV)" : `Módulo ${requestedModule}`}
                 </h2>
                 <p className="text-sm text-slate-500">
-                  Ative o teste grátis sem cartão para testar o fluxo completo antes de assinar.
+                  Teste grátis de {trialDays} dias sem cartão. Se faltar a URL da loja, abrimos o atalho para preencher.
                 </p>
               </div>
               <button
@@ -258,7 +262,7 @@ export default function Planos() {
                 onClick={() => handleStartModuleTrial(requestedModule)}
                 className="cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-3 text-xs font-black uppercase tracking-wider text-white hover:bg-[color:var(--sll-b-brand-hover)] disabled:opacity-60"
               >
-                {startingTrial ? "Ativando teste..." : "Testar grátis"}
+                {startingTrial ? "Ativando..." : `Testar grátis (${trialDays} dias)`}
               </button>
             </div>
           </section>
