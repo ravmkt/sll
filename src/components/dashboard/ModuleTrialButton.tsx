@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -49,7 +49,7 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
       window.location.assign(route || '/dashboard');
     } catch (err: any) {
       const detail = err?.message || err?.error_description || err?.details || '';
-      setMsg(detail ? Não foi possível iniciar o teste: ${detail}` : 'Não foi possível iniciar o teste. Tente novamente.');
+      setMsg(detail ? `Não foi possível iniciar o teste: ${detail}` : 'Não foi possível iniciar o teste. Tente novamente.');
     } finally {
       setBusy(false);
     }
@@ -94,4 +94,3 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
     </div>
   );
 }
-
