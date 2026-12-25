@@ -105,7 +105,7 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<string>('all');
   const [originFilter, setOriginFilter] = useState<string>('all');
-  const [tagFilter, setTagFilter] = useState<string>(defaultTag);
+  const [tagFilter, setTagFilter] = useState<string>('all');
   const [includeTests, setIncludeTests] = useState<boolean>(true);
 
   const [editingLead, setEditingLead] = useState<FreightLeadRow | null>(null);
@@ -175,7 +175,7 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
       if (originFilter !== 'all' && (r.origin || 'direto') !== originFilter) return false;
 
       const rowTag =
-        r.origin === 'calculadora' || r.origin?.startsWith('calc') || r.origin === 'qa_teste' || r.origin === 'teste_e2e'
+        r.origin === 'calculadora' || (r.origin?.startsWith('calc') || r.origin === 'qa_teste' || r.origin === 'teste_e2e') || r.origin === 'qa_teste' || r.origin === 'teste_e2e'
           ? 'calculadora'
           : r.origin || 'direto';
       if (tagFilter !== 'all' && rowTag !== tagFilter) return false;
@@ -634,3 +634,4 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
     </div>
   );
 }
+
