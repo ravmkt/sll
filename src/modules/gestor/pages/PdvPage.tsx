@@ -29,6 +29,7 @@ import {
 import type { CustomerHit, Receipt, StockMap } from '../services/pdvVenda';
 import type { SaleOrigin } from '../services/canaisVenda';
 import PdvChannelPicker from '../components/PdvChannelPicker';
+import { listChannelLinks } from '../services/vinculos';
 import PdvFreightQuote, { type FreightPick } from '../components/PdvFreightQuote';
 import PdvCustomerAddress from '../components/PdvCustomerAddress';
 import CustomerDialog from '../components/CustomerDialog';
@@ -85,6 +86,38 @@ export default function PdvPage() {
   const [loading, setLoading] = useState(true);
 
   const [channel, setChannel] = useState('');
+  const [chProdMap, setChProdMap] = useState>>(() => new Map());
+
+  useEffect(() => {
+    if (!storeId) return;
+    let on = true;
+    const cacheKey = 'sll_pdv_ch_links:' + storeId;
+    const buildMap = (rows: { product_id: string; channel: string }[]) => {
+      const m = new Map<string, Set<string>>();
+      for (const r of rows) {
+        const ch = String(r.channel || '').trim().toLowerCase();
+        if (!ch || !r.product_id) continue;
+        let s = m.get(ch);
+        if (!s) { s = new Set<string>(); m.set(ch, s); }
+        s.add(r.product_id);
+      }
+      return m;
+    };
+    listChannelLinks(storeId)
+      .then((rows) => {
+        if (!on) return;
+        setChProdMap(buildMap(rows));
+        try { localStorage.setItem(cacheKey, JSON.stringify(rows.map((r) => ({ product_id: r.product_id, channel: r.channel })))); } catch {}
+      })
+      .catch(() => {
+        if (!on) return;
+        try {
+          const raw = localStorage.getItem(cacheKey);
+          if (raw) setChProdMap(buildMap(JSON.parse(raw)));
+        } catch {}
+      });
+    return () => { on = false; };
+  }, [storeId]);
   const [warehouse, setWarehouse] = useState<string | null>(null);
   const [origin, setOrigin] = useState<SaleOrigin>('balcao');
   const [fin, setFin] = useState<FinConfig | null>(null);
@@ -260,13 +293,16 @@ export default function PdvPage() {
   const list = useMemo(() => {
     const t = norm(q);
     if (!t) return [];
+    const chKey = channel.trim().toLowerCase();
+    const allowedIds = chKey ? chProdMap.get(chKey) : null;
     return products.filter((p) => {
+      if (chKey && (!allowedIds || !allowedIds.has(p.id))) return false;
       const vs = Array.isArray(variants.get(p.id)) ? (variants.get(p.id) as VariantRow[]) : [];
       if (vs.length === 0) return false;
       return norm(p.name).includes(t) || norm(p.category).includes(t) || norm(p.sku).includes(t)
         || vs.some((v) => norm(variantLabel(v)).includes(t) || norm(v.sku).includes(t));
     });
-  }, [products, variants, q]);
+  }, [products, variants, q, channel, chProdMap]);
 
     // Atalhos rápidos por Produto Pai (até 6 produtos distintos com foto e estoque)
   const quickCards = useMemo(() => {
