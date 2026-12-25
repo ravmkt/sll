@@ -127,6 +127,37 @@ export default function PdvPage() {
   const [flat, setFlat] = useState<Record<string, number> | null>(null);
 
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [popCounts, setPopCounts] = useState<Record<string, number>>(() => ({}));
+
+  useEffect(() => {
+    if (!storeId) return;
+    try {
+      const raw = localStorage.getItem('sll_pdv_pop:' + storeId);
+      setPopCounts(raw ? JSON.parse(raw) : {});
+    } catch {
+      setPopCounts({});
+    }
+  }, [storeId]);
+
+  const bumpPop = useCallback((productId: string) => {
+    if (!storeId || !productId) return;
+    setPopCounts((prev) => {
+      const next = { ...prev, [productId]: (prev[productId] ?? 0) + 1 };
+      try { localStorage.setItem('sll_pdv_pop:' + storeId, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  }, [storeId]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (!el?.closest?.('#pdv-search-wrap')) setSearchOpen(false);
+    };
+    document.addEventListener('mousedown', onDocDown);
+    return () => document.removeEventListener('mousedown', onDocDown);
+  }, [searchOpen]);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(PAGE);
   const [quickPickId, setQuickPickId] = useState<string | null>(null);
@@ -288,21 +319,28 @@ export default function PdvPage() {
 
   // ---------- catalogo ----------
   const q = search.trim();
-  const showList = q.length > 0;
+  const showList = searchOpen || q.length > 0;
 
   const list = useMemo(() => {
+    if (!showList) return [];
     const t = norm(q);
-    if (!t) return [];
     const chKey = channel.trim().toLowerCase();
     const allowedIds = chKey ? chProdMap.get(chKey) : null;
-    return products.filter((p) => {
-      if (chKey && (!allowedIds || !allowedIds.has(p.id))) return false;
-      const vs = Array.isArray(variants.get(p.id)) ? (variants.get(p.id) as VariantRow[]) : [];
-      if (vs.length === 0) return false;
-      return norm(p.name).includes(t) || norm(p.category).includes(t) || norm(p.sku).includes(t)
-        || vs.some((v) => norm(variantLabel(v)).includes(t) || norm(v.sku).includes(t));
-    });
-  }, [products, variants, q, channel, chProdMap]);
+    return products
+      .filter((p) => {
+        if (chKey && (!allowedIds || !allowedIds.has(p.id))) return false;
+        const vs = Array.isArray(variants.get(p.id)) ? (variants.get(p.id) as VariantRow[]) : [];
+        if (vs.length === 0) return false;
+        if (!t) return true;
+        return norm(p.name).includes(t) || norm(p.category).includes(t) || norm(p.sku).includes(t)
+          || vs.some((v) => norm(variantLabel(v)).includes(t) || norm(v.sku).includes(t));
+      })
+      .sort((a, b) => {
+        const diff = (popCounts[b.id] ?? 0) - (popCounts[a.id] ?? 0);
+        if (diff !== 0) return diff;
+        return a.name.localeCompare(b.name, 'pt-BR');
+      });
+  }, [products, variants, q, showList, channel, chProdMap, popCounts]);
 
     // Atalhos rápidos por Produto Pai (até 6 produtos distintos com foto e estoque)
   const quickCards = useMemo(() => {
@@ -358,6 +396,7 @@ export default function PdvPage() {
 
   // ---------- carrinho ----------
   const addVariant = (p: CatalogProduct, v: VariantRow) => {
+    bumpPop(p.id);
     const avail = stockOf(v);
     if (avail <= 0) { showError('Sem estoque.'); return; }
     const price = v.price ?? p.price ?? 0;
@@ -370,7 +409,7 @@ export default function PdvPage() {
       }
       return [...prev, { variantId: v.id, name, sku: v.sku, price: Number(price), qty: 1, image: v.image_url || p.image_url || null }];
     });
-    setSearch('');
+    setSearch(''); setSearchOpen(false);
     setOpen(new Set());
     setQuickPickId(null);
   };
@@ -599,7 +638,7 @@ export default function PdvPage() {
 
   const clearSale = () => {
     setCart([]); setCustomer(null); setPendingCust(null); setCustTerm(''); setNewCust(null); setNote('');
-    setDiscount(''); setShipping(''); setFreightPick(null); setSearch(''); setOpen(new Set()); setQuickPickId(null);
+    setDiscount(''); setShipping(''); setFreightPick(null); setSearch(''); setSearchOpen(false); setOpen(new Set()); setQuickPickId(null);
     setPayRows(methods.length ? [{ id: crypto.randomUUID(), method: methods[0], amount: '', installments: 1, cashGiven: '' }] : []);
   };
 
@@ -1137,13 +1176,13 @@ export default function PdvPage() {
           {/* Card 2: Busca + Atalhos Rápidos + Carrinho */}
           <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-3 shadow-sm">
             {/* Busca com dropdown flutuante */}
-            <div className="relative z-20 shrink-0" onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setOpen(new Set()); } }}>
+            <div id="pdv-search-wrap" className="relative z-20 shrink-0" onFocus={() => setSearchOpen(true)} onClick={() => setSearchOpen(true)} onKeyDown={(e) => { if (e.key === 'Escape') { setSearch(''); setSearchOpen(false); setOpen(new Set()); } }}>
               <SllSearch value={search} onChange={setSearch} placeholder="Buscar produto, categoria, variação ou SKU..." />
               {showList && (
                 <div className="absolute left-0 right-0 top-[calc(100%+0.35rem)] z-50 overflow-hidden rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-surface,#ffffff)] shadow-2xl">
                   <div className="flex items-center justify-between border-b border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100,#f1f5f9)] px-3 py-1.5 text-[11px]">
                     <span className="font-semibold text-[color:var(--sll-b-tx-400)]">{list.length} {list.length === 1 ? 'resultado' : 'resultados'}</span>
-                    <button type="button" onClick={() => { setSearch(''); setOpen(new Set()); }} className="cursor-pointer font-semibold text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]">
+                    <button type="button" onClick={() => { setSearch(''); setSearchOpen(false); setOpen(new Set()); }} className="cursor-pointer font-semibold text-[color:var(--sll-b-tx-400)] hover:text-[color:var(--sll-p-text)]">
                       Fechar (Esc)
                     </button>
                   </div>
