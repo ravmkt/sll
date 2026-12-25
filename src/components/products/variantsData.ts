@@ -62,3 +62,6 @@ export const variantLabel = (v: VariantRow) => v.option_value || v.title || v.sk
 
 export const hasRealVariants = (vs: VariantRow[] | undefined) =>
   !!vs && (vs.length > 1 || (vs.length === 1 && !!(vs[0].option_value || vs[0].option_name)));
+
+export const effectiveVariantPrice = (v: VariantRow, parentPrice?: number | null): number => (v.price != null && v.price > 0 ? v.price : Number(parentPrice ?? 0));
+

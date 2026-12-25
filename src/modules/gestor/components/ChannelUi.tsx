@@ -37,9 +37,17 @@ type SwitchProps = {
   onChange: (v: boolean) => void;
   label: string;
   disabled?: boolean;
+  confirmMessage?: string;
+  onUndo?: (previousState: boolean) => void;
 };
 
-export function ChSwitch({ on, onChange, label, disabled }: SwitchProps) {
+export function ChSwitch({ on, onChange, label, disabled, confirmMessage, onUndo }: SwitchProps) {
+  const handleToggle = () => {
+    const next = !on;
+    if (confirmMessage && !window.confirm(confirmMessage)) return;
+    onChange(next);
+    if (onUndo) onUndo(on);
+  };
   return (
     <button
       type="button"
@@ -47,7 +55,7 @@ export function ChSwitch({ on, onChange, label, disabled }: SwitchProps) {
       aria-checked={on}
       aria-label={label}
       disabled={disabled}
-      onClick={() => onChange(!on)}
+      onClick={handleToggle}
       className={`relative h-6 w-11 shrink-0 cursor-pointer rounded-full border border-transparent transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
         on ? 'bg-[color:var(--sll-success)]' : 'bg-[color:var(--sll-b-bd-300)]'
       }`}

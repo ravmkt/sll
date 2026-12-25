@@ -15,11 +15,13 @@ export type StoreSubscription = {
   prorated_amount_cents: number | null;
   asaas_subscription_id: string | null;
   price_cents: number;
+  is_expired?: boolean;
   plan: {
     id: string;
     name: string;
     slug: string;
     price_cents: number;
+  is_expired?: boolean;
     modules: string[];
     is_active: boolean;
   } | null;

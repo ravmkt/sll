@@ -73,7 +73,7 @@ export default function WhatsAppConnections({ storeId }: { storeId: string }) {
     setBusy(true);
     const d = await call('logout');
     setBusy(false); setAskOff(false);
-    if (d) setSt({ state: 'connecting' });
+    if (d) setSt({ state: 'none', number: null, qr: null });
   };
 
   const on = st.state === 'connected';
