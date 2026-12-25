@@ -71,6 +71,12 @@ export default function BackupConfigPage() {
   const [testingRestore, setTestingRestore] = useState(false);
   const [lastTestInfo, setLastTestInfo] = useState<{ ok: boolean; text: string } | null>(null);
   const [exportingExcel, setExportingExcel] = useState(false);
+  const [manualBackupModal, setManualBackupModal] = useState<{
+    ok: boolean;
+    title: string;
+    message: string;
+    details?: string[];
+  } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   // OAuth Google Drive: controle do retorno ?code=...&state=sll_gdrive_oauth
   const oauthHandledRef = useRef(false);
@@ -172,11 +178,20 @@ export default function BackupConfigPage() {
     setBackingUp(true);
     try {
       const { item, cloudMessages } = await runManualBackup(storeId, form, true);
-      const extra = cloudMessages.length > 0 ? ` (${cloudMessages.join(' · ')})` : '';
-      showSuccess(`Backup gerado (${item.records_count} registros · ${fmtBytes(item.size_bytes)})${extra}!`);
       await loadAll();
+      setManualBackupModal({
+        ok: true,
+        title: 'Backup realizado com sucesso',
+        message: `Foram salvos ${item.records_count} registros (${fmtBytes(item.size_bytes)}).`,
+        details: cloudMessages && cloudMessages.length > 0 ? cloudMessages : ['Salvo no histórico da loja.'],
+      });
     } catch (e) {
-      showError((e as Error).message || 'Erro ao gerar backup.');
+      const msg = (e as Error).message || 'Erro desconhecido ao gerar backup.';
+      setManualBackupModal({
+        ok: false,
+        title: 'Falha ao realizar o backup',
+        message: msg,
+      });
     } finally {
       setBackingUp(false);
     }
@@ -1082,6 +1097,47 @@ export default function BackupConfigPage() {
                 })}
               </div>
             </div>
+          </div>
+        </SllModal>
+      )}
+      {manualBackupModal && (
+        <SllModal
+          open
+          size="md"
+          onOpenChange={(o) => { if (!o) setManualBackupModal(null); }}
+          title={manualBackupModal.title}
+          footer={
+            <div className="flex w-full justify-end">
+              <button
+                type="button"
+                className={sllBtnPrimary}
+                onClick={() => setManualBackupModal(null)}
+              >
+                OK
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-4 py-2 text-center">
+            <div
+              className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${
+                manualBackupModal.ok
+                  ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-400'
+                  : 'bg-red-100 text-red-600 dark:bg-red-950/50 dark:text-red-400'
+              }`}
+            >
+              {manualBackupModal.ok ? <CheckCircle2 size={26} /> : <AlertTriangle size={26} />}
+            </div>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              {manualBackupModal.message}
+            </p>
+            {manualBackupModal.details && manualBackupModal.details.length > 0 && (
+              <ul className="space-y-1 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-left text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+                {manualBackupModal.details.map((d, idx) => (
+                  <li key={idx}>• {d}</li>
+                ))}
+              </ul>
+            )}
           </div>
         </SllModal>
       )}

@@ -7,7 +7,7 @@ export interface BackupIntegrityResult {
   error?: string;
 }
 
-/** Calcula SHA-256 em hexadecimal (Web Crypto API nativa, funciona no navegador e Deno/Edge). */
+/** Calcula SHA-256 em hexadecimal (Web Crypto API nativa). */
 export async function computeSha256(text: string): Promise<string> {
   const data = new TextEncoder().encode(text);
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
@@ -16,7 +16,7 @@ export async function computeSha256(text: string): Promise<string> {
 }
 
 /**
- * Reabre o JSON gerado, confere parse, estrutura de módulos e soma de registros.
+ * Reabre o JSON gerado, confere parse, estrutura { meta, tables } e soma de registros.
  * Nunca falha silenciosamente: sempre retorna ok=false com o motivo exato.
  */
 export async function validateBackupJson(
@@ -74,12 +74,11 @@ export async function validateBackupJson(
     };
   }
 
-  // Suporta qualquer envelope do snapshot: data, modules, tables, payload, snapshot ou raiz
+  // O formato real salvo no Supabase é { meta: {...}, tables: { tabela: [...] } }
   const dataNode =
+    (parsed.tables && typeof parsed.tables === 'object' && !Array.isArray(parsed.tables) ? parsed.tables : null) ||
     (parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data) ? parsed.data : null) ||
     (parsed.modules && typeof parsed.modules === 'object' && !Array.isArray(parsed.modules) ? parsed.modules : null) ||
-    (parsed.tables && typeof parsed.tables === 'object' && !Array.isArray(parsed.tables) ? parsed.tables : null) ||
-    (parsed.payload && typeof parsed.payload === 'object' && !Array.isArray(parsed.payload) ? parsed.payload : null) ||
     (parsed.snapshot && typeof parsed.snapshot === 'object' && !Array.isArray(parsed.snapshot) ? parsed.snapshot : null) ||
     parsed;
 
@@ -95,7 +94,6 @@ export async function validateBackupJson(
       return;
     }
     for (const [k, v] of Object.entries(node)) {
-      // Ignora campos de metadados que não são tabelas de registros
       if (['meta', 'metadata', 'summary', 'modules_summary', 'settings_meta', 'schema'].includes(k)) continue;
       if (Array.isArray(v)) {
         const label = prefix ? `${prefix}.${k}` : k;
@@ -129,10 +127,7 @@ export async function validateBackupJson(
   };
 }
 
-/**
- * Teste de restauração em ambiente isolado (dry-run em memória).
- * Não grava nem sobrescreve nada no Supabase de produção.
- */
+/** Teste de restauração em ambiente isolado (dry-run em memória). */
 export async function runIsolatedRestoreTest(
   snapshotData: any,
   expectedRecords?: number | null,
