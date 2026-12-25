@@ -61,6 +61,17 @@ type Plan = {
 type Mod = { slug: string; name: string; logo_url: string | null };
 type Pix = { payload: string; image: string; expires_at: string | null };
 
+function cycleDiscountLabel(
+  prices: { monthly: number; semiannual: number; yearly: number },
+  key: 'semiannual' | 'yearly'
+): string | null {
+  const months = key === 'semiannual' ? 6 : 12;
+  const base = (prices.monthly || 0) * months;
+  const current = key === 'semiannual' ? (prices.semiannual || 0) : (prices.yearly || 0);
+  if (base <= 0 || current <= 0 || current >= base) return null;
+  const pct = Math.round(((base - current) / base) * 100);
+  return pct > 0 ? `-${pct}%` : null;
+}
 const cents = (p: Plan, c: Cycle) => (c === 'monthly' ? p.price_monthly_cents : c === 'semiannual' ? p.price_semiannual_cents : p.price_annual_cents);
 
 function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
@@ -450,7 +461,7 @@ function CheckoutPageInner() {
     </div>
   );
 }
-function CheckoutPageCore() { return <CheckoutErrorBoundary><CheckoutPageInner /></CheckoutErrorBoundary>; }
+
 
 
 
@@ -485,13 +496,8 @@ class CheckoutPageBoundary extends React.Component<{ children: React.ReactNode }
   }
 }
 
-export default function CheckoutPage() {
-  return (
-    <CheckoutPageBoundary>
-      <CheckoutPageCore />
-    </CheckoutPageBoundary>
-  );
-}
+export default function CheckoutPage() { return <CheckoutPageBoundary><CheckoutPageInner /></CheckoutPageBoundary>; }
+
 
 
 
