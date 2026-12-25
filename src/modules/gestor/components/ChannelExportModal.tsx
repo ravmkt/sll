@@ -447,7 +447,7 @@ export default function ChannelExportModal({
               A exportar...
             </button>
           </div>
-        ) : entity === 'customers' && onExportSheet && exportTab === 'sheet' ? null : (
+        ) : Boolean(onExportSheet) && exportTab === 'sheet' ? null : (
           <div className="flex items-center justify-end gap-2">
             <button type="button" onClick={handleClose} className={sllBtnGhost}>
               Cancelar
@@ -590,7 +590,7 @@ export default function ChannelExportModal({
         </div>
       ) : (
         <div className="space-y-4">
-          {entity === 'customers' && onExportSheet && (
+          {Boolean(onExportSheet) && (
             <div className="-mx-6 -mt-5 flex border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
               <button
                 type="button"
@@ -619,17 +619,17 @@ export default function ChannelExportModal({
             </div>
           )}
 
-          {entity === 'customers' && onExportSheet && exportTab === 'sheet' ? (
+          {Boolean(onExportSheet) && exportTab === 'sheet' ? (
             <div className="space-y-4 py-4 text-center">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
                 <FileSpreadsheet size={28} />
               </div>
               <div>
                 <p className="text-sm font-bold text-[color:var(--sll-p-text)]">
-                  Exportar clientes para planilha
+                  Exportar {entityLabel} para planilha
                 </p>
                 <p className="mt-1 text-xs text-[color:var(--sll-text-muted)]">
-                  Baixe a lista completa de clientes em arquivo CSV/XLSX para backup ou uso externo.
+                  Baixe a lista completa de {entityLabel} em arquivo CSV/XLSX para backup ou uso externo.
                 </p>
               </div>
               <div className="flex justify-center gap-2 pt-2">

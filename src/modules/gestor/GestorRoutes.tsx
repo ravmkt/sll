@@ -4,6 +4,7 @@ import CaixaPage from '../../pages/gestor/caixa/CaixaPage';
 import GestorHomePage from './pages/GestorHomePage';
 import GestorPage from './pages/GestorPage';
 import ProductsPage from './pages/ProductsPage';
+import StockPage from './pages/StockPage';
 import SuppliersPage from './pages/SuppliersPage';
 import CatalogPage from './pages/CatalogPage';
 import OrdersPage from './pages/OrdersPage';
