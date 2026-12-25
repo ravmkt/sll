@@ -335,7 +335,7 @@ export default function CaixaPage() {
           <div className="flex items-start justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">
-                Receita recebida ({snapshot?.periodLabel ?? 'Últimos 7 dias'})
+                Receita recebida ({snapshot?.periodLabel ?? 'Últimos 7 dias'}) — Venda × recebimento: pedidos pagos podem diferir de títulos a receber e entradas por repasse/prazo; confira em Contas a receber.
               </p>
               <p className="mt-2 text-2xl font-bold tabular-nums text-[color:var(--sll-b-brand)]">
                 {formatBRL(snapshot?.totalPaid ?? 0)}
@@ -793,3 +793,4 @@ export default function CaixaPage() {
     </div>
   );
 }
+

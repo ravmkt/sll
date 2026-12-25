@@ -14,7 +14,7 @@ const brl = (v: number) =>
 const STATUS_LABEL: Record<string, string> = {
   draft: 'Rascunho',
   pending: 'Pendente',
-  paused: 'Pausado (saldo)',
+  paused: 'Pausado (saldo — recarregue o saldo antes de retomar)',
   partial: 'Parcial',
   processing: 'Processando',
 };
