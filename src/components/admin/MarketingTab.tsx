@@ -17,6 +17,7 @@ import {
 } from '@/services/admin/marketingAdmin';
 import { useConfirm } from '@/components/admin/ConfirmDialog';
 import {
+import FreightCalculatorLeadsTab from '@/components/admin/FreightCalculatorLeadsTab';
   deleteMktCoupon, couponToDraft, emptyCouponDraft, listCouponPlanOptions, listMktCoupons, saveMktCoupon, setMktCouponActive,
   type CouponDraft, type CouponDuration, type CouponPlanOption, type CouponType, type MktCoupon,
 } from '@/services/admin/couponsMarketing';
@@ -904,6 +905,7 @@ const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'whatsapp', label: 'WhatsApp', icon: <MessageCircle className="w-4 h-4" /> },
   { key: 'promocao', label: 'Cupom', icon: <Tag className="w-4 h-4" /> },
   { key: 'nps', label: 'NPS', icon: <BarChart3 className="h-4 w-4" /> },
+  { id: 'leads_calculadora', label: 'Leads da calculadora' },
 ];
 
 function MarketingInner({ ps }: { ps: PeriodState }) {
@@ -941,7 +943,8 @@ function MarketingInner({ ps }: { ps: PeriodState }) {
           note="Envio de WhatsApp ainda não conectado. Precisa da API oficial ou de um provedor para medir leitura e resposta." />
       )}
       {tab === 'promocao' && <Cupom />}
-      {tab === 'nps' && <NpsPanel />}
+      {tab === 'nps' && <NpsPanel />
+      {(activeSubTab === 'leads_calculadora') && <FreightCalculatorLeadsTab />}}
     </div>
   );
 }
@@ -954,5 +957,6 @@ export default function MarketingTab() {
     </PeriodContext.Provider>
   );
 }
+
 
 
