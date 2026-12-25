@@ -47,8 +47,9 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
         return;
       }
       window.location.assign(route || '/dashboard');
-    } catch {
-      setMsg((err as any)?.message ? Não foi possível iniciar o teste:  : 'Não foi possível iniciar o teste. Tente novamente.');
+    } catch (err: any) {
+      const detail = err?.message || err?.error_description || err?.details || '';
+      setMsg(detail ? Não foi possível iniciar o teste: ${detail}` : 'Não foi possível iniciar o teste. Tente novamente.');
     } finally {
       setBusy(false);
     }

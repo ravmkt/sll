@@ -216,6 +216,20 @@ export default function Auth() {
               />
             )}
 
+                        {isLogin && (
+              <div className="flex justify-end">
+                <a href="/auth/reset-password" className="text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline">
+                  Esqueci minha senha
+                </a>
+              </div>
+            )}
+            {!isLogin && (
+              <p className="text-[11px] text-slate-500">
+                Senha mínima de 6 caracteres. Ao criar conta, você concorda com os{' '}
+                <a href="/termos" className="underline">Termos de Uso</a> e{' '}
+                <a href="/privacidade" className="underline">Privacidade</a>.
+              </p>
+            )}
             {isLogin && (
               <label
                 htmlFor="sll-remember-me"
@@ -285,3 +299,4 @@ export default function Auth() {
     </div>
   );
 }
+
