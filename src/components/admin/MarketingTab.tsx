@@ -1,4 +1,7 @@
 import { supabase } from '@/lib/supabase';
+
+import FreightCalculatorLeadsTab from '@/components/admin/FreightCalculatorLeadsTab';
+import { supabase } from '@/lib/supabase';
 import { KpiGrid, Thumb, itemKpis, couponKpis } from '@/components/admin/MarketingKpi';
 import CouponRanking from '@/components/admin/CouponRanking';
 import MarketingChart from '@/components/admin/MarketingChart';
@@ -17,7 +20,6 @@ import {
 } from '@/services/admin/marketingAdmin';
 import { useConfirm } from '@/components/admin/ConfirmDialog';
 import {
-import FreightCalculatorLeadsTab from '@/components/admin/FreightCalculatorLeadsTab';
   deleteMktCoupon, couponToDraft, emptyCouponDraft, listCouponPlanOptions, listMktCoupons, saveMktCoupon, setMktCouponActive,
   type CouponDraft, type CouponDuration, type CouponPlanOption, type CouponType, type MktCoupon,
 } from '@/services/admin/couponsMarketing';
@@ -944,7 +946,6 @@ function MarketingInner({ ps }: { ps: PeriodState }) {
       )}
       {tab === 'promocao' && <Cupom />}
       {tab === 'nps' && <NpsPanel />
-      {(activeSubTab === 'leads_calculadora') && <FreightCalculatorLeadsTab />}}
     </div>
   );
 }
