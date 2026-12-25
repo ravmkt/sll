@@ -396,6 +396,7 @@ function AppRoutes() {
         <Route path="/billing/success" element={user ? <BillingSuccess /> : <Navigate to="/auth" replace />} />
         <Route path="/checkout/:id" element={user ? <CheckoutIdRedirect /> : <Navigate to="/auth" replace />} />
         <Route path="/redefinir-senha" element={<ResetPassword />} />
+        <Route path="/auth/reset-password" element={<ResetPassword />} />
         <Route path="/dashboard/modules/radar/*" element={user ? (<SubscriptionGate><ModuleGate moduleKey="radar"><RadarRoutes /></ModuleGate></SubscriptionGate>) : <Navigate to="/auth" replace />} />
         <Route path="/dashboard/modules/gestor/*" element={user ? (<SubscriptionGate><ModuleGate moduleKey="gestor"><GestorRoutes /></ModuleGate></SubscriptionGate>) : <Navigate to="/auth" replace />} />
         <Route path="/dashboard/modules/pdv/*" element={user ? (<SubscriptionGate><ModuleGate moduleKey="pdv"><PdvRoutes /></ModuleGate></SubscriptionGate>) : <Navigate to="/auth" replace />} />
@@ -438,6 +439,7 @@ export default function App() {
     </TryOnSwitch></Router>
   );
 }
+
 
 
 
