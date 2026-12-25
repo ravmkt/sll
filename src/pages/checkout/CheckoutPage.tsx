@@ -121,7 +121,7 @@ function CheckoutPageInner() {
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
-    if (!planId) { setLoading(false); return; } /* fallback-plano-gestor */
+    if (!planId) { /* fallback-gestor-plan */ setLoading(false); return; } /* fallback-plano-gestor */
     let alive = true;
     (async () => {
       const modKey = sp.get('module') || 'vidlytics';
@@ -401,7 +401,7 @@ function CheckoutPageInner() {
                 ? <img key={m.slug} src={m.logo_url} alt={m.name} className="h-9 w-9 rounded-lg object-contain" />
                 : <span key={m.slug} className="flex h-9 w-9 items-center justify-center rounded-lg bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] text-sm font-black text-[color:var(--sll-b-brand)]">{m.name.charAt(0)}</span>)}
             </div>
-            <p className="min-w-0 flex-1 text-sm font-bold leading-tight">{plan.plan_name}</p>
+            <p className="min-w-0 flex-1 text-sm font-bold leading-tight">{plan?.plan_name}</p>
             <p className="text-sm font-black">{brl(planCents)}</p>
           </div>
 
@@ -492,4 +492,5 @@ export default function CheckoutPage() {
     </CheckoutPageBoundary>
   );
 }
+
 
