@@ -1,3 +1,4 @@
+import { exportGestorSection } from '@/modules/gestor/services/exportPlanilhas';
 import YampiPullButton from '@/modules/gestor/components/YampiPullButton';
 import MissingMeasuresBar from '@/components/products/MissingMeasuresBar';
 import PageTour from '@/components/tour/PageTour';
@@ -806,20 +807,15 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   return (
     <>
       <div className="space-y-6 pb-20">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            {!isGestor && <PageTour tourKey="produtos" steps={produtosTour} />}
-            <h1 className={isGestor ? 'hidden' : 'text-2xl font-bold tracking-tight'}>{isGestor ? 'Produtos' : 'Catálogo de Produtos'}</h1>
-            {!isGestor && (
+        <div className={cn('flex flex-col gap-4 md:flex-row md:items-center', isGestor ? 'md:-mt-16 md:justify-end pointer-events-none' : 'md:justify-between')}>
+          {!isGestor && (
+            <div>
+              <PageTour tourKey="produtos" steps={produtosTour} />
+              <h1 className="text-2xl font-bold tracking-tight">Catálogo de Produtos</h1>
               <p className="text-sm text-slate-500 dark:text-slate-400">Base central de produtos, compartilhada com todos os seus módulos SLL.</p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {perms.create && (
-              <button type="button" data-tour="prod-novo" onClick={() => { setEditing(null); setFormOpen(true); }} className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--sll-b-brand-hover)]">
-                <Plus size={16} /> Novo produto
-              </button>
-            )}
+            </div>
+          )}
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
             {perms.edit && !isGestor && (
               <button type="button" data-tour="prod-categorias" onClick={() => setCatsOpen(true)} className={btnGhost}>
                 <Tag size={15} className="text-[color:var(--sll-b-brand)]" /> Categorias
@@ -829,18 +825,22 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               <button type="button" data-tour="prod-importar" onClick={() => setImportOpen(true)} className={btnGhost}>
                 <Upload size={15} className="text-[color:var(--sll-b-brand)]" /> Importar produtos
               </button>
-
             )}
-          <button
-            type="button"
-            onClick={() => setChannelExportOpen(true)}
-            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-            title="Enviar todos, selecionados ou por categoria para a Nuvemshop"
-          >
-            <Send size={15} className="text-[color:var(--sll-b-brand)]" /> Exportar produtos
-          </button>
+            <button
+              type="button"
+              onClick={() => setChannelExportOpen(true)}
+              className={btnGhost}
+              title="Exportar produtos para planilha (Excel) ou plataformas conectadas"
+            >
+              <Send size={15} className="text-[color:var(--sll-b-brand)]" /> Exportar produtos
+            </button>
             {isGestor && perms.edit && storeId && (
               <YampiPullButton storeId={storeId} selectedIds={Array.from(selected)} totalFiltered={totalFiltered} onDone={() => void reload()} className={btnGhost} />
+            )}
+            {perms.create && (
+              <button type="button" data-tour="prod-novo" onClick={() => { setEditing(null); setFormOpen(true); }} className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[color:var(--sll-b-brand-hover)]">
+                <Plus size={16} /> Novo produto
+              </button>
             )}
           </div>
         </div>
@@ -1245,6 +1245,11 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
           selectedIds={Array.from(selected)}
           categories={categories.map((c) => ({ id: c.id, name: c.name }))}
           defaultCategoryId={fCat !== 'all' ? fCat : ''}
+          onExportSheet={() => {
+            void exportGestorSection(storeId, 'produtos', 'xlsx')
+              .then((count) => showSuccess(`Planilha de produtos exportada (${count} registros).`))
+              .catch((e) => showError(`Erro ao exportar planilha: ${(e as Error).message}`));
+          }}
         />
       )}
     </>
