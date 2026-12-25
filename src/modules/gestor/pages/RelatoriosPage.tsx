@@ -1,3 +1,4 @@
+import React from 'react';
 import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -207,7 +208,8 @@ type ReportsCacheEntry = {
   updatedAt: number;
 };
 const REPORTS_CACHE = new Map<string, ReportsCacheEntry>();
-export default function RelatoriosPage() {
+/* bloco-b-dre-guard */
+function RelatoriosPageCore() {
   const navigate = useNavigate();
   const { storeId, loading: lojaLoading } = useLoja();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -3016,3 +3018,34 @@ export default function RelatoriosPage() {
 
 
 
+
+class RelatoriosDreBoundary extends React.Component<{ children: React.ReactNode }, { err: string | null }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { err: null };
+  }
+  static getDerivedStateFromError(e: any) {
+    return { err: String(e?.message || 'Não foi possível calcular o DRE/Decisão agora.') };
+  }
+  render() {
+    if (this.state.err) {
+      return (
+        <div className="mx-auto max-w-2xl p-6">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950 space-y-2">
+            <p className="font-bold">DRE / Decisão indisponível no momento</p>
+            <p>{this.state.err}</p>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function RelatoriosPage() {
+  return (
+    <RelatoriosDreBoundary>
+      <RelatoriosPageCore />
+    </RelatoriosDreBoundary>
+  );
+}
