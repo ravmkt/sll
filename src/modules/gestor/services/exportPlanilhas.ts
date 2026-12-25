@@ -2,7 +2,7 @@ import * as XLSX from 'xlsx';
 import { supabase } from '@/lib/supabase';
 
 export type ExportFormat = 'xlsx' | 'csv';
-export type ExportSectionKey = 'clientes' | 'pedidos' | 'produtos' | 'financeiro';
+export type ExportSectionKey = 'clientes' | 'pedidos' | 'produtos' | 'financeiro' | 'fornecedores';
 
 function formatDateFile(): string {
   const d = new Date();
@@ -100,6 +100,11 @@ export async function exportGestorSection(
     downloadRowsAsSpreadsheet(rows, 'sll-financeiro', format, 'Financeiro');
     return rows.length;
   }
+  if (section === 'fornecedores') {
+    const rows = await fetchAllTable('suppliers', storeId);
+    downloadRowsAsSpreadsheet(rows, 'sll-fornecedores', format, 'Fornecedores');
+    return rows.length;
+  }
   return 0;
 }
 
@@ -111,6 +116,7 @@ export async function exportAllGestorToExcel(storeId: string): Promise<{ total: 
     { key: 'pedidos', table: 'orders', sheet: 'Pedidos' },
     { key: 'produtos', table: 'products', sheet: 'Produtos' },
     { key: 'financeiro', table: 'financial_entries', sheet: 'Financeiro' },
+    { key: 'fornecedores', table: 'suppliers', sheet: 'Fornecedores' },
   ];
 
   const counts: Record<string, number> = {};

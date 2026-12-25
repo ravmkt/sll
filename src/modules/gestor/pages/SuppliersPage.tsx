@@ -1,11 +1,11 @@
 import { maskDocument, maskEmail } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Mail, MessageCircle, Pencil, Plus , Trash2 } from 'lucide-react';
+import { FileSpreadsheet, Mail, MessageCircle, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllPager, SllTable } from '@/components/sll/SllTable';
 import type { SllColumn } from '@/components/sll/SllTable';
-import { sllBtnPrimary } from '@/components/sll/SllModal';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { ConfirmDangerModal } from '@/components/common/AppModal';
 import { showError, showSuccess } from '@/utils/toast';
 import SupplierDialog from '../components/SupplierDialog';
@@ -16,6 +16,7 @@ import {
 } from '../services/fornecedores';
 import type { SupplierSort } from '../services/fornecedores';
 import { useGestorAccess } from '../hooks/useGestorAccess';
+import { exportGestorSection } from '../services/exportPlanilhas';
 
 const PAGE_SIZES = [25, 50, 100];
 type StatusFilter = 'all' | 'active' | 'inactive';
@@ -41,6 +42,22 @@ export default function SuppliersPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [removing, setRemoving] = useState<Supplier | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportSheet = async () => {
+    if (!storeId) return;
+    setExporting(true);
+    try {
+      const count = await exportGestorSection(storeId, 'fornecedores', 'xlsx');
+      showSuccess(`Planilha de fornecedores exportada (${count} registro(s)).`);
+      setExportOpen(false);
+    } catch (e) {
+      showError(`Erro ao exportar planilha: ${(e as Error).message}`);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -190,6 +207,13 @@ export default function SuppliersPage() {
           <p className="text-sm text-slate-500">Cadastro usado na reposição, nas compras e no custo dos produtos.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-[#1a1f2c] dark:text-slate-200"
+          >
+            <Send size={15} className="text-[color:var(--sll-b-brand)]" /> Exportar fornecedores
+          </button>
           {allow('fornecedores', 'criar') && (
             <button type="button" onClick={() => open(null)} className={sllBtnPrimary}><Plus size={16} /> Novo fornecedor</button>
           )}
@@ -243,7 +267,7 @@ export default function SuppliersPage() {
         onConfirm={() => void confirmDelete()}
       />
 
-          {storeId && (
+      {storeId && (
         <SupplierDialog
           storeId={storeId}
           supplier={editing}
@@ -252,6 +276,42 @@ export default function SuppliersPage() {
           onSaved={() => void load()}
         />
       )}
+
+      <SllModal
+        open={exportOpen}
+        onClose={() => { if (!exporting) setExportOpen(false); }}
+        title="Exportar fornecedores"
+      >
+        <div className="flex flex-col items-center py-6 text-center">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-50 text-[color:var(--sll-b-brand)] dark:bg-sky-950/40">
+            <FileSpreadsheet size={26} />
+          </div>
+          <h3 className="text-base font-bold text-slate-900 dark:text-white">
+            Exportar fornecedores para planilha
+          </h3>
+          <p className="mt-1 max-w-sm text-sm text-slate-500">
+            Baixe a lista completa de fornecedores em arquivo Excel (.xlsx) para backup ou uso externo.
+          </p>
+          <div className="mt-6 flex items-center justify-center gap-3">
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => setExportOpen(false)}
+              className={sllBtnGhost}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void handleExportSheet()}
+              className={sllBtnPrimary}
+            >
+              <FileSpreadsheet size={15} /> {exporting ? 'Exportando...' : 'Baixar planilha'}
+            </button>
+          </div>
+        </div>
+      </SllModal>
     </div>
   );
 }
