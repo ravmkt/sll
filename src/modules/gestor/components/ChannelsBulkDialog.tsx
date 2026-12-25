@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Store } from 'lucide-react';
 import { Modal, inputCls, primaryBtn } from '@/components/products/Modal';
 import { showError, showSuccess } from '@/utils/toast';
-import { CHANNEL_META, listActiveChannels } from '../services/canais';
-import type { ChannelKey } from '../services/canais';
+import { listActiveChannelItems } from '../services/canais';
+import type { ActiveChannelItem, ChannelKey } from '../services/canais';
 import { setChannelLink } from '../services/vinculos';
 import ChannelFavicon from './ChannelFavicon';
 
@@ -11,19 +11,19 @@ type Act = 'keep' | 'link' | 'unlink';
 type Props = { storeId: string; productIds: string[]; onClose: () => void; onDone: () => void };
 
 export default function ChannelsBulkDialog({ storeId, productIds, onClose, onDone }: Props) {
-  const [active, setActive] = useState<ChannelKey[]>([]);
+  const [active, setActive] = useState<ActiveChannelItem[]>([]);
   const [acts, setActs] = useState<Record<string, Act>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    listActiveChannels(storeId)
+    listActiveChannelItems(storeId)
       .then(setActive)
       .catch((e) => showError((e as Error).message))
       .finally(() => setLoading(false));
   }, [storeId]);
 
-  const todo = active.filter((c) => (acts[c] ?? 'keep') !== 'keep');
+  const todo = active.filter((c) => (acts[c.key] ?? 'keep') !== 'keep');
 
   async function apply() {
     setBusy(true);
@@ -31,10 +31,10 @@ export default function ChannelsBulkDialog({ storeId, productIds, onClose, onDon
     let ok = 0;
     for (const ch of todo) {
       try {
-        await setChannelLink(storeId, productIds, ch, acts[ch] === 'link');
+        await setChannelLink(storeId, productIds, ch.key as ChannelKey, acts[ch.key] === 'link');
         ok++;
       } catch (e) {
-        failed.push(`${CHANNEL_META[ch].label}: ${(e as Error).message}`);
+        failed.push(`${ch.label}: ${(e as Error).message}`);
       }
     }
     setBusy(false);
@@ -48,7 +48,6 @@ export default function ChannelsBulkDialog({ storeId, productIds, onClose, onDon
       <div className="space-y-4 p-6">
         <p className="text-xs text-slate-500">
           Para cada canal, escolha se os produtos selecionados passam a ser vendidos nele, saem dele ou ficam como estão.
-          Ex.: Mercado Livre = Vincular e Yampi = Remover deixa os produtos só no Mercado Livre.
         </p>
         {loading ? (
           <div className="flex justify-center py-8"><Loader2 className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
@@ -57,13 +56,19 @@ export default function ChannelsBulkDialog({ storeId, productIds, onClose, onDon
         ) : (
           <ul className="space-y-2">
             {active.map((ch) => (
-              <li key={ch} className="flex items-center gap-3 rounded-xl border border-slate-100 bg-[color:var(--sll-bg)] px-4 py-2.5 dark:border-slate-800">
-                <ChannelFavicon channel={ch} size={24} />
-                <span className="min-w-0 flex-1 text-sm font-semibold">{CHANNEL_META[ch].label}</span>
+              <li key={ch.key} className="flex items-center gap-3 rounded-xl border border-slate-100 bg-[color:var(--sll-bg)] px-4 py-2.5 dark:border-slate-800">
+                {ch.kind === 'physical' ? (
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-sky-50 text-[color:var(--sll-b-brand)] dark:bg-sky-950/40">
+                    <Store size={14} />
+                  </span>
+                ) : (
+                  <ChannelFavicon channel={ch.key} size={24} />
+                )}
+                <span className="min-w-0 flex-1 text-sm font-semibold">{ch.label}</span>
                 <select
-                  value={acts[ch] ?? 'keep'}
+                  value={acts[ch.key] ?? 'keep'}
                   disabled={busy}
-                  onChange={(e) => setActs((p) => ({ ...p, [ch]: e.target.value as Act }))}
+                  onChange={(e) => setActs((p) => ({ ...p, [ch.key]: e.target.value as Act }))}
                   className={inputCls + ' !w-40 !py-1.5 !text-xs cursor-pointer'}
                 >
                   <option value="keep">Manter como está</option>

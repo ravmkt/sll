@@ -32,8 +32,8 @@ import ImportModal from '@/components/products/ImportModal';
 import StockEditDialog from '@/components/products/StockEditDialog';
 import { Modal, inputCls } from '@/components/products/Modal';
 import { listChannelLinks } from '@/modules/gestor/services/vinculos';
-import { CHANNEL_META, listActiveChannels } from '@/modules/gestor/services/canais';
-import type { ChannelKey } from '@/modules/gestor/services/canais';
+import { CHANNEL_META, listActiveChannelItems } from '@/modules/gestor/services/canais';
+import type { ActiveChannelItem, ChannelKey } from '@/modules/gestor/services/canais';
 import ChannelFavicon, { normChannel } from '@/modules/gestor/components/ChannelFavicon';
 import ProductChannelsPanel from '@/modules/gestor/components/ProductChannelsPanel';
 import ChannelsBulkDialog from '@/modules/gestor/components/ChannelsBulkDialog';
@@ -376,7 +376,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const [stockProduct, setStockProduct] = useState(null as CatalogProduct | null);
   const [syncingId, setSyncingId] = useState(null as string | null);
   const [chLinks, setChLinks] = useState(() => new Map() as Map<string, { channel: ChannelKey; published: boolean }[]>);
-  const [activeCh, setActiveCh] = useState([] as ChannelKey[]);
+  const [activeCh, setActiveCh] = useState([] as ActiveChannelItem[]);
   const [fChannel, setFChannel] = useState('all');
   const [chProduct, setChProduct] = useState(null as CatalogProduct | null);
   const [bulkChOpen, setBulkChOpen] = useState(false);
@@ -410,7 +410,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
       const [m, c, act] = await Promise.all([
         getProductsMetrics(storeId).catch(() => ({ total: 0, active: 0, inactive: 0, linked: 0, nostock: 0 })),
         listCategories(storeId).catch(() => [] as CatalogCategory[]),
-        listActiveChannels(storeId).catch(() => [] as ChannelKey[]),
+        listActiveChannelItems(storeId).catch(() => [] as ActiveChannelItem[]),
       ]);
       setMetrics(m);
       setCategories(Array.isArray(c) ? c : []);
@@ -899,12 +899,12 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               </select>
               <select value={fChannel} onChange={(e) => setFChannel(e.target.value)} className={selectCls}>
                 <option value="all">Todos canais</option>
-                {activeCh.map((ch) => <option key={ch} value={ch}>{CHANNEL_META[ch].label}</option>)}
+                {activeCh.map((ch) => <option key={ch.key} value={ch.key}>{ch.label}</option>)}
                 <option value="none">Sem canal</option>
               </select>
               <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selectCls}>
-                <option value="all">Todas origens</option>
-                {Array.from(new Set([...availableOrigins, ...activeCh])).sort((a, b) => (ORIGIN_META[a]?.label ?? CHANNEL_META[a as ChannelKey]?.label ?? a).localeCompare(ORIGIN_META[b]?.label ?? CHANNEL_META[b as ChannelKey]?.label ?? b, 'pt-BR')).map((origKey) => (
+                <option value="all">Todos os cadastros</option>
+                {availableOrigins.map((origKey) => (
                   <option key={origKey} value={origKey}>
                     {ORIGIN_META[origKey]?.label ?? CHANNEL_META[origKey as ChannelKey]?.label ?? origKey}
                   </option>

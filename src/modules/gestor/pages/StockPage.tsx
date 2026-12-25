@@ -16,8 +16,8 @@ import { Modal, inputCls, primaryBtn } from '@/components/products/Modal';
 import { selectOnFocus } from '@/components/products/selectOnFocus';
 import { pushStockToYampi } from '../services/gestor';
 import { listChannelLinks } from '../services/vinculos';
-import { CHANNEL_META, listActiveChannels } from '../services/canais';
-import type { ChannelKey } from '../services/canais';
+import { CHANNEL_META, listActiveChannelItems } from '../services/canais';
+import type { ActiveChannelItem, ChannelKey } from '../services/canais';
 import ChannelFavicon from '../components/ChannelFavicon';
 import HistoryDialog from '../components/HistoryDialog';
 import StockSyncModal from '../components/StockSyncModal';
@@ -175,7 +175,7 @@ export default function StockPage() {
     const s = links.get(pid);
     return !!s && (s.has(ch) || s.has(ch.replace('_', '')));
   };
-  const [activeCh, setActiveCh] = useState<ChannelKey[]>([]);
+  const [activeCh, setActiveCh] = useState<ActiveChannelItem[]>([]);
   const [chFilter, setChFilter] = useState<string>('all');
 
   const refreshActive = useCallback(async () => {
@@ -696,23 +696,16 @@ export default function StockPage() {
             )}
             <select value={chFilter} onChange={(e) => setChFilter(e.target.value)} className={selCls}>
               <option value="all">Todos canais</option>
-              {activeCh.map((c) => <option key={c} value={c}>{CHANNEL_META[c].label}</option>)}
+              {activeCh.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
               <option value="none">Sem canal</option>
             </select>
             <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selCls}>
-              <option value="all">Todas origens</option>
-              {Array.from(new Set([...availableOrigins, ...activeCh]))
-                .sort((a, b) =>
-                  (ORIGIN_LABELS[a] ?? CHANNEL_META[a as ChannelKey]?.label ?? a).localeCompare(
-                    ORIGIN_LABELS[b] ?? CHANNEL_META[b as ChannelKey]?.label ?? b,
-                    'pt-BR',
-                  ),
-                )
-                .map((origKey) => (
-                  <option key={origKey} value={origKey}>
-                    {ORIGIN_LABELS[origKey] ?? CHANNEL_META[origKey as ChannelKey]?.label ?? origKey}
-                  </option>
-                ))}
+              <option value="all">Todos os cadastros</option>
+              {availableOrigins.map((origKey) => (
+                <option key={origKey} value={origKey}>
+                  {ORIGIN_LABELS[origKey] ?? origKey}
+                </option>
+              ))}
             </select>
           </div>
         </div>

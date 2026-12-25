@@ -91,3 +91,45 @@ export async function unlinkProducts(storeId: string, productIds: string[], chan
 }
 
 
+
+export interface ActiveChannelItem {
+  key: string;
+  label: string;
+  kind: string;
+}
+
+export function getChannelLabel(key: string, items?: ActiveChannelItem[]): string {
+  const norm = String(key || '').toLowerCase().replace('mercadolivre', 'mercado_livre').replace('tiendanube', 'nuvemshop');
+  const found = items?.find((i) => i.key === norm || i.key === key);
+  if (found?.label) return found.label;
+  return (CHANNEL_META as Record<string, { label: string }>)[norm]?.label ?? key;
+}
+
+/** Todos os canais ativos da loja em Configurações > Canais (e-commerce + lojas físicas/PDV). */
+export async function listActiveChannelItems(storeId: string): Promise<ActiveChannelItem[]> {
+  const { data, error } = await sb
+    .from('gestor_channels')
+    .select('channel, label, kind, active')
+    .eq('store_id', storeId)
+    .order('kind', { ascending: true })
+    .order('label', { ascending: true });
+
+  if (!error && Array.isArray(data)) {
+    const out: ActiveChannelItem[] = [];
+    for (const r of data as Record<string, unknown>[]) {
+      if (r.active === false) continue;
+      const rawKey = String(r.channel ?? '').trim();
+      if (!rawKey) continue;
+      const key = rawKey.toLowerCase().replace('mercadolivre', 'mercado_livre').replace('tiendanube', 'nuvemshop');
+      if (out.some((x) => x.key === key)) continue;
+      const fallbackLabel = (CHANNEL_META as Record<string, { label: string }>)[key]?.label ?? rawKey;
+      const label = String(r.label ?? '').trim() || fallbackLabel;
+      out.push({ key, label, kind: String(r.kind ?? 'ecommerce') });
+    }
+    return out;
+  }
+
+  // Fallback para RPC legada caso a tabela não esteja acessível
+  const legacy = await listActiveChannels(storeId);
+  return legacy.map((k) => ({ key: k, label: CHANNEL_META[k]?.label ?? k, kind: 'ecommerce' }));
+}
