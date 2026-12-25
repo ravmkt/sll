@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { supabase } from '@/lib/supabase';
+import { listSuppliers } from './cadastros';
 
 export type ExportFormat = 'xlsx' | 'csv';
 export type ExportSectionKey = 'clientes' | 'pedidos' | 'produtos' | 'financeiro' | 'fornecedores';
@@ -101,8 +102,8 @@ export async function exportGestorSection(
     return rows.length;
   }
   if (section === 'fornecedores') {
-    const rows = await fetchAllTable('suppliers', storeId);
-    downloadRowsAsSpreadsheet(rows, 'sll-fornecedores', format, 'Fornecedores');
+    const rows = await listSuppliers(storeId);
+    downloadRowsAsSpreadsheet(rows as Record<string, any>[], 'sll-fornecedores', format, 'Fornecedores');
     return rows.length;
   }
   return 0;
@@ -124,7 +125,7 @@ export async function exportAllGestorToExcel(storeId: string): Promise<{ total: 
 
   for (const s of sections) {
     try {
-      const rows = await fetchAllTable(s.table, storeId);
+      const rows = s.key === 'fornecedores' ? (await listSuppliers(storeId)) as Record<string, any>[] : await fetchAllTable(s.table, storeId);
       const normalized = rows.map(flattenRow);
       const ws = XLSX.utils.json_to_sheet(normalized.length ? normalized : [{ aviso: 'Sem registros' }]);
       XLSX.utils.book_append_sheet(wb, ws, s.sheet);
