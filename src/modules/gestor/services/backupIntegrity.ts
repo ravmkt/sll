@@ -74,7 +74,6 @@ export async function validateBackupJson(
     };
   }
 
-  // O formato real salvo no Supabase é { meta: {...}, tables: { tabela: [...] } }
   const dataNode =
     (parsed.tables && typeof parsed.tables === 'object' && !Array.isArray(parsed.tables) ? parsed.tables : null) ||
     (parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data) ? parsed.data : null) ||
@@ -85,32 +84,38 @@ export async function validateBackupJson(
   const modulesCount: Record<string, number> = {};
   let actualRecords = 0;
 
-  // Conta apenas os registros de primeiro nível de cada tabela (sem entrar em arrays internos como tags/itens)
-  if (parsed.tables && typeof parsed.tables === 'object' && !Array.isArray(parsed.tables)) {
-    for (const [tableName, rows] of Object.entries(parsed.tables)) {
-      if (Array.isArray(rows)) {
-        modulesCount[tableName] = rows.length;
-        actualRecords += rows.length;
-      }
-    }
-  } else {
-    for (const [k, v] of Object.entries(dataNode)) {
-      if (['meta', 'metadata', 'summary', 'modules_summary', 'settings_meta', 'schema'].includes(k)) continue;
-      if (Array.isArray(v)) {
-        modulesCount[k] = v.length;
-        actualRecords += v.length;
+  for (const [tableName, value] of Object.entries(dataNode)) {
+    if (['meta', 'metadata', 'summary', 'modules_summary', 'settings_meta', 'schema'].includes(tableName)) continue;
+
+    if (Array.isArray(value)) {
+      modulesCount[tableName] = value.length;
+      actualRecords += value.length;
+    } else if (value && typeof value === 'object') {
+      // Caso a tabela venha encapsulada em objeto (ex.: { rows: [...] } ou { data: [...] })
+      const obj = value as Record<string, any>;
+      const nestedArray = Array.isArray(obj.rows)
+        ? obj.rows
+        : Array.isArray(obj.data)
+          ? obj.data
+          : Array.isArray(obj.items)
+            ? obj.items
+            : null;
+      if (nestedArray) {
+        modulesCount[tableName] = nestedArray.length;
+        actualRecords += nestedArray.length;
       }
     }
   }
 
   if (typeof expectedRecords === 'number' && expectedRecords > 0 && actualRecords !== expectedRecords) {
+    const keysPreview = Object.keys(dataNode).slice(0, 8).join(', ');
     return {
       ok: false,
       checksumSha256,
       expectedRecords,
       actualRecords,
       modulesCount,
-      error: `Contagem divergente: esperado ${expectedRecords} registro(s), mas o arquivo contém ${actualRecords}.`,
+      error: `Contagem divergente: esperado ${expectedRecords} registro(s), mas o arquivo contém ${actualRecords}. (Chaves: ${keysPreview || 'nenhuma'})`,
     };
   }
 
