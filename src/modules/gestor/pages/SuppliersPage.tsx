@@ -1,6 +1,6 @@
 import { maskDocument, maskEmail } from '../utils/privacy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FileSpreadsheet, Mail, MessageCircle, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, MessageCircle, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { SllPager, SllTable } from '@/components/sll/SllTable';
@@ -180,9 +180,6 @@ export default function SuppliersPage() {
             )}
             {wa && (
               <a href={wa} target="_blank" rel="noreferrer" title="WhatsApp" aria-label={'WhatsApp de ' + s.name} className={actionBtn}><MessageCircle size={15} /></a>
-            )}
-            {s.email && (
-              <a href={`mailto:${s.email}`} title="E-mail" aria-label={'E-mail de ' + s.name} className={actionBtn}><Mail size={15} /></a>
             )}
                 {canEdit && (
                   <button
