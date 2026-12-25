@@ -74,30 +74,40 @@ export async function validateBackupJson(
     };
   }
 
-  const dataNode = parsed.data && typeof parsed.data === 'object' ? parsed.data : parsed;
+  // Suporta qualquer envelope do snapshot: data, modules, tables, payload, snapshot ou raiz
+  const dataNode =
+    (parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data) ? parsed.data : null) ||
+    (parsed.modules && typeof parsed.modules === 'object' && !Array.isArray(parsed.modules) ? parsed.modules : null) ||
+    (parsed.tables && typeof parsed.tables === 'object' && !Array.isArray(parsed.tables) ? parsed.tables : null) ||
+    (parsed.payload && typeof parsed.payload === 'object' && !Array.isArray(parsed.payload) ? parsed.payload : null) ||
+    (parsed.snapshot && typeof parsed.snapshot === 'object' && !Array.isArray(parsed.snapshot) ? parsed.snapshot : null) ||
+    parsed;
+
   const modulesCount: Record<string, number> = {};
   let actualRecords = 0;
 
-  for (const [key, val] of Object.entries(dataNode)) {
-    if (Array.isArray(val)) {
-      modulesCount[key] = val.length;
-      actualRecords += val.length;
-    } else if (val && typeof val === 'object') {
-      // Caso o módulo tenha subtabelas (ex.: products + product_variants)
-      let subTotal = 0;
-      let hasSubArray = false;
-      for (const subVal of Object.values(val)) {
-        if (Array.isArray(subVal)) {
-          subTotal += subVal.length;
-          hasSubArray = true;
-        }
-      }
-      if (hasSubArray) {
-        modulesCount[key] = subTotal;
-        actualRecords += subTotal;
+  const countArraysDeep = (node: any, prefix = '') => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      const k = prefix || 'root';
+      modulesCount[k] = (modulesCount[k] || 0) + node.length;
+      actualRecords += node.length;
+      return;
+    }
+    for (const [k, v] of Object.entries(node)) {
+      // Ignora campos de metadados que não são tabelas de registros
+      if (['meta', 'metadata', 'summary', 'modules_summary', 'settings_meta', 'schema'].includes(k)) continue;
+      if (Array.isArray(v)) {
+        const label = prefix ? `${prefix}.${k}` : k;
+        modulesCount[label] = (modulesCount[label] || 0) + v.length;
+        actualRecords += v.length;
+      } else if (v && typeof v === 'object') {
+        countArraysDeep(v, prefix ? `${prefix}.${k}` : k);
       }
     }
-  }
+  };
+
+  countArraysDeep(dataNode);
 
   if (typeof expectedRecords === 'number' && expectedRecords > 0 && actualRecords !== expectedRecords) {
     return {
