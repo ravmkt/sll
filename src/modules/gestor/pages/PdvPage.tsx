@@ -1629,7 +1629,7 @@ export default function PdvPage() {
                         <input
                           className={sllFieldCls}
                           inputMode="decimal"
-                          placeholder="Auto pelo meio"
+                          placeholder="0,00"
                           title="Vazio: aplica desconto automático do meio | 0: sem desconto | >0: desconto manual"
                           value={discount}
                           onChange={(e) => setDiscount(e.target.value)}
