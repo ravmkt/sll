@@ -64,7 +64,7 @@ export function defaultRules(storeId: string): PdvRules {
     default_warehouse_id: null,
     max_interest_free: 1,
     receipt_width_mm: 80,
-    customer_required: { name: true, cpf: true, whatsapp: true },
+    customer_required: { name: false, cpf: false, whatsapp: false },
     discount_enabled: false,
     discount_max_pct: null,
     discount_max_value: null,
