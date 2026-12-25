@@ -1,3 +1,13 @@
+const MODULE_TRIAL_ALIASES: Record<string, string> = {
+  gestor: 'gestor',
+  'sll-gestor': 'gestor',
+  erp: 'gestor',
+};
+
+function normalizeTrialModuleKey(moduleKey: string): string {
+  const key = (moduleKey || '').trim().toLowerCase();
+  return MODULE_TRIAL_ALIASES[key] ?? key;
+}
 import { supabase } from '@/lib/supabase';
 
 export type StartTrialDeniedReason = 'trial_used' | 'store_url_required' | 'domain_used';
@@ -23,3 +33,4 @@ export async function startModuleTrial(storeId: string, moduleKey: string): Prom
   if (error) throw new Error(error.message);
   return data as StartTrialResult;
 }
+
