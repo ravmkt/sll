@@ -4,7 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLoja } from '@/contexts/LojaContext';
 import { supabase } from '@/lib/supabase';
 
-const MODULE_PREFIXES = ['/dashboard/modules', '/dashboard/produtos', '/dashboard/medidas', '/dashboard/metricas', '/dashboard/dicas/vidlytics', '/dashboard/insights-noah'];
+const MODULE_PREFIXES = ['/dashboard/modules', '/dashboard/medidas', '/dashboard/metricas', '/dashboard/dicas/vidlytics', '/dashboard/insights-noah'];
 
 interface SubscriptionGateProps {
   children: React.ReactNode;

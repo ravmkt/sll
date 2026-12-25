@@ -67,7 +67,32 @@ function Field({ label, children, className }: { label: string; children: ReactN
   return <div className={className}><span className={LB}>{label}</span>{children}</div>;
 }
 
-export default function CheckoutPage() {
+class CheckoutErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="mx-auto max-w-xl p-6">
+          <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-3">
+            <h1 className="text-lg font-bold text-slate-900">Não foi possível carregar o checkout</h1>
+            <p className="text-sm text-slate-600">Volte para Planos para escolher o módulo ou iniciar o teste grátis sem cartão.</p>
+            <a href="/dashboard/planos?modulo=gestor" className="inline-flex rounded-lg bg-[color:var(--sll-b-brand)] px-4 py-2 text-sm font-semibold text-white">
+              Voltar para Planos
+            </a>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+function CheckoutPageInner() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const { user } = useAuth() as { user: any };
@@ -425,3 +450,5 @@ export default function CheckoutPage() {
     </div>
   );
 }
+export default function CheckoutPage() { return <CheckoutErrorBoundary><CheckoutPageInner /></CheckoutErrorBoundary>; }
+
