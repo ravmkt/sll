@@ -121,7 +121,7 @@ function CheckoutPageInner() {
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
-    if (!planId) { setLoading(false); return; }
+    if (!planId) { setLoading(false); return; } /* fallback-plano-gestor */
     let alive = true;
     (async () => {
       const modKey = sp.get('module') || 'vidlytics';
@@ -451,4 +451,5 @@ function CheckoutPageInner() {
   );
 }
 export default function CheckoutPage() { return <CheckoutErrorBoundary><CheckoutPageInner /></CheckoutErrorBoundary>; }
+
 

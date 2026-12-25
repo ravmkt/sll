@@ -264,7 +264,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     const docDigits = (form.document ?? '').replace(/\D/g, '');
 
     if (!activeId && !phoneDigits && !docDigits) {
-      setErr('Informe o WhatsApp ou o CPF/CNPJ do cliente (pelo menos um é obrigatório).');
+      // opcional em venda rapida
       return;
     }
     if (phoneDigits && phoneDigits.length < 10) {
@@ -371,7 +371,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
               <div className="grid gap-3 sm:grid-cols-12">
                 {input('Nome *', 'name', 'text', 'sm:col-span-6', 'Nome completo do cliente')}
                 <div className="sm:col-span-3">
-                  {input(activeId ? 'CPF / CNPJ' : 'CPF / CNPJ *', 'document', 'text', '', 'Somente números ou formatado')}
+                  {input(activeId ? 'CPF / CNPJ' : 'CPF / CNPJ (opcional)', 'document', 'text', '', 'Somente números ou formatado')}
                   {docValid === false && (
                     <p className="mt-1 text-[11px] font-semibold text-rose-500">
                       {(form.document || '').replace(/\D/g, '').length === 14 ? 'CNPJ inválido' : 'CPF inválido'}
@@ -767,6 +767,7 @@ export default function CustomerDialog({ storeId, customerId, open, onClose, onS
     </>
   );
 }
+
 
 
 

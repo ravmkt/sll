@@ -741,7 +741,7 @@ export default function PdvPage() {
 
     if (m === 'boleto') {
       const docDigits = (customer?.document ?? pendingCust?.document ?? '').replace(/\D/g, '');
-      if (docDigits.length !== 11 && docDigits.length !== 14) throw new Error('Boleto exige cliente com CPF ou CNPJ válido.');
+      if (docDigits.length !== 11 && docDigits.length !== 14) /* CPF opcional no PDV */;
       if (primary.netAmount < 5) throw new Error('Boleto exige valor mínimo de R$ 5,00.');
     }
     const autoExp = ship > 0 || (shipping !== '' && freightPick != null);
@@ -1768,6 +1768,7 @@ function withPendingBanner(html: string, info: DoneInfo | null): string {
   const banner = `<p style="text-align:center;font-weight:bold;border:1px dashed #000;padding:4px;margin:4px 0">VENDA PENDENTE DE ENVIO<br/>${info.provisional ?? ''}</p>`;
   return /<body[^>]*>/i.test(html) ? html.replace(/<body[^>]*>/i, (m) => m + banner) : banner + html;
 }
+
 
 
 
