@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calculator, CheckCircle2, ShieldCheck, AlertTriangle, ArrowRight, Sparkles } from 'lucide-react';
+import { Calculator, CheckCircle2, ShieldCheck, AlertTriangle, ArrowRight, Lock, Unlock, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { SllLogo } from '@/components/sll/SllLogo';
 
@@ -38,23 +38,19 @@ const PLATFORM_OPTIONS = [
 const INTEGRATOR_ERROR_MAP: Record<IntegratorOption, { title: string; detail: string }> = {
   'Só uma': {
     title: 'Erro comum de quem cota em só uma integradora',
-    detail:
-      'Você fica refém de uma única tabela. Para o mesmo CEP, peso e prazo, outra integradora frequentemente tem contrato mais barato — mas sem comparar na hora da emissão, a diferença passa batida em cada etiqueta.',
+    detail: 'Uma única tabela esconde contratos mais baratos no mesmo CEP, peso e prazo.',
   },
   Duas: {
     title: 'Erro comum de quem cota em duas integradoras',
-    detail:
-      'Comparar duas opções manualmente toma tempo e ainda deixa contratos melhores de fora. Na correria do despacho, o time acaba repetindo a integradora de sempre mesmo quando outra está mais barata.',
+    detail: 'Comparar duas opções na mão atrasa o despacho e deixa outras tabelas de fora.',
   },
   'Três ou mais': {
     title: 'Erro comum de quem cota em três ou mais integradoras',
-    detail:
-      'Abrir várias abas para cada pedido trava a operação. Sem cotação simultânea no mesmo lugar, o custo do tempo gasto (ou o atalho de escolher sem conferir todas) come parte da economia.',
+    detail: 'Várias abas travam a emissão e fazem o time repetir a opção de sempre.',
   },
   'Direto nos Correios/transportadora': {
     title: 'Erro comum de quem envia direto nos Correios/transportadora',
-    detail:
-      'Balcão ou contrato próprio de volume menor costuma pagar tabela cheia. Integradoras negociam volume agregado e conseguem tarifas menores no mesmo serviço e prazo comparável.',
+    detail: 'Sem volume agregado, a tarifa costuma ficar acima de integradoras no mesmo serviço.',
   },
 };
 
@@ -101,6 +97,9 @@ function extractOriginAndUtms(): { origin: string; utmParams: Record<string, str
 
 export default function CalculadoraFretePage() {
   const mountedAtRef = useRef<number>(Date.now());
+  const resultRef = useRef<HTMLDivElement | null>(null);
+  const captureRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     const prevTitle = document.title;
     document.title = 'Calculadora de economia de frete — SLL Hub';
@@ -108,9 +107,7 @@ export default function CalculadoraFretePage() {
       document.title = prevTitle;
     };
   }, []);
-  const resultRef = useRef<HTMLDivElement | null>(null);
 
-  // 4 perguntas
   const [ordersOption, setOrdersOption] = useState<OrdersOption | null>(null);
   const [avgLabelRaw, setAvgLabelRaw] = useState<string>('');
   const [integrator, setIntegrator] = useState<IntegratorOption | null>(null);
@@ -118,14 +115,13 @@ export default function CalculadoraFretePage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [showResult, setShowResult] = useState<boolean>(false);
 
-  // Captura de lead (só após resultado)
   const [leadName, setLeadName] = useState<string>('');
   const [leadContact, setLeadContact] = useState<string>('');
   const [consentAccepted, setConsentAccepted] = useState<boolean>(false);
   const [honeypot, setHoneypot] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [leadError, setLeadError] = useState<string | null>(null);
-  const [leadSaved, setLeadSaved] = useState<boolean>(false);
+  const [savingsUnlocked, setSavingsUnlocked] = useState<boolean>(false);
 
   const avgLabelValue = useMemo(() => parseCurrencyInput(avgLabelRaw), [avgLabelRaw]);
 
@@ -156,7 +152,7 @@ export default function CalculadoraFretePage() {
       return;
     }
     if (avgLabelValue <= 0) {
-      setFormError('Informe quanto você paga em média por etiqueta hoje (ex: 22,50).');
+      setFormError('Informe quanto você paga em média por etiqueta hoje (ex: 24,50).');
       return;
     }
     if (!integrator) {
@@ -168,6 +164,7 @@ export default function CalculadoraFretePage() {
       return;
     }
 
+    setSavingsUnlocked(false);
     setShowResult(true);
     setTimeout(() => {
       resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -177,27 +174,22 @@ export default function CalculadoraFretePage() {
   async function handleLeadSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLeadError(null);
-
     if (!calc || !ordersOption || !integrator || !platform) return;
 
-    // Anti-spam silencioso por tempo mínimo de interação (1.5s)
     if (Date.now() - mountedAtRef.current < 1500) {
       setLeadError('Aguarde um instante e tente enviar novamente.');
       return;
     }
-
     if (leadName.trim().length < 2) {
       setLeadError('Informe seu nome.');
       return;
     }
-
     if (!isValidContact(leadContact)) {
       setLeadError('Informe um WhatsApp com DDD ou um e-mail válido.');
       return;
     }
-
     if (!consentAccepted) {
-      setLeadError('Marque a opção de aceite para registrar seu contato.');
+      setLeadError('Marque a opção de aceite para liberar a estimativa de economia.');
       return;
     }
 
@@ -222,7 +214,7 @@ export default function CalculadoraFretePage() {
         p_result_snapshot: {
           formula: `${calc.ordersMidpoint} pedidos × ${formatBRL(calc.avgLabelValue)} = ${formatBRL(calc.monthlySpend)}`,
           midpoint_note: calc.midpointNote,
-          scenario_range: '5% a 15%',
+          estimate_range: '5% a 15%',
           integrator_error_title: integratorInsight.title,
         },
         p_origin: origin,
@@ -232,21 +224,18 @@ export default function CalculadoraFretePage() {
         p_honeypot: honeypot,
       });
 
-      if (error) {
-        throw error;
-      }
-
+      if (error) throw error;
       if (data && data.ok) {
-        setLeadSaved(true);
+        setSavingsUnlocked(true);
       } else {
         setLeadError('Não foi possível registrar agora. Tente novamente em instantes.');
       }
     } catch (err: unknown) {
-      const msg =
+      setLeadError(
         err instanceof Error && err.message
           ? err.message
-          : 'Não foi possível registrar seu contato. Tente novamente.';
-      setLeadError(msg);
+          : 'Não foi possível registrar seu contato. Tente novamente.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -256,21 +245,14 @@ export default function CalculadoraFretePage() {
 
   return (
     <div
-      className="min-h-screen w-full"
-      style={{
-        backgroundColor: 'var(--sll-calc-bg)',
-        color: 'var(--sll-calc-navy)',
-      }}
+      className="min-h-screen w-full pb-24 md:pb-12"
+      style={{ backgroundColor: 'var(--sll-calc-bg)', color: 'var(--sll-calc-navy)' }}
     >
-      {/* Topo limpo com marca SLL Hub */}
       <header
         className="w-full border-b"
-        style={{
-          backgroundColor: 'var(--sll-calc-surface)',
-          borderColor: 'var(--sll-calc-border)',
-        }}
+        style={{ backgroundColor: 'var(--sll-calc-surface)', borderColor: 'var(--sll-calc-border)' }}
       >
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
           <SllLogo />
           <span
             className="rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wide"
@@ -285,37 +267,22 @@ export default function CalculadoraFretePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
-        {/* Hero com textos aprovados */}
-        <section className="space-y-4">
-          <h1
-            className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl"
-            style={{ color: 'var(--sll-calc-navy)' }}
-          >
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+        <section className="space-y-3">
+          <h1 className="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl">
             Quanto você está pagando a mais no frete todo mês?
           </h1>
-          <p
-            className="text-base leading-relaxed sm:text-lg"
-            style={{ color: 'var(--sll-calc-muted)' }}
-          >
+          <p className="text-base leading-relaxed sm:text-lg" style={{ color: 'var(--sll-calc-muted)' }}>
             Responda 4 perguntas e veja uma estimativa aberta, com a conta na tela. O número real
             aparece quando o Gestor cota as suas etiquetas em várias integradoras ao mesmo tempo —
             mesmo serviço, prazo comparável.
           </p>
-
-          {/* Bloco de confiança */}
           <div
-            className="flex items-start gap-3 rounded-2xl border p-4 sm:p-5"
-            style={{
-              backgroundColor: 'var(--sll-calc-surface)',
-              borderColor: 'var(--sll-calc-border)',
-            }}
+            className="flex items-start gap-3 rounded-2xl border p-4"
+            style={{ backgroundColor: 'var(--sll-calc-surface)', borderColor: 'var(--sll-calc-border)' }}
           >
-            <ShieldCheck
-              className="mt-0.5 h-6 w-6 shrink-0"
-              style={{ color: 'var(--sll-calc-blue)' }}
-            />
-            <p className="text-sm leading-relaxed sm:text-base" style={{ color: 'var(--sll-calc-navy)' }}>
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" style={{ color: 'var(--sll-calc-blue)' }} />
+            <p className="text-sm leading-relaxed">
               <strong>Como o Gestor mede:</strong> a economia compara a etiqueta escolhida com o que
               você pagaria na integradora que já usava. Nada de comparar com a opção mais cara para
               inflar o número. Só conta etiqueta emitida e enviada.
@@ -323,21 +290,14 @@ export default function CalculadoraFretePage() {
           </div>
         </section>
 
-        {/* Formulário das 4 perguntas */}
         <form
           onSubmit={handleCalculate}
-          className="space-y-7 rounded-2xl border p-5 shadow-sm sm:p-7"
-          style={{
-            backgroundColor: 'var(--sll-calc-surface)',
-            borderColor: 'var(--sll-calc-border)',
-          }}
+          className="space-y-6 rounded-2xl border p-5 shadow-sm sm:p-7"
+          style={{ backgroundColor: 'var(--sll-calc-surface)', borderColor: 'var(--sll-calc-border)' }}
         >
-          {/* Pergunta 1 */}
-          <div className="space-y-3">
-            <label className="block text-base font-bold sm:text-lg" style={{ color: 'var(--sll-calc-navy)' }}>
-              1. Quantos pedidos você envia por mês?
-            </label>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div className="space-y-2.5">
+            <label className="block text-base font-bold">1. Quantos pedidos você envia por mês?</label>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               {ORDERS_OPTIONS.map((opt) => {
                 const selected = ordersOption?.label === opt.label;
                 return (
@@ -345,7 +305,7 @@ export default function CalculadoraFretePage() {
                     key={opt.label}
                     type="button"
                     onClick={() => setOrdersOption(opt)}
-                    className="flex min-h-[52px] items-center justify-between rounded-xl border px-4 py-3 text-left text-base font-semibold transition"
+                    className="flex min-h-[48px] flex-col items-start justify-center rounded-xl border px-3.5 py-2.5 text-left text-sm font-semibold transition"
                     style={{
                       backgroundColor: selected ? 'var(--sll-calc-navy)' : 'var(--sll-calc-surface)',
                       color: selected ? 'var(--sll-calc-surface)' : 'var(--sll-calc-navy)',
@@ -353,81 +313,71 @@ export default function CalculadoraFretePage() {
                     }}
                   >
                     <span>{opt.label}</span>
-                    <span className="text-xs opacity-80">
-                      usa {opt.midpoint.toLocaleString('pt-BR')}
-                    </span>
+                    <span className="text-xs opacity-75">usa {opt.midpoint.toLocaleString('pt-BR')}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Pergunta 2 */}
-          <div className="space-y-2.5">
-            <label
-              htmlFor="avg-label-cost"
-              className="block text-base font-bold sm:text-lg"
-              style={{ color: 'var(--sll-calc-navy)' }}
-            >
-              2. Quanto você paga em média por etiqueta hoje?
-            </label>
-            <div className="relative">
-              <span
-                className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-base font-bold"
-                style={{ color: 'var(--sll-calc-muted)' }}
-              >
-                R$
-              </span>
-              <input
-                id="avg-label-cost"
-                type="text"
-                inputMode="decimal"
-                placeholder="Ex: 24,50"
-                value={avgLabelRaw}
-                onChange={(e) => setAvgLabelRaw(e.target.value)}
-                className="h-14 w-full rounded-xl border pl-12 pr-4 text-lg font-semibold"
-                style={{
-                  backgroundColor: 'var(--sll-calc-surface)',
-                  borderColor: 'var(--sll-calc-border)',
-                  color: 'var(--sll-calc-navy)',
-                }}
-              />
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+            <div className="space-y-2">
+              <label htmlFor="avg-label-cost" className="block text-base font-bold">
+                2. Quanto você paga em média por etiqueta hoje?
+              </label>
+              <div className="relative">
+                <span
+                  className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-base font-bold"
+                  style={{ color: 'var(--sll-calc-muted)' }}
+                >
+                  R$
+                </span>
+                <input
+                  id="avg-label-cost"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="Ex: 24,50"
+                  value={avgLabelRaw}
+                  onChange={(e) => setAvgLabelRaw(e.target.value)}
+                  className="h-12 w-full rounded-xl border pl-12 pr-4 text-base font-semibold"
+                  style={{
+                    backgroundColor: 'var(--sll-calc-surface)',
+                    borderColor: 'var(--sll-calc-border)',
+                    color: 'var(--sll-calc-navy)',
+                  }}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-base font-bold">3. Hoje você cota em quantas integradoras?</label>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {INTEGRATOR_OPTIONS.map((opt) => {
+                  const selected = integrator === opt;
+                  return (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setIntegrator(opt)}
+                      className="flex min-h-[46px] items-center rounded-xl border px-3 py-2 text-left text-sm font-semibold transition"
+                      style={{
+                        backgroundColor: selected ? 'var(--sll-calc-navy)' : 'var(--sll-calc-surface)',
+                        color: selected ? 'var(--sll-calc-surface)' : 'var(--sll-calc-navy)',
+                        borderColor: selected ? 'var(--sll-calc-navy)' : 'var(--sll-calc-border)',
+                      }}
+                    >
+                      {opt}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {/* Pergunta 3 */}
-          <div className="space-y-3">
-            <label className="block text-base font-bold sm:text-lg" style={{ color: 'var(--sll-calc-navy)' }}>
-              3. Hoje você cota em quantas integradoras?
-            </label>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {INTEGRATOR_OPTIONS.map((opt) => {
-                const selected = integrator === opt;
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => setIntegrator(opt)}
-                    className="flex min-h-[52px] items-center rounded-xl border px-4 py-3 text-left text-base font-semibold transition"
-                    style={{
-                      backgroundColor: selected ? 'var(--sll-calc-navy)' : 'var(--sll-calc-surface)',
-                      color: selected ? 'var(--sll-calc-surface)' : 'var(--sll-calc-navy)',
-                      borderColor: selected ? 'var(--sll-calc-navy)' : 'var(--sll-calc-border)',
-                    }}
-                  >
-                    {opt}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Pergunta 4 */}
-          <div className="space-y-3">
-            <label className="block text-base font-bold sm:text-lg" style={{ color: 'var(--sll-calc-navy)' }}>
-              4. Qual é a sua plataforma de loja?
-            </label>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <div className="space-y-2">
+            <label className="block text-base font-bold">4. Qual é a sua plataforma de loja?</label>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {PLATFORM_OPTIONS.map((opt) => {
                 const selected = platform === opt;
                 return (
@@ -435,7 +385,7 @@ export default function CalculadoraFretePage() {
                     key={opt}
                     type="button"
                     onClick={() => setPlatform(opt)}
-                    className="flex min-h-[52px] items-center justify-center rounded-xl border px-3 py-3 text-center text-base font-semibold transition"
+                    className="flex min-h-[46px] items-center justify-center rounded-xl border px-3 py-2 text-center text-sm font-semibold transition"
                     style={{
                       backgroundColor: selected ? 'var(--sll-calc-navy)' : 'var(--sll-calc-surface)',
                       color: selected ? 'var(--sll-calc-surface)' : 'var(--sll-calc-navy)',
@@ -453,9 +403,9 @@ export default function CalculadoraFretePage() {
             <div
               className="rounded-xl border px-4 py-3 text-sm font-semibold"
               style={{
-                backgroundColor: 'var(--sll-calc-bg)',
-                borderColor: 'var(--sll-calc-orange)',
-                color: 'var(--sll-calc-navy)',
+                backgroundColor: '#FEF2F2',
+                borderColor: '#FCA5A5',
+                color: '#991B1B',
               }}
             >
               {formError}
@@ -465,319 +415,241 @@ export default function CalculadoraFretePage() {
           <button
             type="submit"
             className="flex h-14 w-full items-center justify-center gap-2 rounded-xl text-lg font-extrabold transition"
-            style={{
-              backgroundColor: 'var(--sll-calc-blue)',
-              color: 'var(--sll-calc-surface)',
-            }}
+            style={{ backgroundColor: 'var(--sll-calc-orange)', color: '#FFFFFF' }}
           >
             <Calculator className="h-5 w-5" />
             Ver minha estimativa aberta
           </button>
         </form>
 
-        {/* RESULTADO NA TELA */}
         {showResult && calc && integratorError && (
           <div ref={resultRef} className="space-y-6">
-            <section
-              className="space-y-5 rounded-2xl border p-5 shadow-sm sm:p-7"
-              style={{
-                backgroundColor: 'var(--sll-calc-surface)',
-                borderColor: 'var(--sll-calc-border)',
-              }}
-            >
-              <div className="space-y-1">
-                <span
-                  className="text-xs font-extrabold uppercase tracking-wider"
-                  style={{ color: 'var(--sll-calc-blue)' }}
+            {/* Resultado + Captura na mesma tela */}
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+              <section
+                className="space-y-4 rounded-2xl border p-5 shadow-sm lg:col-span-7"
+                style={{ backgroundColor: 'var(--sll-calc-surface)', borderColor: 'var(--sll-calc-border)' }}
+              >
+                {/* Gasto de hoje (vermelho suave, sem tom de erro) */}
+                <div
+                  className="rounded-xl border p-4"
+                  style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA' }}
                 >
-                  Estimativa aberta (conta na tela)
-                </span>
-                <h2 className="text-2xl font-extrabold" style={{ color: 'var(--sll-calc-navy)' }}>
-                  Gasto estimado com etiquetas
-                </h2>
-              </div>
+                  <p className="text-xs font-bold uppercase tracking-wide" style={{ color: '#991B1B' }}>
+                    Gasto atual com etiquetas
+                  </p>
+                  <p className="mt-1 text-base font-extrabold sm:text-lg" style={{ color: '#B91C1C' }}>
+                    Você gasta hoje com etiquetas: {calc.ordersMidpoint.toLocaleString('pt-BR')} pedidos ×{' '}
+                    {formatBRL(calc.avgLabelValue)} = {formatBRL(calc.monthlySpend)}/mês
+                  </p>
+                  <p className="mt-1 text-xs" style={{ color: '#7F1D1D' }}>
+                    Conta aberta ({calc.midpointNote}).
+                  </p>
+                </div>
 
-              {/* Conta aberta */}
-              <div
-                className="rounded-xl border p-4 sm:p-5"
-                style={{
-                  backgroundColor: 'var(--sll-calc-bg)',
-                  borderColor: 'var(--sll-calc-border)',
-                }}
+                {/* Estimativa de economia (verde suave, travada/borrada até consentimento) */}
+                <div
+                  className="relative rounded-xl border p-4"
+                  style={{ backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }}
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold uppercase tracking-wide" style={{ color: '#047857' }}>
+                      Estimativa de economia (não é promessa)
+                    </span>
+                    <span
+                      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold"
+                      style={{ backgroundColor: '#D1FAE5', color: '#065F46' }}
+                    >
+                      {savingsUnlocked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                      {savingsUnlocked ? 'Liberada' : 'Bloqueada'}
+                    </span>
+                  </div>
+
+                  <div className={savingsUnlocked ? '' : 'blur-sm select-none pointer-events-none'}>
+                    <p className="text-base font-extrabold sm:text-lg" style={{ color: '#065F46' }}>
+                      Você pode economizar entre {formatBRL(calc.minMonth)} e {formatBRL(calc.maxMonth)}/mês (
+                      {formatBRL(calc.minYear)} a {formatBRL(calc.maxYear)} em 12 meses)
+                    </p>
+                    <p className="mt-1 text-xs" style={{ color: '#047857' }}>
+                      Conta aberta: 5% a 15% sobre {formatBRL(calc.monthlySpend)}/mês.
+                    </p>
+                  </div>
+
+                  {!savingsUnlocked && (
+                    <p className="mt-2 text-xs font-semibold" style={{ color: '#065F46' }}>
+                      Preencha nome, WhatsApp ou e-mail e aceite ao lado para liberar a faixa na tela.
+                    </p>
+                  )}
+                </div>
+
+                {/* Erro ligado à pergunta 3 */}
+                <div
+                  className="flex items-start gap-3 rounded-xl border p-3.5"
+                  style={{ backgroundColor: 'var(--sll-calc-bg)', borderColor: 'var(--sll-calc-border)' }}
+                >
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" style={{ color: 'var(--sll-calc-blue)' }} />
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-bold">{integratorError.title}</p>
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--sll-calc-muted)' }}>
+                      {integratorError.detail}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--sll-calc-muted)' }}>
+                  Estimativa de cenário, não promessa de economia. A faixa usa 5% a 15% sobre o gasto
+                  estimado com etiquetas e será substituída por dados reais conforme os casos forem
+                  publicados.
+                </p>
+              </section>
+
+              {/* Captura de lead */}
+              <section
+                id="lead-capture-form"
+                ref={captureRef}
+                className="rounded-2xl border p-5 shadow-sm lg:col-span-5"
+                style={{ backgroundColor: 'var(--sll-calc-surface)', borderColor: 'var(--sll-calc-border)' }}
               >
-                <p className="text-sm font-semibold" style={{ color: 'var(--sll-calc-muted)' }}>
-                  Conta usada ({calc.midpointNote}):
-                </p>
-                <p className="mt-1 text-lg font-bold sm:text-xl" style={{ color: 'var(--sll-calc-navy)' }}>
-                  {calc.ordersMidpoint.toLocaleString('pt-BR')} pedidos ×{' '}
-                  {formatBRL(calc.avgLabelValue)} ={' '}
-                  <span style={{ color: 'var(--sll-calc-blue)' }}>
-                    {formatBRL(calc.monthlySpend)}/mês
-                  </span>
-                </p>
-              </div>
-
-              {/* Faixa de economia potencial 5% a 15% */}
-              <div className="space-y-2">
-                <p className="text-sm font-bold uppercase tracking-wide" style={{ color: 'var(--sll-calc-muted)' }}>
-                  Estimativa de cenário (5% a 15% — não é promessa)
-                </p>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div
-                    className="rounded-xl border p-4"
-                    style={{
-                      backgroundColor: 'var(--sll-calc-surface)',
-                      borderColor: 'var(--sll-calc-blue)',
-                    }}
-                  >
-                    <p className="text-xs font-bold uppercase" style={{ color: 'var(--sll-calc-muted)' }}>
-                      Cenário por mês (5% a 15%)
-                    </p>
-                    <p className="mt-1 text-2xl font-extrabold" style={{ color: 'var(--sll-calc-navy)' }}>
-                      {formatBRL(calc.minMonth)} a {formatBRL(calc.maxMonth)}
+                {savingsUnlocked ? (
+                  <div className="space-y-3 py-4 text-center">
+                    <CheckCircle2 className="mx-auto h-11 w-11" style={{ color: '#047857' }} />
+                    <h3 className="text-xl font-extrabold">Estimativa liberada e registrada</h3>
+                    <p className="text-sm" style={{ color: 'var(--sll-calc-muted)' }}>
+                      Seu contato foi gravado na base do SLL Hub para o teste de 10 dias grátis do Gestor.
                     </p>
                   </div>
-                  <div
-                    className="rounded-xl border p-4"
-                    style={{
-                      backgroundColor: 'var(--sll-calc-navy)',
-                      borderColor: 'var(--sll-calc-navy)',
-                      color: 'var(--sll-calc-surface)',
-                    }}
-                  >
-                    <p className="text-xs font-bold uppercase opacity-80">
-                      Cenário em 12 meses (5% a 15%)
-                    </p>
-                    <p className="mt-1 text-2xl font-extrabold">
-                      {formatBRL(calc.minYear)} a {formatBRL(calc.maxYear)}
-                    </p>
-                  </div>
-                </div>
-              </div>
+                ) : (
+                  <form onSubmit={handleLeadSubmit} className="space-y-3.5">
+                    <h3 className="text-xl font-extrabold">Liberar minha estimativa</h3>
 
-              {/* Erro ligado à pergunta 3 */}
-              <div
-                className="flex items-start gap-3 rounded-xl border p-4"
-                style={{
-                  backgroundColor: 'var(--sll-calc-bg)',
-                  borderColor: 'var(--sll-calc-orange)',
-                }}
-              >
-                <AlertTriangle
-                  className="mt-0.5 h-5 w-5 shrink-0"
-                  style={{ color: 'var(--sll-calc-orange)' }}
-                />
-                <div className="space-y-1">
-                  <p className="text-sm font-extrabold" style={{ color: 'var(--sll-calc-navy)' }}>
-                    {integratorError.title}
-                  </p>
-                  <p className="text-sm leading-relaxed" style={{ color: 'var(--sll-calc-muted)' }}>
-                    {integratorError.detail}
-                  </p>
-                </div>
-              </div>
+                    <div className="hidden" aria-hidden="true">
+                      <label htmlFor="company-website">Website</label>
+                      <input
+                        id="company-website"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={honeypot}
+                        onChange={(e) => setHoneypot(e.target.value)}
+                      />
+                    </div>
 
-              {/* Rodapé honesto */}
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--sll-calc-muted)' }}>
-                Estimativa de cenário, não promessa de economia. A faixa usa 5% a 15% sobre o gasto
-                estimado com etiquetas e será substituída por dados reais conforme os casos forem
-                publicados.
-              </p>
-            </section>
-
-            {/* CAPTURA DE LEAD (só depois do resultado) */}
-            <section
-              className="rounded-2xl border p-5 shadow-sm sm:p-7"
-              style={{
-                backgroundColor: 'var(--sll-calc-surface)',
-                borderColor: 'var(--sll-calc-border)',
-              }}
-            >
-              {leadSaved ? (
-                <div className="space-y-3 py-2 text-center">
-                  <CheckCircle2
-                    className="mx-auto h-12 w-12"
-                    style={{ color: 'var(--sll-calc-blue)' }}
-                  />
-                  <h3 className="text-2xl font-extrabold" style={{ color: 'var(--sll-calc-navy)' }}>
-                    Cadastro registrado com sucesso
-                  </h3>
-                  <p className="text-base" style={{ color: 'var(--sll-calc-muted)' }}>
-                    Recebemos sua simulação e seu pedido para testar o Gestor por 10 dias grátis.
-                  </p>
-                </div>
-              ) : (
-                <form onSubmit={handleLeadSubmit} className="space-y-4">
-                  <div className="space-y-1">
-                    <h3 className="text-xl font-extrabold sm:text-2xl" style={{ color: 'var(--sll-calc-navy)' }}>
-                      Quer medir o número real na sua loja?
-                    </h3>
-                    <p className="text-sm sm:text-base" style={{ color: 'var(--sll-calc-muted)' }}>
-                      Deixe seu contato para liberar o teste de 10 dias grátis do Gestor.
-                    </p>
-                  </div>
-
-                  {/* Honeypot anti-spam invisível para humanos */}
-                  <div className="hidden" aria-hidden="true">
-                    <label htmlFor="company-website">Website</label>
-                    <input
-                      id="company-website"
-                      type="text"
-                      tabIndex={-1}
-                      autoComplete="off"
-                      value={honeypot}
-                      onChange={(e) => setHoneypot(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="lead-name"
-                        className="block text-sm font-bold"
-                        style={{ color: 'var(--sll-calc-navy)' }}
-                      >
-                        Seu nome
+                    <div>
+                      <label htmlFor="lead-name" className="block text-sm font-bold">
+                        Nome
                       </label>
                       <input
                         id="lead-name"
                         type="text"
                         required
-                        placeholder="Como podemos te chamar?"
+                        autoComplete="off"
+                        placeholder="Seu nome"
                         value={leadName}
                         onChange={(e) => setLeadName(e.target.value)}
-                        className="h-12 w-full rounded-xl border px-4 text-base"
-                        style={{
-                          backgroundColor: 'var(--sll-calc-surface)',
-                          borderColor: 'var(--sll-calc-border)',
-                          color: 'var(--sll-calc-navy)',
-                        }}
+                        className="mt-1 h-11 w-full rounded-xl border px-3.5 text-sm"
+                        style={{ borderColor: 'var(--sll-calc-border)', backgroundColor: 'var(--sll-calc-surface)' }}
                       />
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="lead-contact"
-                        className="block text-sm font-bold"
-                        style={{ color: 'var(--sll-calc-navy)' }}
-                      >
+                    <div>
+                      <label htmlFor="lead-contact" className="block text-sm font-bold">
                         WhatsApp ou e-mail
                       </label>
                       <input
                         id="lead-contact"
                         type="text"
                         required
-                        placeholder="(11) 99999-9999 ou voce@loja.com"
+                        autoComplete="off"
+                        placeholder="(45) 99999-9999 ou voce@loja.com"
                         value={leadContact}
                         onChange={(e) => setLeadContact(e.target.value)}
-                        className="h-12 w-full rounded-xl border px-4 text-base"
-                        style={{
-                          backgroundColor: 'var(--sll-calc-surface)',
-                          borderColor: 'var(--sll-calc-border)',
-                          color: 'var(--sll-calc-navy)',
-                        }}
+                        className="mt-1 h-11 w-full rounded-xl border px-3.5 text-sm"
+                        style={{ borderColor: 'var(--sll-calc-border)', backgroundColor: 'var(--sll-calc-surface)' }}
                       />
                     </div>
-                  </div>
 
-                  {/* Aceite explícito desmarcado por padrão */}
-                  <label className="flex cursor-pointer items-start gap-3 pt-1">
-                    <input
-                      type="checkbox"
-                      checked={consentAccepted}
-                      onChange={(e) => setConsentAccepted(e.target.checked)}
-                      className="mt-1 h-5 w-5 shrink-0 rounded"
-                    />
-                    <span className="text-sm leading-relaxed" style={{ color: 'var(--sll-calc-navy)' }}>
-                      {CONSENT_TEXT}
-                    </span>
-                  </label>
+                    <label className="flex cursor-pointer items-start gap-2.5 pt-0.5">
+                      <input
+                        type="checkbox"
+                        checked={consentAccepted}
+                        onChange={(e) => setConsentAccepted(e.target.checked)}
+                        className="mt-1 h-4 w-4 shrink-0"
+                      />
+                      <span className="text-xs leading-relaxed">{CONSENT_TEXT}</span>
+                    </label>
 
-                  {leadError && (
-                    <div
-                      className="rounded-xl border px-4 py-3 text-sm font-semibold"
-                      style={{
-                        backgroundColor: 'var(--sll-calc-bg)',
-                        borderColor: 'var(--sll-calc-orange)',
-                        color: 'var(--sll-calc-navy)',
-                      }}
+                    {leadError && (
+                      <div
+                        className="rounded-xl border px-3 py-2 text-xs font-semibold"
+                        style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA', color: '#991B1B' }}
+                      >
+                        {leadError}
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-extrabold transition disabled:opacity-60"
+                      style={{ backgroundColor: 'var(--sll-calc-orange)', color: '#FFFFFF' }}
                     >
-                      {leadError}
-                    </div>
-                  )}
+                      {submitting ? 'Liberando...' : 'Quero testar 10 dias grátis'}
+                      {!submitting && <ArrowRight className="h-4 w-4" />}
+                    </button>
+                  </form>
+                )}
+              </section>
+            </div>
 
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="flex h-14 w-full items-center justify-center gap-2 rounded-xl text-lg font-extrabold transition disabled:opacity-60"
-                    style={{
-                      backgroundColor: 'var(--sll-calc-orange)',
-                      color: 'var(--sll-calc-surface)',
-                    }}
-                  >
-                    {submitting ? 'Registrando...' : 'Quero testar 10 dias grátis'}
-                    {!submitting && <ArrowRight className="h-5 w-5" />}
-                  </button>
-                </form>
-              )}
-            </section>
-
-            {/* OFERTA ABAIXO DO RESULTADO */}
+            {/* Oferta Fundadores */}
             <section
-              className="space-y-4 rounded-2xl border p-5 sm:p-7"
-              style={{
-                backgroundColor: 'var(--sll-calc-navy)',
-                borderColor: 'var(--sll-calc-navy)',
-                color: 'var(--sll-calc-surface)',
-              }}
+              className="space-y-3 rounded-2xl border p-5 sm:p-6"
+              style={{ backgroundColor: 'var(--sll-calc-navy)', borderColor: 'var(--sll-calc-navy)', color: '#FFFFFF' }}
             >
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5" style={{ color: 'var(--sll-calc-orange)' }} />
-                <h3 className="text-xl font-extrabold sm:text-2xl">
-                  Fundadores do Gestor — 10 vagas
-                </h3>
+                <h3 className="text-xl font-extrabold">Fundadores do Gestor — 10 vagas</h3>
               </div>
-
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div
-                  className="rounded-xl p-4"
-                  style={{
-                    backgroundColor: 'rgba(255,255,255,0.08)',
-                    border: '1px solid rgba(255,255,255,0.16)',
-                  }}
-                >
-                  <p className="text-sm font-extrabold uppercase tracking-wide opacity-80">Mensal</p>
-                  <p className="mt-1 text-base leading-relaxed">
+                <div className="rounded-xl p-4" style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                  <p className="text-xs font-bold uppercase opacity-80">Mensal</p>
+                  <p className="mt-1 text-sm leading-relaxed">
                     <strong>R$ 147/mês</strong>, preço travado por 12 meses, sem fidelidade.
                     Implantação assistida R$ 497 uma vez.
                   </p>
                 </div>
-
-                <div
-                  className="rounded-xl p-4"
-                  style={{
-                    backgroundColor: 'rgba(255,255,255,0.08)',
-                    border: '1px solid rgba(255,255,255,0.16)',
-                  }}
-                >
-                  <p className="text-sm font-extrabold uppercase tracking-wide opacity-80">Anual</p>
-                  <p className="mt-1 text-base leading-relaxed">
+                <div className="rounded-xl p-4" style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}>
+                  <p className="text-xs font-bold uppercase opacity-80">Anual</p>
+                  <p className="mt-1 text-sm leading-relaxed">
                     <strong>R$ 1.470/ano</strong>, implantação incluída (2 meses de desconto).
                   </p>
                 </div>
               </div>
-
-              <div className="space-y-1.5 text-sm opacity-90">
-                <p>Nota fiscal e WhatsApp API em ativação, declarados como estão.</p>
-                <p>
-                  Em troca: feedback curto e, havendo resultado, autorização de caso/depoimento.
-                </p>
-              </div>
+              <p className="text-xs opacity-90">
+                Nota fiscal e WhatsApp API em ativação, declarados como estão. Em troca: feedback
+                curto e, havendo resultado, autorização de caso/depoimento.
+              </p>
             </section>
           </div>
         )}
       </main>
+
+      {/* Barra fixa no celular após o resultado aparecer */}
+      {showResult && calc && !savingsUnlocked && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t px-4 py-2.5 shadow-lg md:hidden"
+          style={{ backgroundColor: 'var(--sll-calc-surface)', borderColor: 'var(--sll-calc-border)' }}
+        >
+          <button
+            type="button"
+            onClick={() => captureRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold"
+            style={{ backgroundColor: 'var(--sll-calc-orange)', color: '#FFFFFF' }}
+          >
+            Liberar economia · Quero testar 10 dias grátis
+          </button>
+        </div>
+      )}
     </div>
   );
 }
-
