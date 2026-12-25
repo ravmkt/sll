@@ -14,6 +14,7 @@ import ModuloPlanoModal from "@/components/planos/ModuloPlanoModal";
 import PlanosFaq from "@/components/planos/PlanosFaq";
 import { addonIcon } from "@/components/planos/addonIcon";
 import { brl } from "@/components/planos/planosShared";
+import { startModuleTrial, TRIAL_DENIED_TEXT } from "@/services/subscriptions/startModuleTrial";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import {
   getCatalogCombos,
@@ -88,6 +89,27 @@ export default function Planos() {
   }, []);
 
   const [current, setCurrent] = useState<{ tier: string | null } | null>(null);
+  const [startingTrial, setStartingTrial] = useState(false);
+  const requestedModule = (params.get("modulo") || "").trim().toLowerCase();
+  const hasRequestedModuleInCatalog = requestedModule ? byModule.some(([s]) => s === requestedModule) : true;
+
+  async function handleStartModuleTrial(slug: string) {
+    if (!storeId) { toast.error("Selecione uma loja para iniciar o teste."); return; }
+    setStartingTrial(true);
+    try {
+      const res = await startModuleTrial(storeId, slug);
+      if (res.status === "started" || res.status === "already_active") {
+        toast.success("Teste do Gestor ativado! Abrindo o módulo...");
+        navigate("/dashboard/modules/gestor");
+      } else {
+        toast.warning(res.reason ? TRIAL_DENIED_TEXT[res.reason] : "Não foi possível iniciar o teste agora.");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Não foi possível iniciar o teste agora.");
+    } finally {
+      setStartingTrial(false);
+    }
+  }
 
   useEffect(() => {
     Promise.all([
@@ -216,6 +238,31 @@ export default function Planos() {
           <p className="pt-6 text-center text-sm text-slate-500">Nenhum plano disponível no momento.</p>
         )}
 
+        {requestedModule && !hasRequestedModuleInCatalog && (
+          <section className="mx-auto max-w-4xl rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-white p-6 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1">
+                <span className="inline-block rounded-full bg-blue-50 px-3 py-0.5 text-[11px] font-black uppercase text-[color:var(--sll-b-brand)]">
+                  Módulo selecionado: {requestedModule}
+                </span>
+                <h2 className="text-xl font-black text-slate-900">
+                  {requestedModule === "gestor" ? "Gestor (ERP, Estoque, Pedidos e PDV)" : `Módulo ${requestedModule}`}
+                </h2>
+                <p className="text-sm text-slate-500">
+                  Ative o teste grátis sem cartão para testar o fluxo completo antes de assinar.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={startingTrial}
+                onClick={() => handleStartModuleTrial(requestedModule)}
+                className="cursor-pointer rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-3 text-xs font-black uppercase tracking-wider text-white hover:bg-[color:var(--sll-b-brand-hover)] disabled:opacity-60"
+              >
+                {startingTrial ? "Ativando teste..." : "Testar grátis"}
+              </button>
+            </div>
+          </section>
+        )}
         {/* 2. Combos */}
         {combos.length > 0 && <ComboCards combos={combos} cycle={cycle} onSelect={handleCombo} highlights={comboHl} summaries={comboSum} />}
 
