@@ -807,15 +807,17 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   return (
     <>
       <div className="space-y-6 pb-20">
-        <div className={cn('flex flex-col gap-4 md:flex-row md:items-center', isGestor ? 'md:-mt-11 md:justify-end pointer-events-none' : 'md:justify-between')}>
-          {!isGestor && (
-            <div>
-              <PageTour tourKey="produtos" steps={produtosTour} />
-              <h1 className="text-2xl font-bold tracking-tight">Catálogo de Produtos</h1>
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div>
+            {!isGestor && <PageTour tourKey="produtos" steps={produtosTour} />}
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              {isGestor ? 'Produtos' : 'Catálogo de Produtos'}
+            </h1>
+            {!isGestor && (
               <p className="text-sm text-slate-500 dark:text-slate-400">Base central de produtos, compartilhada com todos os seus módulos SLL.</p>
-            </div>
-          )}
-          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             {perms.edit && !isGestor && (
               <button type="button" data-tour="prod-categorias" onClick={() => setCatsOpen(true)} className={btnGhost}>
                 <Tag size={15} className="text-[color:var(--sll-b-brand)]" /> Categorias
