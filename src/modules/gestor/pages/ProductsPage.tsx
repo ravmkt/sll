@@ -10,7 +10,6 @@ export default function ProductsPage() {
       <SllPageHeader
         className="mb-0"
         title="Produtos"
-        subtitle="Cadastro central de produtos e variações, compartilhado com os módulos do SLL."
       />
 
       <div className="[&_h1]:hidden [&_h1+p]:hidden">
