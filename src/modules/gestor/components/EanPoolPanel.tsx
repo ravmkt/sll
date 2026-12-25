@@ -273,7 +273,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
               Preencher sozinho ao cadastrar produto novo
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Puxa o próximo código livre sem repetir e dá baixa ao salvar.
+              Puxa o próximo código livre sem repetir e dá baixa ao salvar. Criar um novo produto com preenchimento automático consome 1 código da reserva.
             </p>
           </div>
           <button
@@ -586,3 +586,4 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     </div>
   );
 }
+

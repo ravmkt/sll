@@ -81,7 +81,7 @@ export default function PendingBatchesModal({
         </p>
       ) : (
         <div className="divide-y divide-[color:var(--sll-border)] rounded-xl border border-[color:var(--sll-border)]">
-          {rows.map((r) => (
+          {rows.filter((r) => Number(r.item_count ?? 0) > 0).map((r) => (
             <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
               <div>
                 <p className="font-bold text-[color:var(--sll-p-text)]">
@@ -105,3 +105,4 @@ export default function PendingBatchesModal({
     </SllModal>
   );
 }
+

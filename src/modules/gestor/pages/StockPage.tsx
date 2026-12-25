@@ -969,7 +969,8 @@ export default function StockPage() {
         <div className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-xl dark:border-slate-700 dark:bg-[#1a1f2c]">
           <span className="text-sm font-semibold">{pending.length} {pending.length === 1 ? 'alteração' : 'alterações'}</span>
           <button type="button" disabled={saving} onClick={() => setEdits({})} className="cursor-pointer rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-50 dark:border-slate-700">Descartar</button>
-          <button type="button" disabled={saving} onClick={() => void save()} className={primaryBtn + ' disabled:opacity-50'}>
+          {/* SLL_STOCK_ALERT_STRIP */}<span className="mr-auto rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900">Revise itens zerados ou em estoque baixo antes de salvar.</span>
+        <button type="button" disabled={saving} onClick={() => void save()} className={primaryBtn + ' disabled:opacity-50'}>
             {saving ? <Loader2 size={15} className="mr-2 inline animate-spin" /> : <Save size={15} className="mr-2 inline" />}Salvar alterações
           </button>
         </div>
@@ -1110,6 +1111,7 @@ export default function StockPage() {
     </div>
   );
 }
+
 
 
 
