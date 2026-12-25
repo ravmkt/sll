@@ -1,7 +1,6 @@
-import { useEffect, useRef } from 'react';
 import { useLoja } from '@/contexts/LojaContext';
 import { peekNextAvailableEan } from '@/modules/gestor/services/eanPoolService';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, Plus, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
