@@ -103,6 +103,7 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
   const currentId = savedId ?? productId ?? null;
   const isCreate = !currentId;
   const steps = available.filter((t) => t !== 'variacoes' && t !== 'canais');
+  const extraTabsNote = 'Variações e Canais de venda ficam fora da sequência numerada (acesse direto na aba lateral).';
   const idx = steps.indexOf(current);
   const showNext = guided && isCreate && idx >= 0 && idx < steps.length - 1;
 
@@ -282,5 +283,6 @@ export default function ProductFormDialog({ open, onOpenChange, storeId, product
     </Dialog>
   );
 }
+
 
 

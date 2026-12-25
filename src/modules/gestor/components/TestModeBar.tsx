@@ -107,7 +107,7 @@ export function TestModeBanner({ storeId, onCleared }: { storeId?: string | null
           </button>
           <button
             type="button"
-            onClick={() => setTestMode(false)}
+            onClick={() => { setConfirmOpen(false); setTestMode(false); window.dispatchEvent(new CustomEvent('sll:test-mode-reset-filters')); }}
             className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-amber-400 px-3 py-1 text-xs font-bold text-amber-950 hover:bg-amber-300"
           >
             <X size={13} />
@@ -150,4 +150,5 @@ export function TestModeBanner({ storeId, onCleared }: { storeId?: string | null
     </>
   );
 }
+
 
