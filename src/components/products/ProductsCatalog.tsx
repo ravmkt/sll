@@ -807,7 +807,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   return (
     <>
       <div className="space-y-6 pb-20">
-        <div className={cn('flex flex-col gap-4 md:flex-row md:items-center', isGestor ? 'md:-mt-16 md:justify-end pointer-events-none' : 'md:justify-between')}>
+        <div className={cn('flex flex-col gap-4 md:flex-row md:items-center', isGestor ? 'md:-mt-11 md:justify-end pointer-events-none' : 'md:justify-between')}>
           {!isGestor && (
             <div>
               <PageTour tourKey="produtos" steps={produtosTour} />
@@ -845,8 +845,6 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
           </div>
         </div>
 
-        {perms.edit && storeId && <MissingMeasuresBar storeId={storeId} onSaved={() => void reload()} />}
-
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           <MetricCard icon={Package} label="Total de produtos" value={metrics.total} tone="slate" active={isTotalOn} loading={mLoading} onClick={cardTotal} />
           <MetricCard icon={BadgeCheck} label="Ativos" value={metrics.active} tone="emerald" active={fStatus === 'active'} loading={mLoading} onClick={() => cardStatus('active')} />
@@ -854,6 +852,8 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
           <MetricCard icon={Link2} label="Vinculados a vídeo" value={metrics.linked} tone="sky" active={fLinked} loading={mLoading} onClick={cardLinked} />
           <MetricCard icon={PackageX} label="Sem estoque" value={metrics.nostock} tone="amber" active={fStock === 'without'} loading={mLoading} onClick={cardNoStock} />
         </div>
+
+        {perms.edit && storeId && <MissingMeasuresBar storeId={storeId} onSaved={() => void reload()} />}
 
         <div data-tour="prod-lista" className="space-y-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#1a1f2c] p-5">
           <div className="flex flex-col gap-3 lg:flex-row">
