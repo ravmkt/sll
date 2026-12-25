@@ -375,7 +375,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
   const [variants, setVariants] = useState(() => new Map() as Map<string, VariantRow[]>);
   const [stockProduct, setStockProduct] = useState(null as CatalogProduct | null);
   const [syncingId, setSyncingId] = useState(null as string | null);
-  const [chLinks, setChLinks] = useState(() => new Map() as Map<string, { channel: ChannelKey; published: boolean }[]>);
+  const [chLinks, setChLinks] = useState(() => new Map() as Map<string, { channel: string; published: boolean }[]>);
   const [activeCh, setActiveCh] = useState([] as ActiveChannelItem[]);
   const [fChannel, setFChannel] = useState('all');
   const [chProduct, setChProduct] = useState(null as CatalogProduct | null);
@@ -488,12 +488,12 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
         onlyIds = onlyIds ? onlyIds.filter((id) => stockIds.includes(id)) : stockIds;
       }
 
-      let channelMap: Map<string, { channel: ChannelKey; published: boolean }[]> | null = null;
+      let channelMap: Map<string, { channel: string; published: boolean }[]> | null = null;
       if (fChannel !== 'all') {
         const lk2 = await listChannelLinks(storeId).catch(() => []);
         channelMap = new Map();
         for (const l of (Array.isArray(lk2) ? lk2 : [])) {
-          const ch = normChannel(l.channel);
+          const ch = normChannel(l.channel) || String(l.channel || '').trim().toLowerCase();
           if (!ch) continue;
           const arr = channelMap.get(l.product_id) ?? [];
           if (!arr.some((a) => a.channel === ch)) arr.push({ channel: ch, published: l.published });
@@ -539,7 +539,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
             const idSet = new Set(pageIds);
             for (const l of (Array.isArray(lk2) ? lk2 : [])) {
               if (!idSet.has(l.product_id)) continue;
-              const ch = normChannel(l.channel);
+              const ch = normChannel(l.channel) || String(l.channel || '').trim().toLowerCase();
               if (!ch) continue;
               const arr = m.get(l.product_id) ?? [];
               if (!arr.some((a: any) => a.channel === ch)) arr.push({ channel: ch, published: l.published });
@@ -680,7 +680,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
         const lk2 = await listChannelLinks(storeId).catch(() => []);
         const channelMap = new Map<string, ChannelKey[]>();
         for (const l of (Array.isArray(lk2) ? lk2 : [])) {
-          const ch = normChannel(l.channel);
+          const ch = normChannel(l.channel) || String(l.channel || '').trim().toLowerCase();
           if (!ch) continue;
           const arr = channelMap.get(l.product_id) ?? [];
           if (!arr.includes(ch)) arr.push(ch);
@@ -903,7 +903,7 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                 <option value="none">Sem canal</option>
               </select>
               <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selectCls}>
-                <option value="all">Todos os cadastros</option>
+                <option value="all">Origem cadastros</option>
                 {availableOrigins.map((origKey) => (
                   <option key={origKey} value={origKey}>
                     {ORIGIN_META[origKey]?.label ?? CHANNEL_META[origKey as ChannelKey]?.label ?? origKey}
@@ -1082,7 +1082,21 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
                               title="Escolher canais de venda"
                               className="mx-auto flex min-h-[28px] cursor-pointer flex-wrap items-center justify-center gap-1 rounded-lg px-1.5 py-1 hover:bg-slate-100 disabled:cursor-default dark:hover:bg-slate-800"
                             >
-                              {(chLinks.get(p.id) ?? []).map((x) => <ChannelFavicon key={x.channel} channel={x.channel} pending={!x.published} />)}
+                              {(chLinks.get(p.id) ?? []).map((x) => {
+  const chItem = activeCh.find((a) => a.key === x.channel);
+  if (chItem?.kind === 'physical' || x.channel.startsWith('pdv')) {
+    return (
+      <span
+        key={x.channel}
+        title={chItem?.label ?? x.channel}
+        className="inline-flex items-center rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--sll-b-brand)] dark:bg-sky-950/40"
+      >
+        {chItem?.label ?? x.channel}
+      </span>
+    );
+  }
+  return <ChannelFavicon key={x.channel} channel={x.channel} pending={!x.published} />;
+})}
                               {!(chLinks.get(p.id)?.length) && <span className="text-xs text-slate-300">—</span>}
                             </button>
                           </td>

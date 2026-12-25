@@ -700,7 +700,7 @@ export default function StockPage() {
               <option value="none">Sem canal</option>
             </select>
             <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selCls}>
-              <option value="all">Todos os cadastros</option>
+              <option value="all">Origem cadastros</option>
               {availableOrigins.map((origKey) => (
                 <option key={origKey} value={origKey}>
                   {ORIGIN_LABELS[origKey] ?? origKey}
