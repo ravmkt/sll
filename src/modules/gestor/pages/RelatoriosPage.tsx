@@ -1294,6 +1294,7 @@ function RelatoriosPageCore() {
               {renderTipsStrip(tipsByTab.decisao, 'grid-cols-1')}
 
               <div id="card-decisao-dre" className={cardCls}>
+<div data-testid="bloco-b-estimativa-aviso" className="mb-3 rounded-xl border border-amber-300/70 bg-amber-50/70 px-3.5 py-2 text-[11px] font-medium text-amber-950">Estimativa de custos fixos: confira o DRE ao lado de Relatórios e cadastre custos reais em Financeiro para reconciliar lucro e prejuízo.</div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">1. DRE Completo + Ponto de Equilíbrio</h3>
@@ -3049,3 +3050,4 @@ export default function RelatoriosPage() {
     </RelatoriosDreBoundary>
   );
 }
+
