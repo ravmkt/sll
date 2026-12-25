@@ -271,7 +271,7 @@ export async function loadOmnichannelCashSnapshot(params: {
       const key = String(ch.channel);
       const lbl = String(ch.label || ch.channel);
       registeredLabels.set(key, lbl);
-      /* SLL_CAIXA_HIDE_MIGRATED */ if (!includeLegacy && (String(row.source_module || '').toLowerCase() === 'migracao' || Boolean((row as any).is_test))) continue;
+      /* SLL_CAIXA_HIDE_MIGRATED */ if (!includeLegacy && ((String(row.source_module || '').toLowerCase() === 'migracao' || String((row as any).import_source || '').toLowerCase() === 'migracao') || Boolean((row as any).is_test))) continue;
     const meta = classifyChannel(key, null, registeredLabels);
       availableChannelMap.set(key, { value: key, label: meta.label, group: meta.group });
     }
@@ -306,7 +306,7 @@ export async function loadOmnichannelCashSnapshot(params: {
     if (isOrderCancelled(row)) continue;
 
     const rawChannel = String(row.channel || (row.cash_session_id ? 'pdv' : 'ecommerce'));
-    /* SLL_CAIXA_HIDE_MIGRATED */ if (!includeLegacy && (String(row.source_module || '').toLowerCase() === 'migracao' || Boolean((row as any).is_test))) continue;
+    /* SLL_CAIXA_HIDE_MIGRATED */ if (!includeLegacy && ((String(row.source_module || '').toLowerCase() === 'migracao' || String((row as any).import_source || '').toLowerCase() === 'migracao') || Boolean((row as any).is_test))) continue;
     const meta = classifyChannel(rawChannel, row.source_module ? String(row.source_module) : null, registeredLabels);
     if (!availableChannelMap.has(rawChannel)) {
       availableChannelMap.set(rawChannel, { value: rawChannel, label: meta.label, group: meta.group });
@@ -440,6 +440,7 @@ export async function loadOmnichannelCashSnapshot(params: {
     recentOrders,
   };
 }
+
 
 
 
