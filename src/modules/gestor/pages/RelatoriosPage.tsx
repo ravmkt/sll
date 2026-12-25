@@ -252,7 +252,7 @@ export default function RelatoriosPage() {
   const [abcSort, setAbcSort] = useState<{ key: 'revenue' | 'qty' | 'stock_qty' | 'margin_pct' | 'coverage_days'; dir: SortDir }>({ key: 'revenue', dir: 'desc' });
 
   // Parâmetros locais da aba Decisão (transparentes e editáveis)
-  const [fixedCostMonth, setFixedCostMonth] = useState(15000);
+  const [fixedCostMonth, setFixedCostMonth] = useState<number | null>(null);
   const [hasSavedPremises, setHasSavedPremises] = useState(false);
   const [taxRatePct, setTaxRatePct] = useState(6);
   const [budgetMonth, setBudgetMonth] = useState(50000);
@@ -588,7 +588,9 @@ export default function RelatoriosPage() {
     const fees = k.fees_total;
     const contributionMargin = grossProfit - shipping - fees - taxes;
     const contributionPct = netRevenue > 0 ? contributionMargin / netRevenue : 0;
-    const opExpenses = Number(((fixedCostMonth / 30) * Math.max(1, k.period_days || 30)).toFixed(2));
+    const hasFixedCost = typeof fixedCostMonth === 'number' && fixedCostMonth > 0;
+  const effectiveFixedCostMonth = hasFixedCost ? (fixedCostMonth ?? 0) : 0;
+  const opExpenses = Number(((effectiveFixedCostMonth / 30) * Math.max(1, k.period_days || 30)).toFixed(2));
     const ebit = contributionMargin - opExpenses;
     const breakeven = contributionPct > 0.01 ? fixedCostMonth / contributionPct : null;
     const monthRunRate = k.period_days > 0 ? (netRevenue / k.period_days) * 30 : netRevenue;
@@ -1333,7 +1335,7 @@ export default function RelatoriosPage() {
                   </div>
                 </div>
                 <div className="mb-4 flex flex-wrap gap-3">
-                  <SllField label="Custo fixo mensal (R$)*" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth} onChange={(e) => setFixedCostMonth(Math.max(0, Number(e.target.value) || 0))} /></SllField>
+                  <SllField label="Custo fixo mensal (R$)*" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth ?? ''} placeholder="0 (sem custo)" onChange={(e) => { const v = e.target.value; setFixedCostMonth(v === '' ? null : Math.max(0, Number(v) || 0)); }} /></SllField>{!hasFixedCost && <span className="self-end rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[10px] font-bold text-amber-900">Estimativa sem custo fixo (R$ 0) — cadastre em Custos e orçamento</span>}
                   <SllField label="Alíquota de imposto (%)" className="w-40"><input type="number" step="0.5" className={sllFieldCls} value={taxRatePct} onChange={(e) => setTaxRatePct(Math.max(0, Number(e.target.value) || 0))} /></SllField>
                   <SllField label="Meta / Orçamento mensal (R$)*" className="w-48"><input type="number" className={sllFieldCls} value={budgetMonth} onChange={(e) => setBudgetMonth(Math.max(1, Number(e.target.value) || 1))} /></SllField>
                   <span className="self-end rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">{hasSavedPremises ? "Premissas carregadas de Financeiro > Custos e orçamento (confira valores padrão antes de decidir)." : "Premissa não confirmada — 0 custos cadastrados (usando padrão). Cadastre em Financeiro > Custos e orçamento."}</span>
@@ -2982,6 +2984,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 

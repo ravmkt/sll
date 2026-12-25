@@ -504,7 +504,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
               />
               <div>
                 <p className="text-sm font-bold text-slate-800 dark:text-white">
-                  Trocar o código de todos os produtos
+                  Trocar o código de todos os produtos (perigo: exige confirmação e contagem)
                 </p>
                 <p className="text-xs text-slate-500">
                   Substitui inclusive os códigos já preenchidos no catálogo.

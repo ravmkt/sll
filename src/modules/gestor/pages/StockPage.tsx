@@ -970,7 +970,7 @@ export default function StockPage() {
           <span className="text-sm font-semibold">{pending.length} {pending.length === 1 ? 'alteração' : 'alterações'}</span>
           <button type="button" disabled={saving} onClick={() => setEdits({})} className="cursor-pointer rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold disabled:opacity-50 dark:border-slate-700">Descartar</button>
           <button type="button" disabled={saving} onClick={() => void save()} className={primaryBtn + ' disabled:opacity-50'}>
-            {saving ? <Loader2 size={15} className="mr-2 inline animate-spin" /> : <Save size={15} className="mr-2 inline" />}Salvar tudo
+            {saving ? <Loader2 size={15} className="mr-2 inline animate-spin" /> : <Save size={15} className="mr-2 inline" />}Salvar alterações
           </button>
         </div>
       )}
@@ -1110,6 +1110,7 @@ export default function StockPage() {
     </div>
   );
 }
+
 
 
 
