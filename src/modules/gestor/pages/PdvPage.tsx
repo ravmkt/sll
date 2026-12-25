@@ -86,7 +86,7 @@ export default function PdvPage() {
   const [loading, setLoading] = useState(true);
 
   const [channel, setChannel] = useState('');
-  const [chProdMap, setChProdMap] = useState>>(() => new Map());
+  const [chProdMap, setChProdMap] = useState(() => new Map<string, Set<string>>());
 
   useEffect(() => {
     if (!storeId) return;
