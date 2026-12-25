@@ -50,7 +50,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
       ]);
       setStats(s);
       onCountChange?.(s.available);
-      const foundDoc = company?.cnpj ? fmtCnpjCpf(company.cnpj) : '';
+      const foundDoc = company?.company?.cnpj ? fmtCnpjCpf(company.company.cnpj) : '';
       setDoc(foundDoc);
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao carregar GTIN/EAN.');
