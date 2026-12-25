@@ -8,6 +8,7 @@ export interface EanPoolStats {
   available: number;
   autoFill: boolean;
   nextSeq: number;
+  missingProducts: number;
 }
 
 export interface EanImportResult {
@@ -25,11 +26,12 @@ export interface EanApplyResult {
 const sb = supabase as any;
 
 export async function getEanPoolStats(storeId: string): Promise<EanPoolStats> {
-  const [totRes, usedRes, availRes, setRes] = await Promise.all([
+  const [totRes, usedRes, availRes, setRes, missRes] = await Promise.all([
     sb.from('store_ean_pool').select('id', { count: 'exact', head: true }).eq('store_id', storeId),
     sb.from('store_ean_pool').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('status', 'used'),
     sb.from('store_ean_pool').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('status', 'available'),
     sb.from('store_ean_settings').select('auto_fill, next_seq').eq('store_id', storeId).maybeSingle(),
+    sb.from('products').select('id', { count: 'exact', head: true }).eq('store_id', storeId).or('gtin.is.null,gtin.eq.'),
   ]);
 
   return {
@@ -38,6 +40,7 @@ export async function getEanPoolStats(storeId: string): Promise<EanPoolStats> {
     available: availRes.count ?? 0,
     autoFill: setRes.data ? Boolean(setRes.data.auto_fill) : true,
     nextSeq: setRes.data?.next_seq ? Number(setRes.data.next_seq) : 7000,
+    missingProducts: missRes.count ?? 0,
   };
 }
 

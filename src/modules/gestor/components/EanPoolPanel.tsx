@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, Barcode, CheckCircle2, ExternalLink, Loader2, RefreshCw, ShieldAlert, Sparkles, Trash2, Upload, Wand2,
+  AlertTriangle, Barcode, CheckCircle2, ExternalLink, Loader2, ShieldAlert, Sparkles, Trash2, Upload, Wand2,
 } from 'lucide-react';
-import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { Link } from 'react-router-dom';
 import { getCompany } from '../services/empresa';
@@ -31,10 +31,14 @@ type Props = {
 export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [stats, setStats] = useState<EanPoolStats>({
-    total: 0, used: 0, available: 0, autoFill: true, nextSeq: 7000,
+    total: 0, used: 0, available: 0, autoFill: true, nextSeq: 7000, missingProducts: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<'upload' | 'generate' | 'missing' | 'replace' | 'clear' | null>(null);
+  const [busy, setBusy] = useState<'upload' | 'generate' | 'apply' | 'clear' | null>(null);
+
+  // Modal de preenchimento em massa
+  const [fillModalOpen, setFillModalOpen] = useState(false);
+  const [fillMode, setFillMode] = useState<'missing' | 'replace'>('missing');
 
   // Gerador interno
   const [doc, setDoc] = useState('');
@@ -84,8 +88,8 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
       const res = await importEanFile(storeId, file);
       showSuccess(
         `Importação concluída: ${res.inserted} novo(s) código(s)` +
-          (res.alreadyUsedInCatalog > 0 ? `, ${res.alreadyUsedInCatalog} já em uso no catálogo` : '') +
-          (res.duplicatesOrExisting > 0 ? `, ${res.duplicatesOrExisting} duplicado(s) ignorado(s)` : '') +
+          (res.alreadyUsedInCatalog > 0 ? `, ${res.alreadyUsedInCatalog} já em uso nos produtos` : '') +
+          (res.duplicatesOrExisting > 0 ? `, ${res.duplicatesOrExisting} repetido(s) ignorado(s)` : '') +
           (res.invalid > 0 ? `, ${res.invalid} inválido(s)` : '') +
           '.',
       );
@@ -101,7 +105,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
   const handleGenerate = async () => {
     const cleanDoc = doc.replace(/\D/g, '');
     if (cleanDoc.length < 5) {
-      showError('Informe o CNPJ ou CPF da loja (mínimo 5 dígitos) para gerar os códigos.');
+      showError('Cadastre o CNPJ da loja em Configurações → Empresa para gerar os códigos.');
       return;
     }
     const qty = Math.max(1, Math.min(2000, Number(genQty) || 1));
@@ -109,7 +113,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     try {
       const codes = await generateInternalEans(storeId, cleanDoc, qty);
       setLastGenerated(codes.slice(0, 5));
-      showSuccess(`${codes.length} código(s) EAN-13 interno(s) gerado(s) e adicionado(s) à base.`);
+      showSuccess(`${codes.length} código(s) EAN-13 interno(s) gerado(s) e guardado(s).`);
       await load();
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao gerar códigos.');
@@ -118,29 +122,32 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     }
   };
 
-  const handleApply = async (mode: 'missing' | 'replace') => {
+  const openFillModal = () => {
     if (stats.available === 0) {
-      showError('Não há códigos disponíveis na base. Suba uma planilha ou gere códigos primeiro.');
+      showError('Você não tem códigos livres para usar. Suba uma planilha ou gere códigos primeiro.');
       return;
     }
-    if (mode === 'replace') {
-      const ok = window.confirm(
-        'Tem certeza? Isso vai substituir o GTIN/EAN de TODOS os produtos cadastrados usando os códigos disponíveis da sua base.',
-      );
-      if (!ok) return;
-    }
-    setBusy(mode);
+    setFillMode('missing');
+    setFillModalOpen(true);
+  };
+
+  const handleConfirmFill = async () => {
+    setBusy('apply');
     try {
-      const res = await applyEansToProducts(storeId, mode);
+      const res = await applyEansToProducts(storeId, fillMode);
+      const nextStats = await getEanPoolStats(storeId);
+      setStats(nextStats);
+      onCountChange?.(nextStats.available);
+      setFillModalOpen(false);
+
       if (res.updated === 0 && res.skippedNoPool === 0) {
-        showSuccess('Todos os produtos já possuem GTIN/EAN preenchido.');
+        showSuccess('Todos os seus produtos já têm código.');
       } else {
         showSuccess(
-          `${res.updated} produto(s) atualizado(s).` +
-            (res.skippedNoPool > 0 ? ` Faltaram códigos para ${res.skippedNoPool} produto(s).` : ''),
+          `Pronto: ${res.updated.toLocaleString('pt-BR')} produto(s) preenchido(s), ${nextStats.available.toLocaleString('pt-BR')} código(s) livre(s).` +
+            (res.skippedNoPool > 0 ? ` Ainda faltaram códigos para ${res.skippedNoPool.toLocaleString('pt-BR')} produto(s).` : ''),
         );
       }
-      await load();
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao preencher produtos.');
     } finally {
@@ -149,14 +156,14 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
   };
 
   const handleClearAvailable = async () => {
-    if (!window.confirm('Remover todos os códigos ainda disponíveis (não usados) da sua base?')) return;
+    if (!window.confirm('Remover todos os códigos livres (ainda não usados em produtos)?')) return;
     setBusy('clear');
     try {
       await clearAvailableEans(storeId);
-      showSuccess('Códigos disponíveis removidos.');
+      showSuccess('Códigos livres removidos.');
       await load();
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erro ao limpar base.');
+      showError(e instanceof Error ? e.message : 'Erro ao limpar códigos.');
     } finally {
       setBusy(null);
     }
@@ -172,33 +179,56 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
 
   return (
     <div className="space-y-4">
-      {/* Resumo */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#1a1f2c]">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Total na base</p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">
-            {stats.total.toLocaleString('pt-BR')}
-          </p>
+      {/* Resumo em linguagem leiga */}
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#1a1f2c]">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Códigos guardados</p>
+            <p className="mt-1 text-3xl font-extrabold text-slate-900 dark:text-white">
+              {stats.total.toLocaleString('pt-BR')}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#1a1f2c]">
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Já em produtos</p>
+            <p className="mt-1 text-3xl font-extrabold text-slate-700 dark:text-slate-200">
+              {stats.used.toLocaleString('pt-BR')}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#1a1f2c]">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Livres para usar</p>
+              {stats.available > 0 && stats.available < 50 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
+                  <AlertTriangle size={12} /> Poucos códigos
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-3xl font-extrabold text-[color:var(--sll-b-brand)]">
+              {stats.available.toLocaleString('pt-BR')}
+            </p>
+          </div>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#1a1f2c]">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Já utilizados</p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-700 dark:text-slate-200">
-            {stats.used.toLocaleString('pt-BR')}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#1a1f2c]">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Disponíveis (restantes)</p>
-            {stats.available > 0 && stats.available < 50 && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-700">
-                <AlertTriangle size={12} /> Estoque baixo
+
+        {stats.missingProducts > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-5 py-3.5 text-sm text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <div className="flex items-center gap-2.5 font-semibold">
+              <AlertTriangle size={18} className="shrink-0 text-amber-600" />
+              <span>
+                <strong>{stats.missingProducts.toLocaleString('pt-BR')}</strong>{' '}
+                {stats.missingProducts === 1 ? 'produto ainda sem código' : 'produtos ainda sem código'}
               </span>
+            </div>
+            {canEdit && stats.available > 0 && (
+              <button
+                type="button"
+                onClick={openFillModal}
+                className="cursor-pointer rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-amber-700"
+              >
+                Preencher agora
+              </button>
             )}
           </div>
-          <p className="mt-1 text-2xl font-extrabold text-[color:var(--sll-b-brand)]">
-            {stats.available.toLocaleString('pt-BR')}
-          </p>
-        </div>
+        )}
       </div>
 
       {/* 1) Comprar códigos oficiais (parceiro) */}
@@ -229,7 +259,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">2. Subir planilha da lista comprada</h3>
               <p className="mt-0.5 text-sm text-slate-500">
-                Envie seu arquivo (.xlsx, .csv ou .txt). O Gestor valida o dígito verificador, ignora duplicados e marca automaticamente os que já estão em uso nos seus produtos.
+                Envie seu arquivo (.xlsx, .csv ou .txt). O Gestor valida o dígito verificador, ignora repetidos e marca automaticamente os que já estão em uso nos seus produtos.
               </p>
             </div>
           </div>
@@ -249,7 +279,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
             )}
             {canEdit && stats.available > 0 && (
               <button type="button" disabled={busy !== null} onClick={() => void handleClearAvailable()} className={sllBtnGhost}>
-                <Trash2 size={15} /> Limpar disponíveis
+                <Trash2 size={15} /> Limpar livres
               </button>
             )}
           </div>
@@ -349,36 +379,26 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
           <div className="flex-1">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">4. Preencher produtos e automação</h3>
             <p className="mt-0.5 text-sm text-slate-500">
-              Aplique os códigos disponíveis da sua base nos produtos existentes ou deixe o preenchimento automático ativo para novos cadastros.
+              Coloque os códigos livres nos seus produtos com um clique e deixe o preenchimento automático ligado para os próximos cadastros.
             </p>
-            <div className="mt-4 flex flex-wrap gap-3">
+            <div className="mt-4">
               <button
                 type="button"
                 disabled={!canEdit || busy !== null || stats.available === 0}
-                onClick={() => void handleApply('missing')}
+                onClick={openFillModal}
                 className={sllBtnPrimary}
               >
-                {busy === 'missing' ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                {busy === 'missing' ? 'Aplicando...' : 'Só quem não tem'}
-              </button>
-              <button
-                type="button"
-                disabled={!canEdit || busy !== null || stats.available === 0}
-                onClick={() => void handleApply('replace')}
-                className={sllBtnGhost}
-              >
-                {busy === 'replace' ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
-                {busy === 'replace' ? 'Substituindo...' : 'Substituir todos'}
+                <CheckCircle2 size={15} /> Preencher produtos sem código
               </button>
             </div>
 
             <div className="mt-5 flex items-center justify-between gap-4 border-t border-slate-100 pt-4 dark:border-slate-800">
               <div>
                 <p className="text-sm font-bold text-slate-800 dark:text-white">
-                  Preencher GTIN/EAN automaticamente ao criar novo produto
+                  Colocar um código livre automaticamente ao cadastrar um produto novo
                 </p>
                 <p className="text-xs text-slate-500">
-                  Puxa o próximo código livre sem repetir e dá baixa definitiva ao salvar o produto.
+                  O sistema pega o próximo código livre sem repetir e só dá baixa quando você salvar o produto.
                 </p>
               </div>
               <button
@@ -399,6 +419,89 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
           </div>
         </div>
       </div>
+
+      {/* Modal de preenchimento em massa */}
+      <SllModal
+        open={fillModalOpen}
+        onOpenChange={(v) => { if (!v && busy === null) setFillModalOpen(false); }}
+        title="Preencher produtos com código"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={busy === 'apply'}
+              onClick={() => setFillModalOpen(false)}
+              className={sllBtnGhost}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={busy === 'apply'}
+              onClick={() => void handleConfirmFill()}
+              className={sllBtnPrimary}
+            >
+              {busy === 'apply' && <Loader2 size={15} className="animate-spin" />}
+              {busy === 'apply' ? 'Preenchendo...' : 'Preencher agora'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Você tem <strong>{stats.available.toLocaleString('pt-BR')}</strong> códigos livres e{' '}
+            <strong>{stats.missingProducts.toLocaleString('pt-BR')}</strong>{' '}
+            {stats.missingProducts === 1 ? 'produto sem código' : 'produtos sem código'}.
+          </p>
+
+          <div className="space-y-2.5">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3.5 transition hover:border-[color:var(--sll-b-brand)] dark:border-slate-700">
+              <input
+                type="radio"
+                name="ean-fill-mode"
+                checked={fillMode === 'missing'}
+                onChange={() => setFillMode('missing')}
+                className="mt-0.5 h-4 w-4 cursor-pointer accent-[color:var(--sll-b-brand)]"
+              />
+              <div>
+                <p className="text-sm font-bold text-slate-800 dark:text-white">
+                  Só preencher quem não tem código <span className="text-xs font-semibold text-emerald-600">(recomendado)</span>
+                </p>
+                <p className="text-xs text-slate-500">
+                  Mantém intactos os produtos que já possuem código cadastrado.
+                </p>
+              </div>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3.5 transition hover:border-amber-400 dark:border-slate-700">
+              <input
+                type="radio"
+                name="ean-fill-mode"
+                checked={fillMode === 'replace'}
+                onChange={() => setFillMode('replace')}
+                className="mt-0.5 h-4 w-4 cursor-pointer accent-amber-600"
+              />
+              <div>
+                <p className="text-sm font-bold text-slate-800 dark:text-white">
+                  Trocar o código de todos os produtos
+                </p>
+                <p className="text-xs text-slate-500">
+                  Substitui inclusive os códigos já preenchidos no catálogo.
+                </p>
+              </div>
+            </label>
+          </div>
+
+          {fillMode === 'replace' && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+              <p>
+                <strong>Atenção:</strong> trocar o código de produtos que já existem pode fazer marketplaces e notas fiscais estranharem os anúncios já publicados.
+              </p>
+            </div>
+          )}
+        </div>
+      </SllModal>
     </div>
   );
 }
