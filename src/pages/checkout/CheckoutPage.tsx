@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, Copy, CreditCard, Loader2, Lock, QrCode, ShieldCheck, BadgeCheck, X, Zap } from 'lucide-react';
@@ -450,6 +450,45 @@ function CheckoutPageInner() {
     </div>
   );
 }
-export default function CheckoutPage() { return <CheckoutErrorBoundary><CheckoutPageInner /></CheckoutErrorBoundary>; }
+function CheckoutPageCore() { return <CheckoutErrorBoundary><CheckoutPageInner /></CheckoutErrorBoundary>; }
 
 
+
+class CheckoutPageBoundary extends React.Component<{ children: React.ReactNode }, { err: string | null }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { err: null };
+  }
+  static getDerivedStateFromError(error: any) {
+    return { err: String(error?.message || 'Falha ao abrir o checkout.') };
+  }
+  render() {
+    if (this.state.err) {
+      return (
+        <div className="mx-auto max-w-xl p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-3 shadow-sm">
+            <h1 className="text-lg font-bold text-slate-900">Checkout indisponível no momento</h1>
+            <p className="text-sm text-slate-600">{this.state.err}</p>
+            <div className="flex flex-wrap gap-3">
+              <a href="/dashboard/planos?modulo=gestor" className="rounded-lg bg-[color:var(--sll-b-brand)] px-4 py-2 text-sm font-semibold text-white">
+                Voltar para Planos
+              </a>
+              <a href="/dashboard" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">
+                Ir ao Dashboard
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export default function CheckoutPage() {
+  return (
+    <CheckoutPageBoundary>
+      <CheckoutPageCore />
+    </CheckoutPageBoundary>
+  );
+}
