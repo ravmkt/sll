@@ -48,7 +48,7 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
       }
       window.location.assign(route || '/dashboard');
     } catch {
-      setMsg('Não foi possível iniciar o teste. Tente novamente.');
+      setMsg((err as any)?.message ? Não foi possível iniciar o teste:  : 'Não foi possível iniciar o teste. Tente novamente.');
     } finally {
       setBusy(false);
     }
@@ -93,3 +93,4 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
     </div>
   );
 }
+

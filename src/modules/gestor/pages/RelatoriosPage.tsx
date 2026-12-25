@@ -577,6 +577,7 @@ export default function RelatoriosPage() {
   };
 
   // DRE completo + Ponto de Equilíbrio + Fluxo Projetado + Sugestão de Compra (aba Decisão)
+  /* SLL_DRE_SAFE_GUARD */
   const dre = useMemo(() => {
     const grossRevenue = k.revenue + k.discount_total;
     const discounts = k.discount_total;
@@ -2984,6 +2985,7 @@ export default function RelatoriosPage() {
     </div>
   );
 }
+
 
 
 
