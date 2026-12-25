@@ -12,7 +12,7 @@ import EmailCampaigns from '@/components/admin/EmailCampaigns';
 import { getEmailMetrics, EMPTY_EMAIL_METRICS, type EmailMetrics } from '@/services/admin/emailCampaigns';
 import { LinkPicker, StorePicker } from '@/components/admin/MarketingPickers';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Megaphone, Plus, Trash2, Pencil, Pause, Play, Mail, MessageCircle, Tag, X, BarChart3, Image as ImageIcon, LayoutTemplate, Bell } from 'lucide-react';
+import { Megaphone, Plus, Trash2, Pencil, Pause, Play, Mail, MessageCircle, Tag, X, BarChart3, Image as ImageIcon, LayoutTemplate, Bell , Users } from 'lucide-react';
 import {
   AUDIENCE_LABEL, FREQUENCY_LABEL, LOCATION_LABEL, MODULE_LOCATIONS, NOTICE_STYLE_LABEL, deleteItem, emptyDraft, formatLocationSummary, getMetrics, listItems, saveItem,
   type BannerLayout, type MktAudience, type NoticeStyle, type MktCounts, type MktSlide, type MktDraft, type MktFrequency, type MktItem, type MktKind, type MktLocation, type MktMetrics,
@@ -958,6 +958,7 @@ export default function MarketingTab() {
     </PeriodContext.Provider>
   );
 }
+
 
 
 
