@@ -546,45 +546,6 @@ export default function BackupConfigPage() {
         <div className="space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Dados incluídos no backup:</p>
           
-                      className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
-                        restoreSource === 'history'
-                          ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      SLL Hub Cloud
-                    </button>
-                  )}
-                  {form.destinations.google_drive?.active && (
-                    <button
-                      type="button"
-                      onClick={() => setRestoreSource('file')}
-                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
-                    >
-                      Google Drive
-                    </button>
-                  )}
-                  {form.destinations.dropbox?.active && (
-                    <button
-                      type="button"
-                      onClick={() => setRestoreSource('file')}
-                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
-                    >
-                      Dropbox
-                    </button>
-                  )}
-                  {form.destinations.s3_custom?.active && (
-                    <button
-                      type="button"
-                      onClick={() => setRestoreSource('file')}
-                      className="rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
-                    >
-                      Servidor / Computador
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
 
             <div className="flex flex-wrap gap-2">
             {BACKUP_MODULES.map((m) => {
