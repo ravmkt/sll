@@ -906,7 +906,7 @@ const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'whatsapp', label: 'WhatsApp', icon: <MessageCircle className="w-4 h-4" /> },
   { key: 'promocao', label: 'Cupom', icon: <Tag className="w-4 h-4" /> },
   { key: 'nps', label: 'NPS', icon: <BarChart3 className="h-4 w-4" /> },
-  { id: 'leads_calculadora', label: 'Leads da calculadora' },
+  { key: 'leads', label: 'Leads', icon: <Users className="w-4 h-4" /> },
 ];
 
 function MarketingInner({ ps }: { ps: PeriodState }) {
@@ -945,7 +945,7 @@ function MarketingInner({ ps }: { ps: PeriodState }) {
       )}
       {tab === 'promocao' && <Cupom />}
       {tab === 'nps' && <NpsPanel />}
-      {tab === 'leads_calculadora' && <FreightCalculatorLeadsTab />}
+      {tab === 'leads' && <FreightCalculatorLeadsTab defaultTag="calculadora" />}
     </div>
   );
 }
@@ -958,6 +958,7 @@ export default function MarketingTab() {
     </PeriodContext.Provider>
   );
 }
+
 
 
 

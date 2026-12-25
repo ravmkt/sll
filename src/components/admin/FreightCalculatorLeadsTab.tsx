@@ -91,7 +91,7 @@ function csvEscape(v: unknown): string {
   return `"${s}"`;
 }
 
-export default function FreightCalculatorLeadsTab() {
+export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }: { defaultTag?: string }) {
   const [rows, setRows] = useState<FreightLeadRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -100,6 +100,7 @@ export default function FreightCalculatorLeadsTab() {
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<string>('all');
   const [originFilter, setOriginFilter] = useState<string>('all');
+  const [tagFilter, setTagFilter] = useState<string>(defaultTag);
   const [includeTests, setIncludeTests] = useState<boolean>(true);
 
   // Modal/painel inline de transição de etapa
@@ -168,6 +169,8 @@ export default function FreightCalculatorLeadsTab() {
       if (!includeTests && r.is_test_lead) return false;
       if (stageFilter !== 'all' && r.stage !== stageFilter) return false;
       if (originFilter !== 'all' && (r.origin || 'direto') !== originFilter) return false;
+      const rowTag = r.origin === 'calculadora' || r.origin?.startsWith('calc') ? 'calculadora' : (r.origin || 'direto');
+      if (tagFilter !== 'all' && rowTag !== tagFilter) return false;
 
       if (preset === 'semana_origem') {
         if (r.is_test_lead || new Date(r.created_at).getTime() < weekAgo) return false;
@@ -367,6 +370,7 @@ export default function FreightCalculatorLeadsTab() {
             className="h-10 rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm"
           >
             <option value="all">Todas as origens</option>
+            <option value="calculadora">Tag: calculadora</option>
             {origins.map((o) => (
               <option key={o} value={o}>
                 {o}
@@ -615,3 +619,4 @@ export default function FreightCalculatorLeadsTab() {
     </div>
   );
 }
+
