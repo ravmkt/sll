@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Search, ShieldOff, CheckCircle2, AlertCircle, FlaskConical } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { SllButton, SllCard } from '@/components/sll';
+import { SllButton } from '@/components/sll';
 
 type LeadStage =
   | 'lead'
@@ -68,6 +68,11 @@ const EXIT_REASON_LABELS: Record<ExitReason, string> = {
   outro: 'Outro',
 };
 
+const SURFACE_CLS =
+  'rounded-2xl border border-[#1e293b] bg-[#0f172a] text-[#f8fafc]';
+const CONTROL_CLS =
+  'rounded-xl border border-[#1e293b] bg-[#020617] text-[#f8fafc] placeholder:text-[#64748b]';
+
 function formatBRL(v: number): string {
   return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
@@ -103,7 +108,6 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
   const [tagFilter, setTagFilter] = useState<string>(defaultTag);
   const [includeTests, setIncludeTests] = useState<boolean>(true);
 
-  // Modal/painel inline de transição de etapa
   const [editingLead, setEditingLead] = useState<FreightLeadRow | null>(null);
   const [nextStage, setNextStage] = useState<LeadStage>('teste_iniciado');
   const [exitReason, setExitReason] = useState<ExitReason>('preco');
@@ -169,7 +173,11 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
       if (!includeTests && r.is_test_lead) return false;
       if (stageFilter !== 'all' && r.stage !== stageFilter) return false;
       if (originFilter !== 'all' && (r.origin || 'direto') !== originFilter) return false;
-      const rowTag = r.origin === 'calculadora' || r.origin?.startsWith('calc') ? 'calculadora' : (r.origin || 'direto');
+
+      const rowTag =
+        r.origin === 'calculadora' || r.origin?.startsWith('calc') || r.origin === 'qa_teste' || r.origin === 'teste_e2e'
+          ? 'calculadora'
+          : r.origin || 'direto';
       if (tagFilter !== 'all' && rowTag !== tagFilter) return false;
 
       if (preset === 'semana_origem') {
@@ -188,7 +196,7 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
       }
       return true;
     });
-  }, [rows, includeTests, stageFilter, originFilter, preset, search]);
+  }, [rows, includeTests, stageFilter, originFilter, tagFilter, preset, search]);
 
   const lostBreakdown = useMemo(() => {
     const map: Record<string, number> = {};
@@ -278,38 +286,36 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
 
   return (
     <div className="space-y-4">
-      {/* KPIs reais (excluindo testes) */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <SllCard className="p-4">
-          <div className="sll-kpi-label">Leads reais</div>
-          <div className="sll-kpi-value mt-1">{kpis.totalReal}</div>
-        </SllCard>
-        <SllCard className="p-4">
-          <div className="sll-kpi-label">Novos (7d)</div>
-          <div className="sll-kpi-value mt-1">{kpis.newWeek}</div>
-        </SllCard>
-        <SllCard className="p-4">
-          <div className="sll-kpi-label">Travados (3d/48h)</div>
-          <div className="sll-kpi-value mt-1">{kpis.stuckCount}</div>
-        </SllCard>
-        <SllCard className="p-4">
-          <div className="sll-kpi-label">Fundadores (10 vagas)</div>
-          <div className="sll-kpi-value mt-1">{kpis.foundersTotal}/10</div>
-          <div className="sll-caption mt-0.5">
+        <div className={`${SURFACE_CLS} p-4`}>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Leads reais</div>
+          <div className="mt-1 text-2xl font-bold text-[#f8fafc]">{kpis.totalReal}</div>
+        </div>
+        <div className={`${SURFACE_CLS} p-4`}>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Novos (7d)</div>
+          <div className="mt-1 text-2xl font-bold text-[#f8fafc]">{kpis.newWeek}</div>
+        </div>
+        <div className={`${SURFACE_CLS} p-4`}>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Travados (3d/48h)</div>
+          <div className="mt-1 text-2xl font-bold text-[#f8fafc]">{kpis.stuckCount}</div>
+        </div>
+        <div className={`${SURFACE_CLS} p-4`}>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Fundadores (10 vagas)</div>
+          <div className="mt-1 text-2xl font-bold text-[#f8fafc]">{kpis.foundersTotal}/10</div>
+          <div className="mt-0.5 text-xs text-[#94a3b8]">
             Mensal {kpis.monthlyFounders} · Anual {kpis.annualFounders}
           </div>
-        </SllCard>
-        <SllCard className="p-4">
-          <div className="sll-kpi-label">Perdidos</div>
-          <div className="sll-kpi-value mt-1">{kpis.lostCount}</div>
-          <div className="sll-caption mt-0.5">
+        </div>
+        <div className={`${SURFACE_CLS} p-4`}>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Perdidos</div>
+          <div className="mt-1 text-2xl font-bold text-[#f8fafc]">{kpis.lostCount}</div>
+          <div className="mt-0.5 text-xs text-[#94a3b8]">
             {lostBreakdown.map(([k, c]) => `${EXIT_REASON_LABELS[k as ExitReason] || k}: ${c}`).join(' · ') || '—'}
           </div>
-        </SllCard>
+        </div>
       </div>
 
-      {/* Visões prontas + filtros */}
-      <SllCard className="space-y-3 p-4">
+      <div className={`${SURFACE_CLS} space-y-3 p-4`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
             {(
@@ -325,10 +331,10 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
                 key={key}
                 type="button"
                 onClick={() => setPreset(key)}
-                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                   preset === key
-                    ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand-ink)]'
-                    : 'border-[color:var(--sll-b-bd-200)] text-[color:var(--sll-b-tx-700)]'
+                    ? 'border-[#fd8539] bg-[rgba(253,133,57,0.16)] text-[#fed7aa]'
+                    : 'border-[#1e293b] bg-[#020617] text-[#94a3b8] hover:text-[#f8fafc]'
                 }`}
               >
                 {label}
@@ -342,20 +348,28 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
           </SllButton>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2.5 md:grid-cols-5">
           <div className="relative md:col-span-2">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--sll-b-tx-400)]" />
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748b]" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por nome, WhatsApp, e-mail, plataforma ou origem..."
-              className="h-10 w-full rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] pl-9 pr-3 text-sm"
+              className={`${CONTROL_CLS} h-10 w-full pl-9 pr-3 text-sm`}
             />
           </div>
           <select
+            value={tagFilter}
+            onChange={(e) => setTagFilter(e.target.value)}
+            className={`${CONTROL_CLS} h-10 px-3 text-sm`}
+          >
+            <option value="all">Todas as tags</option>
+            <option value="calculadora">Tag: calculadora</option>
+          </select>
+          <select
             value={stageFilter}
             onChange={(e) => setStageFilter(e.target.value)}
-            className="h-10 rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm"
+            className={`${CONTROL_CLS} h-10 px-3 text-sm`}
           >
             <option value="all">Todas as etapas</option>
             {Object.entries(STAGE_LABELS).map(([k, v]) => (
@@ -367,10 +381,9 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
           <select
             value={originFilter}
             onChange={(e) => setOriginFilter(e.target.value)}
-            className="h-10 rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm"
+            className={`${CONTROL_CLS} h-10 px-3 text-sm`}
           >
             <option value="all">Todas as origens</option>
-            <option value="calculadora">Tag: calculadora</option>
             {origins.map((o) => (
               <option key={o} value={o}>
                 {o}
@@ -379,35 +392,35 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
           </select>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[color:var(--sll-b-tx-600)]">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-[#94a3b8]">
           <input
             type="checkbox"
             checked={includeTests}
             onChange={(e) => setIncludeTests(e.target.checked)}
+            className="rounded border-[#334155] bg-[#020617]"
           />
           Mostrar registros marcados como teste (sempre fora das contagens reais)
         </label>
-      </SllCard>
+      </div>
 
       {errorMsg && (
-        <div className="flex items-center gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div className="flex items-center gap-2 rounded-xl border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {errorMsg}
         </div>
       )}
 
-      {/* Editor inline de transição de etapa */}
       {editingLead && (
-        <SllCard className="border-[color:var(--sll-b-brand-border)] p-4">
+        <div className={`${SURFACE_CLS} border-[#fd8539]/50 p-4`}>
           <form onSubmit={saveTransition} className="space-y-3">
             <div className="flex items-center justify-between">
-              <div className="sll-card-title">
+              <div className="text-sm font-semibold text-[#f8fafc]">
                 Atualizar etapa — {editingLead.name} ({STAGE_LABELS[editingLead.stage]})
               </div>
               <button
                 type="button"
                 onClick={() => setEditingLead(null)}
-                className="text-xs font-semibold text-[color:var(--sll-b-tx-500)]"
+                className="text-xs font-semibold text-[#94a3b8] hover:text-[#f8fafc]"
               >
                 Fechar
               </button>
@@ -415,11 +428,11 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div>
-                <label className="sll-label">Nova etapa</label>
+                <label className="mb-1 block text-xs font-semibold text-[#94a3b8]">Nova etapa</label>
                 <select
                   value={nextStage}
                   onChange={(e) => setNextStage(e.target.value as LeadStage)}
-                  className="h-10 w-full rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm"
+                  className={`${CONTROL_CLS} h-10 w-full px-3 text-sm`}
                 >
                   {Object.entries(STAGE_LABELS).map(([k, v]) => (
                     <option key={k} value={k}>
@@ -431,11 +444,11 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
 
               {(nextStage === 'perdido' || nextStage === 'cancelado') && (
                 <div>
-                  <label className="sll-label">Motivo obrigatório</label>
+                  <label className="mb-1 block text-xs font-semibold text-[#94a3b8]">Motivo obrigatório</label>
                   <select
                     value={exitReason}
                     onChange={(e) => setExitReason(e.target.value as ExitReason)}
-                    className="h-10 w-full rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm"
+                    className={`${CONTROL_CLS} h-10 w-full px-3 text-sm`}
                   >
                     {Object.entries(EXIT_REASON_LABELS).map(([k, v]) => (
                       <option key={k} value={k}>
@@ -449,17 +462,17 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
               {nextStage === 'pagante_fundador' && (
                 <div className="space-y-2">
                   <div>
-                    <label className="sll-label">Plano fundador</label>
+                    <label className="mb-1 block text-xs font-semibold text-[#94a3b8]">Plano fundador</label>
                     <select
                       value={founderPlan}
                       onChange={(e) => setFounderPlan(e.target.value as 'mensal_147' | 'anual_1470')}
-                      className="h-10 w-full rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm"
+                      className={`${CONTROL_CLS} h-10 w-full px-3 text-sm`}
                     >
                       <option value="mensal_147">Mensal — R$ 147/mês</option>
                       <option value="anual_1470">Anual — R$ 1.470/ano</option>
                     </select>
                   </div>
-                  <label className="inline-flex items-center gap-2 text-xs">
+                  <label className="inline-flex items-center gap-2 text-xs text-[#cbd5e1]">
                     <input
                       type="checkbox"
                       checked={founderImpl}
@@ -471,12 +484,12 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
               )}
 
               <div className={nextStage === 'perdido' || nextStage === 'cancelado' ? '' : 'md:col-span-2'}>
-                <label className="sll-label">Observação curta</label>
+                <label className="mb-1 block text-xs font-semibold text-[#94a3b8]">Observação curta</label>
                 <input
                   value={exitNotes}
                   onChange={(e) => setExitNotes(e.target.value)}
                   placeholder="Opcional"
-                  className="h-10 w-full rounded-lg border border-[color:var(--sll-b-input-border)] bg-[color:var(--sll-b-input-bg)] px-3 text-sm"
+                  className={`${CONTROL_CLS} h-10 w-full px-3 text-sm`}
                 />
               </div>
             </div>
@@ -490,33 +503,32 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
               </SllButton>
             </div>
           </form>
-        </SllCard>
+        </div>
       )}
 
-      {/* Tabela */}
-      <SllCard className="overflow-x-auto p-0">
+      <div className={`${SURFACE_CLS} overflow-x-auto p-0`}>
         <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[color:var(--sll-tbl-border)] bg-[color:var(--sll-tbl-head)]">
-              <th className="sll-th px-3 py-2.5">Lead / Contato</th>
-              <th className="sll-th px-3 py-2.5">Loja & Etiquetas</th>
-              <th className="sll-th px-3 py-2.5">Resultado</th>
-              <th className="sll-th px-3 py-2.5">Origem / UTM</th>
-              <th className="sll-th px-3 py-2.5">Consentimento</th>
-              <th className="sll-th px-3 py-2.5">Etapa & Data</th>
-              <th className="sll-th px-3 py-2.5">Ações</th>
+            <tr className="border-b border-[#1e293b] bg-[#1e293b]/70">
+              <th className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Lead / Contato</th>
+              <th className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Loja & Etiquetas</th>
+              <th className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Resultado</th>
+              <th className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Origem / UTM</th>
+              <th className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Consentimento</th>
+              <th className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Etapa & Data</th>
+              <th className="px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#94a3b8]">Ações</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-[color:var(--sll-b-tx-500)]">
+                <td colSpan={7} className="px-4 py-8 text-center text-[#94a3b8]">
                   Carregando leads...
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-[color:var(--sll-b-tx-500)]">
+                <td colSpan={7} className="px-4 py-8 text-center text-[#94a3b8]">
                   Nenhum lead encontrado para o filtro atual.
                 </td>
               </tr>
@@ -524,37 +536,40 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
               filtered.map((r) => (
                 <tr
                   key={r.id}
-                  className="border-b border-[color:var(--sll-tbl-divider)] hover:bg-[color:var(--sll-tbl-hover)]"
+                  className="border-b border-[#1e293b] hover:bg-[#1e293b]/40"
                 >
                   <td className="px-3 py-2.5 align-top">
-                    <div className="flex items-center gap-1.5 font-semibold text-[color:var(--sll-b-tx-900)]">
+                    <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[#f8fafc]">
                       <span>{r.name}</span>
+                      <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-bold text-sky-300">
+                        calculadora
+                      </span>
                       {r.is_test_lead && (
-                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                           <FlaskConical className="h-3 w-3" />
                           TESTE
                         </span>
                       )}
                     </div>
-                    <div className="text-[color:var(--sll-b-tx-500)]">
+                    <div className="text-[#94a3b8]">
                       {r.contact_type}: {r.contact}
                     </div>
                   </td>
                   <td className="px-3 py-2.5 align-top">
-                    <div className="font-medium">{r.store_platform}</div>
-                    <div className="text-[color:var(--sll-b-tx-500)]">
+                    <div className="font-medium text-[#f8fafc]">{r.store_platform}</div>
+                    <div className="text-[#94a3b8]">
                       {r.orders_range} (média {r.orders_midpoint}) · {formatBRL(r.avg_label_cost)} · {r.integrators_count}
                     </div>
                   </td>
                   <td className="px-3 py-2.5 align-top">
-                    <div className="font-semibold">{formatBRL(r.estimated_monthly_spend)}/mês</div>
-                    <div className="text-[color:var(--sll-b-tx-500)]">
+                    <div className="font-semibold text-[#f8fafc]">{formatBRL(r.estimated_monthly_spend)}/mês</div>
+                    <div className="text-[#94a3b8]">
                       {formatBRL(r.savings_min_month)}–{formatBRL(r.savings_max_month)}/mês
                     </div>
                   </td>
                   <td className="px-3 py-2.5 align-top">
-                    <div className="font-medium">{r.origin || 'direto'}</div>
-                    <div className="max-w-[180px] truncate text-[color:var(--sll-b-tx-500)]">
+                    <div className="font-medium text-[#f8fafc]">{r.origin || 'direto'}</div>
+                    <div className="max-w-[180px] truncate text-[#94a3b8]">
                       {r.utm_params && Object.keys(r.utm_params).length > 0
                         ? JSON.stringify(r.utm_params)
                         : 'sem UTM'}
@@ -562,31 +577,31 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
                   </td>
                   <td className="px-3 py-2.5 align-top">
                     {r.marketing_opt_out ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">
+                      <span className="inline-flex items-center gap-1 rounded bg-red-500/20 px-1.5 py-0.5 text-[10px] font-bold text-red-300">
                         <ShieldOff className="h-3 w-3" />
                         Descadastrado
                       </span>
                     ) : r.consent_accepted ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
                         <CheckCircle2 className="h-3 w-3" />
                         {formatDatePt(r.consent_at)}
                       </span>
                     ) : (
-                      <span className="text-[10px] font-bold text-red-700">Sem consentimento</span>
+                      <span className="text-[10px] font-bold text-red-300">Sem consentimento</span>
                     )}
                   </td>
                   <td className="px-3 py-2.5 align-top">
-                    <div className="font-semibold">{STAGE_LABELS[r.stage]}</div>
-                    <div className="text-[color:var(--sll-b-tx-500)]">
+                    <div className="font-semibold text-[#f8fafc]">{STAGE_LABELS[r.stage]}</div>
+                    <div className="text-[#94a3b8]">
                       Atualizada: {formatDatePt(r.stage_updated_at || r.created_at)}
                     </div>
                     {r.exit_reason && (r.stage === 'perdido' || r.stage === 'cancelado') && (
-                      <div className="text-[10px] text-red-700">
+                      <div className="text-[10px] text-red-300">
                         Motivo: {EXIT_REASON_LABELS[r.exit_reason]}
                       </div>
                     )}
                     {r.stage === 'pagante_fundador' && r.founder_plan && (
-                      <div className="text-[10px] text-emerald-700">
+                      <div className="text-[10px] text-emerald-300">
                         {r.founder_plan === 'anual_1470' ? 'Anual R$ 1.470' : 'Mensal R$ 147'}
                         {r.founder_implementation_recorded ? ' · Impl. ok' : ''}
                       </div>
@@ -597,14 +612,14 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
                       <button
                         type="button"
                         onClick={() => openTransition(r)}
-                        className="rounded border border-[color:var(--sll-b-bd-300)] px-2 py-1 text-[11px] font-semibold hover:bg-[color:var(--sll-b-bg-hover)]"
+                        className="rounded-lg border border-[#334155] bg-[#020617] px-2 py-1 text-[11px] font-semibold text-[#f8fafc] hover:bg-[#1e293b]"
                       >
                         Mudar etapa
                       </button>
                       <button
                         type="button"
                         onClick={() => void toggleOptOut(r)}
-                        className="rounded border border-[color:var(--sll-b-bd-300)] px-2 py-1 text-[11px] text-[color:var(--sll-b-tx-600)] hover:bg-[color:var(--sll-b-bg-hover)]"
+                        className="rounded-lg border border-[#334155] bg-[#020617] px-2 py-1 text-[11px] text-[#94a3b8] hover:bg-[#1e293b] hover:text-[#f8fafc]"
                       >
                         {r.marketing_opt_out ? 'Reativar aceite' : 'Registrar saída'}
                       </button>
@@ -615,8 +630,7 @@ export default function FreightCalculatorLeadsTab({ defaultTag = 'calculadora' }
             )}
           </tbody>
         </table>
-      </SllCard>
+      </div>
     </div>
   );
 }
-
