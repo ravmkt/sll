@@ -2,15 +2,24 @@ import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
-export type ChannelKey = 'yampi' | 'mercado_livre' | 'tiktok' | 'instagram';
+export type ChannelKey = 'yampi' | 'nuvemshop' | 'mercado_livre' | 'tiktok' | 'instagram' | 'shopee' | 'shopify' | 'amazon' | 'magalu' | 'bagy' | 'tray' | 'loja_integrada' | 'woocommerce';
 export type LinkStatus = 'pending' | 'published';
 export interface ProductLink { channel: ChannelKey; status: LinkStatus }
 
 export const CHANNEL_META: Record<ChannelKey, { label: string; color: string; letter: string }> = {
   yampi: { label: 'Yampi', color: '#7c3aed', letter: 'Y' },
+  nuvemshop: { label: 'Nuvemshop', color: '#2b59c3', letter: 'N' },
   mercado_livre: { label: 'Mercado Livre', color: '#f5c400', letter: 'M' },
   tiktok: { label: 'TikTok Shopping', color: '#111827', letter: 'T' },
   instagram: { label: 'Instagram', color: '#e1306c', letter: 'I' },
+  shopee: { label: 'Shopee', color: '#ee4d2d', letter: 'S' },
+  shopify: { label: 'Shopify', color: '#95bf47', letter: 'S' },
+  amazon: { label: 'Amazon', color: '#ff9900', letter: 'A' },
+  magalu: { label: 'Magalu', color: '#0086ff', letter: 'M' },
+  bagy: { label: 'Bagy', color: '#e11d48', letter: 'B' },
+  tray: { label: 'Tray', color: '#2563eb', letter: 'T' },
+  loja_integrada: { label: 'Loja Integrada', color: '#0ea5e9', letter: 'L' },
+  woocommerce: { label: 'WooCommerce', color: '#7f54b3', letter: 'W' },
 };
 
 let channelsRpcUnavailable = false;
@@ -33,7 +42,7 @@ export async function listActiveChannels(storeId: string): Promise<ChannelKey[]>
   }
   const out: ChannelKey[] = [];
   for (const r of (Array.isArray(data) ? data : []) as Record<string, unknown>[]) {
-    const key = String(r.channel ?? r.key ?? '').replace('mercadolivre', 'mercado_livre');
+    const key = String(r.channel ?? r.key ?? '').toLowerCase().replace('mercadolivre', 'mercado_livre').replace('tiendanube', 'nuvemshop');
     const on = r.enabled ?? r.active ?? r.is_active;
     if (isKey(key) && on !== false && !out.includes(key)) out.push(key);
   }

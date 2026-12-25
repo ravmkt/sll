@@ -701,11 +701,18 @@ export default function StockPage() {
             </select>
             <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selCls}>
               <option value="all">Todas origens</option>
-              {availableOrigins.map((origKey) => (
-                <option key={origKey} value={origKey}>
-                  {ORIGIN_LABELS[origKey] ?? origKey}
-                </option>
-              ))}
+              {Array.from(new Set([...availableOrigins, ...activeCh]))
+                .sort((a, b) =>
+                  (ORIGIN_LABELS[a] ?? CHANNEL_META[a as ChannelKey]?.label ?? a).localeCompare(
+                    ORIGIN_LABELS[b] ?? CHANNEL_META[b as ChannelKey]?.label ?? b,
+                    'pt-BR',
+                  ),
+                )
+                .map((origKey) => (
+                  <option key={origKey} value={origKey}>
+                    {ORIGIN_LABELS[origKey] ?? CHANNEL_META[origKey as ChannelKey]?.label ?? origKey}
+                  </option>
+                ))}
             </select>
           </div>
         </div>

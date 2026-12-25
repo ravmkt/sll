@@ -904,9 +904,9 @@ export default function ProductsCatalog({ mode = 'hub', perms = ALL_PERMS }: { m
               </select>
               <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selectCls}>
                 <option value="all">Todas origens</option>
-                {availableOrigins.map((origKey) => (
+                {Array.from(new Set([...availableOrigins, ...activeCh])).sort((a, b) => (ORIGIN_META[a]?.label ?? CHANNEL_META[a as ChannelKey]?.label ?? a).localeCompare(ORIGIN_META[b]?.label ?? CHANNEL_META[b as ChannelKey]?.label ?? b, 'pt-BR')).map((origKey) => (
                   <option key={origKey} value={origKey}>
-                    {ORIGIN_META[origKey]?.label ?? origKey}
+                    {ORIGIN_META[origKey]?.label ?? CHANNEL_META[origKey as ChannelKey]?.label ?? origKey}
                   </option>
                 ))}
               </select>
