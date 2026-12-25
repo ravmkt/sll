@@ -85,27 +85,23 @@ export async function validateBackupJson(
   const modulesCount: Record<string, number> = {};
   let actualRecords = 0;
 
-  const countArraysDeep = (node: any, prefix = '') => {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-      const k = prefix || 'root';
-      modulesCount[k] = (modulesCount[k] || 0) + node.length;
-      actualRecords += node.length;
-      return;
-    }
-    for (const [k, v] of Object.entries(node)) {
-      if (['meta', 'metadata', 'summary', 'modules_summary', 'settings_meta', 'schema'].includes(k)) continue;
-      if (Array.isArray(v)) {
-        const label = prefix ? `${prefix}.${k}` : k;
-        modulesCount[label] = (modulesCount[label] || 0) + v.length;
-        actualRecords += v.length;
-      } else if (v && typeof v === 'object') {
-        countArraysDeep(v, prefix ? `${prefix}.${k}` : k);
+  // Conta apenas os registros de primeiro nível de cada tabela (sem entrar em arrays internos como tags/itens)
+  if (parsed.tables && typeof parsed.tables === 'object' && !Array.isArray(parsed.tables)) {
+    for (const [tableName, rows] of Object.entries(parsed.tables)) {
+      if (Array.isArray(rows)) {
+        modulesCount[tableName] = rows.length;
+        actualRecords += rows.length;
       }
     }
-  };
-
-  countArraysDeep(dataNode);
+  } else {
+    for (const [k, v] of Object.entries(dataNode)) {
+      if (['meta', 'metadata', 'summary', 'modules_summary', 'settings_meta', 'schema'].includes(k)) continue;
+      if (Array.isArray(v)) {
+        modulesCount[k] = v.length;
+        actualRecords += v.length;
+      }
+    }
+  }
 
   if (typeof expectedRecords === 'number' && expectedRecords > 0 && actualRecords !== expectedRecords) {
     return {
