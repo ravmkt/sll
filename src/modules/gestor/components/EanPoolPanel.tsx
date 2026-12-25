@@ -38,6 +38,8 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
 
   const [fillModalOpen, setFillModalOpen] = useState(false);
   const [fillMode, setFillMode] = useState<'missing' | 'replace'>('missing');
+  const [clearModalOpen, setClearModalOpen] = useState(false);
+  const [notice, setNotice] = useState<{ title: string; message: string } | null>(null);
 
   const [doc, setDoc] = useState('');
   const [genQty, setGenQty] = useState(50);
@@ -84,13 +86,15 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     setBusy('upload');
     try {
       const res = await importEanFile(storeId, file);
-      showSuccess(
-        `Importação concluída: ${res.inserted} novo(s)` +
-          (res.alreadyUsedInCatalog > 0 ? `, ${res.alreadyUsedInCatalog} já em uso` : '') +
-          (res.duplicatesOrExisting > 0 ? `, ${res.duplicatesOrExisting} repetido(s)` : '') +
-          (res.invalid > 0 ? `, ${res.invalid} inválido(s)` : '') +
+      setNotice({
+        title: 'IMPORTAÇÃO CONCLUÍDA',
+        message:
+          `${res.inserted.toLocaleString('pt-BR')} código(s) novo(s) guardado(s)` +
+          (res.alreadyUsedInCatalog > 0 ? `, ${res.alreadyUsedInCatalog.toLocaleString('pt-BR')} já em uso nos produtos` : '') +
+          (res.duplicatesOrExisting > 0 ? `, ${res.duplicatesOrExisting.toLocaleString('pt-BR')} repetido(s) ignorado(s)` : '') +
+          (res.invalid > 0 ? `, ${res.invalid.toLocaleString('pt-BR')} inválido(s)` : '') +
           '.',
-      );
+      });
       await load();
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao importar planilha.');
@@ -111,7 +115,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     try {
       const codes = await generateInternalEans(storeId, cleanDoc, qty);
       setLastGenerated(codes.slice(0, 4));
-      showSuccess(`${codes.length} código(s) gerado(s) e guardado(s).`);
+      setNotice({ title: "CÓDIGOS GERADOS", message: `${codes.length.toLocaleString("pt-BR")} código(s) gerado(s) e guardado(s) com sucesso.` });
       await load();
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao gerar códigos.');
@@ -139,12 +143,17 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
       setFillModalOpen(false);
 
       if (res.updated === 0 && res.skippedNoPool === 0) {
-        showSuccess('Todos os seus produtos já têm código.');
+        setNotice({
+          title: 'TUDO CERTO',
+          message: 'Todos os seus produtos já têm código de barras preenchido.',
+        });
       } else {
-        showSuccess(
-          `Pronto: ${res.updated.toLocaleString('pt-BR')} produto(s) preenchido(s), ${nextStats.available.toLocaleString('pt-BR')} código(s) livre(s).` +
+        setNotice({
+          title: 'PREENCHIMENTO CONCLUÍDO',
+          message:
+            `Pronto: ${res.updated.toLocaleString('pt-BR')} produto(s) preenchido(s), ${nextStats.available.toLocaleString('pt-BR')} código(s) livre(s).` +
             (res.skippedNoPool > 0 ? ` Faltaram códigos para ${res.skippedNoPool.toLocaleString('pt-BR')} produto(s).` : ''),
-        );
+        });
       }
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao preencher produtos.');
@@ -153,13 +162,20 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     }
   };
 
-  const handleClearAvailable = async () => {
-    if (!window.confirm('Remover todos os códigos livres (ainda não usados em produtos)?')) return;
+  const handleClearAvailable = () => {
+    setClearModalOpen(true);
+  };
+
+  const confirmClearAvailable = async () => {
     setBusy('clear');
     try {
       await clearAvailableEans(storeId);
-      showSuccess('Códigos livres removidos.');
+      setClearModalOpen(false);
       await load();
+      setNotice({
+        title: 'CÓDIGOS REMOVIDOS',
+        message: 'Todos os códigos livres (ainda não usados em produtos) foram removidos.',
+      });
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao limpar códigos.');
     } finally {
@@ -316,7 +332,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
               <button
                 type="button"
                 disabled={busy !== null}
-                onClick={() => void handleClearAvailable()}
+                onClick={handleClearAvailable}
                 className={sllBtnGhost + ' !py-2.5'}
                 title="Remover códigos ainda livres"
               >
@@ -505,6 +521,66 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
               </p>
             </div>
           )}
+        </div>
+      </SllModal>
+
+      {/* Modal padrão de confirmação: Limpar códigos livres */}
+      <SllModal
+        open={clearModalOpen}
+        onOpenChange={(v) => { if (!v && busy !== 'clear') setClearModalOpen(false); }}
+        title="LIMPAR CÓDIGOS LIVRES"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={busy === 'clear'}
+              onClick={() => setClearModalOpen(false)}
+              className={sllBtnGhost}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={busy === 'clear'}
+              onClick={() => void confirmClearAvailable()}
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
+            >
+              {busy === 'clear' && <Loader2 size={15} className="animate-spin" />}
+              {busy === 'clear' ? 'Removendo...' : 'Remover códigos livres'}
+            </button>
+          </>
+        }
+      >
+        <div className="flex flex-col items-center py-2 text-center">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-amber-200 bg-amber-50 text-amber-500">
+            <AlertTriangle size={26} />
+          </div>
+          <p className="w-full rounded-xl border border-amber-200/80 bg-amber-50/60 px-4 py-3 text-sm text-slate-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-slate-200">
+            Deseja remover todos os <strong>{stats.available.toLocaleString('pt-BR')}</strong> códigos livres (ainda não usados em produtos)? Os códigos que já estão nos produtos não serão alterados.
+          </p>
+        </div>
+      </SllModal>
+
+      {/* Modal padrão de aviso/resultado */}
+      <SllModal
+        open={notice !== null}
+        onOpenChange={(v) => { if (!v) setNotice(null); }}
+        title={notice?.title ?? 'AVISO'}
+      >
+        <div className="flex flex-col items-center py-2 text-center">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-emerald-600">
+            <CheckCircle2 size={28} />
+          </div>
+          <p className="w-full rounded-xl border border-emerald-200/80 bg-emerald-50/50 px-4 py-3 text-sm text-slate-700 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-slate-200">
+            {notice?.message}
+          </p>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className={sllBtnPrimary + ' mt-5 w-full justify-center !py-2.5'}
+          >
+            Entendi
+          </button>
         </div>
       </SllModal>
     </div>
