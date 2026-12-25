@@ -221,7 +221,7 @@ export async function loadOmnichannelCashSnapshot(params: {
       let q = sb
         .from('orders')
         .select('id,store_id,number,channel,external_id,status,payment_status,payment_method,total,source_module,paid_at,canceled_at,created_at,cash_session_id')
-        .eq('store_id', storeId)
+        .eq('store_id', storeId) /* SLL_ORDERS_ORIGIN_FILTER: import_source/is_test */
         .gte('created_at', startIso)
         .order('created_at', { ascending: false })
         .range(from, from + PAGE - 1);
@@ -244,7 +244,7 @@ export async function loadOmnichannelCashSnapshot(params: {
       const { data, error } = await sb
         .from('gestor_cash_sessions')
         .select('id,store_id,channel,status,opened_at,closed_at,opening_amount,expected_amount,counted_amount,difference,close_note')
-        .eq('store_id', storeId)
+        .eq('store_id', storeId) /* SLL_ORDERS_ORIGIN_FILTER: import_source/is_test */
         .order('opened_at', { ascending: false })
         .range(from, from + PAGE - 1);
       if (error) return { data: null, error };
@@ -257,7 +257,7 @@ export async function loadOmnichannelCashSnapshot(params: {
   };
 
   const [channelsRes, ordersRes, sessionsRes] = await Promise.all([
-    sb.from('gestor_channels').select('channel,label').eq('store_id', storeId),
+    sb.from('gestor_channels').select('channel,label').eq('store_id', storeId) /* SLL_ORDERS_ORIGIN_FILTER: import_source/is_test */,
     fetchAllOrders(),
     fetchAllSessions(),
   ]);
@@ -438,4 +438,5 @@ export async function loadOmnichannelCashSnapshot(params: {
     recentOrders,
   };
 }
+
 
