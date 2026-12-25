@@ -76,24 +76,95 @@ export async function fetchCep(cep: string): Promise<CepResult | null> {
 }
 
 export interface CnpjResult {
-  legal_name: string; trade_name: string; email: string; phone: string; zip: string; street: string;
-  number: string; complement: string; district: string; city: string; state: string; ibge_code: string;
-  tax_regime: '' | 'mei' | 'simples'; situation: string;
+  legal_name: string;
+  trade_name: string;
+  email: string;
+  phone: string;
+  contact_name: string;
+  ie: string;
+  ie_indicator: '' | '1' | '2' | '9';
+  zip: string;
+  street: string;
+  number: string;
+  complement: string;
+  district: string;
+  city: string;
+  state: string;
+  ibge_code: string;
+  tax_regime: '' | 'mei' | 'simples';
+  situation: string;
 }
-
-const CNPJ_SOURCES = [
-  (d: string) => `https://brasilapi.com.br/api/cnpj/v1/${d}`,
-  (d: string) => `https://minhareceita.org/${d}`,
-];
 
 const cnpjCache = new Map<string, CnpjResult>();
 
-function mapCnpj(j: any): CnpjResult {
+function titleCaseName(v: string): string {
+  const clean = (v || '').trim();
+  if (!clean) return '';
+  const lower = new Set(['da', 'de', 'do', 'das', 'dos', 'e']);
+  return clean
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w, i) => (i > 0 && lower.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(' ');
+}
+
+function mapCnpjWs(j: any): CnpjResult {
+  const est = j?.estabelecimento || {};
+  const uf = est?.estado?.sigla || '';
+  const ies: any[] = Array.isArray(est.inscricoes_estaduais) ? est.inscricoes_estaduais : [];
+  const ieAtiva =
+    ies.find((x) => x?.ativo && x?.estado?.sigla === uf && x?.inscricao_estadual) ||
+    ies.find((x) => x?.ativo && x?.inscricao_estadual) ||
+    ies.find((x) => x?.inscricao_estadual);
+
+  const ieNum = ieAtiva?.inscricao_estadual ? String(ieAtiva.inscricao_estadual).trim() : '';
+  const ieIndicator: '' | '1' | '2' | '9' = ieNum
+    ? (ieNum.toUpperCase() === 'ISENTO' ? '2' : '1')
+    : '';
+
+  const phoneRaw =
+    (est.ddd1 && est.telefone1 ? `${est.ddd1}${est.telefone1}` : '') ||
+    (est.ddd2 && est.telefone2 ? `${est.ddd2}${est.telefone2}` : '');
+
+  const socios: any[] = Array.isArray(j?.socios) ? j.socios : [];
+  const firstSocio = socios.find((s) => s?.nome)?.nome || '';
+
+  const simples = j?.simples || {};
+  const isMei = String(simples.mei || '').toLowerCase() === 'sim';
+  const isSimples = String(simples.simples || '').toLowerCase() === 'sim';
+
+  return {
+    legal_name: j?.razao_social || '',
+    trade_name: est.nome_fantasia || '',
+    email: (est.email || '').toLowerCase(),
+    phone: onlyDigits(phoneRaw),
+    contact_name: titleCaseName(firstSocio),
+    ie: ieNum.toUpperCase() === 'ISENTO' ? '' : ieNum,
+    ie_indicator: ieIndicator,
+    zip: onlyDigits(est.cep || ''),
+    street: [est.tipo_logradouro, est.logradouro].filter(Boolean).join(' '),
+    number: est.numero || '',
+    complement: est.complemento || '',
+    district: est.bairro || '',
+    city: est?.cidade?.nome || '',
+    state: uf,
+    ibge_code: est?.cidade?.ibge_id ? String(est.cidade.ibge_id) : '',
+    tax_regime: isMei ? 'mei' : isSimples ? 'simples' : '',
+    situation: est.situacao_cadastral || '',
+  };
+}
+
+function mapBrasilApi(j: any): CnpjResult {
+  const qsa: any[] = Array.isArray(j?.qsa) ? j.qsa : [];
+  const firstSocio = qsa.find((s) => s?.nome_socio)?.nome_socio || '';
   return {
     legal_name: j.razao_social || '',
     trade_name: j.nome_fantasia || '',
     email: (j.email || '').toLowerCase(),
-    phone: onlyDigits(j.ddd_telefone_1 || ''),
+    phone: onlyDigits(j.ddd_telefone_1 || j.ddd_telefone_2 || ''),
+    contact_name: titleCaseName(firstSocio),
+    ie: '',
+    ie_indicator: '',
     zip: onlyDigits(j.cep || ''),
     street: [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' '),
     number: j.numero || '',
@@ -107,6 +178,12 @@ function mapCnpj(j: any): CnpjResult {
   };
 }
 
+const CNPJ_SOURCES: Array<{ url: (d: string) => string; map: (j: any) => CnpjResult }> = [
+  { url: (d) => `https://publica.cnpj.ws/cnpj/${d}`, map: mapCnpjWs },
+  { url: (d) => `https://brasilapi.com.br/api/cnpj/v1/${d}`, map: mapBrasilApi },
+  { url: (d) => `https://minhareceita.org/${d}`, map: mapBrasilApi },
+];
+
 export async function fetchCnpj(cnpj: string): Promise<CnpjResult | null> {
   const d = onlyDigits(cnpj);
   if (d.length !== 14) return null;
@@ -115,9 +192,9 @@ export async function fetchCnpj(cnpj: string): Promise<CnpjResult | null> {
 
   let allNotFound = true;
   for (const src of CNPJ_SOURCES) {
-    const r = await tryGet(src(d));
+    const r = await tryGet(src.url(d));
     if (r.ok) {
-      const out = mapCnpj(r.data);
+      const out = src.map(r.data);
       cnpjCache.set(d, out);
       return out;
     }

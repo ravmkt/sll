@@ -92,18 +92,23 @@ export default function SupplierDialog({ storeId, supplier, open, onClose, onSav
     finally { setLookup(null); }
   };
 
-  const cnpjLookup = async () => {
-    if (!isValidCnpj(form.document)) { showError('CNPJ inválido. Confira os dígitos.'); return; }
+  const cnpjLookup = async (rawDoc?: string) => {
+    const target = rawDoc ?? form.document;
+    if (!isValidCnpj(target)) { showError('CNPJ inválido. Confira os dígitos.'); return; }
     setLookup('cnpj');
     try {
-      const r = await fetchCnpj(form.document);
+      const r = await fetchCnpj(target);
       if (!r) { showError('CNPJ não encontrado na Receita.'); return; }
       let ibge = r.ibge_code;
       if (!ibge && r.zip) { try { ibge = (await fetchCep(r.zip))?.ibge_code ?? ''; } catch { /* segue sem IBGE */ } }
       setForm((f) => ({
         ...f,
+        document: fmtCnpjCpf(target),
         legal_name: r.legal_name || f.legal_name,
         name: f.name.trim() ? f.name : (r.trade_name || r.legal_name),
+        ie: r.ie || f.ie,
+        ie_indicator: r.ie_indicator || f.ie_indicator,
+        contact_name: f.contact_name || r.contact_name,
         email: f.email || r.email,
         phone: f.phone || r.phone,
         zip: r.zip ? fmtCep(r.zip) : f.zip,
@@ -176,7 +181,17 @@ export default function SupplierDialog({ storeId, supplier, open, onClose, onSav
                 <input
                   className={sllFieldCls}
                   value={form.document}
-                  onChange={(e) => set('document', e.target.value)}
+                  placeholder={isPf ? '000.000.000-00' : isPj ? '00.000.000/0000-00' : ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const digits = onlyDigits(val);
+                    set('document', val);
+                    if (isPj && digits.length === 14 && digits !== onlyDigits(form.document)) {
+                      void cnpjLookup(val);
+                    } else if (isPf && digits.length === 11 && digits !== onlyDigits(form.document)) {
+                      if (!isValidCpf(digits)) showError('CPF inválido. Confira os dígitos.');
+                    }
+                  }}
                   onBlur={() => set('document', fmtCnpjCpf(form.document))}
                 />
                 {isPj && (
