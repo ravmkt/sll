@@ -319,7 +319,10 @@ export default function PdvPage() {
       totalStock: number;
     }[] = [];
     if (!Array.isArray(products) || !(variants instanceof Map)) return out;
+    const chKey = channel.trim().toLowerCase();
+    const allowedIds = chKey ? chProdMap.get(chKey) : null;
     for (const p of products) {
+      if (chKey && (!allowedIds || !allowedIds.has(p.id))) continue;
       const rawVs = variants.get(p.id);
       const vs = Array.isArray(rawVs) ? rawVs : [];
       if (vs.length === 0) continue;
@@ -346,7 +349,7 @@ export default function PdvPage() {
       if (out.length >= 6) break;
     }
     return out;
-  }, [products, variants, stockOf]);
+  }, [products, variants, stockOf, channel, chProdMap]);
 
   useEffect(() => { setLimit(PAGE); }, [search]);
 
