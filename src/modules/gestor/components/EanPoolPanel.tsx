@@ -1,17 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, Barcode, CheckCircle2, Loader2, RefreshCw, Sparkles, Trash2, Upload,
+  AlertTriangle, Barcode, CheckCircle2, ExternalLink, Loader2, RefreshCw, ShieldAlert, Sparkles, Trash2, Upload, Wand2,
 } from 'lucide-react';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
+import { sllFieldCls } from '@/components/sll/SllFilterBar';
+import { supabase } from '@/lib/supabase';
 import { showError, showSuccess } from '@/utils/toast';
 import {
   applyEansToProducts,
+  buildInternalEan13,
   clearAvailableEans,
+  generateInternalEans,
   getEanPoolStats,
   importEanFile,
   setEanAutoFill,
   type EanPoolStats,
 } from '../services/eanPoolService';
+
+const PARTNER_EAN_URL =
+  'https://www.gs1br.org/codigos-e-padroes/como-obter-codigo-de-barras?utm_source=sllhub&utm_medium=gestor&utm_campaign=aba_gtin_ean';
 
 type Props = {
   storeId: string;
@@ -21,18 +28,30 @@ type Props = {
 
 export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props) {
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const [stats, setStats] = useState<EanPoolStats>({ total: 0, used: 0, available: 0, autoFill: true });
+  const [stats, setStats] = useState<EanPoolStats>({
+    total: 0, used: 0, available: 0, autoFill: true, nextSeq: 7000,
+  });
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<'upload' | 'missing' | 'replace' | 'clear' | null>(null);
+  const [busy, setBusy] = useState<'upload' | 'generate' | 'missing' | 'replace' | 'clear' | null>(null);
+
+  // Gerador interno
+  const [doc, setDoc] = useState('');
+  const [genQty, setGenQty] = useState(50);
+  const [lastGenerated, setLastGenerated] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const s = await getEanPoolStats(storeId);
+      const [s, storeRes] = await Promise.all([
+        getEanPoolStats(storeId),
+        (supabase as any).from('stores').select('cnpj, document').eq('id', storeId).maybeSingle(),
+      ]);
       setStats(s);
       onCountChange?.(s.available);
+      const foundDoc = storeRes?.data?.cnpj || storeRes?.data?.document || '';
+      if (foundDoc) setDoc((prev) => prev || String(foundDoc));
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erro ao carregar gestão de EAN.');
+      showError(e instanceof Error ? e.message : 'Erro ao carregar GTIN/EAN.');
     } finally {
       setLoading(false);
     }
@@ -42,12 +61,14 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     void load();
   }, [load]);
 
+  const previewCode = useMemo(() => buildInternalEan13(doc, stats.nextSeq), [doc, stats.nextSeq]);
+
   const handleToggleAuto = async () => {
     const next = !stats.autoFill;
     setStats((p) => ({ ...p, autoFill: next }));
     try {
       await setEanAutoFill(storeId, next);
-      showSuccess(next ? 'Preenchimento automático de EAN ativado.' : 'Preenchimento automático de EAN desativado.');
+      showSuccess(next ? 'Preenchimento automático ativado.' : 'Preenchimento automático desativado.');
     } catch (e) {
       setStats((p) => ({ ...p, autoFill: !next }));
       showError(e instanceof Error ? e.message : 'Erro ao salvar configuração.');
@@ -60,7 +81,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     try {
       const res = await importEanFile(storeId, file);
       showSuccess(
-        `Importação concluída: ${res.inserted} novo(s) EAN(s) adicionado(s)` +
+        `Importação concluída: ${res.inserted} novo(s) código(s)` +
           (res.alreadyUsedInCatalog > 0 ? `, ${res.alreadyUsedInCatalog} já em uso no catálogo` : '') +
           (res.duplicatesOrExisting > 0 ? `, ${res.duplicatesOrExisting} duplicado(s) ignorado(s)` : '') +
           (res.invalid > 0 ? `, ${res.invalid} inválido(s)` : '') +
@@ -68,21 +89,41 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
       );
       await load();
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erro ao importar planilha de EAN.');
+      showError(e instanceof Error ? e.message : 'Erro ao importar planilha.');
     } finally {
       setBusy(null);
       if (fileRef.current) fileRef.current.value = '';
     }
   };
 
+  const handleGenerate = async () => {
+    const cleanDoc = doc.replace(/\D/g, '');
+    if (cleanDoc.length < 5) {
+      showError('Informe o CNPJ ou CPF da loja (mínimo 5 dígitos) para gerar os códigos.');
+      return;
+    }
+    const qty = Math.max(1, Math.min(2000, Number(genQty) || 1));
+    setBusy('generate');
+    try {
+      const codes = await generateInternalEans(storeId, cleanDoc, qty);
+      setLastGenerated(codes.slice(0, 5));
+      showSuccess(`${codes.length} código(s) EAN-13 interno(s) gerado(s) e adicionado(s) à base.`);
+      await load();
+    } catch (e) {
+      showError(e instanceof Error ? e.message : 'Erro ao gerar códigos.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const handleApply = async (mode: 'missing' | 'replace') => {
     if (stats.available === 0) {
-      showError('Você não tem códigos EAN disponíveis na base. Suba uma planilha primeiro.');
+      showError('Não há códigos disponíveis na base. Suba uma planilha ou gere códigos primeiro.');
       return;
     }
     if (mode === 'replace') {
       const ok = window.confirm(
-        'Tem certeza? Isso vai substituir o código EAN de TODOS os produtos cadastrados usando os códigos disponíveis da sua base.',
+        'Tem certeza? Isso vai substituir o GTIN/EAN de TODOS os produtos cadastrados usando os códigos disponíveis da sua base.',
       );
       if (!ok) return;
     }
@@ -90,23 +131,23 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     try {
       const res = await applyEansToProducts(storeId, mode);
       if (res.updated === 0 && res.skippedNoPool === 0) {
-        showSuccess('Todos os produtos já possuem código EAN preenchido.');
+        showSuccess('Todos os produtos já possuem GTIN/EAN preenchido.');
       } else {
         showSuccess(
-          `${res.updated} produto(s) atualizado(s) com EAN.` +
+          `${res.updated} produto(s) atualizado(s).` +
             (res.skippedNoPool > 0 ? ` Faltaram códigos para ${res.skippedNoPool} produto(s).` : ''),
         );
       }
       await load();
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erro ao aplicar códigos EAN.');
+      showError(e instanceof Error ? e.message : 'Erro ao preencher produtos.');
     } finally {
       setBusy(null);
     }
   };
 
   const handleClearAvailable = async () => {
-    if (!window.confirm('Remover todos os códigos EAN ainda disponíveis (não usados) da sua base?')) return;
+    if (!window.confirm('Remover todos os códigos ainda disponíveis (não usados) da sua base?')) return;
     setBusy('clear');
     try {
       await clearAvailableEans(storeId);
@@ -129,7 +170,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
 
   return (
     <div className="space-y-4">
-      {/* Cards de resumo */}
+      {/* Resumo */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#1a1f2c]">
           <p className="text-xs font-bold uppercase tracking-wider text-slate-400">Total na base</p>
@@ -158,7 +199,25 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
         </div>
       </div>
 
-      {/* Upload + Automação */}
+      {/* 1) Comprar códigos oficiais (parceiro) */}
+      <div className="flex flex-col gap-4 rounded-2xl border border-sky-200/80 bg-sky-50/50 p-5 dark:border-sky-900/50 dark:bg-sky-950/20 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">1. Comprar códigos GTIN/EAN oficiais (GS1)</h3>
+          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+            Para vender em grandes marketplaces e varejo físico sem risco de bloqueio, adquira códigos oficiais registrados na GS1 e suba a lista abaixo.
+          </p>
+        </div>
+        <a
+          href={PARTNER_EAN_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={sllBtnPrimary + ' shrink-0'}
+        >
+          Comprar códigos oficiais <ExternalLink size={14} />
+        </a>
+      </div>
+
+      {/* 2) Subir planilha comprada */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#1a1f2c]">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-start gap-3">
@@ -166,13 +225,12 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
               <Barcode size={22} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">Importar planilha de códigos EAN</h3>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">2. Subir planilha da lista comprada</h3>
               <p className="mt-0.5 text-sm text-slate-500">
-                Envie sua planilha (.xlsx, .csv ou .txt) com os códigos adquiridos. Códigos inválidos, duplicados ou já usados no catálogo são filtrados automaticamente.
+                Envie seu arquivo (.xlsx, .csv ou .txt). O Gestor valida o dígito verificador, ignora duplicados e marca automaticamente os que já estão em uso nos seus produtos.
               </p>
             </div>
           </div>
-
           <div className="flex flex-wrap items-center gap-2">
             <input
               ref={fileRef}
@@ -182,67 +240,104 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
               onChange={(e) => void handleFile(e.target.files?.[0])}
             />
             {canEdit && (
-              <button
-                type="button"
-                disabled={busy !== null}
-                onClick={() => fileRef.current?.click()}
-                className={sllBtnPrimary}
-              >
+              <button type="button" disabled={busy !== null} onClick={() => fileRef.current?.click()} className={sllBtnPrimary}>
                 {busy === 'upload' ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-                {busy === 'upload' ? 'Importando...' : 'Subir planilha de EAN'}
+                {busy === 'upload' ? 'Importando...' : 'Subir planilha'}
               </button>
             )}
             {canEdit && stats.available > 0 && (
-              <button
-                type="button"
-                disabled={busy !== null}
-                onClick={() => void handleClearAvailable()}
-                className={sllBtnGhost}
-                title="Remove apenas os códigos ainda não usados"
-              >
+              <button type="button" disabled={busy !== null} onClick={() => void handleClearAvailable()} className={sllBtnGhost}>
                 <Trash2 size={15} /> Limpar disponíveis
               </button>
             )}
           </div>
         </div>
+      </div>
 
-        {/* Toggle preenchimento automático */}
-        <div className="mt-6 flex items-center justify-between gap-4 border-t border-slate-100 pt-5 dark:border-slate-800">
-          <div>
-            <p className="text-sm font-bold text-slate-800 dark:text-white">
-              Preencher EAN automaticamente ao criar novos produtos
-            </p>
-            <p className="text-xs text-slate-500">
-              Ao abrir "Novo produto", o sistema puxa o próximo código livre e só dá baixa quando o cadastro for salvo.
-            </p>
+      {/* 3) Gerador interno (não-GS1) */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#1a1f2c]">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/40">
+            <Wand2 size={20} />
           </div>
-          <button
-            type="button"
-            disabled={!canEdit}
-            onClick={() => void handleToggleAuto()}
-            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
-              stats.autoFill ? 'bg-[color:var(--sll-b-brand)]' : 'bg-slate-300 dark:bg-slate-700'
-            }`}
-          >
-            <span
-              className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                stats.autoFill ? 'translate-x-6' : 'translate-x-1'
-              }`}
-            />
-          </button>
+          <div className="flex-1 space-y-4">
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">3. Gerador interno de EAN-13 (não-GS1)</h3>
+              <p className="mt-0.5 text-sm text-slate-500">
+                Gera códigos EAN-13 sequenciais controlados por loja (nunca reusados, mesmo ao excluir produtos), legíveis por qualquer leitor de código de barras.
+              </p>
+            </div>
+
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+              <ShieldAlert size={16} className="mt-0.5 shrink-0 text-amber-600" />
+              <p>
+                <strong>Aviso importante:</strong> códigos gerados internamente são <strong>válidos matematicamente</strong> (padrão EAN-13), mas <strong>não são GTINs registrados na GS1</strong>. Existe risco de colisão ou recusa em grandes varejistas e marketplaces que exigem validação GS1.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">CNPJ ou CPF da loja</label>
+                <input
+                  type="text"
+                  value={doc}
+                  onChange={(e) => setDoc(e.target.value)}
+                  placeholder="Ex.: 13.561.000/0001-00"
+                  className={sllFieldCls}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">Quantidade a gerar</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={genQty}
+                  onChange={(e) => setGenQty(Number(e.target.value))}
+                  className={sllFieldCls}
+                />
+              </div>
+              <div className="flex items-end">
+                <button
+                  type="button"
+                  disabled={!canEdit || busy !== null || !previewCode}
+                  onClick={() => void handleGenerate()}
+                  className={sllBtnPrimary + ' w-full justify-center'}
+                >
+                  {busy === 'generate' ? <Loader2 size={15} className="animate-spin" /> : <Wand2 size={15} />}
+                  {busy === 'generate' ? 'Gerando...' : 'Gerar códigos'}
+                </button>
+              </div>
+            </div>
+
+            {previewCode && (
+              <p className="text-xs text-slate-500">
+                Próximo código a ser gerado (sequencial <strong>{stats.nextSeq}</strong>):{' '}
+                <code className="rounded bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-800 dark:bg-slate-800 dark:text-slate-100">
+                  {previewCode}
+                </code>
+              </p>
+            )}
+
+            {lastGenerated.length > 0 && (
+              <div className="rounded-xl bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+                Últimos gerados: <span className="font-mono font-semibold">{lastGenerated.join(', ')}</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Aplicação em massa nos produtos existentes */}
+      {/* 4) Preencher produtos + Automação */}
       <div className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-[#1a1f2c]">
         <div className="flex items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40">
             <Sparkles size={20} />
           </div>
           <div className="flex-1">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">Aplicar EAN nos produtos já cadastrados</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">4. Preencher produtos e automação</h3>
             <p className="mt-0.5 text-sm text-slate-500">
-              Distribua os códigos disponíveis da sua base automaticamente no seu catálogo atual.
+              Aplique os códigos disponíveis da sua base nos produtos existentes ou deixe o preenchimento automático ativo para novos cadastros.
             </p>
             <div className="mt-4 flex flex-wrap gap-3">
               <button
@@ -252,7 +347,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
                 className={sllBtnPrimary}
               >
                 {busy === 'missing' ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                {busy === 'missing' ? 'Aplicando...' : 'Preencher produtos sem EAN'}
+                {busy === 'missing' ? 'Aplicando...' : 'Só quem não tem'}
               </button>
               <button
                 type="button"
@@ -261,7 +356,32 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
                 className={sllBtnGhost}
               >
                 {busy === 'replace' ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
-                {busy === 'replace' ? 'Substituindo...' : 'Substituir EAN de todos os produtos'}
+                {busy === 'replace' ? 'Substituindo...' : 'Substituir todos'}
+              </button>
+            </div>
+
+            <div className="mt-5 flex items-center justify-between gap-4 border-t border-slate-100 pt-4 dark:border-slate-800">
+              <div>
+                <p className="text-sm font-bold text-slate-800 dark:text-white">
+                  Preencher GTIN/EAN automaticamente ao criar novo produto
+                </p>
+                <p className="text-xs text-slate-500">
+                  Puxa o próximo código livre sem repetir e dá baixa definitiva ao salvar o produto.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={!canEdit}
+                onClick={() => void handleToggleAuto()}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+                  stats.autoFill ? 'bg-[color:var(--sll-b-brand)]' : 'bg-slate-300 dark:bg-slate-700'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    stats.autoFill ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
               </button>
             </div>
           </div>

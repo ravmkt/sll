@@ -7,6 +7,7 @@ export interface EanPoolStats {
   used: number;
   available: number;
   autoFill: boolean;
+  nextSeq: number;
 }
 
 export interface EanImportResult {
@@ -28,7 +29,7 @@ export async function getEanPoolStats(storeId: string): Promise<EanPoolStats> {
     sb.from('store_ean_pool').select('id', { count: 'exact', head: true }).eq('store_id', storeId),
     sb.from('store_ean_pool').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('status', 'used'),
     sb.from('store_ean_pool').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('status', 'available'),
-    sb.from('store_ean_settings').select('auto_fill').eq('store_id', storeId).maybeSingle(),
+    sb.from('store_ean_settings').select('auto_fill, next_seq').eq('store_id', storeId).maybeSingle(),
   ]);
 
   return {
@@ -36,6 +37,7 @@ export async function getEanPoolStats(storeId: string): Promise<EanPoolStats> {
     used: usedRes.count ?? 0,
     available: availRes.count ?? 0,
     autoFill: setRes.data ? Boolean(setRes.data.auto_fill) : true,
+    nextSeq: setRes.data?.next_seq ? Number(setRes.data.next_seq) : 7000,
   };
 }
 
@@ -235,4 +237,42 @@ export async function clearAvailableEans(storeId: string): Promise<void> {
     .eq('store_id', storeId)
     .eq('status', 'available');
   if (error) throw new Error(error.message);
+}
+/** Calcula o dígito verificador EAN-13 (posições ímpares x1, pares x3 da esquerda). */
+export function computeEan13CheckDigit(base12: string): string {
+  const digits = base12.replace(/\D/g, '');
+  if (digits.length !== 12) return '';
+  let sum = 0;
+  for (let i = 0; i < 12; i++) {
+    const d = Number(digits[i]);
+    sum += i % 2 === 0 ? d : d * 3;
+  }
+  return String((10 - (sum % 10)) % 10);
+}
+
+/**
+ * Monta EAN-13 interno (padrão Camila Carvalho):
+ * 789 + 5 primeiros dígitos do CNPJ/CPF (se começar com 0, troca por 1) + sequencial 4 dígitos + verificador.
+ */
+export function buildInternalEan13(doc: string, seq: number): string {
+  const digits = (doc || '').replace(/\D/g, '');
+  if (digits.length < 5 || seq < 0 || seq > 9999) return '';
+  let prefix5 = digits.slice(0, 5);
+  if (prefix5.startsWith('0')) prefix5 = '1' + prefix5.slice(1);
+  const base12 = `789${prefix5}${String(seq).padStart(4, '0')}`;
+  return base12 + computeEan13CheckDigit(base12);
+}
+
+export async function generateInternalEans(
+  storeId: string,
+  doc: string,
+  qty: number,
+): Promise<string[]> {
+  const { data, error } = await sb.rpc('gestor_generate_eans', {
+    p_store: storeId,
+    p_doc: doc,
+    p_qty: qty,
+  });
+  if (error) throw new Error(error.message);
+  return ((data || []) as { code: string }[]).map((r) => r.code);
 }

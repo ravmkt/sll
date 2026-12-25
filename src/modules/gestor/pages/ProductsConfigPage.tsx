@@ -204,7 +204,7 @@ export default function ProductsConfigPage() {
     { key: 'categorias', label: 'Categorias', icon: Tag, count: catCount },
     { key: 'variacoes', label: 'Variações', icon: Layers, count: presets.length },
     { key: 'depositos', label: 'Depósitos', icon: WarehouseIcon, count: warehouses.length },
-    { key: 'ean', label: 'Gestão EAN', icon: Barcode, count: eanCount },
+    { key: 'ean', label: 'GTIN/EAN', icon: Barcode, count: eanCount },
   ];
 
   const headerAction = () => {
