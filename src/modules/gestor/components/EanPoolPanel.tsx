@@ -4,7 +4,9 @@ import {
 } from 'lucide-react';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
-import { supabase } from '@/lib/supabase';
+import { Link } from 'react-router-dom';
+import { getCompany } from '../services/empresa';
+import { fmtCnpjCpf } from '../services/fornecedoresLookup';
 import { showError, showSuccess } from '@/utils/toast';
 import {
   applyEansToProducts,
@@ -42,14 +44,14 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [s, storeRes] = await Promise.all([
+      const [s, company] = await Promise.all([
         getEanPoolStats(storeId),
-        (supabase as any).from('stores').select('cnpj, document').eq('id', storeId).maybeSingle(),
+        getCompany(storeId).catch(() => null),
       ]);
       setStats(s);
       onCountChange?.(s.available);
-      const foundDoc = storeRes?.data?.cnpj || storeRes?.data?.document || '';
-      if (foundDoc) setDoc((prev) => prev || String(foundDoc));
+      const foundDoc = company?.cnpj ? fmtCnpjCpf(company.cnpj) : '';
+      setDoc(foundDoc);
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao carregar GTIN/EAN.');
     } finally {
@@ -277,14 +279,24 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">CNPJ ou CPF da loja</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">CNPJ da loja</label>
                 <input
                   type="text"
                   value={doc}
-                  onChange={(e) => setDoc(e.target.value)}
-                  placeholder="Ex.: 13.561.000/0001-00"
-                  className={sllFieldCls}
+                  readOnly
+                  disabled
+                  placeholder="Não cadastrado"
+                  className={sllFieldCls + ' cursor-not-allowed bg-slate-50 text-slate-600 dark:bg-slate-800/60 dark:text-slate-400'}
                 />
+                {!doc && (
+                  <p className="mt-1 text-[11px] text-amber-600">
+                    Cadastre em{' '}
+                    <Link to="/dashboard/modules/gestor/empresa" className="font-semibold underline">
+                      Configurações → Empresa
+                    </Link>
+                    .
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">Quantidade a gerar</label>
