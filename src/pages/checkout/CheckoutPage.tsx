@@ -461,18 +461,20 @@ function CheckoutPageInner() {
     </div>
   );
 }
-
-
-
-
 class CheckoutPageBoundary extends React.Component<{ children: React.ReactNode }, { err: string | null }> {
   constructor(props: { children: React.ReactNode }) {
     super(props);
     this.state = { err: null };
   }
-  static getDerivedStateFromError(error: any) { return { err: String(error?.message || error || 'Falha ao abrir o checkout.') }; }
-  componentDidCatch(error: any) { console.error('[CheckoutPageBoundary]', error); };
+
+  static getDerivedStateFromError(error: any) {
+    return { err: String(error?.message || 'Falha ao abrir o checkout.') };
   }
+
+  componentDidCatch(error: any) {
+    console.error('[CheckoutPageBoundary]', error);
+  }
+
   render() {
     if (this.state.err) {
       return (
@@ -496,8 +498,11 @@ class CheckoutPageBoundary extends React.Component<{ children: React.ReactNode }
   }
 }
 
-export default function CheckoutPage() { return <CheckoutPageBoundary><CheckoutPageInner /></CheckoutPageBoundary>; }
-
-
-
+export default function CheckoutPage() {
+  return (
+    <CheckoutPageBoundary>
+      <CheckoutPageInner />
+    </CheckoutPageBoundary>
+  );
+}
 
