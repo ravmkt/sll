@@ -19,6 +19,7 @@ import { GlobalTrialBanner } from '@/components/layout/GlobalTrialBanner';
 import TrialExpiredModal from '@/components/layout/TrialExpiredModal';
 import DashboardShell from '@/components/layout/DashboardShell';
 const LandingHub = lazy(() => import("@/pages/LandingHub"));
+const CalculadoraFretePage = lazy(() => import('@/pages/public/CalculadoraFretePage'));
 const AvaliarPage = lazy(() => import('./modules/pulse/pages/public/AvaliarPage'));
 const StreamSellLanding = lazy(() => import('@/pages/landing/StreamSellLanding'));
 const VidlyticsLanding = lazy(() => import('@/pages/landing/VidlyticsLanding'));
@@ -116,6 +117,7 @@ function AppRoutes() {
       <DashboardShell>
           <Routes>
         <Route path="/sobre" element={<AboutPage />} />
+        <Route path="/calculadora-frete" element={<CalculadoraFretePage />} />
             <Route path="/avaliar/:token" element={<AvaliarPage />} />
         <Route path="/privacidade" element={<PrivacyPage />} />
         <Route path="/termos" element={<TermsPage />} />
@@ -436,5 +438,6 @@ export default function App() {
     </TryOnSwitch></Router>
   );
 }
+
 
 

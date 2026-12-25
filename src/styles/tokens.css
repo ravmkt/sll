@@ -1,4 +1,4 @@
-﻿/* SLL - TOKENS VISUAIS. Unica fonte de verdade de cores, raios e logos.
+/* SLL - TOKENS VISUAIS. Unica fonte de verdade de cores, raios e logos.
    Modulos NUNCA usam hex ou azul/sky do Tailwind: usam estas variaveis. */
 :root {
   --sll-bg: #f8fafc;
@@ -321,4 +321,17 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--sll-b-brand) 45%, transparent);
   outline-offset: 2px;
+}
+
+/* SLL-CALC-PUBLIC-V1: paleta clara/produto da pagina publica /calculadora-frete */
+:root {
+  --sll-calc-navy: #0A1F33;
+  --sll-calc-blue: #0D6EA9;
+  --sll-calc-blue-hover: #0A5B8D;
+  --sll-calc-orange: #F97316;
+  --sll-calc-orange-hover: #EA580C;
+  --sll-calc-bg: #F6F9FC;
+  --sll-calc-surface: #FFFFFF;
+  --sll-calc-border: #D9E2EC;
+  --sll-calc-muted: #486581;
 }
