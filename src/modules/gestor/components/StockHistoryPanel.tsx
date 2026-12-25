@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Printer, Search } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useLoja } from '@/contexts/LojaContext';
 import { cn } from '@/lib/utils';
@@ -103,6 +103,76 @@ export default function StockHistoryPanel() {
   const fmt = (v: string) =>
     new Date(v).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 
+  const handlePrint = () => {
+    const esc = (s: string) =>
+      String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const brDate = (d: string) => d.split('-').reverse().join('/');
+    const tipoLabel = type ? (TYPE_LABEL[type] || type) : 'Todos os tipos';
+    const trs = rows
+      .map((r) => {
+        const sub = [r.variant_title && r.variant_title !== r.product_name ? r.variant_title : null, r.sku]
+          .filter(Boolean)
+          .join(' · ');
+        const qtyStr = r.qty > 0 ? `+${r.qty}` : String(r.qty);
+        const qtyColor = r.qty > 0 ? '#059669' : r.qty < 0 ? '#e11d48' : '#64748b';
+        return `<tr>
+          <td>${esc(fmt(r.created_at))}</td>
+          <td>
+            <strong>${esc(r.product_name || '-')}</strong>
+            ${sub ? `<div class="sub">${esc(sub)}</div>` : ''}
+            ${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}
+          </td>
+          <td>${esc(TYPE_LABEL[r.type] || r.type)}</td>
+          <td class="num" style="color:${qtyColor};font-weight:700">${esc(qtyStr)}</td>
+          <td class="num"><strong>${esc(String(r.balance_after))}</strong></td>
+          <td>${esc(CHANNEL_LABEL[r.channel || ''] || r.channel || '-')}</td>
+          <td>${esc(r.user_name || '-')}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8" />
+      <title>Histórico de movimentações de estoque</title>
+      <style>
+        body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 20px; font-size: 12px; }
+        h1 { margin: 0 0 4px; font-size: 16px; }
+        .meta { color: #475569; margin-bottom: 14px; font-size: 11px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border-bottom: 1px solid #e2e8f0; padding: 6px 8px; text-align: left; vertical-align: top; }
+        th { background: #f8fafc; font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #475569; }
+        .num { text-align: right; font-family: monospace; }
+        .sub { color: #64748b; font-size: 10px; margin-top: 2px; }
+        .note { color: #475569; font-size: 10px; font-style: italic; margin-top: 2px; }
+        @media print { body { margin: 8mm; } }
+      </style>
+    </head><body>
+      <h1>Histórico de movimentações de estoque</h1>
+      <div class="meta">
+        Período: <strong>${esc(brDate(from))}</strong> a <strong>${esc(brDate(to))}</strong> ·
+        Tipo: <strong>${esc(tipoLabel)}</strong>
+        ${query.trim() ? ` · Busca: <strong>${esc(query.trim())}</strong>` : ''} ·
+        Exibindo ${rows.length} de ${total} movimentação(ões) ·
+        Emitido em ${esc(new Date().toLocaleString('pt-BR'))}
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th><th>Produto</th><th>Tipo</th><th class="num">Qtd</th><th class="num">Saldo</th><th>Origem</th><th>Usuário</th>
+          </tr>
+        </thead>
+        <tbody>${trs}</tbody>
+      </table>
+    </body></html>`;
+
+    const win = window.open('', '_blank', 'width=1024,height=720');
+    if (!win) { showError('Permita pop-ups no navegador para imprimir.'); return; }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 200);
+  };
+
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800/50">
@@ -134,6 +204,15 @@ export default function StockHistoryPanel() {
             <span className={label}>Até</span>
             <input type="date" value={to} min={from} onChange={(e) => { setTo(e.target.value); setPage(0); }} className={field} />
           </div>
+          <button
+            type="button"
+            disabled={loading || rows.length === 0}
+            onClick={handlePrint}
+            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <Printer size={15} className="text-[color:var(--sll-b-brand)]" />
+            Imprimir
+          </button>
         </div>
       </div>
 

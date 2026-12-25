@@ -694,11 +694,6 @@ export default function StockPage() {
                 ))}
               </select>
             )}
-            <select value={chFilter} onChange={(e) => setChFilter(e.target.value)} className={selCls}>
-              <option value="all">Todos canais</option>
-              {activeCh.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-              <option value="none">Sem canal</option>
-            </select>
             <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)} className={selCls}>
               <option value="all">Origem cadastros</option>
               {availableOrigins.map((origKey) => (
