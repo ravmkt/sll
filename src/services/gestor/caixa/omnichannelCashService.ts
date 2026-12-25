@@ -1,4 +1,4 @@
-﻿import { supabase } from '@/lib/supabase';
+import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
@@ -200,6 +200,7 @@ function isOrderCancelled(row: any): boolean {
   return candidates.some((st) => cancelTokens.includes(st));
 }
 
+/* SLL_LOTE3_EXCLUDE_MIGRATED */
 export async function loadOmnichannelCashSnapshot(params: {
   storeId: string;
   period: string;
@@ -437,3 +438,4 @@ export async function loadOmnichannelCashSnapshot(params: {
     recentOrders,
   };
 }
+
