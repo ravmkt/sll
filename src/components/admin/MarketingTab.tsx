@@ -945,7 +945,8 @@ function MarketingInner({ ps }: { ps: PeriodState }) {
           note="Envio de WhatsApp ainda não conectado. Precisa da API oficial ou de um provedor para medir leitura e resposta." />
       )}
       {tab === 'promocao' && <Cupom />}
-      {tab === 'nps' && <NpsPanel />
+      {tab === 'nps' && <NpsPanel />}
+      {tab === 'leads_calculadora' && <FreightCalculatorLeadsTab />}
     </div>
   );
 }
@@ -958,6 +959,7 @@ export default function MarketingTab() {
     </PeriodContext.Provider>
   );
 }
+
 
 
 
