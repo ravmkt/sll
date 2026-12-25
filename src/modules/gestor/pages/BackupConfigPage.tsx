@@ -183,7 +183,13 @@ export default function BackupConfigPage() {
         ok: true,
         title: 'Backup realizado com sucesso',
         message: `Foram salvos ${item.records_count} registros (${fmtBytes(item.size_bytes)}).`,
-        details: cloudMessages && cloudMessages.length > 0 ? cloudMessages : ['Salvo no histórico da loja.'],
+        details: [
+          ...(form.destinations.sll_cloud?.active ? ['SLL Hub Cloud: salvo no histórico interno'] : []),
+          ...(form.destinations.s3_custom?.active
+            ? [`Servidor / Computador: salvo na pasta ${pickedFolderName || form.destinations.s3_custom?.folder || 'selecionada'}`]
+            : []),
+          ...(cloudMessages && cloudMessages.length > 0 ? cloudMessages : []),
+        ],
       });
     } catch (e) {
       const msg = (e as Error).message || 'Erro desconhecido ao gerar backup.';

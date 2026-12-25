@@ -74,12 +74,18 @@ export async function validateBackupJson(
     };
   }
 
+  // Se vier encapsulado por getBackupSnapshot(): { snapshot_data: { meta, tables }, file_name }
+  const rootObj =
+    parsed.snapshot_data && typeof parsed.snapshot_data === 'object'
+      ? parsed.snapshot_data
+      : parsed;
+
   const dataNode =
-    (parsed.tables && typeof parsed.tables === 'object' && !Array.isArray(parsed.tables) ? parsed.tables : null) ||
-    (parsed.data && typeof parsed.data === 'object' && !Array.isArray(parsed.data) ? parsed.data : null) ||
-    (parsed.modules && typeof parsed.modules === 'object' && !Array.isArray(parsed.modules) ? parsed.modules : null) ||
-    (parsed.snapshot && typeof parsed.snapshot === 'object' && !Array.isArray(parsed.snapshot) ? parsed.snapshot : null) ||
-    parsed;
+    (rootObj.tables && typeof rootObj.tables === 'object' && !Array.isArray(rootObj.tables) ? rootObj.tables : null) ||
+    (rootObj.data && typeof rootObj.data === 'object' && !Array.isArray(rootObj.data) ? rootObj.data : null) ||
+    (rootObj.modules && typeof rootObj.modules === 'object' && !Array.isArray(rootObj.modules) ? rootObj.modules : null) ||
+    (rootObj.snapshot && typeof rootObj.snapshot === 'object' && !Array.isArray(rootObj.snapshot) ? rootObj.snapshot : null) ||
+    rootObj;
 
   const modulesCount: Record<string, number> = {};
   let actualRecords = 0;
