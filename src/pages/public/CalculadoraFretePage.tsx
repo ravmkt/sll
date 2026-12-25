@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calculator, CheckCircle2, ShieldCheck, AlertTriangle, ArrowRight, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { SllLogo } from '@/components/sll/SllLogo';
@@ -101,6 +101,13 @@ function extractOriginAndUtms(): { origin: string; utmParams: Record<string, str
 
 export default function CalculadoraFretePage() {
   const mountedAtRef = useRef<number>(Date.now());
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title = 'Calculadora de economia de frete — SLL Hub';
+    return () => {
+      document.title = prevTitle;
+    };
+  }, []);
   const resultRef = useRef<HTMLDivElement | null>(null);
 
   // 4 perguntas
@@ -773,3 +780,4 @@ export default function CalculadoraFretePage() {
     </div>
   );
 }
+
