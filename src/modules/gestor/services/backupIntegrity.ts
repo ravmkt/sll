@@ -113,7 +113,7 @@ export async function validateBackupJson(
     }
   }
 
-  if (typeof expectedRecords === 'number' && expectedRecords > 0 && actualRecords !== expectedRecords) {
+  if (typeof expectedRecords === 'number' && expectedRecords > 0 && actualRecords < expectedRecords) {
     const keysPreview = Object.keys(dataNode).slice(0, 8).join(', ');
     return {
       ok: false,
