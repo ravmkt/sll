@@ -107,29 +107,63 @@ export function getChannelLabel(key: string, items?: ActiveChannelItem[]): strin
 
 /** Todos os canais ativos da loja em Configurações > Canais (e-commerce + lojas físicas/PDV). */
 export async function listActiveChannelItems(storeId: string): Promise<ActiveChannelItem[]> {
-  const { data, error } = await sb
-    .from('gestor_channels')
-    .select('channel, label, kind, active')
-    .eq('store_id', storeId)
-    .order('kind', { ascending: true })
-    .order('label', { ascending: true });
-
-  if (!error && Array.isArray(data)) {
-    const out: ActiveChannelItem[] = [];
-    for (const r of data as Record<string, unknown>[]) {
-      if (r.active === false) continue;
-      const rawKey = String(r.channel ?? '').trim();
-      if (!rawKey) continue;
-      const key = rawKey.toLowerCase().replace('mercadolivre', 'mercado_livre').replace('tiendanube', 'nuvemshop');
-      if (out.some((x) => x.key === key)) continue;
-      const fallbackLabel = (CHANNEL_META as Record<string, { label: string }>)[key]?.label ?? rawKey;
-      const label = String(r.label ?? '').trim() || fallbackLabel;
-      out.push({ key, label, kind: String(r.kind ?? 'ecommerce') });
+  const out: ActiveChannelItem[] = [];
+  const addItem = (rawKey: string, rawLabel?: string | null, rawKind?: string | null) => {
+    const clean = String(rawKey || '').trim();
+    if (!clean) return;
+    const key = clean.toLowerCase().replace('mercadolivre', 'mercado_livre').replace('tiendanube', 'nuvemshop');
+    const fallbackLabel = (CHANNEL_META as Record<string, { label: string }>)[key]?.label ?? clean;
+    const label = String(rawLabel ?? '').trim() || fallbackLabel;
+    const kind = String(rawKind ?? '').trim() || (key.startsWith('pdv') ? 'physical' : 'ecommerce');
+    const existing = out.find((x) => x.key === key);
+    if (existing) {
+      if (rawLabel && String(rawLabel).trim()) existing.label = String(rawLabel).trim();
+      return;
     }
-    return out;
+    out.push({ key, label, kind });
+  };
+
+  // 1) Busca canais via RPCs autorizadas (contorna RLS da tabela gestor_channels)
+  const [chRes, saleRes] = await Promise.all([
+    sb.rpc('gestor_channels_list', { p_store: storeId }).then((r: any) => r, () => ({ data: null })),
+    sb.rpc('gestor_my_sale_channels', { p_store: storeId }).then((r: any) => r, () => ({ data: null })),
+  ]);
+
+  if (Array.isArray(chRes?.data)) {
+    for (const r of chRes.data as Record<string, unknown>[]) {
+      const on = r.enabled ?? r.active ?? r.is_active;
+      if (on === false) continue;
+      addItem(
+        String(r.channel ?? r.key ?? ''),
+        (r.label ?? r.name ?? null) as string | null,
+        (r.kind ?? null) as string | null,
+      );
+    }
   }
 
-  // Fallback para RPC legada caso a tabela não esteja acessível
-  const legacy = await listActiveChannels(storeId);
-  return legacy.map((k) => ({ key: k, label: CHANNEL_META[k]?.label ?? k, kind: 'ecommerce' }));
+  const saleArr: any[] = Array.isArray(saleRes?.data)
+    ? saleRes.data
+    : Array.isArray(saleRes?.data?.channels)
+      ? saleRes.data.channels
+      : [];
+  for (const x of saleArr) {
+    if (typeof x === 'string') addItem(x, null, 'physical');
+    else addItem(String(x?.channel ?? x?.key ?? ''), x?.label ?? x?.name ?? null, 'physical');
+  }
+
+  // 2) Fallback direto na tabela caso as RPCs não retornem nada
+  if (out.length === 0) {
+    const { data } = await sb
+      .from('gestor_channels')
+      .select('channel, label, kind, active')
+      .eq('store_id', storeId);
+    if (Array.isArray(data)) {
+      for (const r of data as Record<string, unknown>[]) {
+        if (r.active === false) continue;
+        addItem(String(r.channel ?? ''), r.label as string | null, r.kind as string | null);
+      }
+    }
+  }
+
+  return out;
 }
