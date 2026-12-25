@@ -1,3 +1,5 @@
+import { runIsolatedRestoreTest } from '../services/backupIntegrity';
+import { exportAllGestorToExcel } from '../services/exportPlanilhas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Clock, Cloud, DatabaseBackup, Download,
@@ -66,6 +68,9 @@ export default function BackupConfigPage() {
   const [uploadedFileName, setUploadedFileName] = useState<string>('');
   const [restoreModules, setRestoreModules] = useState<Record<string, boolean>>({ ...DEFAULT_BACKUP_MODULES });
   const [restoring, setRestoring] = useState(false);
+  const [testingRestore, setTestingRestore] = useState(false);
+  const [lastTestInfo, setLastTestInfo] = useState<{ ok: boolean; text: string } | null>(null);
+  const [exportingExcel, setExportingExcel] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   // OAuth Google Drive: controle do retorno ?code=...&state=sll_gdrive_oauth
   const oauthHandledRef = useRef(false);
@@ -540,16 +545,7 @@ export default function BackupConfigPage() {
 
         <div className="space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Dados incluídos no backup:</p>
-          {activeDestinationsCount > 1 && (
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                  De onde deseja restaurar?
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {form.destinations.sll_cloud?.active && (
-                    <button
-                      type="button"
-                      onClick={() => setRestoreSource('history')}
+          
                       className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
                         restoreSource === 'history'
                           ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]'
@@ -634,11 +630,63 @@ export default function BackupConfigPage() {
                   ? `${form.last_backup_records ?? 0} registro(s) salvos · Tamanho: ${fmtBytes(form.last_backup_size_bytes)} · Destino: ${form.last_backup_destination || 'Nuvem SLL'}`
                   : 'Clique em "Fazer backup manual" para gerar sua primeira cópia de segurança agora.'}
               </p>
-            </div>
+            
+                {lastTestInfo && (
+                  <p className={`mt-1 text-xs font-bold ${lastTestInfo.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+                    {lastTestInfo.text}
+                  </p>
+                )}</div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {canEdit && (
+              <button
+                type="button"
+                disabled={testingRestore || history.length === 0}
+                onClick={() => {
+                  if (!history.length) return;
+                  setTestingRestore(true);
+                  void (async () => {
+                    try {
+                      const latest = history[0];
+                      const snap = await getBackupSnapshot(latest.id);
+                      const res = await runIsolatedRestoreTest(snap, latest.records_count);
+                      const nowStr = new Date().toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+                      if (res.ok) {
+                        setLastTestInfo({ ok: true, text: `Último teste OK: ${nowStr} (${res.actualRecords} registros íntegros)` });
+                        showSuccess(`Teste isolado OK! ${res.actualRecords} registros validados com SHA-256.`);
+                      } else {
+                        setLastTestInfo({ ok: false, text: `Falha no teste (${nowStr}): ${res.error}` });
+                        showError(`Backup com problema detectado: ${res.error}`);
+                      }
+                    } catch (e) {
+                      showError(`Erro ao testar restauração: ${(e as Error).message}`);
+                    } finally {
+                      setTestingRestore(false);
+                    }
+                  })();
+                }}
+                className={sllBtnGhost + ' !py-2 !text-xs'}
+              >
+                {testingRestore ? <Loader2 size={14} className="animate-spin" /> : null}
+                Testar restauração
+              </button>
+              <button
+                type="button"
+                disabled={exportingExcel || !storeId}
+                onClick={() => {
+                  if (!storeId) return;
+                  setExportingExcel(true);
+                  void exportAllGestorToExcel(storeId)
+                    .then((r) => showSuccess(`Planilha completa exportada (${r.total} registros).`))
+                    .catch((e) => showError(`Erro ao exportar planilha: ${(e as Error).message}`))
+                    .finally(() => setExportingExcel(false));
+                }}
+                className={sllBtnGhost + ' !py-2 !text-xs'}
+              >
+                {exportingExcel ? <Loader2 size={14} className="animate-spin" /> : null}
+                Exportar Excel
+              </button>
               <button
                 type="button"
                 onClick={() => {
