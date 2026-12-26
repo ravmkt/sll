@@ -72,6 +72,7 @@ function cycleDiscountLabel(
   const pct = Math.round(((base - current) / base) * 100);
   return pct > 0 ? `-${pct}%` : null;
 }
+const safeBrl = (n: any) => { const v = Number(n); return brl(Number.isFinite(v) ? v : 0); };
 const cents = (p: Plan, c: Cycle) => (c === 'monthly' ? p.price_monthly_cents : c === 'semiannual' ? p.price_semiannual_cents : p.price_annual_cents);
 
 function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
@@ -116,7 +117,7 @@ function CheckoutPageInner() {
   const [loading, setLoading] = useState(true);
   const [cycle, setCycle] = useState<Cycle>((['monthly', 'semiannual', 'yearly'].includes(sp.get('cycle') || '') ? sp.get('cycle') : 'monthly') as Cycle);
   const [sel, setSel] = useState<Set<string>>(new Set((sp.get('addons') || '').split(',').filter((x) => UUID.test(x))));
-  let upsells: any[] = []; try { upsells = useUpsells(slugs) || []; } catch { upsells = []; }
+  const upsells = useUpsells(slugs) || [];
 
   const [method, setMethod] = useState<'CREDIT_CARD' | 'PIX'>('CREDIT_CARD');
   const [f, setF] = useState({ name: '', doc: '', phone: '', cep: '', address: '', number: '', complement: '', district: '' });
@@ -209,9 +210,9 @@ function CheckoutPageInner() {
   const bumpIds = upsells.filter((a) => sel.has(a.id)).map((a) => a.id);
   const planCents = plan ? Number(cents(plan, cycle) || 0) : 0;
   const discount = !applied ? 0 : applied.type === 'percentage' ? Math.round((planCents * applied.value) / 100) : Math.min(planCents, applied.value);
-  const addonCents = (() => { try { return Math.round(bumpTotal(upsells, new Set(bumpIds), cycle) * 100); } catch { return 0; } })();
+  const addonCents = (() => { try { return (() => { try { const n = Number(bumpTotal(upsells, new Set(bumpIds), cycle)); return Number.isFinite(n) ? Math.round(n * 100) : 0; } catch { return 0; } })(); } catch { return 0; } })();
   const total = Math.max(0, planCents - discount + addonCents);
-  const renewalCents = Math.max(0, planCents - discount + Math.round(bumpRecurring(upsells, new Set(bumpIds), cycle) * 100));
+  const renewalCents = Math.max(0, planCents - discount + (() => { try { const n = Number(bumpRecurring(upsells, new Set(bumpIds), cycle)); return Number.isFinite(n) ? Math.round(n * 100) : 0; } catch { return 0; } })());
   const renewal = useMemo(() => { const d = new Date(); d.setMonth(d.getMonth() + months); return d.toLocaleDateString('pt-BR'); }, [months]);
 
   const applyCoupon = async () => {
@@ -387,7 +388,7 @@ function CheckoutPageInner() {
                   Aceitar a renovação automática para garantir acesso contínuo
                 </label>
                 <p className="text-[11px] leading-relaxed text-slate-500">
-                  Ao clicar em "Concordar e assinar", você autoriza a cobrança de {brl(total)} hoje e a renovação automática a cada {months === 1 ? 'mês' : `${months} meses`} no valor de {brl(renewalCents)}, até o cancelamento.
+                  Ao clicar em "Concordar e assinar", você autoriza a cobrança de {safeBrl(total)} hoje e a renovação automática a cada {months === 1 ? 'mês' : `${months} meses`} no valor de {safeBrl(renewalCents)}, até o cancelamento.
                   Cancele a qualquer momento pelo painel, sem multa. Garantia incondicional de 14 dias: se cancelar em até 14 dias após a assinatura, você recebe o reembolso integral do valor pago (solicite pelo suporte). Veja os <Link to="/termos" className="underline">Termos de Serviço</Link>.
                 </p>
                 <button type="button" disabled={!!pend || busy} onClick={submit}
@@ -416,7 +417,7 @@ function CheckoutPageInner() {
                 : <span key={m.slug} className="flex h-9 w-9 items-center justify-center rounded-lg bg-[color:color-mix(in_srgb,var(--sll-b-brand)_10%,transparent)] text-sm font-black text-[color:var(--sll-b-brand)]">{m.name.charAt(0)}</span>)}
             </div>
             <p className="min-w-0 flex-1 text-sm font-bold leading-tight">{plan?.plan_name}</p>
-            <p className="text-sm font-black">{brl(planCents)}</p>
+            <p className="text-sm font-black">{safeBrl(planCents)}</p>
           </div>
 
           {upsells.filter((a) => sel.has(a.id)).map((a) => (
@@ -435,21 +436,21 @@ function CheckoutPageInner() {
           )}
 
           <div className="space-y-1.5 border-t border-slate-100 pt-3 text-sm">
-            <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{brl(planCents + addonCents)}</span></div>
+            <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{safeBrl(planCents + addonCents)}</span></div>
             {discount > 0 && <div className="flex justify-between font-semibold text-emerald-600"><span>Desconto ({applied?.code})</span><span>- {brl(discount)}</span></div>}
-            <div className="flex items-end justify-between pt-1"><span className="text-base font-black">Total hoje</span><span className="text-2xl font-black">{brl(total)}</span></div>
+            <div className="flex items-end justify-between pt-1"><span className="text-base font-black">Total hoje</span><span className="text-2xl font-black">{safeBrl(total)}</span></div>
             {total !== renewalCents ? (
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
                 <p className="font-black">Atenção: o valor de hoje não se repete</p>
-                <p>Hoje você paga <strong>{brl(total)}</strong>, incluindo <strong>{brl(total - renewalCents)}</strong> de pagamento único.</p>
+                <p>Hoje você paga <strong>{safeBrl(total)}</strong>, incluindo <strong>{safeBrl(total - renewalCents)}</strong> de pagamento único.</p>
                 <p>
-                  A partir de <strong>{renewal}</strong>, a renovação será de <strong className="text-sm">{brl(renewalCents)}</strong>
+                  A partir de <strong>{renewal}</strong>, a renovação será de <strong className="text-sm">{safeBrl(renewalCents)}</strong>
                   {months === 1 ? '/mês' : ` a cada ${months} meses`}.
                 </p>
               </div>
             ) : (
               <p className="text-xs font-semibold text-slate-700">
-                Próxima renovação em <strong>{renewal}</strong> no valor de <strong>{brl(renewalCents)}</strong>.
+                Próxima renovação em <strong>{renewal}</strong> no valor de <strong>{safeBrl(renewalCents)}</strong>.
               </p>
             )}
           </div>
