@@ -511,7 +511,7 @@ export function NotaSettingsModal({ storeId, onClose }: { storeId: string; onClo
           <SllField label="Modo de emissão">
             <select value={f.mode} onChange={(e) => set('mode', e.target.value)} className={sllFieldCls}>
               <option value="manual">Manual (registro de notas emitidas fora)</option>
-              <option value="provedor" disabled>Provedor de emissão (em breve)</option>
+              <option value="provedor" disabled>Provedor de emissão (indisponível no momento; informe manual)</option>
             </select>
           </SllField>
           <SllField label="Ambiente">

@@ -147,7 +147,7 @@ export default function FreteReversoConfigCard({ storeId, canEdit }: Props) {
           {canEdit && (
             <button
               type="button"
-              disabled={!dirty && !savedJustNow}
+              disabled={!dirty}
               onClick={handleSave}
               className={sllBtnPrimary + ' !h-9'}
             >
