@@ -23,6 +23,7 @@ const CalculadoraFretePage = lazy(() => import('@/pages/public/CalculadoraFreteP
 const AvaliarPage = lazy(() => import('./modules/pulse/pages/public/AvaliarPage'));
 const StreamSellLanding = lazy(() => import('@/pages/landing/StreamSellLanding'));
 const VidlyticsLanding = lazy(() => import('@/pages/landing/VidlyticsLanding'));
+const GestorSalesPage = lazy(() => import('@/pages/landing/GestorSalesPage'));
 const BuilderListPage = lazy(() => import('@/modules/builder/pages/BuilderListPage'));
 const BuilderOverviewPage = lazy(() => import('@/modules/builder/pages/BuilderOverviewPage'));
 const BuilderTemplatesPage = lazy(() => import('@/modules/builder/pages/BuilderTemplatesPage'));
@@ -339,6 +340,7 @@ function AppRoutes() {
         />
 
         <Route path="/vidlytics" element={<VidlyticsLanding />} />
+          <Route path="/gestor" element={<GestorSalesPage />} />
               <Route path="/dashboard/dicas/vidlytics" element={<Navigate to="/dashboard/insights-noah" replace />} />
         <Route
           path="/dashboard/insights-noah"
@@ -439,6 +441,7 @@ export default function App() {
     </TryOnSwitch></Router>
   );
 }
+
 
 
 
