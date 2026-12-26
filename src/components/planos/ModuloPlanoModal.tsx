@@ -55,11 +55,6 @@ export default function ModuloPlanoModal({
     () => (sorted.find((p) => !isCur(p) && tierOf(p) === "pro") ?? sorted.find((p) => !isCur(p)) ?? sorted[0])?.id ?? ""
   );
   const [cycle, setCycle] = useState<PlanCycle>(initialCycle);
-  /* bloco-c-modal-effect-v3 */
-  useEffect(() => {
-    if (cycle === "monthly" || !plan) return;
-    if (cycleCents(plan, cycle) <= 0) setCycle("monthly");
-  }, [cycle, plan]);
   const [sel, setSel] = useState<Set<string>>(new Set(initialAddons ?? []));
   const [desc, setDesc] = useState("");
   const [hasSummary, setHasSummary] = useState(false);
@@ -99,6 +94,10 @@ export default function ModuloPlanoModal({
   }, [slug, sorted]);
 
   const plan = sorted.find((p) => p.id === planId);
+  useEffect(() => {
+    if (cycle === "monthly" || !plan) return;
+    if (cycleCents(plan, cycle) <= 0) setCycle("monthly");
+  }, [cycle, plan]);
   const months = CYCLE_MONTHS[cycle];
   const planCents = plan ? cycleCents(plan, cycle) : 0;
   const addonsCents = Math.round(bumpTotal(items, sel, cycle) * 100);
