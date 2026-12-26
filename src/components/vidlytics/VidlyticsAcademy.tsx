@@ -49,7 +49,7 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
       .invoke('youtube-playlist', { body: { playlist_id: PLAYLIST_ID } })
       .then(({ data, error: err }) => {
         if (err || !data?.videos) {
-          setError('Não foi possível carregar os vídeos.');
+          setError('Conteúdos em atualização.
           return;
         }
         setVideos(data.videos as AcademyVideo[]);
