@@ -38,8 +38,8 @@ export function fetchLandingData(force = false): Promise<LandingData> {
   return cache;
 }
 
-export function tabKeys(plans: { is_combo: boolean; module_slug: string | null }[]): string[] {
-  const mods = Array.from(new Set(plans.filter((p) => !p.is_combo && p.module_slug).map((p) => p.module_slug as string)));
+export function tabKeys(plans: { is_combo: boolean; module_slug: string | null; price_monthly_cents?: number }[]): string[] {
+  const mods = Array.from(new Set(plans.filter((p) => !p.is_combo && p.module_slug && p.module_slug !== "tryon" && p.module_slug !== "try-on" && Number(p.price_monthly_cents ?? 0) > 0).map((p) => p.module_slug as string)));
   return [COMBO_TAB, ...mods];
 }
 
