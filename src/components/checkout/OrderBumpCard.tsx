@@ -26,7 +26,7 @@ const brl = (n: number) => (n || 0).toLocaleString('pt-BR', { style: 'currency',
 export function useUpsells(modules: string[]) {
   const isTestAddon = (row: any) => {
     const hay = `${row?.slug ?? ''} ${row?.name ?? ''} ${row?.upsell_headline ?? ''}`.toLowerCase();
-    return /teste|tste|setup_teste|10gb_armazenamento/.test(hay);
+    return /teste|tste|setup_teste|10gb_armazenamento|add_500|29,90|29.90|videos tste/.test(hay);
   };
   const [items, setItems] = useState<Upsell[]>([]);
   const key = modules.join('|');
