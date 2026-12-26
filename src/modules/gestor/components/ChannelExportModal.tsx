@@ -56,7 +56,7 @@ export default function ChannelExportModal({
   onExportSheet,
 }: Props) {
   const [exportTab, setExportTab] = useState<'sheet' | 'platform'>('sheet');
-  const [channel, setChannel] = useState<ChannelKey>('nuvemshop');
+  const [channel, setChannel] = useState<ChannelKey | null>(null);
   const [scope, setScope] = useState<ScopeMode>(selectedIds.length > 0 ? 'selected' : 'all');
   const [categoryId, setCategoryId] = useState<string>(defaultCategoryId);
   const [createNew, setCreateNew] = useState(false);

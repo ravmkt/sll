@@ -256,7 +256,8 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
   };
 
   return (
-    <Modal title="Importar produtos" onClose={onClose} wide>
+    {/* bloco-d-import-count-banner */}
+<Modal title="Importar produtos" onClose={onClose} wide>
       {stage === 'input' && (
         <>
           <div className="flex border-b border-slate-200 dark:border-slate-800">
@@ -449,7 +450,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                 <button
                   type="button"
                   onClick={read}
-                  disabled={busy}
+                  disabled={busy || !selectedPlatform}
                   className={cn(primaryBtn, 'min-w-[180px]')}
                 >
                   {busy ? (
