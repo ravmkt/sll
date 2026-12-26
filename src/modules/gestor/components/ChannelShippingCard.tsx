@@ -259,7 +259,7 @@ export default function ChannelShippingCard({ storeId, channel, canEdit }: Props
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || draftSelected.length === 0}
                 onClick={() => void persistSelection(draftSelected, 'Fretes vinculados ao canal salvos.')}
                 className={sllBtnPrimary}
               >
