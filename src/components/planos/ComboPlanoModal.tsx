@@ -125,7 +125,11 @@ export default function ComboPlanoModal({
         <div className="flex flex-col gap-4 p-6 md:max-h-[94vh] md:overflow-y-auto">
           <p className="pr-8 text-sm font-black text-slate-900">Escolha uma assinatura</p>
           <div className="space-y-2">
-            {CYCLES.map((c) => {
+            {CYCLES.filter((c) => {
+  if (c.key === "monthly") return true;
+  const v = cycleCents(combo, c.key);
+  return v > 0;
+}).map((c) => {
               const cents = cycleCents(combo, c.key);
               const m = CYCLE_MONTHS[c.key];
               const sum = sumFor(c.key);
@@ -136,7 +140,7 @@ export default function ComboPlanoModal({
                   className={cn("w-full cursor-pointer rounded-xl border-2 p-3 text-left transition-colors", on ? "border-[#3b63fb] bg-blue-50/40" : "border-slate-200 hover:border-slate-300")}>
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-700">{c.label}</span>
-                    {pct > 0 && pct < 100 && <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">Economize {pct}%</span>}
+                    {pct > 0 && <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">Economize {pct}%</span>}
                   </div>
                   <p className="text-slate-900">
                     <span className="text-2xl font-black">{brl(Math.round(cents / m))}</span>

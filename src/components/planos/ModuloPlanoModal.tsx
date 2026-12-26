@@ -228,7 +228,11 @@ export default function ModuloPlanoModal({
           <p className="pr-8 text-sm font-black text-slate-900">Escolha uma assinatura</p>
 
           <div className="space-y-2">
-            {CYCLES.map((c) => {
+            {CYCLES.filter((c) => {
+  if (c.key === "monthly") return true;
+  const v = plan ? cycleCents(plan, c.key) : 0;
+  return v > 0;
+}).map((c) => {
               const cents = plan ? cycleCents(plan, c.key) : 0;
               const m = CYCLE_MONTHS[c.key];
               const monthlyTotal = plan ? plan.price_monthly_cents * m : 0;
@@ -243,8 +247,8 @@ export default function ModuloPlanoModal({
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-700">{c.label}</span>
-                    {c.key !== "monthly" && save > 0 && (
-                      <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">Economize {Math.min(99, Math.max(0, Math.round((save / monthlyTotal) * 100)))}%</span>
+                    {c.key !== "monthly" && cents > 0 && save > 0 && (
+                      <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">Economize {Math.round((save / monthlyTotal) * 100)}%</span>
                     )}
                   </div>
                   <p className="text-slate-900">
