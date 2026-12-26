@@ -644,7 +644,7 @@ export default function FinanceiroConfigPage() {
           })}
           <AsaasBaasPanel storeId={storeId} canEdit={canEdit} />
         {form.gateways.asaas.has_secret && <AsaasWebhookPanel storeId={storeId} canEdit={canEdit} />}
-          <p className="sll-caption">Mercado Pago e Stripe: Indisponível no momento; use Pix, Asaas ou Pagar.me.</p>
+          <p className="sll-caption">Mercado Pago e Stripe: indisponíveis no momento; use Pix, Asaas ou Pagar.me.indisponíveis no momento; use Pix, Asaas ou Pagar.me.Indisponível no momento; use Pix, Asaas ou Pagar.me.</p>
         </>
       )}
 
