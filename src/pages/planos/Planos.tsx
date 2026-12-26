@@ -126,7 +126,8 @@ export default function Planos() {
       setPlans(list);
       setMods(m);
       setCombos(cb);
-      setAddons(((ad?.data || []) as any[]).map((r) => ({ ...r, price_monthly: Number(r.price_monthly) })));
+      const cleanAddons = ((ad?.data || []) as any[]).filter((r) => !/add_500|500.?v[ií]deos|29[,.]90|videos.?tste/i.test(String(r?.id || r?.key || r?.slug || r?.name || "")));
+        setAddons(cleanAddons.map((r) => ({ ...r, price_monthly: Number(r.price_monthly) })));
       setLoading(false);
     });
   }, []);
