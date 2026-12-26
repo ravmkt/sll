@@ -227,7 +227,7 @@ function RelatoriosPageCore() {
   const [stateUf, setStateUf] = useState('');
   const [payment, setPayment] = useState('');
   const [seller, setSeller] = useState('');
-  const { showMigrated: includeLegacy, setShowMigrated: setIncludeLegacy } = useShowMigrated();
+  const { showMigrated: showMigrated, setShowMigrated: setIncludeLegacy } = useShowMigrated();
 
   const [geoView, setGeoView] = useState<GeoView>('regiao');
   const [prodSub, setProdSub] = useState<ProdSub>('abc');
@@ -306,7 +306,7 @@ function RelatoriosPageCore() {
     if (!storeId) { setLoading(false); return; }
     const cacheKey = JSON.stringify([
       storeId, range.from ?? null, range.to ?? null,
-      channel, stateUf, payment, seller, includeLegacy,
+      channel, stateUf, payment, seller, showMigrated,
     ]);
     const cached = REPORTS_CACHE.get(cacheKey);
     if (cached) {
@@ -328,7 +328,7 @@ function RelatoriosPageCore() {
       const [rep, mem, costsList, taxCfg, overruns3m, stPay] = await Promise.all([
         getReports360(storeId, {
           from: range.from ?? null, to: range.to ?? null,
-          channel, state: stateUf, payment, seller, includeLegacy,
+          channel, state: stateUf, payment, seller, showMigrated,
         }),
         listCommissionMembers(storeId).catch(() => [] as CommissionMember[]),
         listCostBudgets(storeId).catch(() => []),
@@ -336,7 +336,7 @@ function RelatoriosPageCore() {
         loadBudgetOverruns3m(storeId).catch(() => [] as BudgetOverrun3m[]),
         getGeoPaymentsBundle(storeId, {
           from: range.from ?? null, to: range.to ?? null,
-          channel, state: stateUf, payment, seller, includeLegacy,
+          channel, state: stateUf, payment, seller, showMigrated,
         }).catch(() => ({ geral: null, by_region: {}, by_state: {}, by_city: {} } as GeoPaymentsBundle)),
       ]);
       REPORTS_CACHE.set(cacheKey, { rep, mem, costsList, taxCfg, overruns3m, stPay, updatedAt: Date.now() });
@@ -353,7 +353,7 @@ function RelatoriosPageCore() {
     } finally {
       setLoading(false);
     }
-  }, [storeId, range.from, range.to, channel, stateUf, payment, seller, includeLegacy]);
+  }, [storeId, range.from, range.to, channel, stateUf, payment, seller, showMigrated]);
 
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
@@ -366,7 +366,7 @@ function RelatoriosPageCore() {
   const fin = data.finance.summary;
   const cm = data.customers_metrics;
 
-  const periodBase = includeLegacy ? 'Histórico acumulado (incl. migrado)' : (period.preset === '30' && (k.period_days === 31 || k.period_days === 30) ? `Últimos 30d (${k.period_days}d incl. hoje)` : `Período ${k.period_days || 30}d`);
+  const periodBase = showMigrated ? 'Histórico acumulado (incl. migrado)' : (period.preset === '30' && (k.period_days === 31 || k.period_days === 30) ? `Últimos 30d (${k.period_days}d incl. hoje)` : `Período ${k.period_days || 30}d`);
   const hasPlaceholderStock = ss.total_stock_value >= 300000 && k.revenue < 50000;
 
   const rfvScore = (r: RfvCustomer) => Math.round(((Number(r.r_score) + Number(r.f_score) + Number(r.m_score)) / 15) * 100);
@@ -376,7 +376,7 @@ function RelatoriosPageCore() {
     if (!storeId) return;
     setSyncingTags(true);
     try {
-      const res = await syncRfvTags(storeId, includeLegacy);
+      const res = await syncRfvTags(storeId, showMigrated);
       showSuccess(`Tags RFV sincronizadas em ${res.updated_customers} cliente(s).`);
     } catch (e) {
       showError((e as Error).message || 'Erro ao sincronizar tags RFV.');
@@ -621,7 +621,7 @@ function RelatoriosPageCore() {
   }, [k, dre, fin]);
 
   const purchaseSuggestions = useMemo(() => {
-    if (includeLegacy) return [];
+    if (showMigrated) return [];
     const days = Math.max(1, k.period_days || 30);
     return data.abc_curve
       .map((item) => {
@@ -640,10 +640,10 @@ function RelatoriosPageCore() {
       .filter((x) => x.suggestedQty > 0)
       .sort((a, b) => b.revenue - a.revenue)
       .slice(0, 12);
-  }, [data.abc_curve, k.period_days, leadTimeDays, targetCoverDays, includeLegacy]);
+  }, [data.abc_curve, k.period_days, leadTimeDays, targetCoverDays, showMigrated]);
 
   const forecastSeries = useMemo(() => {
-    if (includeLegacy) return [];
+    if (showMigrated) return [];
     const base = data.daily_series.slice(-14);
     const avg = base.length > 0 ? base.reduce((a, b) => a + Number(b.revenue || 0), 0) / base.length : 0;
     return [7, 14, 21, 30].map((d) => ({
@@ -652,14 +652,14 @@ function RelatoriosPageCore() {
       base: Math.round(avg * d),
       otimista: Math.round(avg * d * 1.15),
     }));
-  }, [data.daily_series, includeLegacy]);
+  }, [data.daily_series, showMigrated]);
 
   // === DICAS DO NOAH (CATÁLOGO DE 33 REGRAS) ===
   const noahBundle = useMemo(
     () =>
       buildNoahInsightsBundle({
         data,
-        includeLegacy,
+        showMigrated,
         periodDays: k.period_days || 30,
         taxRatePct,
         fixedCostMonth,
@@ -675,7 +675,7 @@ function RelatoriosPageCore() {
         goProdSub: setProdSub,
         goCompras: () => navigate('/dashboard/modules/gestor/compras'),
       }),
-    [data, includeLegacy, k.period_days, taxRatePct, fixedCostMonth, leadTimeDays, paymentPieData, sellerSummary, rfvSummary, hasPlaceholderStock, budgetOverruns3m, ruleOverrides, dismissedTips, navigate],
+    [data, showMigrated, k.period_days, taxRatePct, fixedCostMonth, leadTimeDays, paymentPieData, sellerSummary, rfvSummary, hasPlaceholderStock, budgetOverruns3m, ruleOverrides, dismissedTips, navigate],
   );
 
   const tipsByTab = noahBundle.byTab;
@@ -762,9 +762,9 @@ function RelatoriosPageCore() {
       aba: tab,
       periodo: periodLabel,
       filtros: activeFiltersList,
-      includeLegacy,
+      showMigrated,
     }),
-    [tab, periodLabel, activeFiltersList, includeLegacy],
+    [tab, periodLabel, activeFiltersList, showMigrated],
   );
 
   const exportExcel = () => {
@@ -1168,7 +1168,7 @@ function RelatoriosPageCore() {
       </div>
 
       <SllFilterBar>
-        {includeLegacy ? (
+        {showMigrated ? (
           <div
             className="flex flex-wrap items-center gap-2"
             title="Filtro de período desabilitado enquanto o histórico migrado (acumulado) estiver ativo"
@@ -1232,12 +1232,12 @@ function RelatoriosPageCore() {
               {renderTipsStrip(tipsByTab.geral, 'md:grid-cols-2 xl:grid-cols-3')}
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Quantas vendas — pedidos</span><KpiHint text="Total de pedidos válidos (sem cancelados) no período e filtros selecionados." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Quanto entrou — receita</span><KpiHint text="Soma do valor dos pedidos válidos no período selecionado." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Média por venda — ticket médio</span><KpiHint text="Receita dividida pela quantidade de pedidos válidos no período." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.orders_count > 0 ? brl(k.avg_ticket) : '—'}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Quantas vendas — pedidos</span><KpiHint text="Total de pedidos válidos (sem cancelados) no período e filtros selecionados." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.orders_count.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.orders_count, k.prev_orders_count, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} showMigrated={showMigrated} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Quanto entrou — receita</span><KpiHint text="Soma do valor dos pedidos válidos no período selecionado." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{brl(k.revenue)}</p>{k.has_comparison && deltaBadge(k.revenue, k.prev_revenue, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} showMigrated={showMigrated} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Média por venda — ticket médio</span><KpiHint text="Receita dividida pela quantidade de pedidos válidos no período." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.orders_count > 0 ? brl(k.avg_ticket) : '—'}</p>{k.has_comparison && deltaBadge(k.avg_ticket, k.prev_avg_ticket, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} showMigrated={showMigrated} /></div></div>
                 <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Pedidos cancelados — taxa</span><KpiHint text="Percentual de pedidos cancelados sobre o total de pedidos gerados no período." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{pct(k.cancel_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.canceled_count} cancelado(s)</p>{k.has_comparison && deltaBadge(k.cancel_rate, k.prev_cancel_rate, true, k.orders_count + k.canceled_count, k.prev_orders_count)}</div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Lucro bruto (parcial — antes de fixos/imposto)</span><KpiHint text="Receita menos o custo dos produtos vendidos (CMV). Itens sem custo cadastrado não entram no desconto." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.no_cost_lines > 0 && k.cost_total <= 0 ? 'Sem custo' : brl(k.gross_profit)}</p>{k.has_comparison && deltaBadge(k.gross_profit, k.prev_gross_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Receita − CMV" tone={k.no_cost_lines > 0 ? 'warn' : 'neutral'} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Lucro operacional parcial (após frete e taxas)</span><KpiHint text="Lucro bruto menos fretes e taxas de pagamento do período." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{brl(k.net_profit)}</p>{k.has_comparison && deltaBadge(k.net_profit, k.prev_net_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Após frete e taxas" includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Lucro bruto (parcial — antes de fixos/imposto)</span><KpiHint text="Receita menos o custo dos produtos vendidos (CMV). Itens sem custo cadastrado não entram no desconto." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.no_cost_lines > 0 && k.cost_total <= 0 ? 'Sem custo' : brl(k.gross_profit)}</p>{k.has_comparison && deltaBadge(k.gross_profit, k.prev_gross_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Receita − CMV" tone={k.no_cost_lines > 0 ? 'warn' : 'neutral'} showMigrated={showMigrated} /></div></div>
+                <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Lucro operacional parcial (após frete e taxas)</span><KpiHint text="Lucro bruto menos fretes e taxas de pagamento do período." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{brl(k.net_profit)}</p>{k.has_comparison && deltaBadge(k.net_profit, k.prev_net_profit, false, k.orders_count, k.prev_orders_count)}<div className="mt-2"><BaseBadge source="Após frete e taxas" showMigrated={showMigrated} /></div></div>
                 <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Peças vendidas — unidades</span><KpiHint text="Soma da quantidade de unidades vendidas em pedidos válidos." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{k.items_qty.toLocaleString('pt-BR')}</p>{k.has_comparison && deltaBadge(k.items_qty, k.prev_items_qty, false, k.orders_count, k.prev_orders_count)}</div>
                 <div className={cardCls}><p className="flex items-center justify-between gap-1 text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]"><span>Voltaram a comprar — recorrência</span><KpiHint text="Percentual de clientes do período que fizeram 2 ou mais pedidos." /></p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight tabular-nums">{pct(k.recurring_rate)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{k.recurring_customers} de {k.customers_count} clientes</p>{k.has_comparison && deltaBadge(k.recurring_rate, k.prev_recurring_rate, false, k.customers_count, k.prev_orders_count)}</div>
               </div>
@@ -1245,7 +1245,7 @@ function RelatoriosPageCore() {
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div><h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Ritmo de Vendas Diário — Média Móvel (7d) <KpiHint text="Linha azul: quanto entrou em cada dia. Linha laranja (média móvel de 7 dias): é a média das vendas dos PERÍODO SELECIONADO, recalculada a cada dia. Ela suaviza dias muito fracos ou picos isolados para mostrar se o ritmo real da loja está subindo ou caindo." /></h3><p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">Linha azul: vendas do dia. Linha laranja: média dos PERÍODO SELECIONADO (mostra se o ritmo da loja está subindo ou caindo, sem distorção de um dia atípico).</p></div>
-                  <BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} />
+                  <BaseBadge source={periodBase} n={k.orders_count} showMigrated={showMigrated} />
                 </div>
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
@@ -1302,7 +1302,7 @@ function RelatoriosPageCore() {
                     <p className="text-[11px] text-[color:var(--sll-text-muted)]">Pergunta: quanto sobra de verdade depois de impostos, CMV, frete, taxas e custo fixo?</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 print:hidden">
-                    <BaseBadge source={`${periodBase} + premissas`} n={k.orders_count} includeLegacy={includeLegacy} />
+                    <BaseBadge source={`${periodBase} + premissas`} n={k.orders_count} showMigrated={showMigrated} />
                     <button
                       type="button"
                       onClick={() => {
@@ -1390,7 +1390,7 @@ function RelatoriosPageCore() {
                         <span>Ponto de Equilíbrio Mensal</span>
                         <span>{dre.breakeven ? brl(dre.breakeven) : 'Indisponível'}</span>
                       </div>
-                      {includeLegacy ? (
+                      {showMigrated ? (
                         <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
                           Projeção mensal indisponível com histórico migrado ativo. Desligue &quot;Histórico migrado&quot; para comparar o ritmo real com o ponto de equilíbrio.
                         </p>
@@ -1414,7 +1414,7 @@ function RelatoriosPageCore() {
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5">
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">2. Fluxo de Caixa Projetado (30 / 60 / 90d)</h3>
                     <div className="flex items-center gap-1.5 print:hidden">
-                      <BaseBadge source={includeLegacy ? 'Histórico acumulado (projeção suspensa)' : 'Ritmo atual + premissas'} includeLegacy={includeLegacy} />
+                      <BaseBadge source={showMigrated ? 'Histórico acumulado (projeção suspensa)' : 'Ritmo atual + premissas'} showMigrated={showMigrated} />
                       <button
                         type="button"
                         onClick={() => {
@@ -1439,7 +1439,7 @@ function RelatoriosPageCore() {
                       </button>
                     </div>
                   </div>
-                  {includeLegacy ? (
+                  {showMigrated ? (
                     <div className="flex h-52 items-center justify-center rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-center text-xs font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
                       Fluxo projetado (30 / 60 / 90d) desabilitado com histórico migrado ativo para não projetar receita acumulada como ritmo mensal real.
                     </div>
@@ -1471,7 +1471,7 @@ function RelatoriosPageCore() {
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5">
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">3. Previsão de Vendas (Faixa ±15%)</h3>
                     <div className="flex items-center gap-1.5 print:hidden">
-                      <BaseBadge source={includeLegacy ? 'Histórico acumulado (previsão suspensa)' : 'Média últimos 14 dias'} n={Math.min(14, data.daily_series.length)} includeLegacy={includeLegacy} />
+                      <BaseBadge source={showMigrated ? 'Histórico acumulado (previsão suspensa)' : 'Média últimos 14 dias'} n={Math.min(14, data.daily_series.length)} showMigrated={showMigrated} />
                       <button
                         type="button"
                         onClick={() => {
@@ -1496,7 +1496,7 @@ function RelatoriosPageCore() {
                       </button>
                     </div>
                   </div>
-                  {includeLegacy && (
+                  {showMigrated && (
                     <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">
                       Previsão de vendas (±15%) suspensa com histórico migrado ativo. Desligue &quot;Histórico migrado&quot; para projetar pela média real recente.
                     </p>
@@ -1576,7 +1576,7 @@ function RelatoriosPageCore() {
               {storeId && (
                 <DreAnnualForecastCard
                   storeId={storeId}
-                  includeLegacy={includeLegacy}
+                  showMigrated={showMigrated}
                   scopeBase={scopeBase}
                   cardCls={cardCls}
                   defaults={{
@@ -1597,7 +1597,7 @@ function RelatoriosPageCore() {
               {storeId && <ShippingSavingsReport storeId={storeId} />}
 
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Pago pelo cliente — frete cobrado</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(k.shipping_total)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_with_shipping} coveragePct={k.shipping_coverage_pct} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Pago pelo cliente — frete cobrado</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(k.shipping_total)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_with_shipping} coveragePct={k.shipping_coverage_pct} showMigrated={showMigrated} /></div></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Média por envio — frete médio</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{k.avg_shipping != null ? brl(k.avg_shipping) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Sobre {k.orders_with_shipping} pedido(s) c/ frete</p></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Etiquetas (Custo Real)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{sub.real_label_cost != null ? brl(sub.real_label_cost) : 'Sem custo real'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{sub.labeled_orders} etiqueta(s) · {sub.unlabeled_orders} sem etiqueta</p></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Diferença paga pela loja — subsídio</p><p className={cn('mt-1.5 text-2xl font-bold tabular-nums tracking-tight', sub.subsidy_total == null ? 'text-slate-500' : sub.subsidy_total > 0 ? 'text-rose-600' : 'text-emerald-600')}>{sub.subsidy_total != null ? brl(sub.subsidy_total) : 'Sem custo real ainda'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Custo etiqueta − cobrado</p></div>
@@ -1607,7 +1607,7 @@ function RelatoriosPageCore() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Frete por Região / UF / Cidade (fechando com o total)</h3>
-                    <BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} includeLegacy={includeLegacy} className="mt-1" />
+                    <BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} showMigrated={showMigrated} className="mt-1" />
                   </div>
                   <div className="flex gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-700">
                     {(['total', 'regiao', 'estado', 'cidade'] as GeoView[]).map((g) => (
@@ -1722,7 +1722,7 @@ function RelatoriosPageCore() {
                 <div className={cardCls}>
                   <div className="mb-3 flex items-center justify-between">
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Formas de Pagamento (fecha 100%)</h3>
-                    <BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} />
+                    <BaseBadge source={periodBase} n={k.orders_count} showMigrated={showMigrated} />
                   </div>
                   <div className="h-64">
                     <ResponsiveContainer width="100%" height="100%">
@@ -1749,7 +1749,7 @@ function RelatoriosPageCore() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Parcelamento</h3>
-                    <BaseBadge source="Somente Cartão de Crédito" n={installmentsFull.totals.orders} includeLegacy={includeLegacy} className="mt-1" />
+                    <BaseBadge source="Somente Cartão de Crédito" n={installmentsFull.totals.orders} showMigrated={showMigrated} className="mt-1" />
                   </div>
                   <div className="flex gap-1.5 print:hidden">
                     <button type="button" onClick={() => exportTableCsv('parcelas-cartao-1a12', installmentsFull.rows.map((r) => ({ Parcela: `${r.installments}x`, Pedidos: r.orders, '% Pedidos': Number(r.pctOrders.toFixed(1)), 'Valor Bruto': r.total, Ticket: Number(r.avgTicket.toFixed(2)), Taxas: r.fees, Juros: r.interest, 'Receita Liquida': r.netRevenue })), { ...scopeBase, tabela: 'Parcelas 1x-12x', totalRegistros: 12 })} className={sllBtnGhost + ' !px-2.5 !py-1 !text-[11px]'}><Download size={12} /> CSV</button>
@@ -1854,8 +1854,8 @@ function RelatoriosPageCore() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.descontos, 'grid-cols-1')}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Total em Descontos</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(disc.total_discount)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div></div>
-                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">% Médio de Desconto</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{disc.with_discount_orders > 0 ? pct(disc.avg_discount_pct) : '—'}</p><div className="mt-2"><BaseBadge source={periodBase} n={disc.with_discount_orders} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Total em Descontos</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(disc.total_discount)}</p><div className="mt-2"><BaseBadge source={periodBase} n={k.orders_count} showMigrated={showMigrated} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">% Médio de Desconto</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{disc.with_discount_orders > 0 ? pct(disc.avg_discount_pct) : '—'}</p><div className="mt-2"><BaseBadge source={periodBase} n={disc.with_discount_orders} showMigrated={showMigrated} /></div></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Ticket c/ Desconto</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{disc.with_discount_orders > 0 ? brl(disc.with_discount_ticket) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{disc.with_discount_orders} pedido(s)</p></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Ticket s/ Desconto</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{disc.without_discount_orders > 0 ? brl(disc.without_discount_ticket) : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{disc.without_discount_orders} pedido(s)</p></div>
               </div>
@@ -1922,7 +1922,7 @@ function RelatoriosPageCore() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.clientes, 'grid-cols-1')}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Valor por cliente (LTV)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(cm.ltv_avg)}</p><div className="mt-1"><BaseBadge source="Histórico 12m+" n={rfvTotalCustomers} includeLegacy={includeLegacy} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Valor por cliente (LTV)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(cm.ltv_avg)}</p><div className="mt-1"><BaseBadge source="Histórico 12m+" n={rfvTotalCustomers} showMigrated={showMigrated} /></div></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Intervalo Médio</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{cm.avg_days_between != null ? `${cm.avg_days_between}d` : '—'}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">Entre pedidos</p></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Recompra 30d</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{pct(cm.repurchase_30_pct)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{cm.repurchase_30_count} de {cm.repurchase_base}</p></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Recompra 60d</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{pct(cm.repurchase_60_pct)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{cm.repurchase_60_count} de {cm.repurchase_base}</p></div>
@@ -2002,7 +2002,7 @@ function RelatoriosPageCore() {
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Matriz RFV ({filteredRfv.length})</h3>
-                    <BaseBadge source={rfvFilter ? `Histórico 12m · ${rfvFilter} (limiar absoluto)` : 'Histórico 12m (limiar absoluto)'} n={filteredRfv.length} includeLegacy={includeLegacy} tone={rfvHasLegacy ? 'warn' : 'neutral'} />
+                    <BaseBadge source={rfvFilter ? `Histórico 12m · ${rfvFilter} (limiar absoluto)` : 'Histórico 12m (limiar absoluto)'} n={filteredRfv.length} showMigrated={showMigrated} tone={rfvHasLegacy ? 'warn' : 'neutral'} />
                   </div>
                   <div className="flex flex-wrap gap-2">
                     <input value={rfvSearch} onChange={(e) => { setRfvSearch(e.target.value); setRfvPage(1); }} placeholder="Buscar nome ou UF..." className={sllFieldCls + ' !w-44 !py-1.5 !text-xs'} />
@@ -2198,7 +2198,7 @@ function RelatoriosPageCore() {
                   </div>
                 </div>
                 <div className={cardCls}>
-                  <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-bold text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Ranking de Vendedores</h3><BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} /></div>
+                  <div className="mb-3 flex items-center justify-between gap-2"><h3 className="font-bold text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Ranking de Vendedores</h3><BaseBadge source={periodBase} n={k.orders_count} showMigrated={showMigrated} /></div>
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Vendedor</th><th className="py-2 text-right">Pedidos</th><th className="py-2 text-right">Ticket</th><th className="py-2 text-right">Receita</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -2498,7 +2498,7 @@ function RelatoriosPageCore() {
                     </p>
                     <p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{totalAllOrders}</p>
                     <div className="mt-1.5">
-                      <BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} includeLegacy={includeLegacy} />
+                      <BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} showMigrated={showMigrated} />
                     </div>
                   </div>
 
@@ -2679,7 +2679,7 @@ function RelatoriosPageCore() {
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 print:hidden">
-                      <BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} includeLegacy={includeLegacy} />
+                      <BaseBadge source={periodBase} n={k.orders_count} coveragePct={k.uf_coverage_pct} showMigrated={showMigrated} />
                       <button
                         type="button"
                         onClick={() => {
@@ -2917,7 +2917,7 @@ function RelatoriosPageCore() {
         data={data}
         tips={noahBundle.allActive}
         periodLabel={periodLabel}
-        includeLegacy={includeLegacy}
+        showMigrated={showMigrated}
         fixedCostMonth={fixedCostMonth}
         taxRatePct={taxRatePct}
         budgetMonth={budgetMonth}
@@ -2930,7 +2930,7 @@ function RelatoriosPageCore() {
         tabLabel={buildActiveTabSnapshot().tabLabel}
         periodLabel={periodLabel}
         filters={activeFiltersList}
-        includeLegacy={includeLegacy}
+        showMigrated={showMigrated}
         ordersCount={k.orders_count}
         tipsCount={buildActiveTabSnapshot().tips.length}
         hasSuspectData={buildActiveTabSnapshot().tips.some((t) => t.suspectData)}
@@ -2950,7 +2950,7 @@ function RelatoriosPageCore() {
               tabLabel: snap.tabLabel,
               periodLabel,
               filters: activeFiltersList,
-              includeLegacy,
+              showMigrated,
               ordersCount: k.orders_count,
               tips: snap.tips,
               kpis: snap.kpis,
@@ -3051,6 +3051,7 @@ export default function RelatoriosPage() {
     </RelatoriosDreBoundary>
   );
 }
+
 
 
 
