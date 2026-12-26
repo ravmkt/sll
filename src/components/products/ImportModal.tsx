@@ -279,7 +279,9 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
             </button>
           </div>
 
-          {tab === 'yampi' ? (
+          {/* bloco-d-plat-count */}
+            <p className="mb-2 text-xs text-slate-500">Seleção atual: {selectedPlatform ? selectedPlatform : "nenhuma plataforma"} · {selected.size} {selected.size === 1 ? "item" : "itens"}</p>
+            {tab === 'yampi' ? (
             showYampiFlow ? (
               <div className="space-y-2">
                 <div className="px-6 pt-4">
@@ -833,7 +835,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
           <div className="flex gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || (tab === 'yampi' && !selectedPlatform)}
               onClick={() => {
                 setStage('input');
                 setItems([]);
