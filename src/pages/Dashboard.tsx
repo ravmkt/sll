@@ -439,7 +439,7 @@ export default function Dashboard() {
             const bySlug = new Map<string, ShopMod>();
             (apps as unknown as ShopMod[]).forEach((x) => bySlug.set(x.slug, x));
             showcaseMods.forEach((x) => bySlug.set(x.slug, x));
-            const rank = (m: ShopMod) => (ownedSet.has(m.slug) ? 0 : m.status === 'coming_soon' ? 2 : 1);
+            const rank = (m: ShopMod) => (m.slug === 'gestor' ? -1 : ownedSet.has(m.slug) ? 0 : m.status === 'coming_soon' ? 2 : 1);
             const list = Array.from(bySlug.values())
               .filter((m) => m.status !== 'hidden' && !/^m[oó]d[uú]l[eo]\s+(de\s+)?teste/i.test(m.name))
               .sort((x, y) => rank(x) - rank(y));
@@ -550,7 +550,7 @@ export default function Dashboard() {
               onClick={() => navigate('/dashboard/planos')}
               className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-bold text-[color:var(--sll-b-brand)] hover:underline"
             >
-              Ver módulos e planos <ArrowRight className="h-3 w-3" />
+              Gerir módulos e planos <ArrowRight className="h-3 w-3" />
             </button>
           </div>
         </div>
@@ -666,5 +666,6 @@ void NOAH_LOGO;
 void Mini;
 void ArrowUpRight;
 void ModulePreview;
+
 
 
