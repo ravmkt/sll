@@ -3,7 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import { useIsSuperadmin } from '@/hooks/admin/useIsSuperadmin';
 import { canShowMasterButton } from '@/lib/hubOverviewGuards';
 
-export default function MasterButton() {
+export function MasterButton() {
   const isSuper = useIsSuperadmin();
   if (!canShowMasterButton({ isAuthenticated: true, isSuperadmin: isSuper, adminRole: isSuper ? 'superadmin' : null })) {
     return null;
@@ -19,3 +19,5 @@ export default function MasterButton() {
     </Link>
   );
 }
+
+export default MasterButton;
