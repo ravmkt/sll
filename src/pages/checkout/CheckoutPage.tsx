@@ -291,6 +291,26 @@ function CheckoutPageInner() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 p-6 text-center">
         <p className="text-sm font-semibold text-slate-700">Plano não encontrado ou indisponível.</p>
+        {plan?.module_slug === 'gestor' && gestorLimits && (
+          <div className="mb-4 rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3 text-xs text-slate-800">
+            <p className="font-bold text-[color:var(--sll-b-brand)]">Tudo desde o Starter · Limites do plano</p>
+            <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
+              <span>Usuários: <b>{gestorLimits.users ?? 'Conforme Master'}</b></span>
+              <span>Storage: <b>{gestorLimits.storageGb != null ? `${gestorLimits.storageGb} GB` : 'Conforme Master'}</b></span>
+              <span>Créditos Noah: <b>{gestorLimits.noahCredits ?? 'Conforme Master'}</b></span>
+              <span>Pedidos/mês: <b>{gestorLimits.ordersPerMonth ?? 'Conforme Master'}</b></span>
+              <span>Franquia NF-e: <b>{gestorLimits.nfeQuota ?? 'Conforme Master'}</b></span>
+              <span>CNPJs: <b>{gestorLimits.cnpjs ?? 1}</b></span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {GESTOR_SALES_PROPOSAL.inActivationNotices.map((n) => (
+                <span key={n.feature} className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900">
+                  {n.feature}: {n.label}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         <Link to="/dashboard/planos" className="rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2.5 text-sm font-bold text-white">Ver planos</Link>
       </div>
     );
@@ -512,6 +532,7 @@ export default function CheckoutPage() {
     </CheckoutPageBoundary>
   );
 }
+
 
 
 
