@@ -441,7 +441,7 @@ export default function Dashboard() {
             showcaseMods.forEach((x) => bySlug.set(x.slug, x));
             const rank = (m: ShopMod) => (m.slug === 'gestor' ? -1 : ownedSet.has(m.slug) ? 0 : m.status === 'coming_soon' ? 2 : 1);
             const list = Array.from(bySlug.values())
-              .filter((m) => m.status !== 'hidden' && !/^m[oó]d[uú]l[eo]\s+(de\s+)?teste/i.test(m.name))
+              .filter((m) => m.status !== 'hidden' && m.slug !== 'pdv' && !/^pdv$/i.test(m.name) && !/^m[oó]d[uú]l[eo]\\s+(de\\s+)?teste/i.test(m.name))
               .sort((x, y) => rank(x) - rank(y));
 
             if (list.length === 0) {
@@ -666,6 +666,7 @@ void NOAH_LOGO;
 void Mini;
 void ArrowUpRight;
 void ModulePreview;
+
 
 
 
