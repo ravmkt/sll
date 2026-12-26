@@ -659,7 +659,7 @@ export default function LogisticaReversaPage() {
       tipo,
       rastreio: rec.tracking_code || rec.rma_code,
       servico: rec.service || 'Postagem Reversa',
-      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'em breve',
+      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'a confirmar',
       produtos: itemsLines,
     });
   };
@@ -704,7 +704,7 @@ export default function LogisticaReversaPage() {
       tipo: okAction,
       rastreio: rec.tracking_code || rec.rma_code,
       servico: rec.service || 'Postagem Reversa',
-      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'em breve',
+      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'a confirmar',
       produtos: items.map((it) => `- ${it.qty}x ${it.name}`).join('\n'),
       resultado_conferencia: resultLines,
       resumo_conferencia: summaryText,
@@ -729,7 +729,7 @@ export default function LogisticaReversaPage() {
       tipo,
       rastreio: rec.tracking_code || rec.rma_code,
       servico: rec.service || 'Postagem Reversa',
-      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'em breve',
+      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'a confirmar',
       produtos: rec.items.map((it) => `- ${it.qty}x ${it.name}`).join('\n'),
     });
   };
@@ -737,7 +737,7 @@ export default function LogisticaReversaPage() {
   const buildExpiryReminderMessage = (rec: ReverseLogisticsRecord, daysLeft: number | null) => {
     const whenText =
       daysLeft === null
-        ? (rec.expires_at ? `no dia *${fmtDate(rec.expires_at)}*` : 'em breve')
+        ? (rec.expires_at ? `no dia *${fmtDate(rec.expires_at)}*` : 'a confirmar')
         : daysLeft < 0
           ? `*venceu* em ${fmtDate(rec.expires_at)}`
           : daysLeft === 0
@@ -754,7 +754,7 @@ export default function LogisticaReversaPage() {
       tipo: rec.reason_type === 'devolucao' ? 'devolução' : 'troca',
       rastreio: rec.tracking_code || rec.rma_code,
       servico: rec.service || 'Postagem Reversa',
-      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'em breve',
+      validade: rec.expires_at ? fmtDate(rec.expires_at) : 'a confirmar',
       prazo_texto: whenText,
       produtos: rec.items.map((it) => `- ${it.qty}x ${it.name}`).join('\n'),
     });

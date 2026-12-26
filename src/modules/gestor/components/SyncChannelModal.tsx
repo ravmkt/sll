@@ -11,8 +11,8 @@ type Row = SyncOutcome & { label: string };
 // Para ativar um canal novo: enabled: true + tratar a key em sendOne()
 const CHANNELS = [
   { key: 'yampi', label: 'Yampi (e-commerce)', enabled: true },
-  { key: 'nuvemshop', label: 'Nuvemshop (em breve)', enabled: false },
-  { key: 'social', label: 'Redes sociais (em breve)', enabled: false },
+  { key: 'nuvemshop', label: 'Nuvemshop (indisponível; use CSV)', enabled: false },
+  { key: 'social', label: 'Redes sociais (indisponível)', enabled: false },
 ];
 
 type Props = { storeId: string; jobs: SyncJob[]; onClose: () => void };
