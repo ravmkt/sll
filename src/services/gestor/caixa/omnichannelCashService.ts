@@ -173,7 +173,7 @@ function resolvePeriodRange(period: string, startDate?: string, endDate?: string
   }
   const d = new Date(startOfToday);
   d.setDate(d.getDate() - 6);
-  return { startIso: d.toISOString(), label: days === 30 ? 'Últimos 30 dias' : days === 7 ? 'Últimos 7 dias' : `Últimos ${days} dias` };
+  return { startIso: d.toISOString(), label: `Últimos ${period} dias` };
 }
 
 function isOrderPaid(row: any): boolean {
