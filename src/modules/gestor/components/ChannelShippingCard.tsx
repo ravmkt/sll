@@ -257,9 +257,9 @@ export default function ChannelShippingCard({ storeId, channel, canEdit }: Props
               <button type="button" disabled={busy} onClick={() => setModalOpen(false)} className={sllBtnGhost}>
                 Cancelar
               </button>
-              <button
+              <button aria-disabled={busy || draftSelected.size === 0}
                 type="button"
-                disabled={busy || draftSelected.length === 0}
+                disabled={busy || draftSelected.size === 0}
                 onClick={() => void persistSelection(draftSelected, 'Fretes vinculados ao canal salvos.')}
                 className={sllBtnPrimary}
               >
