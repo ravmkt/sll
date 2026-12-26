@@ -18,6 +18,8 @@ import DashboardTour from '@/components/dashboard/DashboardTour';
 import { joinWaitlist, useDashboardData, usePulse, type DashData } from '@/components/dashboard/useDashboardData';
 import { useLoja } from '@/contexts/LojaContext';
 import { sortModules } from '@/lib/moduleOrder';
+import { CLUBE_COMMISSION_RULE, formatStorageQuota, resolveSingleSegment } from '@/lib/hubOverviewGuards';
+import { GESTOR_OVERVIEW_COPY, formatGestorPeriodMetrics, partitionOverviewModules } from '@/lib/dashboardGestorOverview';
 import { showError, showSuccess } from '@/utils/toast';
 import { AffiliateDatabaseService, type AffiliateSettings } from '@/services/AffiliateDatabaseService';
 import { ClubeTermsModal } from '@/components/afiliados/ClubeTermsModal';
@@ -676,3 +678,4 @@ void NOAH_LOGO;
 void Mini;
 void ArrowUpRight;
 void ModulePreview;
+
