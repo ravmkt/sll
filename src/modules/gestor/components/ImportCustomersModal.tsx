@@ -255,7 +255,7 @@ export default function ImportCustomersModal({ storeId, onClose, onDone }: Props
               if (selectedPlatform === 'yampi') {
                 setStage('confirm');
               } else {
-                showError('A importação direta de clientes da Nuvemshop será habilitada em breve.');
+                showError('Importação direta de clientes da Nuvemshop indisponível no momento; use planilha/CSV no Gestor.');
               }
             }}
             className={cn(sllBtnPrimary, 'min-w-[180px]')}

@@ -130,7 +130,7 @@ export default function ChannelExportModal({
   const startExport = async () => {
 
     if (channel === 'yampi' && entity === 'customers') {
-      showError('A exportação direta de clientes para a Yampi será habilitada em breve.');
+      showError('Exportação direta de clientes para Yampi indisponível no momento; use CSV/XML ou selecione Produtos.');
       return;
     }
     if (!storeId) {
