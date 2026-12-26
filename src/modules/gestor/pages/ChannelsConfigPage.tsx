@@ -279,7 +279,7 @@ export default function ChannelsConfigPage() {
                   )}
                 </div>
                 <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">
-                  {active ? 'Canal recebendo vendas.' : 'Canal inativo não recebe pedidos nem estoque.'} Alterações salvas automaticamente.
+                  {active ? 'Canal recebendo vendas.' : 'Canal inativo não recebe pedidos nem estoque.'} Confira antes de confirmar; use Desfazer no histórico quando disponível.
                 </p>
               </div>
               <div className="flex items-center gap-2">

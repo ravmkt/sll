@@ -65,7 +65,7 @@ const tabCls = (on: boolean) =>
 
 export default function ImportModal({ storeId, onClose, onImported }: Props) {
   const [tab, setTab] = useState<'xml' | 'sheet' | 'yampi'>('xml');
-  const [selectedPlatform, setSelectedPlatform] = useState<'nuvemshop' | 'yampi'>('nuvemshop');
+  const [selectedPlatform, setSelectedPlatform] = useState<'nuvemshop' | 'yampi' | null>(null);
   const [showYampiFlow, setShowYampiFlow] = useState(false);
   const [stage, setStage] = useState<'input' | 'preview' | 'running' | 'report'>('input');
   const [url, setUrl] = useState('');
@@ -948,3 +948,4 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
     </Modal>
   );
 }
+
