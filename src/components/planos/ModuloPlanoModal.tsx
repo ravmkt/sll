@@ -244,7 +244,7 @@ export default function ModuloPlanoModal({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-700">{c.label}</span>
                     {c.key !== "monthly" && save > 0 && (
-                      <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">Economize {Math.round((save / monthlyTotal) * 100)}%</span>
+                      <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">Economize {Math.min(99, Math.max(0, Math.round((save / monthlyTotal) * 100)))}%</span>
                     )}
                   </div>
                   <p className="text-slate-900">
