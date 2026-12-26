@@ -446,25 +446,13 @@ export default function Dashboard() {
 
             if (list.length === 0) {
               return loading ? null : (
-                <div className={`${CARD} p-5 text-sm text-slate-500`}>Nenhum módulo disponível no momento.</div>
+                <div className={`${CARD} p-5 text-sm text-slate-500`}>Planos em atualização no Master. Confira seus módulos ativos ou fale com o suporte.</div>
               );
             }
 
             return (
               <div className="grid grid-cols-1 items-stretch gap-6 md:grid-cols-3">
-                {[...list, ...Array.from({ length: Math.max(0, 3 - list.length) }, () => null)].map((m, i) => {
-                  if (!m) {
-                    return (
-                      <div key={`soon-${i}`} className="hidden h-full min-h-[180px] flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-6 text-center md:flex">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white text-slate-400 ring-1 ring-slate-200">
-                          <Package className="h-6 w-6" />
-                        </div>
-                        <p className="text-sm font-bold text-slate-700">Em breve</p>
-                        <p className="text-xs font-medium text-slate-500">Novos módulos para sua operação.</p>
-                      </div>
-                    );
-                  }
-                  const owned = ownedSet.has(m.slug);
+                {list.map((m) => {const owned = ownedSet.has(m.slug);
                   const maint = m.status === 'maintenance';
                   const soon = m.status === 'coming_soon' && !owned;
                   const trial = data.trialDays[m.slug];
@@ -678,4 +666,5 @@ void NOAH_LOGO;
 void Mini;
 void ArrowUpRight;
 void ModulePreview;
+
 

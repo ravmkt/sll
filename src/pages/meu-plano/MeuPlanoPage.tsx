@@ -4,6 +4,7 @@ import { Film, Image as ImageIcon, FileText, Trash2, Loader2, AlertTriangle, Ext
 import { supabase } from '@/lib/supabase';
 import { getCurrentStoreId } from '@/modules/builder/services/pages';
 import StorageUsageCard from '@/components/billing/StorageUsageCard';
+import { formatStorageQuota } from '@/lib/hubOverviewGuards';
 
 type FileRow = {
   id: string; bucket: string; module: string; name: string; title?: string | null;
@@ -94,6 +95,7 @@ export default function MeuPlanoPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [ver, setVer] = useState(0);
+  const [subSummary, setSubSummary] = useState<{ planName: string; status: string; cycle: string; renewAt: string | null; priceCents: number; invoices: { id: string; amount_cents: number; status: string; due_date: string | null }[] } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -115,6 +117,46 @@ export default function MeuPlanoPage() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!storeId) return;
+    let alive = true;
+    (async () => {
+      const sb = supabase as any;
+      const { data: sub } = await sb
+        .from('subscriptions')
+        .select('id, status, billing_cycle, current_period_end, dynamic_plan_id, plan_id')
+        .eq('store_id', storeId)
+        .eq('is_current', true)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      let planName = 'Sem plano ativo';
+      let priceCents = 0;
+      if (sub?.dynamic_plan_id) {
+        const { data: dp } = await sb.from('dynamic_plans').select('plan_name, price_monthly_cents, price_annual_cents').eq('id', sub.dynamic_plan_id).maybeSingle();
+        if (dp) {
+          planName = dp.plan_name || planName;
+          priceCents = sub.billing_cycle === 'yearly' || sub.billing_cycle === 'annual' ? Number(dp.price_annual_cents || 0) : Number(dp.price_monthly_cents || 0);
+        }
+      }
+      const { data: invs } = await sb
+        .from('invoices')
+        .select('id, amount_cents, status, due_date')
+        .eq('store_id', storeId)
+        .order('created_at', { ascending: false })
+        .limit(5);
+      if (!alive) return;
+      setSubSummary({
+        planName,
+        status: sub?.status || 'sem_assinatura',
+        cycle: sub?.billing_cycle || 'monthly',
+        renewAt: sub?.current_period_end || null,
+        priceCents,
+        invoices: (invs ?? []) as any[],
+      });
+    })();
+    return () => { alive = false; };
+  }, [storeId, ver]);
 
   const modules = useMemo(() => Array.from(new Set((files ?? []).map((f) => f.module))), [files]);
 
@@ -173,6 +215,33 @@ export default function MeuPlanoPage() {
       </div>
 
       <StorageUsageCard key={ver} />
+      {subSummary && (
+        <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-3">
+          <div>
+            <p className="text-[11px] font-bold uppercase text-slate-400">Plano atual</p>
+            <p className="mt-1 text-base font-black text-slate-900 dark:text-white">{subSummary.planName}</p>
+            <p className="text-xs text-slate-500">Status: {subSummary.status} · Ciclo: {subSummary.cycle}</p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase text-slate-400">Valor e renovação</p>
+            <p className="mt-1 text-base font-black text-slate-900 dark:text-white">
+              {subSummary.priceCents > 0 ? (subSummary.priceCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'Conforme Master'}
+            </p>
+            <p className="text-xs text-slate-500">
+              {subSummary.renewAt ? `Renova em ${new Date(subSummary.renewAt).toLocaleDateString('pt-BR')}` : 'Renovação sob consulta'}
+            </p>
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase text-slate-400">Limites e faturas</p>
+            <p className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
+              {formatStorageQuota({ usedBytes: usage?.used_bytes, limitBytes: usage?.limit_bytes })}
+            </p>
+            <p className="text-xs text-slate-500">
+              {subSummary.invoices.length > 0 ? `${subSummary.invoices.length} fatura(s) recente(s)` : 'Nenhuma fatura registrada'}
+            </p>
+          </div>
+        </div>
+      )}
 
       {pct >= 80 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
