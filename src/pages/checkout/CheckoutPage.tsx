@@ -199,13 +199,12 @@ function CheckoutPageInner() {
   const cyclePrices = plan
     ? { monthly: plan.price_monthly_cents, semiannual: plan.price_semiannual_cents, yearly: plan.price_annual_cents }
     : null;
-  const availableCycles = BASE_CYCLES.filter((c) => {
+  const CYCLES = BASE_CYCLES.filter((c) => {
     if (c.key === 'monthly') return true;
     if (!plan) return false;
     const v = c.key === 'yearly' ? plan.price_annual_cents : plan.price_semiannual_cents;
     return Number(v || 0) > 0;
-  });
-  const CYCLES = (availableCycles.length ? availableCycles : BASE_CYCLES.filter((c) => c.key === 'monthly')).map((c) => {
+  }).map((c) => {
     const l = cyclePrices && c.key !== 'monthly' ? cycleDiscountLabel(cyclePrices, c.key) : null;
     return l ? { ...c, label: `${c.label} (${l})` } : c;
   });
@@ -407,7 +406,7 @@ function CheckoutPageInner() {
           <h2 className="text-lg font-black">Seu carrinho</h2>
           <label className="block">
             <span className={LB}>Assinatura</span>
-            <select value={CYCLES.some((c) => c.key === cycle) ? cycle : "monthly"} onChange={(e) => setCycle(e.target.value as Cycle)} disabled={!!pix} className={`${IN} cursor-pointer`}>
+            <select value={cycle} onChange={(e) => setCycle(e.target.value as Cycle)} disabled={!!pix} className={`${IN} cursor-pointer`}>
               {CYCLES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
             </select>
           </label>

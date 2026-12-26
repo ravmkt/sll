@@ -54,12 +54,8 @@ export default function ModuloPlanoModal({
   const [planId, setPlanId] = useState(
     () => (sorted.find((p) => !isCur(p) && tierOf(p) === "pro") ?? sorted.find((p) => !isCur(p)) ?? sorted[0])?.id ?? ""
   );
-    /* bloco-c-modal-cycle-guard */
-  const safeInitialCycle: PlanCycle = useMemo(() => {
-    if (initialCycle === "monthly" || !plan) return "monthly";
-    return cycleCents(plan, initialCycle) > 0 ? initialCycle : "monthly";
-  }, [initialCycle, plan]);
-  const [cycle, setCycle] = useState<PlanCycle>(safeInitialCycle);
+  const [cycle, setCycle] = useState<PlanCycle>(initialCycle);
+  /* bloco-c-modal-effect-v3 */
   useEffect(() => {
     if (cycle === "monthly" || !plan) return;
     if (cycleCents(plan, cycle) <= 0) setCycle("monthly");
@@ -237,11 +233,7 @@ export default function ModuloPlanoModal({
           <p className="pr-8 text-sm font-black text-slate-900">Escolha uma assinatura</p>
 
           <div className="space-y-2">
-            {CYCLES.filter((c) => {
-  if (c.key === "monthly") return true;
-  const v = plan ? cycleCents(plan, c.key) : 0;
-  return v > 0;
-}).map((c) => {
+            {/* bloco-c-modal-cycles-v3 */ CYCLES.filter((c) => c.key === "monthly" || !plan || cycleCents(plan, c.key) > 0).map((c) => {
               const cents = plan ? cycleCents(plan, c.key) : 0;
               const m = CYCLE_MONTHS[c.key];
               const monthlyTotal = plan ? plan.price_monthly_cents * m : 0;
@@ -256,7 +248,7 @@ export default function ModuloPlanoModal({
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-700">{c.label}</span>
-                    {c.key !== "monthly" && cents > 0 && save > 0 && (
+                    {c.key !== "monthly" && save > 0 && (
                       <span className="rounded bg-emerald-500 px-1.5 py-0.5 text-[9px] font-black uppercase text-white">Economize {Math.round((save / monthlyTotal) * 100)}%</span>
                     )}
                   </div>
@@ -293,4 +285,3 @@ export default function ModuloPlanoModal({
     document.body
   );
 }
-
