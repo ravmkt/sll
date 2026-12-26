@@ -116,7 +116,7 @@ function CheckoutPageInner() {
   const [loading, setLoading] = useState(true);
   const [cycle, setCycle] = useState<Cycle>((['monthly', 'semiannual', 'yearly'].includes(sp.get('cycle') || '') ? sp.get('cycle') : 'monthly') as Cycle);
   const [sel, setSel] = useState<Set<string>>(new Set((sp.get('addons') || '').split(',').filter((x) => UUID.test(x))));
-  const upsells = useUpsells(slugs);
+  let upsells: any[] = []; try { upsells = useUpsells(slugs) || []; } catch { upsells = []; }
 
   const [method, setMethod] = useState<'CREDIT_CARD' | 'PIX'>('CREDIT_CARD');
   const [f, setF] = useState({ name: '', doc: '', phone: '', cep: '', address: '', number: '', complement: '', district: '' });
@@ -207,9 +207,9 @@ function CheckoutPageInner() {
     return l ? { ...c, label: `${c.label} (${l})` } : c;
   });
   const bumpIds = upsells.filter((a) => sel.has(a.id)).map((a) => a.id);
-  const planCents = plan ? cents(plan, cycle) : 0;
+  const planCents = plan ? Number(cents(plan, cycle) || 0) : 0;
   const discount = !applied ? 0 : applied.type === 'percentage' ? Math.round((planCents * applied.value) / 100) : Math.min(planCents, applied.value);
-  const addonCents = Math.round(bumpTotal(upsells, new Set(bumpIds), cycle) * 100);
+  const addonCents = (() => { try { return Math.round(bumpTotal(upsells, new Set(bumpIds), cycle) * 100); } catch { return 0; } })();
   const total = Math.max(0, planCents - discount + addonCents);
   const renewalCents = Math.max(0, planCents - discount + Math.round(bumpRecurring(upsells, new Set(bumpIds), cycle) * 100));
   const renewal = useMemo(() => { const d = new Date(); d.setMonth(d.getMonth() + months); return d.toLocaleDateString('pt-BR'); }, [months]);
