@@ -48,7 +48,7 @@ export default function Assinaturas() {
   const totalMensalCents = subscriptions.reduce((acc, s) => {
     if (s.status === "canceled" || !s.plan) return acc;
     const months = CYCLE_MONTHS[String(s.billing_cycle)] ?? 1;
-    return acc + Math.round(s.plan.price_cents / months);
+    return acc + Math.round(Number((s as any).locked_price_cents ?? s.plan.price_cents ?? 0) / months);
   }, 0);
 
   if (loading) {

@@ -224,7 +224,7 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
           <p className="text-sm font-medium text-slate-500">Comece com {trialDays} dias grátis, sem cartão. Cancele quando quiser.</p>
           <div className="flex justify-center pt-1">
             <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-2xl border border-slate-200/50 bg-slate-100 p-1">
-              {CYCLES.filter((c) => c.key === "monthly" || Boolean(cycleDiscounts[c.key])).map((c) => (
+              {CYCLES.filter((c) => c.key === "monthly" || Boolean(cycleDiscounts && cycleDiscounts[c.key])).map((c) => (
                 <button
                   key={c.key}
                   type="button"
