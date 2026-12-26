@@ -171,7 +171,9 @@ export default function Planos() {
   // /dashboard/planos?modulo=slug abre direto o modal do modulo
   useEffect(() => {
     const m = params.get("modulo");
-    if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
+    
+/* contencao-gestor-no-modal */ if ((m || '').toLowerCase() === 'gestor') { navigate('/dashboard/planos', { replace: true }); return; }
+if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
   }, [loading, params, byModule]);
 
   function handleCombo(c: CatalogCombo) {
@@ -219,7 +221,7 @@ export default function Planos() {
           <p className="text-sm font-medium text-slate-500">Comece com {trialDays} dias grátis, sem cartão. Cancele quando quiser.</p>
           <div className="flex justify-center pt-1">
             <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-2xl border border-slate-200/50 bg-slate-100 p-1">
-              {CYCLES.map((c) => (
+              {/* contencao-gestor-monthly-only */ CYCLES.filter((c) => c.key === "monthly").map((c) => (
                 <button
                   key={c.key}
                   type="button"
@@ -355,5 +357,6 @@ export default function Planos() {
     </DashboardLayout>
   );
 }
+
 
 
