@@ -330,7 +330,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                           <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
                             Nuvemshop
                           </p>
-                          <p className="text-[10px] font-medium text-emerald-600">Conectado</p>
+                          <p className="text-[10px] font-medium text-slate-500">Verificar conexão em Integrações</p>
                         </div>
                       </button>
 
@@ -363,7 +363,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                           <p className="truncate text-xs font-bold text-slate-900 dark:text-white">
                             Yampi
                           </p>
-                          <p className="text-[10px] font-medium text-emerald-600">Conectado</p>
+                          <p className="text-[10px] font-medium text-slate-500">Verificar conexão em Integrações</p>
                         </div>
                       </button>
                     </div>
@@ -948,4 +948,5 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
     </Modal>
   );
 }
+
 

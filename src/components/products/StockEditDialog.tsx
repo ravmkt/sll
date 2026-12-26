@@ -87,7 +87,7 @@ export default function StockEditDialog({ storeId, product, variants, onSaved, o
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Motivo (opcional)" className={inputCls} />
         <p className="text-[11px] text-slate-400">Cada alteração entra no Livro de estoque como ajuste, no depósito do e-commerce.{product.origin === 'yampi' ? ' O novo saldo também é enviado à Yampi.' : ''}</p>
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold dark:border-slate-700">Cancelar</button>
+          {/* bloco-d-stock-cancel-guard */ <button type="button" onClick={() => { if (!window.confirm("Descartar alterações de saldo não salvas?")) return; onClose(); }} className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold dark:border-slate-700">Cancelar</button>
           <button type="button" disabled={busy || changed.length === 0} onClick={() => void save()} className={primaryBtn + ' disabled:opacity-50'}>
             {busy && <Loader2 size={15} className="mr-2 inline animate-spin" />}Salvar{changed.length ? ` (${changed.length})` : ''}
           </button>

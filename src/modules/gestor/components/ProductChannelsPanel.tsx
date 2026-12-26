@@ -131,7 +131,7 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-500 dark:text-slate-400">
-        Escolha em quais canais este produto é vendido e divulgado. A alteração vale na hora, sem precisar salvar o produto.
+        Escolha em quais canais este produto é vendido e divulgado. Confira os canais marcados e use Desfazer ou o histórico se precisar reverter.
       </p>
       <ul className="divide-y divide-slate-100 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] shadow-sm dark:divide-slate-800">
         {(Object.keys(CHANNEL_META) as ChannelKey[]).map((ch) => {
@@ -255,5 +255,6 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
     </div>
   );
 }
+
 
 
