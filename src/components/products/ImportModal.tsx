@@ -256,8 +256,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
   };
 
   return (
-    {/* bloco-d-import-count-banner */}
-<Modal title="Importar produtos" onClose={onClose} wide>
+    <Modal title="Importar produtos" onClose={onClose} wide>
       {stage === 'input' && (
         <>
           <div className="flex border-b border-slate-200 dark:border-slate-800">
