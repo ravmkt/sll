@@ -233,7 +233,7 @@ export default function ModuloPlanoModal({
           <p className="pr-8 text-sm font-black text-slate-900">Escolha uma assinatura</p>
 
           <div className="space-y-2">
-            {/* bloco-c-modal-cycles-v3 */ CYCLES.filter((c) => c.key === "monthly" || !plan || cycleCents(plan, c.key) > 0).map((c) => {
+            {CYCLES.filter((c) => c.key === "monthly" || !plan || cycleCents(plan, c.key) > 0).map((c) => {
               const cents = plan ? cycleCents(plan, c.key) : 0;
               const m = CYCLE_MONTHS[c.key];
               const monthlyTotal = plan ? plan.price_monthly_cents * m : 0;
@@ -285,3 +285,4 @@ export default function ModuloPlanoModal({
     document.body
   );
 }
+

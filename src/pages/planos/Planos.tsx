@@ -1,3 +1,4 @@
+import { maxCycleDiscountLabel } from '@/lib/cycleDiscount';
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2 } from "lucide-react";
@@ -330,7 +331,7 @@ export default function Planos() {
           <ComboPlanoModal
             key={openCombo.id}
             combo={openCombo}
-            /* bloco-c-planos-v3 */ initialCycle={cycle === "monthly" ? "monthly" : "monthly"}
+            initialCycle={cycle === "monthly" ? "monthly" : "monthly"}
             highlights={comboHl[openCombo.id] ?? []}
             summary={comboSum[openCombo.id] ?? ""}
             onClose={() => setOpenCombo(null)}
@@ -344,7 +345,7 @@ export default function Planos() {
             name={openInfo?.name || openMod}
             logoUrl={openInfo?.logo_url ?? null}
             plans={openPlans}
-            /* bloco-c-planos-v3 */ initialCycle={cycle === "monthly" ? "monthly" : "monthly"}
+            initialCycle={cycle === "monthly" ? "monthly" : "monthly"}
             initialAddons={preAddons}
             currentTier={openMod === "vidlytics" ? current?.tier ?? null : null}
             onClose={closeModal}
@@ -354,4 +355,5 @@ export default function Planos() {
     </DashboardLayout>
   );
 }
+
 
