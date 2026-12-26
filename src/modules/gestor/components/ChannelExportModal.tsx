@@ -396,7 +396,7 @@ export default function ChannelExportModal({
         </span>
         <div className="min-w-0 leading-tight">
           <p className="truncate text-xs font-bold text-slate-900">{label}</p>
-          <p className="text-[10px] font-medium text-emerald-600">Conectado</p>
+          {/* bloco-d-export-conn-guard */ (channelConnected || isConnected) ? <p className="text-[10px] font-medium text-emerald-600">Conectado</p> : null}
         </div>
       </button>
     );
@@ -798,3 +798,4 @@ export default function ChannelExportModal({
     </SllModal>
   );
 }
+
