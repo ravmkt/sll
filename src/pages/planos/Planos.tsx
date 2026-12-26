@@ -224,7 +224,7 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
           <p className="text-sm font-medium text-slate-500">Comece com {trialDays} dias grátis, sem cartão. Cancele quando quiser.</p>
           <div className="flex justify-center pt-1">
             <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-2xl border border-slate-200/50 bg-slate-100 p-1">
-              {/* contencao-gestor-monthly-only */ CYCLES.filter((c) => c.key === "monthly").map((c) => (
+              {CYCLES.filter((c) => c.key === "monthly" || Boolean(cycleDiscounts[c.key])).map((c) => (
                 <button
                   key={c.key}
                   type="button"
@@ -336,7 +336,7 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
           <ComboPlanoModal
             key={openCombo.id}
             combo={openCombo}
-            initialCycle={cycle === "monthly" ? "monthly" : "monthly"}
+            initialCycle={cycle}
             highlights={comboHl[openCombo.id] ?? []}
             summary={comboSum[openCombo.id] ?? ""}
             onClose={() => setOpenCombo(null)}
@@ -350,7 +350,7 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
             name={openInfo?.name || openMod}
             logoUrl={openInfo?.logo_url ?? null}
             plans={openPlans}
-            initialCycle={cycle === "monthly" ? "monthly" : "monthly"}
+            initialCycle={cycle}
             initialAddons={preAddons}
             currentTier={openMod === "vidlytics" ? current?.tier ?? null : null}
             onClose={closeModal}
