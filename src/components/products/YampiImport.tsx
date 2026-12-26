@@ -193,7 +193,7 @@ export default function YampiImport({ storeId, onClose, onImported }: Props) {
         <div>
           <p className="text-sm font-bold text-slate-900 dark:text-white">{products.length} produtos na Yampi</p>
           <p className="mt-0.5 text-xs font-semibold text-[color:var(--sll-b-brand)]">
-            {selected.size > 0 ? `${selected.size} selecionados · ${nVariants} variações` : 'Nenhum selecionado'}
+            {selected.size > 0 ? `${selected.size} selecionados · ${nVariants} variações` : '0 produtos selecionados'}
           </p>
         </div>
         <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-400 cursor-pointer">

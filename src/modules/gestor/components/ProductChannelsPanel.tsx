@@ -63,7 +63,7 @@ export default function ProductChannelsPanel({ storeId, productId, onChanged }: 
     const on = linked.has(ch);
     setBusy(ch);
     try {
-      await setChannelLink(storeId, [productId], ch, !on);
+      if (on && !window.confirm("Remover este produto deste canal?")) return; await setChannelLink(storeId, [productId], ch, !on);
       showSuccess(on ? `Removido de ${CHANNEL_META[ch].label}.` : `Vinculado a ${CHANNEL_META[ch].label}.`);
       await load();
       onChanged?.();
