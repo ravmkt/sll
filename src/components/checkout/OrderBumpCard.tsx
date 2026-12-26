@@ -24,6 +24,10 @@ const brl = (n: number) => (n || 0).toLocaleString('pt-BR', { style: 'currency',
 
 // Add-ons de upsell compativeis com os modulos que estao sendo assinados
 export function useUpsells(modules: string[]) {
+  const isTestAddon = (row: any) => {
+    const hay = `${row?.slug ?? ''} ${row?.name ?? ''} ${row?.upsell_headline ?? ''}`.toLowerCase();
+    return /teste|tste|setup_teste|10gb_armazenamento/.test(hay);
+  };
   const [items, setItems] = useState<Upsell[]>([]);
   const key = modules.join('|');
 
