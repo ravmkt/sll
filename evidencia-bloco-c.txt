@@ -1,0 +1,40 @@
+=== EVIDENCIA BLOCO C - 2026-12-26 08:04:35 ===
+A_LOCAL_GIT: main @ c6837ffb
+c6837ffb fix(gestor): bloco C importa maxCycleDiscountLabel e remove TDZ do modal
+cf80d4e8 fix(gestor): bloco C corrige regressao do modal, TDZ do checkout e ciclos zerados
+fd636a8d fix(gestor): bloco C corrige TDZ do checkout e alinha ciclos semestral/anual zerados
+c6034839 fix(gestor): bloco C oculta ciclos sem preco no checkout e alinha com modais
+35111519 fix(gestor): bloco C oculta ciclos semestral/anual sem preco nos modais
+A_PROD_ASSETS: /assets/index-C9UYETu5.js, /assets/rolldown-runtime-Dd_uD5pT.js, /assets/vendor-charts-Bj-y-W7-.js, /assets/vendor-react-BPLFJ_kb.js, /assets/vendor-supabase-DBwSh9Uq.js, /assets/supabase-pKaZ4fkN.js, /assets/LojaContext-CRsvT0M-.js, /assets/supabaseClients-XcgGVRPC.js, /assets/AuthContext-DgLk_8xc.js, /assets/vendor-icons-BHFCLo_o.js, /assets/index-CmmqXezB.css
+--- B_GIT_STATUS ---
+
+--- B_DIFF_BLOCO_C ---
+
+BUILD_EXIT=0
+dist/assets/vendor-react-BPLFJ_kb.js                      453.61 kB Ôöé gzip:   141.07 kB
+dist/assets/HlsPlayer-DEXsNFEK.js                         580.20 kB Ôöé gzip:   180.75 kB
+dist/assets/AdminMasterPage-CcpFQtnY.js                   616.85 kB Ôöé gzip:   145.77 kB
+dist/assets/PdvPage-BOer2mJU.js                           622.96 kB Ôöé gzip:   158.89 kB
+dist/assets/ProductsCatalog-vy3ps87a.js                   739.86 kB Ôöé gzip:   223.71 kB
+dist/assets/GestorRoutes-U6edrRyH.js                    2,054.75 kB Ôöé gzip:   534.22 kB
+
+[33m[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0mnode_modules/xlsx/xlsx.mjs is dynamically imported by src/lib/products/sheet.ts, src/modules/gestor/components/StockImportModal.tsx, src/modules/gestor/pages/StockPage.tsx, src/modules/gestor/services/clientes-import.ts but also statically imported by src/modules/gestor/pages/RelatoriosPage.tsx, src/modules/gestor/services/clientes-export.ts, src/modules/gestor/services/eanPoolService.ts, src/modules/gestor/services/exportPlanilhas.ts, src/modules/gestor/services/logisticaFrete.ts, ..., dynamic import will not move module into another chunk.
+[39m
+[32mÔ£ô built in 22.96s[39m
+[33m[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 600 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.[39m
+[33m[33m[PLUGIN_TIMINGS] [0mPlugin hooks ran for 20.6s of this 22.7s build (90%).
+The slowest hooks, timed inside each callback (the wait before a callback starts is excluded, the time it awaits is included):
+  - @tailwindcss/vite:generate:build transform (61%, 13.9s, 5 calls)
+  - vite:worker-import-meta-url transform (15%, 3.3s, 1 call)
+  - vite:prepare-out-dir renderStart (12%, 2.7s, 1 call)
+Additional hook time came from the hooks below and from hooks under 1s.
+1 hook is listed without a time. Its calls overlapped, so the time inside one call includes work from other calls. To find its cost, profile the build with `node --cpu-prof`:
+  - vite:asset-import-meta-url transform (2 calls)
+See https://rolldown.rs/reference/InputOptions.checks#plugintimings for more details.
+[39m
+PLAYWRIGHT_CLI=NOT_FOUND
+

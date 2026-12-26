@@ -163,7 +163,7 @@ export default function ModuloPlanoModal({
                     {pop && <span className="absolute -top-2.5 left-3 rounded-full bg-[#fd8539] px-2 py-0.5 text-[9px] font-black uppercase text-white">Mais popular</span>}
                     <p className="text-sm font-black uppercase tracking-wide text-slate-900">{String(p.plan_tier || p.plan_name)}</p>
                     <p className="mt-1 text-slate-900">
-                      <span className="text-xl font-black">{brl(Math.round(cycleCents(p, cycle) / months))}</span>
+                      <span className="text-xl font-black">{brl(Math.round((cycleCents(p, cycle) > 0 ? cycleCents(p, cycle) / months : p.price_monthly_cents)))}</span>
                       <span className="text-xs font-bold text-slate-500">/mês</span>
                     </p>
                     <ul className="mt-3 flex-1 space-y-1.5">
