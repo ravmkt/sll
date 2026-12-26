@@ -330,7 +330,7 @@ export default function Planos() {
           <ComboPlanoModal
             key={openCombo.id}
             combo={openCombo}
-            initialCycle={cycle}
+            /* bloco-c-planos-safe-cycle */ initialCycle={((cycle) === "monthly") ? "monthly" : "monthly"}
             highlights={comboHl[openCombo.id] ?? []}
             summary={comboSum[openCombo.id] ?? ""}
             onClose={() => setOpenCombo(null)}
@@ -344,7 +344,7 @@ export default function Planos() {
             name={openInfo?.name || openMod}
             logoUrl={openInfo?.logo_url ?? null}
             plans={openPlans}
-            initialCycle={cycle}
+            /* bloco-c-planos-safe-cycle */ initialCycle={((cycle) === "monthly") ? "monthly" : "monthly"}
             initialAddons={preAddons}
             currentTier={openMod === "vidlytics" ? current?.tier ?? null : null}
             onClose={closeModal}
@@ -354,3 +354,4 @@ export default function Planos() {
     </DashboardLayout>
   );
 }
+

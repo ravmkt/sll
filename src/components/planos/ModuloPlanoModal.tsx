@@ -54,7 +54,16 @@ export default function ModuloPlanoModal({
   const [planId, setPlanId] = useState(
     () => (sorted.find((p) => !isCur(p) && tierOf(p) === "pro") ?? sorted.find((p) => !isCur(p)) ?? sorted[0])?.id ?? ""
   );
-  const [cycle, setCycle] = useState<PlanCycle>(initialCycle);
+    /* bloco-c-modal-cycle-guard */
+  const safeInitialCycle: PlanCycle = useMemo(() => {
+    if (initialCycle === "monthly" || !plan) return "monthly";
+    return cycleCents(plan, initialCycle) > 0 ? initialCycle : "monthly";
+  }, [initialCycle, plan]);
+  const [cycle, setCycle] = useState<PlanCycle>(safeInitialCycle);
+  useEffect(() => {
+    if (cycle === "monthly" || !plan) return;
+    if (cycleCents(plan, cycle) <= 0) setCycle("monthly");
+  }, [cycle, plan]);
   const [sel, setSel] = useState<Set<string>>(new Set(initialAddons ?? []));
   const [desc, setDesc] = useState("");
   const [hasSummary, setHasSummary] = useState(false);
@@ -284,3 +293,4 @@ export default function ModuloPlanoModal({
     document.body
   );
 }
+

@@ -115,13 +115,6 @@ function CheckoutPageInner() {
   const [slugs, setSlugs] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [cycle, setCycle] = useState<Cycle>((['monthly', 'semiannual', 'yearly'].includes(sp.get('cycle') || '') ? sp.get('cycle') : 'monthly') as Cycle);
-  /* bloco-c-checkout-fallback-monthly */
-  useEffect(() => {
-    if (!cyclePrices || cycle === 'monthly') return;
-    const key = cycle === 'yearly' ? 'annual_cents' : `${cycle}_cents`;
-    const v = Number((cyclePrices as any)[key] ?? (cyclePrices as any)[cycle] ?? 0);
-    if (v <= 0) setCycle('monthly');
-  }, [cycle, cyclePrices]);
   const [sel, setSel] = useState<Set<string>>(new Set((sp.get('addons') || '').split(',').filter((x) => UUID.test(x))));
   const upsells = useUpsells(slugs);
 
@@ -206,7 +199,13 @@ function CheckoutPageInner() {
   const cyclePrices = plan
     ? { monthly: plan.price_monthly_cents, semiannual: plan.price_semiannual_cents, yearly: plan.price_annual_cents }
     : null;
-  const CYCLES = BASE_CYCLES/* bloco-c-checkout-hide-zero-cycles */ .filter((c: any) => { if (c?.key === "monthly") return true; const cents = Number(cyclePrices?.[c?.key === "yearly" ? "annual_cents" : `${c?.key}_cents`] ?? cyclePrices?.[c?.key] ?? 0); return cents > 0; }).map((c) => {
+  const availableCycles = BASE_CYCLES.filter((c) => {
+    if (c.key === 'monthly') return true;
+    if (!plan) return false;
+    const v = c.key === 'yearly' ? plan.price_annual_cents : plan.price_semiannual_cents;
+    return Number(v || 0) > 0;
+  });
+  const CYCLES = (availableCycles.length ? availableCycles : BASE_CYCLES.filter((c) => c.key === 'monthly')).map((c) => {
     const l = cyclePrices && c.key !== 'monthly' ? cycleDiscountLabel(cyclePrices, c.key) : null;
     return l ? { ...c, label: `${c.label} (${l})` } : c;
   });
@@ -408,8 +407,8 @@ function CheckoutPageInner() {
           <h2 className="text-lg font-black">Seu carrinho</h2>
           <label className="block">
             <span className={LB}>Assinatura</span>
-            <select value={cycle} onChange={(e) => setCycle(e.target.value as Cycle)} disabled={!!pix} className={`${IN} cursor-pointer`}>
-              {CYCLES/* bloco-c-checkout-hide-zero-cycles */ .filter((c: any) => { if (c?.key === "monthly") return true; const cents = Number(cyclePrices?.[c?.key === "yearly" ? "annual_cents" : `${c?.key}_cents`] ?? cyclePrices?.[c?.key] ?? 0); return cents > 0; }).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+            <select value={CYCLES.some((c) => c.key === cycle) ? cycle : "monthly"} onChange={(e) => setCycle(e.target.value as Cycle)} disabled={!!pix} className={`${IN} cursor-pointer`}>
+              {CYCLES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
             </select>
           </label>
 
@@ -512,4 +511,5 @@ export default function CheckoutPage() {
     </CheckoutPageBoundary>
   );
 }
+
 
