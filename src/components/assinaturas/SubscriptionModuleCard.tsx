@@ -45,7 +45,7 @@ export function SubscriptionModuleCard({ sub, onCanceled }: { sub: StoreSubscrip
   const singleModuleLabel = MODULE_LABELS[sub.module_key ?? "unknown"] ?? sub.module_key ?? "M\u00f3dulo";
   const bundleModulesLabel = (sub.plan?.modules ?? []).map((m) => MODULE_LABELS[m] ?? m).join(" + ");
 
-  const priceReais = (sub.price_cents / 100).toFixed(2).replace(".", ",");
+  const rawCents = Number((sub as any).locked_price_cents ?? sub.price_cents ?? 0); const priceReais = (rawCents / 100).toFixed(2).replace(".", ",");
   const cycleLabel = CYCLE_LABELS[sub.billing_cycle] ?? sub.billing_cycle;
   const cycleAdj = CYCLE_ADJ[String(sub.billing_cycle)] ?? String(sub.billing_cycle);
   const dateLabel = sub.status === "trialing" ? "Teste termina em" : "Renova em";

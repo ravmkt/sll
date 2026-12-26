@@ -161,7 +161,7 @@ async function enrichSubscriptions(rows: any): Promise<any> {
       return {
         ...s,
         plan_name: dp.plan_name,
-        price_cents: Number(planCents) || 0,
+        price_cents: Number((s as any).locked_price_cents ?? planCents) || 0,
         addons_cents: addonsCents,
         plan: {
           ...(s.plan ?? {}),
