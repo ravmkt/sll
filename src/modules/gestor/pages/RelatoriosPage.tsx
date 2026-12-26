@@ -210,6 +210,7 @@ type ReportsCacheEntry = {
 const REPORTS_CACHE = new Map<string, ReportsCacheEntry>();
 /* bloco-b-dre-guard */
 function RelatoriosPageCore() {
+  // fallback defensivo para evitar ReferenceError caso o estado ainda nao tenha montado
   const navigate = useNavigate();
   const { storeId, loading: lojaLoading } = useLoja();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -592,7 +593,7 @@ function RelatoriosPageCore() {
     const contributionMargin = grossProfit - shipping - fees - taxes;
     const contributionPct = netRevenue > 0 ? contributionMargin / netRevenue : 0;
     const hasFixedCost = typeof fixedCostMonth === 'number' && fixedCostMonth > 0;
-  const effectiveFixedCostMonth = hasFixedCost ? (fixedCostMonth ?? 0) : 0;
+  const effectiveFixedCostMonth = (typeof fixedCostMonth === "number" && fixedCostMonth > 0) ? (fixedCostMonth ?? 0) : 0;
   const opExpenses = Number(((effectiveFixedCostMonth / 30) * Math.max(1, k.period_days || 30)).toFixed(2));
     const ebit = contributionMargin - opExpenses;
     const breakeven = contributionPct > 0.01 ? fixedCostMonth / contributionPct : null;
@@ -1243,7 +1244,7 @@ function RelatoriosPageCore() {
 
               <div className={cardCls}>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div><h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Ritmo de Vendas Diário — Média Móvel (7d) <KpiHint text="Linha azul: quanto entrou em cada dia. Linha laranja (média móvel de 7 dias): é a média das vendas dos últimos 7 dias, recalculada a cada dia. Ela suaviza dias muito fracos ou picos isolados para mostrar se o ritmo real da loja está subindo ou caindo." /></h3><p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">Linha azul: vendas do dia. Linha laranja: média dos últimos 7 dias (mostra se o ritmo da loja está subindo ou caindo, sem distorção de um dia atípico).</p></div>
+                  <div><h3 className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]"><TrendingUp size={16} className="text-[color:var(--sll-b-brand)]" /> Ritmo de Vendas Diário — Média Móvel (7d) <KpiHint text="Linha azul: quanto entrou em cada dia. Linha laranja (média móvel de 7 dias): é a média das vendas dos PERÍODO SELECIONADO, recalculada a cada dia. Ela suaviza dias muito fracos ou picos isolados para mostrar se o ritmo real da loja está subindo ou caindo." /></h3><p className="mt-0.5 text-[11px] text-[color:var(--sll-text-muted)]">Linha azul: vendas do dia. Linha laranja: média dos PERÍODO SELECIONADO (mostra se o ritmo da loja está subindo ou caindo, sem distorção de um dia atípico).</p></div>
                   <BaseBadge source={periodBase} n={k.orders_count} includeLegacy={includeLegacy} />
                 </div>
                 <div className="h-64">
@@ -1339,7 +1340,7 @@ function RelatoriosPageCore() {
                   </div>
                 </div>
                 <div className="mb-4 flex flex-wrap gap-3">
-                  <SllField label="Custo fixo mensal (R$)*" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth ?? ''} placeholder="0 (sem custo)" onChange={(e) => { const v = e.target.value; setFixedCostMonth(v === '' ? null : Math.max(0, Number(v) || 0)); }} /></SllField>{!(typeof hasFixedCost !== 'undefined' && hasFixedCost) && <span className="self-end rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[10px] font-bold text-amber-900">Estimativa sem custo fixo (R$ 0) — cadastre em Custos e orçamento</span>}
+                  <SllField label="Custo fixo mensal (R$)*" className="w-44"><input type="number" className={sllFieldCls} value={fixedCostMonth ?? ''} placeholder="0 (sem custo)" onChange={(e) => { const v = e.target.value; setFixedCostMonth(v === '' ? null : Math.max(0, Number(v) || 0)); }} /></SllField>{!(typeof (typeof fixedCostMonth === "number" && fixedCostMonth > 0) !== 'undefined' && (typeof fixedCostMonth === "number" && fixedCostMonth > 0)) && <span className="self-end rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[10px] font-bold text-amber-900">Estimativa sem custo fixo (R$ 0) — cadastre em Custos e orçamento</span>}
                   <SllField label="Alíquota de imposto (%)" className="w-40"><input type="number" step="0.5" className={sllFieldCls} value={taxRatePct} onChange={(e) => setTaxRatePct(Math.max(0, Number(e.target.value) || 0))} /></SllField>
                   <SllField label="Meta / Orçamento mensal (R$)*" className="w-48"><input type="number" className={sllFieldCls} value={budgetMonth} onChange={(e) => setBudgetMonth(Math.max(1, Number(e.target.value) || 1))} /></SllField>
                   <span className="self-end rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] font-semibold text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-300">{hasSavedPremises ? "Premissas carregadas de Financeiro > Custos e orçamento (confira valores padrão antes de decidir)." : "Premissa não confirmada — 0 custos cadastrados (usando padrão). Cadastre em Financeiro > Custos e orçamento."}</span>
@@ -3050,5 +3051,6 @@ export default function RelatoriosPage() {
     </RelatoriosDreBoundary>
   );
 }
+
 
 
