@@ -196,9 +196,7 @@ function CheckoutPageInner() {
   };
 
   const months = CYCLE_MONTHS[cycle];
-  const cyclePrices = plan
-    ? { monthly: plan.price_monthly_cents, semiannual: plan.price_semiannual_cents, yearly: plan.price_annual_cents }
-    : null;
+  const cyclePrices = plan ? { monthly: Number(plan.price_monthly_cents ?? 0), semiannual: Number(plan.price_semiannual_cents ?? 0), yearly: Number(plan.price_annual_cents ?? 0) } : null;
   const CYCLES = BASE_CYCLES.filter((c) => {
     if (c.key === 'monthly') return true;
     if (!plan) return false;
