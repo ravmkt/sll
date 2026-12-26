@@ -22,22 +22,20 @@ type Group = { title: string; items: Item[]; bottom?: boolean };
 
 const GROUPS: Group[] = [
   {
-    title: 'Operação',
+    title: 'Principal',
     items: [
       { name: 'Visão Geral', icon: LayoutDashboard, path: '/dashboard', exact: true },
-      { name: 'Produtos & Catálogo', icon: Package, path: '/dashboard/produtos' },
+      { name: 'Gestor', icon: Crown, path: '/dashboard/modules/gestor' },
+      { name: 'Produtos', icon: Package, path: '/dashboard/produtos' },
+      { name: 'Planos / Meus módulos', icon: Users, path: '/dashboard/planos' },
       { name: 'Meu plano', icon: Gauge, path: '/dashboard/meu-plano' },
-      { name: 'Leads', icon: Users, path: '/dashboard/leads' },
     ],
   },
-  // Ecossistema oculto temporariamente: reativar quando houver mais módulos além do Vidlytics.
-  // { title: 'Ecossistema', items: [{ name: 'Módulos do Hub', icon: LayoutGrid, path: '/dashboard/planos' }] },
   {
-    title: 'Comunidade & Ensino',
+    title: 'Apoio',
     items: [
       { name: 'Insights do Noah', icon: Lightbulb, path: '/dashboard/dicas' },
-  { name: 'Pedidos dos lojistas', icon: MessageSquarePlus, path: '/dashboard/pedidos-dos-lojistas' },
-      { name: 'Clube SLL', icon: Crown, path: '/dashboard/afiliados' },
+      { name: 'Suporte', icon: MessageSquarePlus, path: '/dashboard/assinaturas' },
     ],
   },
 ];
