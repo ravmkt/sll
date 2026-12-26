@@ -385,6 +385,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                 <div className="flex justify-center">
                   <button
                     type="button"
+                    disabled={busy || !selectedPlatform}
                     onClick={() => {
                       if (selectedPlatform === 'yampi') {
                         setShowYampiFlow(true);
