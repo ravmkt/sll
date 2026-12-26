@@ -247,17 +247,18 @@ export default function ImportCustomersModal({ storeId, onClose, onDone }: Props
   if (stage === 'pick') {
     footer =
       tab === 'platform' ? (
-        <div className="flex w-full justify-center">
+        <div className="flex w-full flex-col items-center gap-2">
+          <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">{!selectedPlatform ? "Selecione uma plataforma ou use Planilha/CSV." : selectedPlatform === "nuvemshop" ? "Nuvemshop clientes: indisponível por enquanto, use Planilha/CSV." : ""}</p>
           <button
             type="button"
-            disabled={selectedPlatform === 'nuvemshop' || (selectedPlatform === 'yampi' && probe.state !== 'ok')}
+            disabled={!selectedPlatform || selectedPlatform === 'nuvemshop' || (selectedPlatform === 'yampi' && probe.state !== 'ok')}
             onClick={() => {
               if (selectedPlatform === 'yampi') {
                 setStage('confirm');
               } else {
                 showError('Importação direta de clientes da Nuvemshop indisponível no momento; use planilha/CSV no Gestor.');
               }
-            }}
+            }} title={!selectedPlatform ? 'Selecione uma plataforma ou use Planilha/CSV' : selectedPlatform === 'nuvemshop' ? 'Nuvemshop clientes: indisponível por enquanto, use Planilha/CSV' : undefined}
             className={cn(sllBtnPrimary, 'min-w-[180px]')}
           >
             Importar clientes

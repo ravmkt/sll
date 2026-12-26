@@ -452,10 +452,11 @@ export default function ChannelExportModal({
             <button type="button" onClick={handleClose} className={sllBtnGhost}>
               Cancelar
             </button>
+            {channel === 'yampi' && entity === 'customers' && (<p className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">Yampi clientes: indisponível por enquanto, use Planilha/CSV.</p>)}
             <button
               type="button"
               disabled={busy || !channel || (channel === 'yampi' && entity === 'customers')}
-              onClick={() => void startExport()}
+              onClick={() => void startExport()} title={channel === 'yampi' && entity === 'customers' ? 'Yampi clientes: indisponível por enquanto, use Planilha/CSV' : undefined}
               className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
             >
               <Send size={14} />
