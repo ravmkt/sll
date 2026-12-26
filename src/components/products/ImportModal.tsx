@@ -576,7 +576,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
               <p className="text-sm font-bold text-slate-900 dark:text-white">
                 {items.length} produtos encontrados ({withSku.length} com SKU)
               </p>
-              {selected.size > 0 && (
+              {/* bloco-d-import-count */ true && (
                 <p className="mt-0.5 text-xs font-semibold text-[#0094EB]">
                   {selected.size} selecionados
                 </p>

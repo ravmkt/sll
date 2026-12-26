@@ -259,7 +259,7 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
 
           <button
             type="button"
-            disabled={!canEdit || busy !== null || stats.available === 0}
+            disabled={/* bloco-d-gtin-zero-guard */ (!canEdit || busy !== null || stats.available === 0) || (stats?.missingProducts ?? 0) <= 0}
             onClick={openFillModal}
             className={sllBtnPrimary + ' shrink-0 !px-5 !py-3 text-sm'}
           >
@@ -586,4 +586,5 @@ export default function EanPoolPanel({ storeId, canEdit, onCountChange }: Props)
     </div>
   );
 }
+
 
