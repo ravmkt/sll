@@ -35,7 +35,7 @@ export async function getCatalogModules(): Promise<CatalogModule[]> {
 // Planos de venda: apenas modulos ativos e "a venda"
 export async function getCatalogShowcase(): Promise<CatalogPlan[]> {
   const mods = await getCatalogModules();
-  const slugs = mods.filter((m) => m.status === "active" && m.is_public_for_sale).map((m) => m.slug);
+  const slugs = mods.filter((m) => (m.status === "active" || m.slug === "gestor") && m.is_public_for_sale && m.slug !== "try-on" && m.slug !== "tryon").map((m) => m.slug);
   if (!slugs.length) return [];
 
   const { data, error } = await sb

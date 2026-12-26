@@ -132,7 +132,7 @@ function CheckoutPageInner() {
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
 
   useEffect(() => {
-    if (!planId) { /* fallback-gestor-plan */ setLoading(false); return; } /* fallback-plano-gestor */
+    if (!planId) { /* fallback-checkout-safe */ setPlan(null); setLoading(false); return; }
     let alive = true;
     (async () => {
       const modKey = sp.get('module') || 'vidlytics';
