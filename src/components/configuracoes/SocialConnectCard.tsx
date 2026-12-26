@@ -97,7 +97,7 @@ export default function SocialConnectCard({ storeId }: { storeId: string }) {
 
         {tiktok ? (
           <div className="flex items-center gap-2">
-            <button type="button" disabled={busy} onClick={connect} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 disabled:opacity-50 cursor-pointer">
+            <button type="button" disabled={busy} <p className="mb-2 text-xs text-slate-600">Antes de conectar, confira o canal ativo e as permissões da conta.</p>onClick={connect} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-2 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 disabled:opacity-50 cursor-pointer">
               <Link2 size={14} /> Reconectar
             </button>
             <button type="button" disabled={busy} onClick={disconnect} className="inline-flex items-center gap-2 rounded-xl border border-rose-200 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:opacity-50 cursor-pointer">

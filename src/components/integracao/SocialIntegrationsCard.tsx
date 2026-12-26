@@ -173,7 +173,9 @@ export function SocialIntegrationsCard({ storeId, only, variant = "default" }: {
     return (
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {showIg && (
-          <button
+          <div className="flex flex-col">
+            <p className="mb-2 text-xs text-slate-600">Antes de conectar, confira o canal ativo e as permissões da conta.</p>
+            <button
             type="button"
             disabled={loading || disconnecting === "instagram"}
             onClick={() => (isIgConnected ? handleDisconnect("instagram") : handleConnectInstagram())}
@@ -211,6 +213,7 @@ export function SocialIntegrationsCard({ storeId, only, variant = "default" }: {
               </span>
             </div>
           </button>
+          </div>
         )}
 
         {showTt && (

@@ -56,7 +56,7 @@ function GatewayCard({ item, gw, canEdit, onConnect, onConfig }: CardProps) {
     return (
       <div className={cardBaseCls}>
         <span className="absolute right-3 top-3">
-          <span className={mutedChip}>Em breve</span>
+          <span className={mutedChip}>Indisponível · Use Pix, Asaas ou Pagar.me</span>
         </span>
         <div className="mt-3 flex items-center justify-center">
           <GatewayLogoBig provider={item.provider} name={item.name} dim />

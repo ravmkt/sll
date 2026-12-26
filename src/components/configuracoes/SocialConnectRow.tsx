@@ -164,7 +164,7 @@ export default function SocialConnectRow({ storeId, platform, label, logoSrc, pr
         </div>
       ) : item ? (
         <div className="flex items-center gap-2">
-          <button type="button" disabled={busy} onClick={connect} className={`${BTN} border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200`}>
+          <button type="button" disabled={busy} <p className="mb-2 text-xs text-slate-600">Antes de conectar, confira o canal ativo e as permissões da conta.</p>onClick={connect} className={`${BTN} border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-200`}>
             <Link2 size={14} /> Reconectar
           </button>
           <button type="button" disabled={busy} onClick={disconnect} className={`${BTN} border border-rose-200 text-rose-600 hover:bg-rose-50`}>
