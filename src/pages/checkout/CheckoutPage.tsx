@@ -8,6 +8,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLoja } from '@/contexts/LojaContext';
 import { CYCLE_MONTHS, bumpRecurring, bumpTotal, useUpsells, type Cycle } from '@/components/checkout/OrderBumpCard';
 import { brl } from '@/components/planos/planosShared';
+import { extractGestorCostLimits, getCycleCents, normalizeAddonMonthlyReais } from '@/lib/planSource';
+import { GESTOR_SALES_PROPOSAL } from '@/modules/gestor/data/gestorSalesProposal';
 
 const sb: any = supabase;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -138,7 +140,7 @@ function CheckoutPageInner() {
     (async () => {
       const modKey = sp.get('module') || 'vidlytics';
       let q = sb.from('dynamic_plans')
-        .select('id,plan_name,is_combo,module_slug,is_active,price_monthly_cents,price_semiannual_cents,price_annual_cents')
+        .select('id,plan_name,is_combo,module_slug,is_active,price_monthly_cents,price_semiannual_cents,price_annual_cents,limits_config')
         .eq('is_active', true);
       q = UUID.test(planId) ? q.eq('id', planId) : q.eq('plan_tier', planId.toLowerCase()).eq('module_slug', modKey).eq('is_combo', false);
       const { data: p } = await q.maybeSingle();
@@ -208,9 +210,10 @@ function CheckoutPageInner() {
     return l ? { ...c, label: `${c.label} (${l})` } : c;
   });
   const bumpIds = upsells.filter((a) => sel.has(a.id)).map((a) => a.id);
-  const planCents = plan ? Number(cents(plan, cycle) || 0) : 0;
+  const planCents = plan ? getCycleCents(plan, cycle === 'yearly' ? 'annual' : cycle) : 0;
+  const gestorLimits = plan?.module_slug === 'gestor' ? extractGestorCostLimits(plan?.limits_config) : null;
   const discount = !applied ? 0 : applied.type === 'percentage' ? Math.round((planCents * applied.value) / 100) : Math.min(planCents, applied.value);
-  const addonCents = (() => { try { return (() => { try { const n = Number(bumpTotal(upsells, new Set(bumpIds), cycle)); return Number.isFinite(n) ? Math.round(n * 100) : 0; } catch { return 0; } })(); } catch { return 0; } })();
+  const addonCents = upsells.filter((a) => sel.has(a.id)).reduce((acc, a) => acc + Math.round(normalizeAddonMonthlyReais(a.price_monthly) * 100 * (a.billing_type === 'one_time' ? 1 : months)), 0);
   const total = Math.max(0, planCents - discount + addonCents);
   const renewalCents = Math.max(0, planCents - discount + (() => { try { const n = Number(bumpRecurring(upsells, new Set(bumpIds), cycle)); return Number.isFinite(n) ? Math.round(n * 100) : 0; } catch { return 0; } })());
   const renewal = useMemo(() => { const d = new Date(); d.setMonth(d.getMonth() + months); return d.toLocaleDateString('pt-BR'); }, [months]);
@@ -509,5 +512,6 @@ export default function CheckoutPage() {
     </CheckoutPageBoundary>
   );
 }
+
 
 

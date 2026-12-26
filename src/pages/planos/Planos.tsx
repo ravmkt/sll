@@ -15,6 +15,8 @@ import ModuloPlanoModal from "@/components/planos/ModuloPlanoModal";
 import PlanosFaq from "@/components/planos/PlanosFaq";
 import { addonIcon } from "@/components/planos/addonIcon";
 import { brl } from "@/components/planos/planosShared";
+import { extractGestorCostLimits, normalizeAddonMonthlyReais } from "@/lib/planSource";
+import { GESTOR_SALES_PROPOSAL } from "@/modules/gestor/data/gestorSalesProposal";
 import { startModuleTrial } from "@/services/subscriptions/startModuleTrial";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import {
@@ -129,7 +131,7 @@ export default function Planos() {
       const cleanAddons = ((ad?.data || []) as any[]).filter((r) => !/add_500|500.?v[ií]deos|29[,.]90|videos.?tste/i.test(String(r?.id || r?.key || r?.slug || r?.name || "")));
         const rawAddons = (ad?.data || []) as any[];
         const filteredAddons = rawAddons.filter((r) => !/add_500|500.?v[ií]deos|29[,.]90|videos.?tste/i.test(String(r?.id||"")+String(r?.key||"")+String(r?.slug||"")+String(r?.name||"")));
-        setAddons(filteredAddons.map((r) => ({ ...r, price_monthly: Number(r.price_monthly) })));
+        setAddons(filteredAddons.map((r) => ({ ...r, price_monthly: normalizeAddonMonthlyReais(r.price_monthly) })));
       setLoading(false);
     });
   }, []);
@@ -175,7 +177,6 @@ export default function Planos() {
   useEffect(() => {
     const m = params.get("modulo");
     
-/* contencao-gestor-no-modal */ if ((m || '').toLowerCase() === 'gestor') { navigate('/dashboard/planos', { replace: true }); return; }
 if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
   }, [loading, params, byModule]);
 
@@ -360,6 +361,7 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
     </DashboardLayout>
   );
 }
+
 
 
 
