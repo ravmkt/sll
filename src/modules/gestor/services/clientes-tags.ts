@@ -4,7 +4,7 @@ const sb: any = supabase;
 
 export type CustomerTag = { tag: string; customers: number };
 
-export const DEFAULT_PROFESSION_TAGS = ['Médico(a)', 'Enfermeiro(a)', 'Dentista'];
+export const DEFAULT_PROFESSION_TAGS: string[] = [];
 
 function deletedProfKey(storeId: string) {
   return `sll_deleted_professions:${storeId}`;
@@ -162,3 +162,4 @@ export async function deleteProfessionTag(storeId: string, name: string): Promis
       .eq('id', row.id);
   }
 }
+
