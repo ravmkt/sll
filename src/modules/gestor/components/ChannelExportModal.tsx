@@ -454,7 +454,7 @@ export default function ChannelExportModal({
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !channel || (channel === 'yampi' && entity === 'customers')}
               onClick={() => void startExport()}
               className={sllBtnPrimary + ' inline-flex items-center gap-1.5'}
             >

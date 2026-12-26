@@ -57,7 +57,7 @@ type Props = { storeId: string; onClose: () => void; onDone: () => void };
 
 export default function ImportCustomersModal({ storeId, onClose, onDone }: Props) {
   const [tab, setTab] = useState<'platform' | 'file'>('platform');
-  const [selectedPlatform, setSelectedPlatform] = useState<PlatformKey>('nuvemshop');
+  const [selectedPlatform, setSelectedPlatform] = useState<PlatformKey | null>(null);
   const [stage, setStage] = useState<Stage>('pick');
   const [probe, setProbe] = useState<Probe>({ state: 'loading' });
   const [progress, setProgress] = useState({ pct: 0, label: '' });
@@ -250,7 +250,7 @@ export default function ImportCustomersModal({ storeId, onClose, onDone }: Props
         <div className="flex w-full justify-center">
           <button
             type="button"
-            disabled={selectedPlatform === 'yampi' && probe.state !== 'ok'}
+            disabled={selectedPlatform === 'nuvemshop' || (selectedPlatform === 'yampi' && probe.state !== 'ok')}
             onClick={() => {
               if (selectedPlatform === 'yampi') {
                 setStage('confirm');
