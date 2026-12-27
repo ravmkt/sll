@@ -108,6 +108,7 @@ export default function Auth() {
       const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         sessionStorage.removeItem('sll_checking_store');
+        try { sessionStorage.removeItem('sll_checking_store'); } catch {}
         toast.error('Erro ao fazer login: ' + error.message);
       } else {
         const uid = authData?.user?.id;
@@ -127,10 +128,12 @@ export default function Auth() {
           localStorage.removeItem('sll_store_id');
           localStorage.removeItem('store_id');
           sessionStorage.removeItem('sll_checking_store');
+          try { sessionStorage.removeItem('sll_checking_store'); } catch {}
           window.location.replace('/reativar-conta?motivo=loja_inativa');
           return;
         } else {
           sessionStorage.removeItem('sll_checking_store');
+          try { sessionStorage.removeItem('sll_checking_store'); } catch {}
           persistCredentials(email, password, rememberMe);
         }
       }
@@ -153,7 +156,8 @@ export default function Auth() {
       if (error) {
         toast.error('Erro ao cadastrar: ' + error.message);
       } else {
-        persistCredentials(email, password, rememberMe);
+        try { sessionStorage.removeItem('sll_checking_store'); } catch {}
+          persistCredentials(email, password, rememberMe);
         toast.success('Conta criada com sucesso! Agora vamos configurar a sua loja.');
       }
     }
