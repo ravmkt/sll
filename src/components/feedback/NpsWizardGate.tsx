@@ -47,7 +47,7 @@ export default function NpsWizardGate({ showCard = true }: { showCard?: boolean 
         setStoreId(id);
         setSurvey(st.survey ?? null);
         setShow(!!st.should_show && !!st.survey);
-      } catch (err) { console.warn('[NPS] falhou', err); }
+      } catch (err: any) { if (String(err?.message || '').includes('store_not_found')) return; console.warn('[NPS] falhou', err); }
     })();
     return () => { alive = false; };
   }, []);
