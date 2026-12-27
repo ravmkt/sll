@@ -73,6 +73,27 @@
   .guardado .nota{margin-top:16px;background:var(--verde-fundo);color:#0b5c40;border-radius:12px;
     padding:11px 14px;font-size:.9rem;font-weight:600;line-height:1.45}
 
+
+  .retencao{margin:24px 0 0;background:linear-gradient(180deg,#fffaf5,#fff5eb);
+    border:1.5px solid #f4c79c;border-radius:22px;padding:22px 24px;
+    box-shadow:0 14px 32px rgba(234,88,12,.09);display:grid;gap:16px}
+  .retencao-topo{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+  .retencao-esq{display:flex;align-items:flex-start;gap:14px;max-width:700px}
+  .retencao-ico{flex:0 0 auto;width:44px;height:44px;border-radius:50%;background:#fde8d5;
+    color:var(--laranja-esc);display:grid;place-items:center;margin-top:2px}
+  .retencao h2{font-size:1.18rem;font-weight:800;color:var(--tinta)}
+  .retencao p{margin-top:6px;font-size:.94rem;line-height:1.55;color:#4e6273}
+  .retencao-cta{border:0;border-radius:13px;padding:13px 20px;font-weight:800;color:#fff;
+    background:linear-gradient(90deg,var(--laranja),var(--laranja-esc));
+    box-shadow:0 10px 22px rgba(249,115,22,.28);white-space:nowrap}
+  .retencao-barra-wrap{display:grid;gap:8px}
+  .retencao-segmentos{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+  .retencao-seg{height:8px;border-radius:999px;background:#ebd6c3}
+  .retencao-seg.passou{background:linear-gradient(90deg,var(--laranja),var(--laranja-esc))}
+  .retencao-meta{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    font-size:.84rem;font-weight:700;color:#6c5542}
+  @media (max-width:900px){.retencao-cta{width:100%}}
+
   /* planos */
   .secao{margin:44px 0 0}
   .secao-cab{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:8px}
@@ -227,6 +248,30 @@
     </aside>
   </section>
 
+
+  <!-- Prazo de retenção de 7 dias -->
+  <section class="retencao" id="bloco-retencao" aria-label="Prazo de retenção dos dados">
+    <div class="retencao-topo">
+      <div class="retencao-esq">
+        <span class="retencao-ico" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        </span>
+        <div>
+          <h2 id="retencao-titulo">Faltam 4 dias para seus dados serem excluídos</h2>
+          <p id="retencao-txt">Quando a conta é cancelada ou excluída, ou o pagamento fica atrasado, guardamos os dados da loja por <strong>7 dias</strong>. Reative antes de <strong id="retencao-data-inline">31 de dezembro de 2026</strong> para recuperar produtos, pedidos, clientes e configurações. Depois desse prazo, tudo será apagado definitivamente e não poderá ser recuperado.</p>
+        </div>
+      </div>
+      <button type="button" class="retencao-cta" id="btn-reativar-prazo">Reativar e salvar meus dados</button>
+    </div>
+    <div class="retencao-barra-wrap">
+      <div class="retencao-segmentos" id="retencao-segmentos" aria-hidden="true"></div>
+      <div class="retencao-meta">
+        <span id="retencao-passados">3 de 7 dias já passaram</span>
+        <span id="retencao-prevista">Exclusão prevista: 31 de dezembro de 2026</span>
+      </div>
+    </div>
+  </section>
+
   <!-- Planos -->
   <section class="secao" id="planos">
     <div class="secao-cab">
@@ -374,6 +419,66 @@
     });
   }
 
+
+  var RETENTION_DAYS = 7;
+  function formatarDataPtBr(d){
+    return d.toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"});
+  }
+  function renderRetencao(){
+    var box = $("#bloco-retencao");
+    if (!box) return;
+    if (estado.cenario !== "voltou") {
+      box.classList.add("oculto");
+      return;
+    }
+    box.classList.remove("oculto");
+
+    var total = estado.retentionDays || RETENTION_DAYS;
+    var restantes = typeof estado.daysRemaining === "number"
+      ? Math.max(0, Math.min(total, estado.daysRemaining))
+      : 4;
+    var passados = Math.max(0, Math.min(total, total - restantes));
+    var dataPrevista = estado.deletionDate || "31 de dezembro de 2026";
+
+    var titulo = $("#retencao-titulo");
+    if (titulo) {
+      titulo.textContent = restantes === 0
+        ? "Último dia para reativar antes da exclusão"
+        : (restantes === 1
+          ? "Falta 1 dia para seus dados serem excluídos"
+          : "Faltam " + restantes + " dias para seus dados serem excluídos");
+    }
+    var dtInline = $("#retencao-data-inline");
+    if (dtInline) dtInline.textContent = dataPrevista;
+    var passEl = $("#retencao-passados");
+    if (passEl) passEl.textContent = passados + " de " + total + " dias já passaram";
+    var prevEl = $("#retencao-prevista");
+    if (prevEl) prevEl.textContent = "Exclusão prevista: " + dataPrevista;
+
+    var segs = $("#retencao-segmentos");
+    if (segs) {
+      var segHtml = "";
+      for (var i = 0; i < total; i++) {
+        segHtml += '<span class="retencao-seg' + (i < passados ? " passou" : "") + '"></span>';
+      }
+      segs.innerHTML = segHtml;
+    }
+
+    var selo = $("#selo-txt");
+    if (selo) selo.textContent = "Sua loja fica guardada por mais " + restantes + (restantes === 1 ? " dia" : " dias");
+    var gSub = $("#guardado-sub");
+    if (gSub) gSub.textContent = "Loja pausada · dados guardados por mais " + restantes + (restantes === 1 ? " dia" : " dias");
+  }
+
+  var btnPrazo = $("#btn-reativar-prazo");
+  if (btnPrazo) {
+    btnPrazo.addEventListener("click", function(){
+      var planos = $("#planos");
+      if (planos) planos.scrollIntoView({behavior:"smooth"});
+      else abrirModal(estado.anterior || "pro");
+    });
+  }
+
   function renderCenario(){
     var voltou = estado.cenario === "voltou";
     $("#selo-txt").textContent = voltou ? "Sua loja está guardada aqui" : "Ainda não há loja neste login";
@@ -392,6 +497,7 @@
     Array.prototype.forEach.call(document.querySelectorAll("#seg-anterior button"), function(b){
       b.disabled = !voltou;
     });
+    renderRetencao();
     renderPlanos();
   }
 
@@ -466,6 +572,20 @@
         tit.innerHTML = 'Olá, <em>' + payload.storeName + '</em>!<br>Que bom te ver <span class="volta">de volta</span>.';
       }
     }
+    if (typeof payload.retentionDays === "number" && payload.retentionDays > 0) estado.retentionDays = payload.retentionDays;
+    if (typeof payload.daysRemaining === "number") estado.daysRemaining = payload.daysRemaining;
+    if (payload.deletionDate) estado.deletionDate = payload.deletionDate;
+    if (payload.pausedAt) {
+      var base = new Date(payload.pausedAt);
+      if (!isNaN(base.getTime())) {
+        var limitDays = estado.retentionDays || 7;
+        var exp = new Date(base.getTime() + limitDays * 86400000);
+        var rem = Math.max(0, Math.min(limitDays, limitDays - Math.floor((Date.now() - base.getTime()) / 86400000)));
+        estado.daysRemaining = rem;
+        estado.deletionDate = formatarDataPtBr(exp);
+      }
+    }
+    renderRetencao();
     var logoUrl = payload.logoUrl || payload.storeLogoUrl || "";
     ["conta-logo","guardado-logo"].forEach(function(id){
       var img = document.getElementById(id);
