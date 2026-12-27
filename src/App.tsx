@@ -18,6 +18,8 @@ import { AdminGuard } from '@/components/admin/AdminGuard';
 import { GlobalTrialBanner } from '@/components/layout/GlobalTrialBanner';
 import TrialExpiredModal from '@/components/layout/TrialExpiredModal';
 import DashboardShell from '@/components/layout/DashboardShell';
+import { AccountGate } from '@/components/auth/AccountGate';
+const ReativarContaPage = lazy(() => import('@/pages/ReativarContaPage'));
 const LandingHub = lazy(() => import("@/pages/LandingHub"));
 const CalculadoraFretePage = lazy(() => import('@/pages/public/CalculadoraFretePage'));
 const AvaliarPage = lazy(() => import('./modules/pulse/pages/public/AvaliarPage'));
@@ -127,6 +129,7 @@ function AppRoutes() {
         <Route path="/" element={user ? <AuthRedirect /> : <Suspense fallback={null}><LandingHub /></Suspense>} />
         <Route path="/dashboard/products" element={<Navigate to="/dashboard/produtos" replace />} />
         <Route path="/auth" element={user ? <AuthRedirect /> : <Login />} />
+        <Route path="/reativar-conta" element={user ? <ReativarContaPage /> : <Navigate to="/auth" replace />} />
         <Route path="/auth/instagram/callback" element={<InstagramCallback />} />
 
         {/* Landing Page de Bloqueio/Upgrade (Acessível a usuários logados) */}
@@ -160,9 +163,11 @@ function AppRoutes() {
           path="/dashboard"
           element={
             user ? (
-              <SubscriptionGate>
-                <Dashboard />
-              </SubscriptionGate>
+              <AccountGate>
+                <SubscriptionGate>
+                  <Dashboard />
+                </SubscriptionGate>
+              </AccountGate>
             ) : (
               <Navigate to="/auth" replace />
             )

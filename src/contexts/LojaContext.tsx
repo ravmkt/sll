@@ -3,12 +3,17 @@ import { supabase } from '@/lib/supabase';
 import { SLLDatabaseService } from '@/services/SLLDatabaseService';
 import { cacheGet, cacheSet, storedSession } from '@/lib/offlineCache';
 
+export type AccountStatus = 'loading' | 'active' | 'inactive_store' | 'no_store' | 'error';
+
 interface LojaContextData {
   store: any | null;
   storeId: string | null;
   stores: any[];
   loading: boolean;
   needsOnboarding: boolean;
+  accountStatus: AccountStatus;
+  inactiveStore: any | null;
+  loadError: string | null;
   refreshStore: () => Promise<void>;
   setStoreManually: (store: any) => void;
 }
@@ -35,6 +40,9 @@ export const LojaProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [stores, setStores] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+  const [accountStatus, setAccountStatus] = useState<AccountStatus>('loading');
+  const [inactiveStore, setInactiveStore] = useState<any | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const applyStores = (userStores: any[]) => {
     setStores(userStores || []);
@@ -57,6 +65,9 @@ export const LojaProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setStore(null);
         setStores([]);
         setNeedsOnboarding(false);
+        setInactiveStore(null);
+        setLoadError(null);
+        setAccountStatus('no_store');
         return;
       }
 
@@ -69,8 +80,14 @@ export const LojaProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (validStores.length > 0) {
         cacheSet('stores:' + uid, validStores);
+        setInactiveStore(null);
+        setLoadError(null);
+        setAccountStatus('active');
         applyStores(validStores);
       } else {
+        const prevStore = (Array.isArray(userStores) ? userStores : []).find((s: any) => s && s.id) || null;
+        setInactiveStore(prevStore);
+        setAccountStatus(prevStore ? 'inactive_store' : 'no_store');
         setStores([]);
         setStore(null);
         setNeedsOnboarding(true);
@@ -129,6 +146,9 @@ export const LojaProvider: React.FC<{ children: React.ReactNode }> = ({ children
         stores,
         loading,
         needsOnboarding,
+        accountStatus,
+        inactiveStore,
+        loadError,
         refreshStore: () => fetchStore(false),
         setStoreManually,
       }}
