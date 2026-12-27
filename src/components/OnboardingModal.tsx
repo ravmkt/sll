@@ -575,10 +575,10 @@ export const OnboardingModal: React.FC = () => {
             )}
           </div>
         </div>
-        </div>
       </div>
     </div>
   );
 };
+
 
 
