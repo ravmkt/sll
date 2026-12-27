@@ -51,6 +51,8 @@
   .hero h1{font-size:clamp(2rem,4.6vw,3.1rem);font-weight:800;margin:16px 0 12px;letter-spacing:-.02em}
   .hero h1 em{font-style:normal;color:var(--azul)}
   .hero h1 .volta{color:var(--laranja-esc)}
+.hero h1{font-weight:400}
+  .hero h1 .loja-nome,.hero h1 em{font-weight:800;font-style:normal}
   .hero .sub{font-size:1.08rem;line-height:1.6;color:var(--cinza);max-width:34em}
   .hero .sub strong{color:var(--tinta)}
   .passos{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}
@@ -219,7 +221,7 @@
   <section class="hero">
     <div class="hero-txt">
       <span class="selo"><i></i><span id="selo-txt">Sua loja está guardada aqui</span></span>
-      <h1 id="titulo">Olá, <em>Use Anny</em>!<br>Que bom te ver <span class="volta">de volta</span>.</h1>
+      <h1 id="titulo">Olá, <strong class="loja-nome"><em>Use Anny</em></strong>!<br>Que bom te ver <span class="volta">de volta</span>.</h1>
       <p class="sub" id="subtitulo">Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas
         <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou,
         sem cadastrar tudo de novo.</p>
@@ -483,7 +485,7 @@
     var voltou = estado.cenario === "voltou";
     $("#selo-txt").textContent = voltou ? "Sua loja está guardada aqui" : "Ainda não há loja neste login";
     $("#titulo").innerHTML = voltou
-      ? 'Olá, <em>Use Anny</em>!<br>Que bom te ver <span class="volta">de volta</span>.'
+      ? 'Olá, <strong class="loja-nome">Use Anny</strong>!<br>Que bom te ver <span class="volta">de volta</span>.'
       : 'Olá! Que bom te ver <span class="volta">por aqui</span>.';
     $("#subtitulo").innerHTML = voltou
       ? 'Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou, sem cadastrar tudo de novo.'
@@ -569,7 +571,7 @@
       if (gt) gt.textContent = payload.storeName;
       var tit = $("#titulo");
       if (tit && estado.cenario === "voltou") {
-        tit.innerHTML = 'Olá, <em>' + payload.storeName + '</em>!<br>Que bom te ver <span class="volta">de volta</span>.';
+        tit.innerHTML = 'Olá, <strong class="loja-nome">' + payload.storeName + '</strong>!<br>Que bom te ver <span class="volta">de volta</span>.';
       }
     }
     if (typeof payload.retentionDays === "number" && payload.retentionDays > 0) estado.retentionDays = payload.retentionDays;
