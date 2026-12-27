@@ -122,11 +122,10 @@ export default function Auth() {
           hasActiveStore = false;
         }
         if (!hasActiveStore) {
-          await supabase.auth.signOut({ scope: 'local' });
           localStorage.removeItem('sll_store_id');
           localStorage.removeItem('store_id');
-          localStorage.removeItem(REMEMBER_KEY);
-          toast.error('Esta loja foi excluída ou desativada no SLL Hub. Para acessar novamente, reative a conta com o suporte ou crie um novo cadastro.');
+          window.location.replace('/reativar-conta?motivo=loja_inativa');
+          return;
         } else {
           persistCredentials(email, password, rememberMe);
         }
