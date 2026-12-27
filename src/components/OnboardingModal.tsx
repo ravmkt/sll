@@ -1,3 +1,4 @@
+import { setSetupSkippedForStore } from '@/lib/hubReadinessFixes';
 import React, { useEffect, useState } from 'react';
 import {
   Play,
@@ -49,6 +50,9 @@ const formatAndSanitizeUrl = (inputUrl: string): string => {
 
 export const OnboardingModal: React.FC = () => {
   const { needsOnboarding, setStoreManually } = useLoja();
+  const ctxAny: any = useLoja();
+  const activeStoreId: string | null = ctxAny?.loja?.id ?? ctxAny?.store?.id ?? ctxAny?.storeId ?? null;
+  const [dismissed, setDismissed] = useState<boolean>(() => { try { const r = window.localStorage.getItem('sll_setup_skipped_stores_v1'); if (!r) return false; const arr = JSON.parse(r); return Array.isArray(arr) && arr.includes('skip_all'); } catch { return false; } });
   const { user } = useAuth();
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
@@ -201,6 +205,16 @@ export const OnboardingModal: React.FC = () => {
     }
   };
 
+  const handleSkipModal = () => {
+    if (activeStoreId) setSetupSkippedForStore(activeStoreId, true);
+    try {
+      const rawList = window.localStorage.getItem('sll_setup_skipped_stores_v1');
+      const set = new Set<string>(rawList ? JSON.parse(rawList) : []);
+      set.add('skip_all');
+      window.localStorage.setItem('sll_setup_skipped_stores_v1', JSON.stringify(Array.from(set)));
+    } catch {}
+    setDismissed(true);
+  };
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/80 backdrop-blur-md p-4 animate-fade-in">
       <div className="w-full max-w-2xl bg-white dark:bg-[#111524] rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col">
@@ -533,7 +547,14 @@ export const OnboardingModal: React.FC = () => {
                 onClick={handleNextStep}
                 className="flex items-center gap-2 px-6 py-2.5 bg-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-hover)] text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 transition-all cursor-pointer"
               >
-                {step === 1 ? 'Começar Configuração' : 'Próximo'}
+                {step === 1 ? '<button
+  type="button"
+  onClick={handleSkipModal}
+  className="text-xs font-medium text-slate-400 underline-offset-4 hover:text-slate-600 hover:underline"
+>
+  Pular
+</button>
+            Começar Configuração' : 'Próximo'}
                 <ArrowRight size={14} />
               </button>
             ) : (
@@ -553,5 +574,6 @@ export const OnboardingModal: React.FC = () => {
     </div>
   );
 };
+
 
 
