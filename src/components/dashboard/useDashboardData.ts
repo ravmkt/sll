@@ -104,84 +104,96 @@ export function useDashboardData(storeId: string | null | undefined, range: Rang
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!storeId || !range.start || !range.end || range.start > range.end) return;
+    if (!storeId || !range.start || !range.end || range.start > range.end) {
+      setLoading(false);
+      return;
+    }
     let alive = true;
     setLoading(true);
+    const guardTimer = window.setTimeout(() => {
+      if (alive) setLoading(false);
+    }, 10000);
 
     (async () => {
-      const [prod, perf, overview, mods, subs, hub, aff, rew, wl] = await Promise.allSettled([
-        sb.from('products').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('active', true),
-        VidlyticsDatabaseService.getVideosPerformance(storeId, range.start, range.end),
-        VidlyticsDatabaseService.getOverviewMetrics(storeId, range.start, range.end),
-        sb.rpc('get_store_active_modules', { p_store_id: storeId }),
-        getActiveSubscriptions(storeId),
-        loadModules().then((l) => applyStaging(String(storeId), l)),
-        AffiliateDatabaseService.getSummary(storeId),
-        sb.from('referral_rewards').select('amount')
-          .eq('referrer_store_id', storeId).neq('status', 'canceled')
-          .gte('created_at', `${range.start}T00:00:00-03:00`)
-          .lte('created_at', `${range.end}T23:59:59.999-03:00`)
-          .limit(5000),
-        sb.from('module_waitlist').select('module_slug').eq('store_id', storeId),
-      ]);
-
-      const rows: any[] = val(perf, []) || [];
-      const views = sum(rows, 'views');
-      const clicks = sum(rows, 'clicks');
-      const best = rows.filter((r) => r.conversions > 0).sort((a, b) => b.conversions - a.conversions)[0];
-
-      const subsList: any[] = val(subs, []) || [];
-      const trialDays: Record<string, number> = {};
-      subsList.forEach((s) => {
-        if (s.status !== 'trialing' || !s.module_key || s.module_key === 'bundle') return;
-        const end = new Date(s.trial_ends_at ?? s.current_period_end ?? 0).getTime();
-        const d = Math.ceil((end - Date.now()) / 86400000);
-        if (d > 0) trialDays[s.module_key] = d;
-      });
-
-      const modsRes = val(mods, null);
-      const owned: string[] = Array.isArray(modsRes?.data) ? modsRes.data : [];
-      const rewRows: any[] = val(rew, null)?.data || [];
-      const wlRows: any[] = val(wl, null)?.data || [];
-
-      let trialUsed: string[] = [];
       try {
-        const [reg, ss] = await Promise.all([
-          sb.from('trial_registry').select('*').eq('store_id', storeId),
-          sb.from('subscriptions').select('module_key').eq('store_id', storeId),
+        const [prod, perf, overview, mods, subs, hub, aff, rew, wl] = await Promise.allSettled([
+          sb.from('products').select('id', { count: 'exact', head: true }).eq('store_id', storeId).eq('active', true),
+          VidlyticsDatabaseService.getVideosPerformance(storeId, range.start, range.end),
+          VidlyticsDatabaseService.getOverviewMetrics(storeId, range.start, range.end),
+          sb.rpc('get_store_active_modules', { p_store_id: storeId }),
+          getActiveSubscriptions(storeId),
+          loadModules().then((l) => applyStaging(String(storeId), l)),
+          AffiliateDatabaseService.getSummary(storeId),
+          sb.from('referral_rewards').select('amount')
+            .eq('referrer_store_id', storeId).neq('status', 'canceled')
+            .gte('created_at', `${range.start}T00:00:00-03:00`)
+            .lte('created_at', `${range.end}T23:59:59.999-03:00`)
+            .limit(5000),
+          sb.from('module_waitlist').select('module_slug').eq('store_id', storeId),
         ]);
-        const used = new Set<string>();
-        (ss?.data ?? []).forEach((r: any) => { if (r?.module_key) used.add(String(r.module_key)); });
-        (reg?.data ?? []).forEach((r: any) => Object.values(r).forEach((v) => { if (typeof v === 'string') used.add(v); }));
-        trialUsed = Array.from(used);
-      } catch { /* mantem vazio */ }
 
-      if (!alive) return;
-      setData({
-        products: val(prod, null)?.count ?? 0,
-        viewsRange: views,
-        clicksRange: clicks,
-        ctrRange: views > 0 ? (clicks / views) * 100 : 0,
-        assistedRevenue: Number(val(overview, null)?.totalRevenue) || 0,
-        clubCommission: sum(rewRows, 'amount'),
-        totalVideos: rows.length,
-        topVideo: best ? { title: best.title, views: best.views, clicks: best.clicks, conversions: best.conversions } : null,
-        owned,
-        trialDays,
-        modules: sortModules(val(hub, []) || []),
-        waitlist: wlRows.map((r) => String(r.module_slug)),
-        trialUsed,
-        referred: Number(val(aff, null)?.total_referred_stores) || 0,
-      });
-      setLoading(false);
+        const rows: any[] = val(perf, []) || [];
+        const views = sum(rows, 'views');
+        const clicks = sum(rows, 'clicks');
+        const best = rows.filter((r) => r.conversions > 0).sort((a, b) => b.conversions - a.conversions)[0];
+
+        const subsList: any[] = val(subs, []) || [];
+        const trialDays: Record<string, number> = {};
+        subsList.forEach((s) => {
+          if (s.status !== 'trialing' || !s.module_key || s.module_key === 'bundle') return;
+          const end = new Date(s.trial_ends_at ?? s.current_period_end ?? 0).getTime();
+          const d = Math.ceil((end - Date.now()) / 86400000);
+          if (d > 0) trialDays[s.module_key] = d;
+        });
+
+        const modsRes = val(mods, null);
+        const owned: string[] = Array.isArray(modsRes?.data) ? modsRes.data : [];
+        const rewRows: any[] = val(rew, null)?.data || [];
+        const wlRows: any[] = val(wl, null)?.data || [];
+
+        let trialUsed: string[] = [];
+        try {
+          const [reg, ss] = await Promise.all([
+            sb.from('trial_registry').select('*').eq('store_id', storeId),
+            sb.from('subscriptions').select('module_key').eq('store_id', storeId),
+          ]);
+          const used = new Set<string>();
+          (ss?.data ?? []).forEach((r: any) => { if (r?.module_key) used.add(String(r.module_key)); });
+          (reg?.data ?? []).forEach((r: any) => Object.values(r).forEach((v) => { if (typeof v === 'string') used.add(v); }));
+          trialUsed = Array.from(used);
+        } catch { /* mantem vazio */ }
+
+        if (!alive) return;
+        setData({
+          products: val(prod, null)?.count ?? 0,
+          viewsRange: views,
+          clicksRange: clicks,
+          ctrRange: views > 0 ? (clicks / views) * 100 : 0,
+          assistedRevenue: Number(val(overview, null)?.totalRevenue) || 0,
+          clubCommission: sum(rewRows, 'amount'),
+          totalVideos: rows.length,
+          topVideo: best ? { title: best.title, views: best.views, clicks: best.clicks, conversions: best.conversions } : null,
+          owned,
+          trialDays,
+          modules: sortModules(val(hub, []) || []),
+          waitlist: wlRows.map((r) => String(r.module_slug)),
+          trialUsed,
+          referred: Number(val(aff, null)?.total_referred_stores) || 0,
+        });
+      } finally {
+        window.clearTimeout(guardTimer);
+        if (alive) setLoading(false);
+      }
     })();
 
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+      window.clearTimeout(guardTimer);
+    };
   }, [storeId, range.start, range.end]);
 
   return { data, loading };
 }
-
 export interface Pulse { interactions: number; buyClicks: number; engaged: number; views: number }
 
 export function usePulse(storeId: string | null | undefined) {
