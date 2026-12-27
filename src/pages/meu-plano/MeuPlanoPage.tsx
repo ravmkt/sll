@@ -84,6 +84,32 @@ function Thumb({ f }: { f: FileRow }) {
   );
 }
 
+async function resolveStoreFallback(sb: any): Promise<string | null> {
+  try {
+    const { data: auth } = await sb.auth.getUser();
+    const uid = auth?.user?.id;
+    if (!uid) return null;
+    const { data: owned } = await sb
+      .from('stores')
+      .select('id')
+      .eq('owner_user_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (owned?.id) return owned.id;
+    const { data: member } = await sb
+      .from('store_members')
+      .select('store_id')
+      .eq('user_id', uid)
+      .limit(1)
+      .maybeSingle();
+    return member?.store_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+
 export default function MeuPlanoPage() {
   const [storeId, setStoreId] = useState<string | null>(null);
   const [files, setFiles] = useState<FileRow[] | null>(null);
@@ -100,6 +126,7 @@ export default function MeuPlanoPage() {
   const load = useCallback(async () => {
     try {
       const id = await getCurrentStoreId();
+  const storeId = id || (await resolveStoreFallback(supabase as any));
       setStoreId(id);
       const sb = supabase as any;
       const [l, u] = await Promise.all([
