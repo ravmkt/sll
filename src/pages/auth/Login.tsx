@@ -1,6 +1,7 @@
 import { AppFooter } from '@/components/layout/AppFooter';
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../../lib/supabase';
+import { SLLDatabaseService } from '@/services/SLLDatabaseService';
 import { toast } from 'sonner';
 
 const REMEMBER_KEY = 'sll_auth_remember_v1';
@@ -103,11 +104,32 @@ export default function Auth() {
     }
 
     if (isLogin) {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data: authData, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         toast.error('Erro ao fazer login: ' + error.message);
       } else {
-        persistCredentials(email, password, rememberMe);
+        const uid = authData?.user?.id;
+        let hasActiveStore = false;
+        try {
+          if (uid) {
+            const userStores = await SLLDatabaseService.getStores(uid);
+            const activeStores = (Array.isArray(userStores) ? userStores : []).filter(
+              (s: any) => s && s.id && s.active !== false
+            );
+            hasActiveStore = activeStores.length > 0;
+          }
+        } catch {
+          hasActiveStore = false;
+        }
+        if (!hasActiveStore) {
+          await supabase.auth.signOut({ scope: 'local' });
+          localStorage.removeItem('sll_store_id');
+          localStorage.removeItem('store_id');
+          localStorage.removeItem(REMEMBER_KEY);
+          toast.error('Esta loja foi excluída ou desativada no SLL Hub. Para acessar novamente, reative a conta com o suporte ou crie um novo cadastro.');
+        } else {
+          persistCredentials(email, password, rememberMe);
+        }
       }
     } else {
       if (password !== confirmPassword) {

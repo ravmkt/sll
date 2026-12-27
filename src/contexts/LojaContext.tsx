@@ -64,7 +64,7 @@ export const LojaProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const userStores = await SLLDatabaseService.getStores(uid);
 
       const validStores = Array.isArray(userStores)
-        ? userStores.filter((s: any) => s && s.id && (s.owner_user_id === uid || s.store_id || s.active !== false))
+        ? userStores.filter((s: any) => s && s.id && s.active !== false)
         : [];
 
       if (validStores.length > 0) {
