@@ -19,6 +19,7 @@ import { GlobalTrialBanner } from '@/components/layout/GlobalTrialBanner';
 import TrialExpiredModal from '@/components/layout/TrialExpiredModal';
 import DashboardShell from '@/components/layout/DashboardShell';
 import { AccountGate } from '@/components/auth/AccountGate';
+import { useLoja } from '@/contexts/LojaContext';
 const ReativarContaPage = lazy(() => import('@/pages/ReativarContaPage'));
 const LandingHub = lazy(() => import("@/pages/LandingHub"));
 const CalculadoraFretePage = lazy(() => import('@/pages/public/CalculadoraFretePage'));
