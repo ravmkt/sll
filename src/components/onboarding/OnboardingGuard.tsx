@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { useLoja } from '@/contexts/LojaContext';
 
 const sb: any = supabase;
 export const ONBOARDING_SKIP_KEY = 'sll_onboarding_skip';
@@ -11,6 +12,7 @@ export const ONBOARDING_DONE_EVENT = 'sll:onboarding-completed';
 // Redireciona para o wizard enquanto onboarding_completed = false. Falha aberta em caso de erro.
 export function OnboardingGuard() {
   const { pathname, search } = useLocation();
+  const { storeId } = useLoja() as { storeId: string | null };
   const qs = new URLSearchParams(search);
   const oauthReturn = (qs.has('code') && qs.has('state')) || qs.has('tiktok');
   const guarded = pathname.startsWith('/dashboard') && !pathname.startsWith('/dashboard/onboarding') && !oauthReturn && shouldBlockRouteWithSetup(pathname);
