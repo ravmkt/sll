@@ -30,8 +30,8 @@
   .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
 
   /* topo */
-  header{padding:20px 0 6px}
-  .topo{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  header{padding:32px 0 14px}
+  .topo{display:flex;align-items:center;justify-content:space-between;gap:28px;flex-wrap:wrap}
   .logo{display:flex;align-items:center;gap:10px;font-family:Sora,sans-serif;font-weight:800;font-size:1.35rem}
   .logo .mark{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--azul),var(--azul-esc));
     display:grid;place-items:center;color:#fff;box-shadow:0 8px 18px rgba(11,132,230,.35)}
@@ -175,11 +175,17 @@
 
 <header class="wrap">
   <div class="topo">
-    <a class="logo" href="/" aria-label="SLL Hub">
-      <img id="logo-sllhub" src="/assets/sll-hub-logo-wide-transp.png" alt="SLL Hub" style="height:36px;width:auto;object-fit:contain;display:block" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/sll-hub-logo-wide-transp.png';}" />
+    <a class="logo" href="/" aria-label="SLL Hub" style="margin-right:12px">
+      <img
+        id="logo-sllhub"
+        src="/assets/sll-hub-logo-wide-transp.png"
+        alt="SLL Hub"
+        style="height:48px;width:auto;max-width:240px;object-fit:contain;display:block"
+        onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/sll-hub-logo-wide-transp.png';}"
+      />
     </a>
     <div class="conta">
-      <img id="conta-logo" alt="Logo da loja" style="width:38px;height:38px;border-radius:10px;object-fit:contain;background:#fff;border:1px solid var(--linha);padding:3px;display:none" /><span class="avatar" id="conta-avatar-fallback" aria-hidden="true">UA</span>
+      <img id="conta-logo" alt="Logo da loja" style="width:42px;height:42px;border-radius:12px;object-fit:contain;background:#fff;border:1px solid var(--linha);padding:3px;display:none" /><img id="guardado-logo" alt="Logo da loja" style="width:50px;height:50px;border-radius:14px;object-fit:contain;background:#fff;border:1px solid var(--linha);padding:4px;display:none" /><span class="avatar" id="guardado-avatar-fallback" aria-hidden="true">UA</span>
       <span class="email">contato@useanny.com</span>
       <a href="#" id="sair">Sair da conta</a>
     </div>
