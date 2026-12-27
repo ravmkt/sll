@@ -13,7 +13,7 @@ export function OnboardingGuard() {
   const { pathname, search } = useLocation();
   const qs = new URLSearchParams(search);
   const oauthReturn = (qs.has('code') && qs.has('state')) || qs.has('tiktok');
-  const guarded = pathname.startsWith('/dashboard') && !pathname.startsWith('/dashboard/onboarding') && !oauthReturn;
+  const guarded = pathname.startsWith('/dashboard') && !pathname.startsWith('/dashboard/onboarding') && !oauthReturn && shouldBlockRouteWithSetup(pathname);
   const [status, setStatus] = useState<'loading' | 'pending' | 'ok'>('loading');
   const done = useRef(false);
 
@@ -59,3 +59,4 @@ export function OnboardingGuard() {
   }
   return null;
 }
+

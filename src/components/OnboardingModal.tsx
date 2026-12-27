@@ -94,7 +94,7 @@ export const OnboardingModal: React.FC = () => {
       owner_contact_email: prev.owner_contact_email || mail,
     }));
   }, [user?.id]);
-  if (!needsOnboarding) return null;
+  if (!needsOnboarding || (typeof window !== 'undefined' && window.localStorage.getItem('sll_setup_skipped_stores_v1')?.includes('skip_all'))) return null;
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -553,4 +553,5 @@ export const OnboardingModal: React.FC = () => {
     </div>
   );
 };
+
 
