@@ -75,9 +75,6 @@ export const OnboardingModal: React.FC = () => {
   });
 
   useEffect(() => {
-      const handleNext = () => {
-    setStep((s) => Math.min(4, s + 1));
-  };
   if (!needsOnboarding) return;
     SLLDatabaseService.getSectors()
       .then(setSectors)
@@ -559,7 +556,7 @@ export const OnboardingModal: React.FC = () => {
             {step < 4 ? (
               <button
                 type="button"
-                onClick={handleNext}
+                onClick={handleNextStep}
                 className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#0094EB] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#007ec7]"
               >
                 <span>{step === 1 ? 'Começar Configuração' : 'Continuar'}</span>
