@@ -75,7 +75,10 @@ export const OnboardingModal: React.FC = () => {
   });
 
   useEffect(() => {
-    if (!needsOnboarding) return;
+      const handleNext = () => {
+    setStep((s) => Math.min(4, s + 1));
+  };
+  if (!needsOnboarding) return;
     SLLDatabaseService.getSectors()
       .then(setSectors)
       .catch(() => setSectors([]));
