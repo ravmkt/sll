@@ -50,7 +50,7 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
       .invoke('youtube-playlist', { body: { playlist_id: PLAYLIST_ID } })
       .then(({ data, error: err }) => {
         if (err || !data?.videos) {
-          setError('Playlist em atualização no momento.
+          setError(null); setVideos([]);
           return;
         }
         setVideos(data.videos as AcademyVideo[]);
