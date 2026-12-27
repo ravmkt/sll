@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { listDynamicPlans, updateDynamicPlan, type DynamicPlan } from "@/services/admin/plansAdmin";
 import { listAllComboModules, listHubModules, type ComboModuleRow, type HubModule } from "@/services/admin/combosAdmin";
 import { COMBO_TAB, defaultTabLabel, fetchLandingData, planFeatures, tabKeys, type LandingConfig, type PlanOverride, type PublicPlan } from "@/lib/landingConfig";
+import ReactivationTab from './ReactivationTab';
 
 const inp = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[color:var(--sll-b-brand)] focus:ring-2 focus:ring-sky-100";
 const msgOf = (e: unknown) => (e instanceof Error ? e.message : (e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Erro inesperado"));
@@ -175,6 +176,6 @@ export default function LandpageTab() {
           </section>
         );
       })}
-    </div>
+      <div className="mt-6"><ReactivationTab /></div>    </div>
   );
 }
