@@ -55,14 +55,12 @@
   .hero h1 .loja-nome,.hero h1 em{font-weight:800;font-style:normal}
   .hero .sub{font-size:1.08rem;line-height:1.6;color:var(--cinza);max-width:34em}
   .hero .sub strong{color:var(--tinta)}
-  .passos{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}
-  .passo{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--linha);
-    border-radius:999px;padding:8px 14px 8px 8px;font-size:.88rem;font-weight:600}
+  .passos{display:flex;gap:10px;width:100%;justify-content:space-between;margin-top:22px}
+  .passo{flex:1;justify-content:center;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--linha);border-radius:999px;padding:9px 12px;font-size:.86rem;font-weight:600;white-space:nowrap}
   .passo b{width:24px;height:24px;border-radius:50%;background:var(--azul);color:#fff;
     display:grid;place-items:center;font-size:.78rem}
 
-  .guardado{background:var(--cartao);border:1px solid var(--linha);border-radius:22px;
-    box-shadow:var(--sombra);padding:22px}
+  .guardado{background:var(--cartao);border:1px solid var(--linha);border-radius:22px;box-shadow:var(--sombra);padding:26px 24px;display:flex;flex-direction:column;justify-content:space-between;height:100%}
   .guardado .cab{display:flex;align-items:center;gap:12px;margin-bottom:6px}
   .guardado .cab .avatar{width:46px;height:46px;border-radius:14px;font-size:1rem;
     background:linear-gradient(135deg,var(--laranja),#ffb25e);color:#fff;font-weight:700;display:grid;place-items:center}
@@ -98,16 +96,16 @@
 
   /* planos */
   .secao{margin:44px 0 0}
-  .secao-cab{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:8px}
+  .secao-cab{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;margin-bottom:8px}
   .secao h2{font-size:clamp(1.5rem,3vw,2rem);font-weight:800;letter-spacing:-.01em}
   .secao .desc{color:var(--cinza);line-height:1.55;margin-top:8px;max-width:44em}
-  .ciclo{display:flex;background:#fff;border:1px solid var(--linha);border-radius:999px;padding:4px}
+  .ciclo{display:inline-flex;justify-content:center;background:#fff;border:1px solid var(--linha);border-radius:999px;padding:4px;margin:4px auto 0}
   .ciclo button{border:0;background:transparent;border-radius:999px;padding:9px 18px;font-weight:700;color:var(--cinza)}
   .ciclo button[aria-pressed="true"]{background:var(--azul);color:#fff}
   .ciclo .off{color:var(--verde);font-size:.8em}
   .ciclo button[aria-pressed="true"] .off{color:#bff0da}
 
-  .planos{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px;align-items:stretch}
+  .planos{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:16px;align-items:stretch}
   .plano{position:relative;background:var(--cartao);border:2px solid var(--linha);border-radius:22px;
     padding:26px 24px;display:flex;flex-direction:column;transition:border-color .2s, box-shadow .2s}
   .plano:hover{border-color:#b9d6ee}
@@ -222,9 +220,7 @@
     <div class="hero-txt">
       <span class="selo"><i></i><span id="selo-txt">Sua loja está guardada aqui</span></span>
       <h1 id="titulo">Olá, <strong class="loja-nome"><em>Use Anny</em></strong>!<br>Que bom te ver <span class="volta">de volta</span>.</h1>
-      <p class="sub" id="subtitulo">Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas
-        <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou,
-        sem cadastrar tudo de novo.</p>
+      <p class="sub" id="subtitulo">Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou.</p>
       <div class="passos" aria-label="Como voltar">
         <span class="passo"><b>1</b> Escolha o plano</span>
         <span class="passo"><b>2</b> Confirme o pagamento</span>
@@ -260,7 +256,7 @@
         </span>
         <div>
           <h2 id="retencao-titulo">Faltam 4 dias para seus dados serem excluídos</h2>
-          <p id="retencao-txt">Quando a conta é cancelada ou excluída, ou o pagamento fica atrasado, guardamos os dados da loja por <strong>7 dias</strong>. Reative antes de <strong id="retencao-data-inline">31 de dezembro de 2026</strong> para recuperar produtos, pedidos, clientes e configurações. Depois desse prazo, tudo será apagado definitivamente e não poderá ser recuperado.</p>
+          <p id="retencao-txt">Os dados da sua loja permanecem guardados por <strong>7 dias</strong>. Reative antes de <strong id="retencao-data-inline">31 de dezembro de 2026</strong> para recuperar produtos, pedidos, clientes e configurações. Depois desse prazo, tudo será apagado definitivamente e não poderá ser recuperado.</p>
         </div>
       </div>
       <button type="button" class="retencao-cta" id="btn-reativar-prazo">Reativar e salvar meus dados</button>
@@ -279,8 +275,7 @@
     <div class="secao-cab">
       <div>
         <h2 id="planos-titulo">Reative no plano que você já tinha</h2>
-        <p class="desc" id="planos-desc">Destacamos o plano que você assinava antes. Se a loja cresceu
-          (ou diminuiu) nesse tempo, é só escolher outro — você pode trocar quando quiser.</p>
+        <p class="desc" id="planos-desc">Destacamos o plano que você assinava antes. Caso deseje é só escolher outro plano.</p>
       </div>
       <div class="ciclo" role="group" aria-label="Ciclo de cobrança">
         <button type="button" id="ciclo-mensal" aria-pressed="true">Mensal</button>
@@ -290,12 +285,7 @@
 
     <div class="planos" id="lista-planos"></div>
 
-    <div class="tudo">
-      <span class="check"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-      <p><strong>Tudo do Gestor liberado desde o Starter</strong> — pedidos, produtos, financeiro,
-        cotação de frete e PDV. Os planos mudam só o limite de uso, não as funções.</p>
-    </div>
-  </section>
+    </section>
 
   <!-- Outros produtos -->
   <section class="secao" id="outros-produtos">
@@ -488,13 +478,13 @@
       ? 'Olá, <strong class="loja-nome">Use Anny</strong>!<br>Que bom te ver <span class="volta">de volta</span>.'
       : 'Olá! Que bom te ver <span class="volta">por aqui</span>.';
     $("#subtitulo").innerHTML = voltou
-      ? 'Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou, sem cadastrar tudo de novo.'
+      ? 'Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou.'
       : 'Este login ainda não tem uma loja no <strong>SLL Hub</strong>. Escolha um plano do <strong>Gestor</strong> abaixo para criar a sua e começar a organizar as vendas hoje mesmo.';
     $("#guardado-titulo").textContent = voltou ? "Use Anny" : "Sua nova loja";
     $("#guardado-sub").textContent = voltou ? "Loja pausada · dados preservados" : "Comece do zero, com tudo liberado";
     $("#planos-titulo").textContent = voltou ? "Reative no plano que você já tinha" : "Escolha seu plano para começar";
     $("#planos-desc").textContent = voltou
-      ? "Destacamos o plano que você assinava antes. Se a loja cresceu (ou diminuiu) nesse tempo, é só escolher outro — você pode trocar quando quiser."
+      ? "Destacamos o plano que você assinava antes. Caso deseje é só escolher outro plano."
       : "Todos os planos têm tudo do Gestor liberado. Escolha pelo tamanho da sua operação e troque quando quiser.";
     Array.prototype.forEach.call(document.querySelectorAll("#seg-anterior button"), function(b){
       b.disabled = !voltou;
