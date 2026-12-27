@@ -48,7 +48,6 @@ const formatAndSanitizeUrl = (inputUrl: string): string => {
 };
 
 export const OnboardingModal: React.FC = () => {
-  const [skipModal, setSkipModal] = useState<boolean>(() => { try { return window.localStorage.getItem('sll_setup_dismissed_v1') === '1'; } catch { return false; } });
   const { needsOnboarding, setStoreManually } = useLoja();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -95,7 +94,27 @@ export const OnboardingModal: React.FC = () => {
       owner_contact_email: prev.owner_contact_email || mail,
     }));
   }, [user?.id]);
-  if (!needsOnboarding || (typeof window !== 'undefined' && window.localStorage.getItem('sll_setup_skipped_stores_v1')?.includes('skip_all'))) return null;
+    const [skipModal, setSkipModal] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('sll_setup_dismissed_v1') === '1'
+        || window.sessionStorage.getItem('sll_onboarding_skip') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const handlePularSetup = () => {
+    try {
+      window.localStorage.setItem('sll_setup_dismissed_v1', '1');
+      window.sessionStorage.setItem('sll_onboarding_skip', '1');
+      const rawStores = window.localStorage.getItem('sll_setup_skipped_stores_v1');
+      const arr = rawStores ? JSON.parse(rawStores) : [];
+      const set = new Set<string>(Array.isArray(arr) ? arr : []);
+      set.add('skip_all');
+      window.localStorage.setItem('sll_setup_skipped_stores_v1', JSON.stringify(Array.from(set)));
+    } catch {}
+    setSkipModal(true);
+  };
+  if (!needsOnboarding || skipModal) return null;
 
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -513,29 +532,35 @@ export const OnboardingModal: React.FC = () => {
           )}
         </div>
 
-        <div className="px-8 py-5 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/30 flex items-center justify-between">
-          <div>
-            {step > 1 && (
+        <div className="px-8 py-5 border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/50 dark:bg-slate-900/30 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            {step === 1 ? (
               <button
                 type="button"
-                onClick={handlePrevStep}
-                disabled={loading}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                onClick={handlePularSetup}
+                className="cursor-pointer text-xs font-medium text-slate-400 underline-offset-4 hover:text-slate-600 hover:underline"
               >
-                <ArrowLeft size={14} /> Voltar
+                Pular
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setStep((s) => Math.max(1, s - 1))}
+                className="cursor-pointer rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Voltar
               </button>
             )}
           </div>
-
-          <div>
+          <div className="flex items-center gap-3">
             {step < 4 ? (
               <button
                 type="button"
-                onClick={handleNextStep}
-                className="flex items-center gap-2 px-6 py-2.5 bg-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-hover)] text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 transition-all cursor-pointer"
+                onClick={handleNext}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#0094EB] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#007ec7]"
               >
-                {step === 1 ? 'Começar Configuração' : 'Próximo'}
-                <ArrowRight size={14} />
+                <span>{step === 1 ? 'Começar Configuração' : 'Continuar'}</span>
+                <span aria-hidden="true">→</span>
               </button>
             ) : (
               <button
@@ -550,10 +575,10 @@ export const OnboardingModal: React.FC = () => {
             )}
           </div>
         </div>
+        </div>
       </div>
     </div>
   );
 };
-
 
 
