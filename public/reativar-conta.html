@@ -220,7 +220,7 @@
     <div class="hero-txt">
       <span class="selo"><i></i><span id="selo-txt">Sua loja está guardada aqui</span></span>
       <h1 id="titulo">Olá, <strong class="loja-nome"><em>Use Anny</em></strong>!<br>Que bom te ver <span class="volta">de volta</span>.</h1>
-      <p class="sub" id="subtitulo">Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou.</p>
+      <p class="sub" id="subtitulo">Sentimos sua falta. Sua conta está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou.</p>
       <div class="passos" aria-label="Como voltar">
         <span class="passo"><b>1</b> Escolha o plano</span>
         <span class="passo"><b>2</b> Confirme o pagamento</span>
@@ -256,7 +256,7 @@
         </span>
         <div>
           <h2 id="retencao-titulo">Faltam 4 dias para seus dados serem excluídos</h2>
-          <p id="retencao-txt">Os dados da sua loja permanecem guardados por <strong>7 dias</strong>. Reative antes de <strong id="retencao-data-inline">31 de dezembro de 2026</strong> para recuperar produtos, pedidos, clientes e configurações. Depois desse prazo, tudo será apagado definitivamente e não poderá ser recuperado.</p>
+          <p id="retencao-txt">Os dados da sua loja permanecem guardados. Reative antes de <strong id="retencao-data-inline">31 de dezembro de 2026</strong> para recuperar produtos, pedidos, clientes e configurações. Depois desse prazo, tudo será apagado definitivamente e não poderá ser recuperado.</p>
         </div>
       </div>
       <button type="button" class="retencao-cta" id="btn-reativar-prazo">Reativar e salvar meus dados</button>
@@ -288,7 +288,7 @@
     </section>
 
   <!-- Outros produtos -->
-  <section class="secao" id="outros-produtos">
+  <section class="secao oculto" id="outros-produtos">
     <h2>Aproveite a volta e conheça também</h2>
     <p class="desc">Outros produtos do SLL Hub que você pode ativar junto com o Gestor,
       quando fizer sentido para a sua loja.</p>
@@ -478,7 +478,7 @@
       ? 'Olá, <strong class="loja-nome">Use Anny</strong>!<br>Que bom te ver <span class="volta">de volta</span>.'
       : 'Olá! Que bom te ver <span class="volta">por aqui</span>.';
     $("#subtitulo").innerHTML = voltou
-      ? 'Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou.'
+      ? 'Sentimos sua falta. Sua conta está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou.'
       : 'Este login ainda não tem uma loja no <strong>SLL Hub</strong>. Escolha um plano do <strong>Gestor</strong> abaixo para criar a sua e começar a organizar as vendas hoje mesmo.';
     $("#guardado-titulo").textContent = voltou ? "Use Anny" : "Sua nova loja";
     $("#guardado-sub").textContent = voltou ? "Loja pausada · dados preservados" : "Comece do zero, com tudo liberado";
@@ -490,6 +490,18 @@
       b.disabled = !voltou;
     });
     renderRetencao();
+    if (typeof payload.showOutrosProdutos === "boolean") {
+      var op = document.getElementById("outros-produtos");
+      if (op) op.classList.toggle("oculto", !payload.showOutrosProdutos);
+    }
+    if (typeof payload.showGuardado === "boolean") {
+      var bg = document.getElementById("bloco-guardado");
+      if (bg) bg.classList.toggle("oculto", !payload.showGuardado);
+    }
+    if (typeof payload.showAjuda === "boolean") {
+      var ba = document.getElementById("bloco-ajuda");
+      if (ba) ba.classList.toggle("oculto", !payload.showAjuda);
+    }
     renderPlanos();
   }
 
@@ -534,107 +546,8 @@
 
   /* painel Master */
   var drawer = $("#drawer-master");
-  $("#abrir-master").addEventListener("click", function(){ drawer.classList.add("aberto"); });
-  Array.prototype.forEach.call(document.querySelectorAll("[data-fechar-master]"), function(el){
-    el.addEventListener("click", function(){ drawer.classList.remove("aberto"); });
-  });
   document.addEventListener("keydown", function(e){
-    if (e.key === "Escape"){ drawer.classList.remove("aberto"); fecharModal(); }
-  });
-
-  Array.prototype.forEach.call(document.querySelectorAll("#seg-cenario button"), function(b){
-    b.addEventListener("click", function(){
-      estado.cenario = b.getAttribute("data-cenario");
-      Array.prototype.forEach.call(document.querySelectorAll("#seg-cenario button"), function(x){
-        x.setAttribute("aria-pressed", x === b);
-      });
-      
-  function aplicarDadosConta(payload){
-    if (!payload || typeof payload !== "object") return;
-    if (payload.email) {
-      var em = $(".conta .email");
-      if (em) em.textContent = payload.email;
-    }
-    if (payload.storeName) {
-      estado.storeName = payload.storeName;
-      var gt = $("#guardado-titulo");
-      if (gt) gt.textContent = payload.storeName;
-      var tit = $("#titulo");
-      if (tit && estado.cenario === "voltou") {
-        tit.innerHTML = 'Olá, <strong class="loja-nome">' + payload.storeName + '</strong>!<br>Que bom te ver <span class="volta">de volta</span>.';
-      }
-    }
-    if (typeof payload.retentionDays === "number" && payload.retentionDays > 0) estado.retentionDays = payload.retentionDays;
-    if (typeof payload.daysRemaining === "number") estado.daysRemaining = payload.daysRemaining;
-    if (payload.deletionDate) estado.deletionDate = payload.deletionDate;
-    if (payload.pausedAt) {
-      var base = new Date(payload.pausedAt);
-      if (!isNaN(base.getTime())) {
-        var limitDays = estado.retentionDays || 7;
-        var exp = new Date(base.getTime() + limitDays * 86400000);
-        var rem = Math.max(0, Math.min(limitDays, limitDays - Math.floor((Date.now() - base.getTime()) / 86400000)));
-        estado.daysRemaining = rem;
-        estado.deletionDate = formatarDataPtBr(exp);
-      }
-    }
-    renderRetencao();
-    var logoUrl = payload.logoUrl || payload.storeLogoUrl || "";
-    ["conta-logo","guardado-logo"].forEach(function(id){
-      var img = document.getElementById(id);
-      var fb = document.getElementById(id.replace("-logo","-avatar-fallback"));
-      if (img && logoUrl) {
-        img.src = logoUrl;
-        img.style.display = "block";
-        if (fb) fb.style.display = "none";
-      }
-    });
-  }
-  window.addEventListener("message", function(ev){
-    if (ev && ev.data && ev.data.type === "SLL_REACTIVATE_CONTEXT") aplicarDadosConta(ev.data.payload);
-  });
-  try {
-    var qs = new URLSearchParams(window.location.search);
-    aplicarDadosConta({
-      email: qs.get("email") || "",
-      storeName: qs.get("storeName") || "",
-      logoUrl: qs.get("logoUrl") || ""
-    });
-  } catch(e){}
-
-  renderCenario();
-    });
-  });
-  Array.prototype.forEach.call(document.querySelectorAll("#seg-anterior button"), function(b){
-    b.addEventListener("click", function(){
-      estado.anterior = b.getAttribute("data-anterior");
-      Array.prototype.forEach.call(document.querySelectorAll("#seg-anterior button"), function(x){
-        x.setAttribute("aria-pressed", x === b);
-      });
-      renderPlanos();
-    });
-  });
-
-  $("#precos-master").innerHTML = PLANOS.map(function(p){
-    return "<label>" + p.nome + ' <input type="number" min="1" step="1" value="' + p.preco
-      + '" data-preco="' + p.id + '" aria-label="Preço mensal do ' + p.nome + '"></label>';
-  }).join("");
-  Array.prototype.forEach.call(document.querySelectorAll("[data-preco]"), function(inp){
-    inp.addEventListener("input", function(){
-      var v = parseFloat(inp.value);
-      if (!isNaN(v) && v > 0){
-        PLANOS.filter(function(x){ return x.id === inp.getAttribute("data-preco"); })[0].preco = v;
-        renderPlanos();
-      }
-    });
-  });
-
-  var blocos = { guardado:"#bloco-guardado", produtos:"#outros-produtos", ajuda:"#bloco-ajuda" };
-  Array.prototype.forEach.call(document.querySelectorAll("[data-toggle]"), function(sw){
-    sw.addEventListener("click", function(){
-      var ligado = sw.getAttribute("aria-checked") !== "true";
-      sw.setAttribute("aria-checked", ligado);
-      document.querySelector(blocos[sw.getAttribute("data-toggle")]).classList.toggle("oculto", !ligado);
-    });
+    if (e.key === "Escape"){ fecharModal(); }
   });
 
   ["sair","btn-trocar","btn-suporte"].forEach(function(id){
@@ -642,8 +555,7 @@
     if (el) el.addEventListener("click", function(e){ e.preventDefault(); });
   });
 
-  renderCenario();
-  renderProdutos();
+  try { renderCenario(); renderProdutos(); } catch (err) { console.error("Erro ao renderizar reativacao:", err); }
 })();
 </script>
 </body>
