@@ -220,7 +220,7 @@
     <div class="hero-txt">
       <span class="selo"><i></i><span id="selo-txt">Sua loja está guardada aqui</span></span>
       <h1 id="titulo">Olá, <strong class="loja-nome"><em>Use Anny</em></strong>!<br>Que bom te ver <span class="volta">de volta</span>.</h1>
-      <p class="sub" id="subtitulo">Sentimos sua falta. Sua conta está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou.</p>
+      <p class="sub" id="subtitulo">Sentimos sua falta. Sua conta está pausada, mas <strong>nada foi apagado</strong>. Reative seu plano e continue exatamente de onde parou.</p>
       <div class="passos" aria-label="Como voltar">
         <span class="passo"><b>1</b> Escolha o plano</span>
         <span class="passo"><b>2</b> Confirme o pagamento</span>
@@ -478,7 +478,7 @@
       ? 'Olá, <strong class="loja-nome">Use Anny</strong>!<br>Que bom te ver <span class="volta">de volta</span>.'
       : 'Olá! Que bom te ver <span class="volta">por aqui</span>.';
     $("#subtitulo").innerHTML = voltou
-      ? 'Sentimos sua falta. Sua conta está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou.'
+      ? 'Sentimos sua falta. Sua conta está pausada, mas <strong>nada foi apagado</strong>. Reative seu plano e continue exatamente de onde parou.'
       : 'Este login ainda não tem uma loja no <strong>SLL Hub</strong>. Escolha um plano do <strong>Gestor</strong> abaixo para criar a sua e começar a organizar as vendas hoje mesmo.';
     $("#guardado-titulo").textContent = voltou ? "Use Anny" : "Sua nova loja";
     $("#guardado-sub").textContent = voltou ? "Loja pausada · dados preservados" : "Comece do zero, com tudo liberado";
@@ -555,7 +555,20 @@
     if (el) el.addEventListener("click", function(e){ e.preventDefault(); });
   });
 
-  try { renderCenario(); renderProdutos(); } catch (err) { console.error("Erro ao renderizar reativacao:", err); }
+  /* render-mensal-imediato */
+    try {
+      estado.ciclo = "mensal";
+      var bm = document.getElementById("ciclo-mensal");
+      var ba = document.getElementById("ciclo-anual");
+      if (bm) bm.setAttribute("aria-pressed", "true");
+      if (ba) ba.setAttribute("aria-pressed", "false");
+      renderCenario();
+      renderPlanos();
+      renderProdutos();
+    } catch (err) {
+      console.error("Erro ao renderizar reativacao:", err);
+      try { renderPlanos(); } catch (e2) {}
+    }
 })();
 </script>
 </body>
