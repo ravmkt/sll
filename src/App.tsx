@@ -99,17 +99,18 @@ function PageLoader() {
 
 function AppRoutes() {
   const { user, loading } = useAuth();
+  const { loading: lojaLoading, accountStatus } = useLoja() as any;
   const { pathname } = useLocation();
   const isPdvRoute = pathname.startsWith('/dashboard/modules/pdv') || pathname.startsWith('/dashboard/modules/gestor/pdv');
 
-  if (loading) {
+  if (loading || (user && lojaLoading && pathname !== '/reativar-conta')) {
     return <PageLoader />;
   }
 
   return (
     <Suspense fallback={<PageLoader />}>
       {/* Modal de Onboarding: só aparece se needsOnboarding for true */}
-      {user && <HideForSeller><OnboardingModal /></HideForSeller>}
+      {user && accountStatus === 'active' && <HideForSeller><OnboardingModal /></HideForSeller>}
       {user && <HideForSeller><CommentAlertModal /></HideForSeller>}
       {user && !isPdvRoute && <HideForSeller><NoahChatWidget /></HideForSeller>}
       {user && <HideForSeller><GlobalTrialBanner /></HideForSeller>}

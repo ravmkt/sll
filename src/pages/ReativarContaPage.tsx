@@ -16,7 +16,7 @@ type MasterPlan = {
   module_slug: string | null;
   price_monthly_cents: number;
   price_annual_cents: number | null;
-  sort_order: number | null;
+  trial_days?: number | null;
 };
 
 type LastSubInfo = {
@@ -46,19 +46,26 @@ export default function ReativarContaPage() {
     }, 10000);
 
     try {
-      const { data: dpList, error: dpErr } = await sb
+      const res: any = await sb
         .from('dynamic_plans')
-        .select('id, plan_name, plan_tier, module_slug, price_monthly_cents, price_annual_cents, sort_order')
+        .select('id, plan_name, plan_tier, module_slug, price_monthly_cents, price_annual_cents, trial_days')
         .eq('is_active', true)
         .eq('module_slug', 'gestor')
         .gt('price_monthly_cents', 0)
         .order('price_monthly_cents', { ascending: true });
 
-      if (!dpErr && Array.isArray(dpList)) {
-        setPlans(dpList as MasterPlan[]);
-      } else {
-        setPlans([]);
+      let dpList: MasterPlan[] = Array.isArray(res?.data) ? res.data : [];
+      if (res?.error && dpList.length === 0) {
+        const fb: any = await sb
+          .from('dynamic_plans')
+          .select('id, plan_name, plan_tier, module_slug, price_monthly_cents, price_annual_cents')
+          .eq('is_active', true)
+          .eq('module_slug', 'gestor')
+          .gt('price_monthly_cents', 0)
+          .order('price_monthly_cents', { ascending: true });
+        dpList = Array.isArray(fb?.data) ? fb.data : [];
       }
+      setPlans(dpList);
 
       if (inactiveStore?.id) {
         const { data: sub } = await sb
@@ -69,17 +76,12 @@ export default function ReativarContaPage() {
           .limit(1)
           .maybeSingle();
 
-        let planName: string | null = null;
-        if (sub?.dynamic_plan_id) {
-          const match = (dpList || []).find((p: any) => p.id === sub.dynamic_plan_id);
-          planName = match?.plan_name ?? null;
-        }
-
+        const match = sub?.dynamic_plan_id ? dpList.find((p) => p.id === sub.dynamic_plan_id) : null;
         setLastSub({
           module_key: sub?.module_key ?? 'gestor',
           billing_cycle: sub?.billing_cycle ?? 'monthly',
           dynamic_plan_id: sub?.dynamic_plan_id ?? null,
-          plan_name: planName,
+          plan_name: match?.plan_name ?? null,
         });
       } else {
         setLastSub(null);
@@ -97,36 +99,36 @@ export default function ReativarContaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inactiveStore?.id, accountStatus]);
 
-  const isInactiveStore = accountStatus === 'inactive_store' || !!inactiveStore;
+  const isReturningStore = accountStatus === 'inactive_store' || !!inactiveStore;
+  const storeName = inactiveStore?.name || 'sua loja';
 
-  const handleSelectPlan = (plan: MasterPlan) => {
-    if (!isInactiveStore) {
-      navigate('/auth?mode=signup&module=gestor');
-      return;
-    }
+  const goCheckout = (plan: MasterPlan) => {
     const qs = new URLSearchParams({
       plan: plan.id,
       cycle: lastSub?.billing_cycle === 'yearly' || lastSub?.billing_cycle === 'annual' ? 'yearly' : 'monthly',
       module: 'gestor',
-      reactivate: inactiveStore?.id ? String(inactiveStore.id) : '1',
+      ...(isReturningStore && inactiveStore?.id ? { reactivate: String(inactiveStore.id) } : {}),
     });
     navigate(`/dashboard/checkout?${qs.toString()}`);
   };
 
-  const handleReactivateDirect = async (plan: MasterPlan) => {
-    if (!inactiveStore?.id) return handleSelectPlan(plan);
+  const handleReactivatePlan = async (plan: MasterPlan) => {
+    if (!isReturningStore || !inactiveStore?.id) {
+      navigate('/auth?mode=signup&module=gestor');
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await sb.from('stores').update({ active: true }).eq('id', inactiveStore.id);
       if (error) {
-        handleSelectPlan(plan);
+        goCheckout(plan);
         return;
       }
       await refreshStore();
-      toast.success('Conta reativada com os dados da sua loja!');
+      toast.success(`Bem-vindo de volta! ${storeName} está ativa novamente.`);
       navigate('/dashboard', { replace: true });
     } catch {
-      handleSelectPlan(plan);
+      goCheckout(plan);
     } finally {
       setBusy(false);
     }
@@ -136,25 +138,27 @@ export default function ReativarContaPage() {
     <div className="mx-auto max-w-5xl space-y-6 py-10 px-4">
       <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
         <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-            {isInactiveStore ? <Store className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5" />}
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-[#0094eb]">
+            {isReturningStore ? <Store className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5 text-amber-600" />}
           </div>
           <div className="space-y-1">
             <h1 className="text-2xl font-black text-slate-900">
-              {isInactiveStore ? 'Reative sua loja no SLL Hub' : 'Escolha seu plano para começar'}
+              {isReturningStore
+                ? `Olá, ${storeName}, bem-vindo de volta!`
+                : 'Bem-vindo ao SLL Hub — escolha seu plano para começar'}
             </h1>
             <p className="text-sm text-slate-600">
-              {isInactiveStore
-                ? `Encontramos sua loja anterior (${inactiveStore?.name || 'Loja'}). Escolha o plano para reativar e voltar com todos os seus dados.`
-                : 'Este login ainda não possui uma loja ativa. Crie sua conta grátis ou escolha um plano do Gestor abaixo.'}
+              {isReturningStore
+                ? 'Reative seu plano para voltar a usar o Gestor com os dados da sua loja.'
+                : 'Este login ainda não tem uma loja ativa. Escolha um plano do Gestor abaixo ou crie sua conta grátis.'}
             </p>
-            {user?.email && <p className="text-xs text-slate-500">Login: {user.email}</p>}
+            {user?.email && <p className="text-xs text-slate-500">Conta: {user.email}</p>}
           </div>
         </div>
 
         {(loadError || timedOut) && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
-            <span>{loadError || 'A consulta dos planos demorou mais que o esperado.'}</span>
+            <span>{loadError || 'A consulta demorou mais que o esperado.'}</span>
             <button
               type="button"
               onClick={() => { void refreshStore(); void loadData(); }}
@@ -167,13 +171,15 @@ export default function ReativarContaPage() {
       </div>
 
       {loading ? (
-        <div className="flex min-h-[200px] items-center justify-center gap-2 text-sm text-slate-500">
-          <RefreshCw className="h-4 w-4 animate-spin" /> Carregando planos do Master...
+        <div className="flex min-h-[220px] items-center justify-center gap-2 text-sm text-slate-500">
+          <RefreshCw className="h-4 w-4 animate-spin" /> Carregando planos do Gestor...
         </div>
       ) : plans.length > 0 ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {plans.map((p) => {
-            const isPrev = isInactiveStore && (lastSub?.dynamic_plan_id === p.id || (lastSub?.plan_name && lastSub.plan_name === p.plan_name));
+            const isPrev =
+              isReturningStore &&
+              (lastSub?.dynamic_plan_id === p.id || (lastSub?.plan_name && lastSub.plan_name === p.plan_name));
             return (
               <div
                 key={p.id}
@@ -184,7 +190,7 @@ export default function ReativarContaPage() {
                 <div className="space-y-3">
                   {isPrev && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-[#0094eb] px-3 py-1 text-[11px] font-bold text-white">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Seu plano anterior — recomendado para reativar
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Seu plano anterior
                     </span>
                   )}
                   <h2 className="text-lg font-black text-slate-900">{p.plan_name}</h2>
@@ -193,9 +199,10 @@ export default function ReativarContaPage() {
                     <span className="text-xs font-medium text-slate-500">/mês</span>
                   </p>
                   {p.price_annual_cents && p.price_annual_cents > 0 ? (
-                    <p className="text-xs font-semibold text-emerald-700">
-                      Anual: {brl(p.price_annual_cents)}/ano
-                    </p>
+                    <p className="text-xs font-semibold text-emerald-700">Anual: {brl(p.price_annual_cents)}/ano</p>
+                  ) : null}
+                  {p.trial_days && p.trial_days > 0 ? (
+                    <p className="text-xs font-medium text-slate-600">Teste grátis: {p.trial_days} dias</p>
                   ) : null}
                 </div>
 
@@ -203,14 +210,12 @@ export default function ReativarContaPage() {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => (isInactiveStore ? void handleReactivateDirect(p) : handleSelectPlan(p))}
+                    onClick={() => (isReturningStore && isPrev ? void handleReactivatePlan(p) : goCheckout(p))}
                     className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-white cursor-pointer disabled:opacity-60 ${
                       isPrev ? 'bg-[#0094eb] hover:opacity-95' : 'bg-slate-900 hover:bg-slate-800'
                     }`}
                   >
-                    {isInactiveStore
-                      ? isPrev ? 'Reativar neste plano' : 'Trocar para este plano'
-                      : 'Criar conta / Assinar'}
+                    {isReturningStore && isPrev ? 'Reativar neste plano' : 'Assinar este plano'}
                     <ArrowRight className="h-4 w-4" />
                   </button>
                 </div>
@@ -232,9 +237,12 @@ export default function ReativarContaPage() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-slate-500">
-        <Link to="/gestor" className="font-semibold text-[#0094eb] hover:underline">
-          Ver comparativo completo dos planos
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link to="/gestor" className="font-semibold text-[#0094eb] hover:underline">Ver planos no /gestor</Link>
+          {!isReturningStore && (
+            <Link to="/auth?mode=signup" className="font-semibold text-slate-700 hover:underline">Criar conta grátis</Link>
+          )}
+        </div>
         <button
           type="button"
           onClick={() => { void signOut(); navigate('/auth', { replace: true }); }}
