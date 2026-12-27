@@ -63,9 +63,13 @@ export const LojaProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // 1. Busca todas as lojas vinculadas ao usuario
       const userStores = await SLLDatabaseService.getStores(uid);
 
-      if (userStores && userStores.length > 0) {
-        cacheSet('stores:' + uid, userStores);
-        applyStores(userStores);
+      const validStores = Array.isArray(userStores)
+        ? userStores.filter((s: any) => s && s.id && (s.owner_user_id === uid || s.store_id || s.active !== false))
+        : [];
+
+      if (validStores.length > 0) {
+        cacheSet('stores:' + uid, validStores);
+        applyStores(validStores);
       } else {
         setStores([]);
         setStore(null);
