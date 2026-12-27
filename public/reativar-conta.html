@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>Reativar conta — Gestor SLL Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  :root{
+    --azul:#0b84e6; --azul-esc:#075fa8; --laranja:#f97316; --laranja-esc:#ea580c;
+    --tinta:#0f2233; --cinza:#5b7183; --fundo:#eef5fb; --cartao:#fff;
+    --linha:#dce9f3; --verde:#12805c; --verde-fundo:#e6f6ef;
+    --sombra:0 18px 45px rgba(11,72,120,.13);
+  }
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:"Public Sans",system-ui,sans-serif;color:var(--tinta);
+    background:
+      radial-gradient(720px 420px at 88% -80px, rgba(249,115,22,.16), transparent 60%),
+      radial-gradient(820px 520px at -10% 0, rgba(11,132,230,.18), transparent 60%),
+      var(--fundo);
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));}
+  h1,h2,h3{font-family:Sora,sans-serif;margin:0;line-height:1.15}
+  p{margin:0}
+  button{font:inherit;cursor:pointer;min-height:44px}
+  .wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+
+  /* topo */
+  header{padding:20px 0 6px}
+  .topo{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+  .logo{display:flex;align-items:center;gap:10px;font-family:Sora,sans-serif;font-weight:800;font-size:1.35rem}
+  .logo .mark{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--azul),var(--azul-esc));
+    display:grid;place-items:center;color:#fff;box-shadow:0 8px 18px rgba(11,132,230,.35)}
+  .logo b{color:var(--azul)} .logo span{color:var(--laranja)}
+  .conta{display:flex;align-items:center;gap:10px;font-size:.92rem;color:var(--cinza)}
+  .conta .avatar{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,var(--laranja),#ffb25e);
+    color:#fff;font-weight:700;display:grid;place-items:center;font-size:.85rem}
+  .conta a{color:var(--azul-esc);font-weight:600;text-decoration:none;padding:10px 4px}
+  .conta a:hover{text-decoration:underline}
+
+  /* boas-vindas */
+  .hero{display:grid;grid-template-columns:1.25fr .9fr;gap:26px;align-items:stretch;margin:26px 0 8px}
+  .hero-txt{padding:14px 4px}
+  .selo{display:inline-flex;align-items:center;gap:7px;background:#fff;border:1px solid var(--linha);
+    color:var(--azul-esc);font-weight:700;font-size:.82rem;padding:7px 13px;border-radius:999px}
+  .selo i{width:8px;height:8px;border-radius:50%;background:var(--verde);display:inline-block}
+  .hero h1{font-size:clamp(2rem,4.6vw,3.1rem);font-weight:800;margin:16px 0 12px;letter-spacing:-.02em}
+  .hero h1 em{font-style:normal;color:var(--azul)}
+  .hero h1 .volta{color:var(--laranja-esc)}
+  .hero .sub{font-size:1.08rem;line-height:1.6;color:var(--cinza);max-width:34em}
+  .hero .sub strong{color:var(--tinta)}
+  .passos{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px}
+  .passo{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--linha);
+    border-radius:999px;padding:8px 14px 8px 8px;font-size:.88rem;font-weight:600}
+  .passo b{width:24px;height:24px;border-radius:50%;background:var(--azul);color:#fff;
+    display:grid;place-items:center;font-size:.78rem}
+
+  .guardado{background:var(--cartao);border:1px solid var(--linha);border-radius:22px;
+    box-shadow:var(--sombra);padding:22px}
+  .guardado .cab{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+  .guardado .cab .avatar{width:46px;height:46px;border-radius:14px;font-size:1rem;
+    background:linear-gradient(135deg,var(--laranja),#ffb25e);color:#fff;font-weight:700;display:grid;place-items:center}
+  .guardado h2{font-size:1.05rem}
+  .guardado .cab p{color:var(--cinza);font-size:.86rem}
+  .guardado ul{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:11px}
+  .guardado li{display:flex;gap:10px;align-items:flex-start;font-size:.95rem;line-height:1.45}
+  .check{flex:0 0 auto;width:22px;height:22px;border-radius:50%;background:var(--verde-fundo);
+    color:var(--verde);display:grid;place-items:center;margin-top:1px}
+  .guardado .nota{margin-top:16px;background:var(--verde-fundo);color:#0b5c40;border-radius:12px;
+    padding:11px 14px;font-size:.9rem;font-weight:600;line-height:1.45}
+
+  /* planos */
+  .secao{margin:44px 0 0}
+  .secao-cab{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:8px}
+  .secao h2{font-size:clamp(1.5rem,3vw,2rem);font-weight:800;letter-spacing:-.01em}
+  .secao .desc{color:var(--cinza);line-height:1.55;margin-top:8px;max-width:44em}
+  .ciclo{display:flex;background:#fff;border:1px solid var(--linha);border-radius:999px;padding:4px}
+  .ciclo button{border:0;background:transparent;border-radius:999px;padding:9px 18px;font-weight:700;color:var(--cinza)}
+  .ciclo button[aria-pressed="true"]{background:var(--azul);color:#fff}
+  .ciclo .off{color:var(--verde);font-size:.8em}
+  .ciclo button[aria-pressed="true"] .off{color:#bff0da}
+
+  .planos{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px;align-items:stretch}
+  .plano{position:relative;background:var(--cartao);border:2px solid var(--linha);border-radius:22px;
+    padding:26px 24px;display:flex;flex-direction:column;transition:border-color .2s, box-shadow .2s}
+  .plano:hover{border-color:#b9d6ee}
+  .plano.anterior{border-color:var(--laranja);box-shadow:0 22px 50px rgba(249,115,22,.22)}
+  .plano .tag{position:absolute;top:-14px;left:50%;transform:translateX(-50%);white-space:nowrap;
+    background:linear-gradient(90deg,var(--laranja),var(--laranja-esc));color:#fff;font-weight:800;
+    font-size:.8rem;padding:7px 16px;border-radius:999px;box-shadow:0 8px 18px rgba(249,115,22,.4);display:none}
+  .plano.anterior .tag{display:block}
+  .plano h3{font-size:1.15rem}
+  .plano .para{color:var(--cinza);font-size:.92rem;line-height:1.5;margin:7px 0 18px;min-height:2.8em}
+  .preco{display:flex;align-items:baseline;gap:4px}
+  .preco .valor{font-family:Sora,sans-serif;font-size:2.35rem;font-weight:800;color:var(--azul-esc);letter-spacing:-.02em}
+  .plano.anterior .preco .valor{color:var(--laranja-esc)}
+  .preco .per{color:var(--cinza);font-weight:600}
+  .preco-sub{color:var(--verde);font-weight:700;font-size:.9rem;margin-top:5px;min-height:1.3em}
+  .plano ul{list-style:none;margin:18px 0 22px;padding:16px 0 0;border-top:1px solid var(--linha);
+    display:grid;gap:10px;font-size:.93rem;line-height:1.45}
+  .plano li{display:flex;gap:9px;align-items:flex-start}
+  .plano .cta{margin-top:auto;border:0;border-radius:14px;padding:15px 18px;font-weight:800;font-size:1rem;
+    background:#e8f2fb;color:var(--azul-esc);width:100%}
+  .plano .cta:hover{background:#d8ebfa}
+  .plano.anterior .cta{background:linear-gradient(90deg,var(--laranja),var(--laranja-esc));color:#fff;
+    box-shadow:0 12px 26px rgba(249,115,22,.38)}
+  .plano.anterior .cta:hover{filter:brightness(1.05)}
+  .tudo{margin-top:18px;background:#0f2c44;color:#dceefc;border-radius:16px;padding:16px 20px;
+    display:flex;gap:12px;align-items:center;line-height:1.55;font-size:.97rem}
+  .tudo strong{color:#fff}
+  .tudo .check{background:rgba(255,255,255,.14);color:#7ee2b8}
+
+  /* outros produtos */
+  .produtos{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px}
+  .produto{background:var(--cartao);border:1px solid var(--linha);border-radius:20px;padding:22px;
+    display:flex;flex-direction:column}
+  .produto .icone{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;margin-bottom:14px}
+  .produto h3{font-size:1.05rem}
+  .produto p{color:var(--cinza);font-size:.93rem;line-height:1.55;margin:7px 0 16px}
+  .produto .rodape{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .produto .master-pill{font-size:.76rem;font-weight:700;color:var(--cinza);background:var(--fundo);
+    border:1px solid var(--linha);padding:5px 10px;border-radius:999px}
+  .produto button{border:2px solid var(--azul);background:#fff;color:var(--azul-esc);font-weight:800;
+    border-radius:12px;padding:9px 16px}
+  .produto button[aria-pressed="true"]{background:var(--verde);border-color:var(--verde);color:#fff}
+
+  /* ajuda / rodapé */
+  .ajuda{margin:44px 0 0;background:#fff;border:1px solid var(--linha);border-radius:20px;
+    padding:24px;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+  .ajuda h2{font-size:1.15rem}
+  .ajuda p{color:var(--cinza);margin-top:6px;line-height:1.55}
+  .ajuda .acoes{display:flex;gap:10px;flex-wrap:wrap}
+  .btn-suporte{border:0;border-radius:13px;padding:13px 20px;font-weight:800;background:var(--azul);color:#fff}
+  .btn-fantasma{border:2px solid var(--linha);border-radius:13px;padding:13px 20px;font-weight:700;background:#fff;color:var(--tinta)}
+  footer{padding:30px 0 110px;color:var(--cinza);font-size:.88rem;display:flex;gap:8px 22px;flex-wrap:wrap;justify-content:space-between}
+  footer a{color:var(--cinza);padding:8px 2px}
+
+  /* painel Master (pré-visualização) */
+  .fab-master{position:fixed;right:18px;z-index:40;border:0;border-radius:999px;padding:13px 20px;
+    bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:#0f2c44;color:#fff;font-weight:800;box-shadow:0 16px 36px rgba(15,44,68,.4);
+    display:flex;align-items:center;gap:9px}
+  .fab-master small{font-weight:600;color:#9fc6e8}
+  .drawer{position:fixed;inset:0;z-index:50;display:none}
+  .drawer.aberto{display:block}
+  .drawer .veu{position:absolute;inset:0;background:rgba(9,32,52,.5)}
+  .drawer .painel{position:absolute;right:0;top:0;bottom:0;width:min(380px,92vw);background:#fff;
+    padding:24px;overflow:auto;box-shadow:-20px 0 50px rgba(9,32,52,.3);
+    padding-bottom:calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  .painel h2{font-size:1.2rem}
+  .painel .sub{color:var(--cinza);font-size:.9rem;line-height:1.55;margin:8px 0 20px}
+  .painel .grupo{margin-bottom:22px}
+  .painel .grupo>span{display:block;font-weight:800;font-size:.85rem;margin-bottom:9px}
+  .segmentos{display:flex;background:var(--fundo);border:1px solid var(--linha);border-radius:12px;padding:4px}
+  .segmentos button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px 6px;font-weight:700;color:var(--cinza);font-size:.88rem}
+  .segmentos button[aria-pressed="true"]{background:#fff;color:var(--tinta);box-shadow:0 2px 8px rgba(11,72,120,.15)}
+  .segmentos button:disabled{opacity:.4;cursor:not-allowed}
+  .linha-toggle{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--linha)}
+  .linha-toggle div b{display:block;font-size:.93rem}
+  .linha-toggle div small{color:var(--cinza);line-height:1.4}
+  .switch{position:relative;flex:0 0 auto;width:52px;height:30px;border-radius:999px;border:0;background:#c9d9e6;min-height:30px}
+  .switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .18s;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+  .switch[aria-checked="true"]{background:var(--verde)}
+  .switch[aria-checked="true"]::after{left:25px}
+  .precos-master{display:grid;gap:10px}
+  .precos-master label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600;font-size:.93rem}
+  .precos-master input{width:110px;padding:10px 12px;border:1.5px solid var(--linha);border-radius:10px;font:inherit;font-weight:700;text-align:right}
+  .fechar{position:absolute;top:16px;right:16px;width:40px;height:40px;border-radius:50%;border:1px solid var(--linha);background:#fff;font-size:1.05rem}
+
+  /* modal de confirmação */
+  .modal{position:fixed;inset:0;z-index:60;display:none;place-items:center;padding:18px}
+  .modal.aberto{display:grid}
+  .modal .veu{position:absolute;inset:0;background:rgba(9,32,52,.55)}
+  .modal .caixa{position:relative;background:#fff;border-radius:24px;max-width:460px;width:100%;
+    padding:30px 28px;box-shadow:var(--sombra);max-height:90vh;overflow:auto}
+  .modal .icone-ok{width:58px;height:58px;border-radius:50%;background:var(--verde-fundo);color:var(--verde);
+    display:grid;place-items:center;margin-bottom:16px}
+  .modal h2{font-size:1.45rem;margin-bottom:9px}
+  .modal .txt{color:var(--cinza);line-height:1.6}
+  .resumo{background:var(--fundo);border:1px solid var(--linha);border-radius:14px;padding:16px 18px;margin:18px 0;display:grid;gap:9px;font-size:.95rem}
+  .resumo div{display:flex;justify-content:space-between;gap:14px}
+  .resumo .total{border-top:1px solid var(--linha);padding-top:10px;font-weight:800;font-size:1.05rem}
+  .modal .confirmar{width:100%;border:0;border-radius:14px;padding:16px;font-weight:800;font-size:1.02rem;
+    background:linear-gradient(90deg,var(--laranja),var(--laranja-esc));color:#fff;box-shadow:0 12px 26px rgba(249,115,22,.35)}
+  .modal .voltar{width:100%;border:0;background:none;padding:12px;font-weight:700;color:var(--cinza)}
+  .modal .micro{text-align:center;color:var(--cinza);font-size:.84rem;margin-top:6px;line-height:1.5}
+
+  .oculto{display:none!important}
+  @media (max-width:900px){
+    .hero{grid-template-columns:1fr}
+    .planos,.produtos{grid-template-columns:1fr}
+    .plano.anterior{order:-1}
+    .plano .para{min-height:0}
+    .conta .email{display:none}
+    .fab-master{right:14px;padding:12px 16px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="topo">
+    <div class="logo">
+      <span class="mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+      </span>
+      <span><b>SLL</b><span>hub</span></span>
+    </div>
+    <div class="conta">
+      <span class="avatar" aria-hidden="true">UA</span>
+      <span class="email">contato@useanny.com</span>
+      <a href="#" id="sair">Sair da conta</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <!-- Boas-vindas -->
+  <section class="hero">
+    <div class="hero-txt">
+      <span class="selo"><i></i><span id="selo-txt">Sua loja está guardada aqui</span></span>
+      <h1 id="titulo">Olá, <em>Use Anny</em>!<br>Que bom te ver <span class="volta">de volta</span>.</h1>
+      <p class="sub" id="subtitulo">Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas
+        <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou,
+        sem cadastrar tudo de novo.</p>
+      <div class="passos" aria-label="Como voltar">
+        <span class="passo"><b>1</b> Escolha o plano</span>
+        <span class="passo"><b>2</b> Confirme o pagamento</span>
+        <span class="passo"><b>3</b> Volte a vender</span>
+      </div>
+    </div>
+
+    <aside class="guardado" id="bloco-guardado">
+      <div class="cab">
+        <span class="avatar" aria-hidden="true">UA</span>
+        <div>
+          <h2 id="guardado-titulo">Use Anny</h2>
+          <p id="guardado-sub">Loja pausada · dados preservados</p>
+        </div>
+      </div>
+      <ul>
+        <li><span class="check"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>Produtos e estoque cadastrados</li>
+        <li><span class="check"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>Histórico de pedidos e clientes</li>
+        <li><span class="check"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>Configurações da loja e do frete</li>
+        <li><span class="check"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>Integrações já conectadas</li>
+      </ul>
+      <p class="nota">Ao reativar, tudo isso volta a funcionar na hora — do jeitinho que você deixou.</p>
+    </aside>
+  </section>
+
+  <!-- Planos -->
+  <section class="secao" id="planos">
+    <div class="secao-cab">
+      <div>
+        <h2 id="planos-titulo">Reative no plano que você já tinha</h2>
+        <p class="desc" id="planos-desc">Destacamos o plano que você assinava antes. Se a loja cresceu
+          (ou diminuiu) nesse tempo, é só escolher outro — você pode trocar quando quiser.</p>
+      </div>
+      <div class="ciclo" role="group" aria-label="Ciclo de cobrança">
+        <button type="button" id="ciclo-mensal" aria-pressed="true">Mensal</button>
+        <button type="button" id="ciclo-anual" aria-pressed="false">Anual <span class="off">2 meses grátis</span></button>
+      </div>
+    </div>
+
+    <div class="planos" id="lista-planos"></div>
+
+    <div class="tudo">
+      <span class="check"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+      <p><strong>Tudo do Gestor liberado desde o Starter</strong> — pedidos, produtos, financeiro,
+        cotação de frete e PDV. Os planos mudam só o limite de uso, não as funções.</p>
+    </div>
+  </section>
+
+  <!-- Outros produtos -->
+  <section class="secao" id="outros-produtos">
+    <h2>Aproveite a volta e conheça também</h2>
+    <p class="desc">Outros produtos do SLL Hub que você pode ativar junto com o Gestor,
+      quando fizer sentido para a sua loja.</p>
+    <div class="produtos" id="lista-produtos"></div>
+  </section>
+
+  <!-- Ajuda -->
+  <section class="ajuda" id="bloco-ajuda">
+    <div>
+      <h2>Não era você? Ou ficou alguma dúvida?</h2>
+      <p>Se este e-mail não é o da sua loja, troque de conta. Se precisar de ajuda para voltar, a gente te acompanha.</p>
+    </div>
+    <div class="acoes">
+      <button type="button" class="btn-suporte" id="btn-suporte">Falar com o suporte</button>
+      <button type="button" class="btn-fantasma" id="btn-trocar">Entrar com outro e-mail</button>
+    </div>
+  </section>
+
+  <footer>
+    <span>SLL Hub · Gestor</span>
+    <span>
+      <a href="#">Termos de uso</a> · <a href="#">Privacidade</a> · <a href="#">Cancelar quando quiser, sem multa</a>
+    </span>
+  </footer>
+</main>
+
+<!-- Botão + painel do Master (pré-visualização do layout) -->
+<button type="button" class="fab-master" id="abrir-master" aria-haspopup="dialog">
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+  Master <small>pré-visualização</small>
+</button>
+
+<div class="drawer" id="drawer-master" role="dialog" aria-modal="true" aria-label="Controles do Master">
+  <div class="veu" data-fechar-master></div>
+  <div class="painel">
+    <button type="button" class="fechar" data-fechar-master aria-label="Fechar painel do Master">✕</button>
+    <h2>O que o Master controla</h2>
+    <p class="sub">Nesta pré-visualização, tudo o que aparece na página de reativação é ligado,
+      desligado e precificado aqui — do mesmo jeito que o Master vai mandar na página real.</p>
+
+    <div class="grupo">
+      <span>Quem está entrando</span>
+      <div class="segmentos" id="seg-cenario">
+        <button type="button" data-cenario="voltou" aria-pressed="true">Já teve conta</button>
+        <button type="button" data-cenario="novo" aria-pressed="false">Pessoa nova</button>
+      </div>
+    </div>
+
+    <div class="grupo">
+      <span>Plano que ela assinava antes</span>
+      <div class="segmentos" id="seg-anterior">
+        <button type="button" data-anterior="starter" aria-pressed="false">Starter</button>
+        <button type="button" data-anterior="pro" aria-pressed="true">Pro</button>
+        <button type="button" data-anterior="scale" aria-pressed="false">Scale</button>
+      </div>
+    </div>
+
+    <div class="grupo">
+      <span>Preços mensais (R$) — anual = 10× o mensal</span>
+      <div class="precos-master" id="precos-master"></div>
+    </div>
+
+    <div class="grupo">
+      <span>Blocos da página</span>
+      <div class="linha-toggle">
+        <div><b>Dados preservados</b><small>Card “sua loja está guardada aqui”</small></div>
+        <button type="button" class="switch" role="switch" aria-checked="true" data-toggle="guardado" aria-label="Mostrar dados preservados"></button>
+      </div>
+      <div class="linha-toggle">
+        <div><b>Outros produtos</b><small>Vidlytics, Stream Sell e Try-On</small></div>
+        <button type="button" class="switch" role="switch" aria-checked="true" data-toggle="produtos" aria-label="Mostrar outros produtos"></button>
+      </div>
+      <div class="linha-toggle">
+        <div><b>Ajuda e troca de e-mail</b><small>Suporte e “entrar com outro e-mail”</small></div>
+        <button type="button" class="switch" role="switch" aria-checked="true" data-toggle="ajuda" aria-label="Mostrar bloco de ajuda"></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal de confirmação -->
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+  <div class="veu" data-fechar-modal></div>
+  <div class="caixa">
+    <div class="icone-ok">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+    </div>
+    <h2 id="modal-titulo">Quase lá!</h2>
+    <p class="txt" id="modal-txt"></p>
+    <div class="resumo" id="modal-resumo"></div>
+    <button type="button" class="confirmar" id="modal-confirmar">Confirmar e ir para o pagamento</button>
+    <button type="button" class="voltar" data-fechar-modal>Voltar e ver os outros planos</button>
+    <p class="micro">Sem fidelidade: cancele quando quiser, direto no painel.<br>
+      Seus dados voltam assim que o pagamento for confirmado.</p>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var PLANOS = [
+    {id:"starter", nome:"Gestor Starter", preco:49,
+     para:"Para lojas começando a organizar a operação.",
+     itens:["Pedidos, produtos e estoque","Financeiro e DRE em linguagem simples","Cotação de frete com várias transportadoras"]},
+    {id:"pro", nome:"Gestor Pro", preco:99,
+     para:"Para lojas em crescimento, com mais fôlego de uso no dia a dia.",
+     itens:["Tudo do Starter, com limites maiores","Mais pedidos e emissões por mês","Suporte prioritário"]},
+    {id:"scale", nome:"Gestor Scale", preco:199,
+     para:"Para operações maiores, com volume alto de pedidos.",
+     itens:["Tudo do Pro, com os maiores limites","Ideal para quem vende em vários canais","Atendimento dedicado"]}
+  ];
+  var PRODUTOS = [
+    {id:"vidlytics", nome:"Vidlytics", cor:"#e8f2fb", tinta:"#075fa8",
+     desc:"Vídeos interativos na sua loja para mostrar o produto em uso e vender mais.",
+     icone:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6 3 20 12 6 21 6 3"/></svg>'},
+    {id:"streamsell", nome:"Stream Sell", cor:"#fdeee2", tinta:"#ea580c",
+     desc:"Vendas ao vivo: apresente os produtos em live e receba pedidos na hora.",
+     icone:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.9 19.1a10 10 0 0 1 0-14.2"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/></svg>'},
+    {id:"tryon", nome:"Try-On", cor:"#e6f6ef", tinta:"#12805c",
+     desc:"Provador virtual para o cliente experimentar antes de comprar e trocar menos.",
+     icone:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"/></svg>'}
+  ];
+
+  var estado = { cenario:"voltou", anterior:"pro", ciclo:"mensal", interesse:{} };
+  var brl = function(v){ return v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"}); };
+  var check = '<span class="check"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>';
+  var $ = function(s){ return document.querySelector(s); };
+
+  function precoPlano(p){ return estado.ciclo === "anual" ? p.preco * 10 : p.preco; }
+
+  function renderPlanos(){
+    var html = "";
+    PLANOS.forEach(function(p){
+      var ehAnterior = estado.cenario === "voltou" && estado.anterior === p.id;
+      var itens = p.itens.map(function(i){ return "<li>" + check + "<span>" + i + "</span></li>"; }).join("");
+      var sub = estado.ciclo === "anual"
+        ? "equivale a " + brl(p.preco * 10 / 12) + "/mês · 2 meses grátis"
+        : "no anual: " + brl(p.preco * 10) + "/ano (2 meses grátis)";
+      var cta = ehAnterior ? "Reativar neste plano →"
+        : (estado.cenario === "voltou" ? "Voltar neste plano →" : "Assinar este plano →");
+      html += '<article class="plano' + (ehAnterior ? " anterior" : "") + '">'
+        + '<span class="tag">★ Seu plano anterior — recomendamos</span>'
+        + "<h3>" + p.nome + "</h3>"
+        + '<p class="para">' + p.para + "</p>"
+        + '<div class="preco"><span class="valor">' + brl(precoPlano(p)) + '</span>'
+        + '<span class="per">/' + (estado.ciclo === "anual" ? "ano" : "mês") + "</span></div>"
+        + '<p class="preco-sub">' + sub + "</p>"
+        + "<ul>" + itens + "</ul>"
+        + '<button type="button" class="cta" data-plano="' + p.id + '">' + cta + "</button>"
+        + "</article>";
+    });
+    $("#lista-planos").innerHTML = html;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-plano]"), function(b){
+      b.addEventListener("click", function(){ abrirModal(b.getAttribute("data-plano")); });
+    });
+  }
+
+  function renderProdutos(){
+    $("#lista-produtos").innerHTML = PRODUTOS.map(function(p){
+      var ativo = !!estado.interesse[p.id];
+      return '<article class="produto">'
+        + '<span class="icone" style="background:' + p.cor + ";color:" + p.tinta + '">' + p.icone + "</span>"
+        + "<h3>" + p.nome + "</h3><p>" + p.desc + "</p>"
+        + '<div class="rodape"><span class="master-pill">Ativação pelo Master</span>'
+        + '<button type="button" data-produto="' + p.id + '" aria-pressed="' + ativo + '">'
+        + (ativo ? "✓ Quero conhecer" : "Quero conhecer") + "</button></div></article>";
+    }).join("");
+    Array.prototype.forEach.call(document.querySelectorAll("[data-produto]"), function(b){
+      b.addEventListener("click", function(){
+        var id = b.getAttribute("data-produto");
+        estado.interesse[id] = !estado.interesse[id];
+        renderProdutos();
+      });
+    });
+  }
+
+  function renderCenario(){
+    var voltou = estado.cenario === "voltou";
+    $("#selo-txt").textContent = voltou ? "Sua loja está guardada aqui" : "Ainda não há loja neste login";
+    $("#titulo").innerHTML = voltou
+      ? 'Olá, <em>Use Anny</em>!<br>Que bom te ver <span class="volta">de volta</span>.'
+      : 'Olá! Que bom te ver <span class="volta">por aqui</span>.';
+    $("#subtitulo").innerHTML = voltou
+      ? 'Sentimos sua falta. Sua conta do <strong>Gestor</strong> está pausada, mas <strong>nada foi apagado</strong>: reative seu plano e continue exatamente de onde parou, sem cadastrar tudo de novo.'
+      : 'Este login ainda não tem uma loja no <strong>SLL Hub</strong>. Escolha um plano do <strong>Gestor</strong> abaixo para criar a sua e começar a organizar as vendas hoje mesmo.';
+    $("#guardado-titulo").textContent = voltou ? "Use Anny" : "Sua nova loja";
+    $("#guardado-sub").textContent = voltou ? "Loja pausada · dados preservados" : "Comece do zero, com tudo liberado";
+    $("#planos-titulo").textContent = voltou ? "Reative no plano que você já tinha" : "Escolha seu plano para começar";
+    $("#planos-desc").textContent = voltou
+      ? "Destacamos o plano que você assinava antes. Se a loja cresceu (ou diminuiu) nesse tempo, é só escolher outro — você pode trocar quando quiser."
+      : "Todos os planos têm tudo do Gestor liberado. Escolha pelo tamanho da sua operação e troque quando quiser.";
+    Array.prototype.forEach.call(document.querySelectorAll("#seg-anterior button"), function(b){
+      b.disabled = !voltou;
+    });
+    renderPlanos();
+  }
+
+  /* ciclo mensal/anual */
+  function setCiclo(c){
+    estado.ciclo = c;
+    $("#ciclo-mensal").setAttribute("aria-pressed", c === "mensal");
+    $("#ciclo-anual").setAttribute("aria-pressed", c === "anual");
+    renderPlanos();
+  }
+  $("#ciclo-mensal").addEventListener("click", function(){ setCiclo("mensal"); });
+  $("#ciclo-anual").addEventListener("click", function(){ setCiclo("anual"); });
+
+  /* modal */
+  function abrirModal(id){
+    var p = PLANOS.filter(function(x){ return x.id === id; })[0];
+    var voltou = estado.cenario === "voltou";
+    $("#modal-titulo").textContent = voltou ? "Bem-vindo de volta!" : "Vamos criar sua loja?";
+    $("#modal-txt").textContent = voltou
+      ? "Você vai reativar a Use Anny no " + p.nome + " e recuperar produtos, pedidos e configurações do jeitinho que deixou."
+      : "Você vai assinar o " + p.nome + " e criar sua loja no Gestor em poucos minutos.";
+    var extras = PRODUTOS.filter(function(x){ return estado.interesse[x.id]; })
+      .map(function(x){ return "<div><span>Também quero conhecer</span><span>" + x.nome + "</span></div>"; }).join("");
+    $("#modal-resumo").innerHTML =
+      "<div><span>Plano</span><strong>" + p.nome + "</strong></div>"
+      + "<div><span>Cobrança</span><span>" + (estado.ciclo === "anual" ? "Anual (2 meses grátis)" : "Mensal") + "</span></div>"
+      + extras
+      + '<div class="total"><span>Total</span><span>' + brl(precoPlano(p))
+      + "/" + (estado.ciclo === "anual" ? "ano" : "mês") + "</span></div>";
+    $("#modal").classList.add("aberto");
+    $("#modal-confirmar").focus();
+  }
+  function fecharModal(){ $("#modal").classList.remove("aberto"); }
+  Array.prototype.forEach.call(document.querySelectorAll("[data-fechar-modal]"), function(el){
+    el.addEventListener("click", fecharModal);
+  });
+  $("#modal-confirmar").addEventListener("click", function(){
+    this.textContent = "Indo para o pagamento…";
+    var btn = this;
+    setTimeout(function(){ btn.textContent = "Confirmar e ir para o pagamento"; fecharModal(); }, 900);
+  });
+
+  /* painel Master */
+  var drawer = $("#drawer-master");
+  $("#abrir-master").addEventListener("click", function(){ drawer.classList.add("aberto"); });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-fechar-master]"), function(el){
+    el.addEventListener("click", function(){ drawer.classList.remove("aberto"); });
+  });
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape"){ drawer.classList.remove("aberto"); fecharModal(); }
+  });
+
+  Array.prototype.forEach.call(document.querySelectorAll("#seg-cenario button"), function(b){
+    b.addEventListener("click", function(){
+      estado.cenario = b.getAttribute("data-cenario");
+      Array.prototype.forEach.call(document.querySelectorAll("#seg-cenario button"), function(x){
+        x.setAttribute("aria-pressed", x === b);
+      });
+      renderCenario();
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("#seg-anterior button"), function(b){
+    b.addEventListener("click", function(){
+      estado.anterior = b.getAttribute("data-anterior");
+      Array.prototype.forEach.call(document.querySelectorAll("#seg-anterior button"), function(x){
+        x.setAttribute("aria-pressed", x === b);
+      });
+      renderPlanos();
+    });
+  });
+
+  $("#precos-master").innerHTML = PLANOS.map(function(p){
+    return "<label>" + p.nome + ' <input type="number" min="1" step="1" value="' + p.preco
+      + '" data-preco="' + p.id + '" aria-label="Preço mensal do ' + p.nome + '"></label>';
+  }).join("");
+  Array.prototype.forEach.call(document.querySelectorAll("[data-preco]"), function(inp){
+    inp.addEventListener("input", function(){
+      var v = parseFloat(inp.value);
+      if (!isNaN(v) && v > 0){
+        PLANOS.filter(function(x){ return x.id === inp.getAttribute("data-preco"); })[0].preco = v;
+        renderPlanos();
+      }
+    });
+  });
+
+  var blocos = { guardado:"#bloco-guardado", produtos:"#outros-produtos", ajuda:"#bloco-ajuda" };
+  Array.prototype.forEach.call(document.querySelectorAll("[data-toggle]"), function(sw){
+    sw.addEventListener("click", function(){
+      var ligado = sw.getAttribute("aria-checked") !== "true";
+      sw.setAttribute("aria-checked", ligado);
+      document.querySelector(blocos[sw.getAttribute("data-toggle")]).classList.toggle("oculto", !ligado);
+    });
+  });
+
+  ["sair","btn-trocar","btn-suporte"].forEach(function(id){
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("click", function(e){ e.preventDefault(); });
+  });
+
+  renderCenario();
+  renderProdutos();
+})();
+</script>
+</body>
+</html>
