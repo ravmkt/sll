@@ -83,6 +83,14 @@
     color:var(--laranja-esc);display:grid;place-items:center;margin-top:2px}
   .retencao h2{font-size:1.18rem;font-weight:800;color:var(--tinta)}
   .retencao p{margin-top:6px;font-size:.94rem;line-height:1.55;color:#4e6273}
+  
+  .retencao-acoes{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .retencao-baixar{border:1.5px solid #d4b294;border-radius:13px;padding:12px 16px;font-weight:700;
+    color:var(--tinta);background:#fff;white-space:nowrap}
+  .retencao-baixar:hover{background:#fff8f2}
+  .retencao-motivo{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;font-weight:800;
+    padding:4px 10px;border-radius:999px;background:#fde8d5;color:var(--laranja-esc);margin-bottom:6px}
+
   .retencao-cta{border:0;border-radius:13px;padding:13px 20px;font-weight:800;color:#fff;
     background:linear-gradient(90deg,var(--laranja),var(--laranja-esc));
     box-shadow:0 10px 22px rgba(249,115,22,.28);white-space:nowrap}
@@ -255,11 +263,15 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
         </span>
         <div>
+          <span class="retencao-motivo" id="retencao-motivo">Motivo: conta pausada</span>
           <h2 id="retencao-titulo">Faltam 4 dias para seus dados serem excluídos</h2>
-          <p id="retencao-txt">Os dados da sua loja permanecem guardados. Reative antes de <strong id="retencao-data-inline">31 de dezembro de 2026</strong> para recuperar produtos, pedidos, clientes e configurações. Depois desse prazo, tudo será apagado definitivamente e não poderá ser recuperado.</p>
+          <p id="retencao-txt">Sua loja será apagada em <strong id="retencao-dias-inline">4 dias</strong>. Baixe seus dados ou reative para manter tudo como está. As notas fiscais ficam guardadas pelo prazo legal. Reative antes de <strong id="retencao-data-inline">31 de dezembro de 2026</strong> para recuperar produtos, pedidos, clientes e configurações.</p>
         </div>
       </div>
-      <button type="button" class="retencao-cta" id="btn-reativar-prazo">Reativar e salvar meus dados</button>
+      <div class="retencao-acoes">
+        <button type="button" class="retencao-baixar" id="btn-baixar-dados">Baixar meus dados</button>
+        <button type="button" class="retencao-cta" id="btn-reativar-prazo">Reativar e salvar meus dados</button>
+      </div>
     </div>
     <div class="retencao-barra-wrap">
       <div class="retencao-segmentos" id="retencao-segmentos" aria-hidden="true"></div>
@@ -462,6 +474,22 @@
     if (gSub) gSub.textContent = "Loja pausada · dados guardados por mais " + restantes + (restantes === 1 ? " dia" : " dias");
   }
 
+  var btnBaixar = $("#btn-baixar-dados");
+  if (btnBaixar) {
+    btnBaixar.addEventListener("click", function(){
+      btnBaixar.disabled = true;
+      btnBaixar.textContent = "Preparando exportação…";
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: "SLL_REACTIVATE_EXPORT_DATA", payload: { reason: estado.reason || "canceled", includeXml: true } }, "*");
+        }
+      } catch(e) {}
+      setTimeout(function(){
+        btnBaixar.disabled = false;
+        btnBaixar.textContent = "Baixar meus dados";
+      }, 1500);
+    });
+  }
   var btnPrazo = $("#btn-reativar-prazo");
   if (btnPrazo) {
     btnPrazo.addEventListener("click", function(){
