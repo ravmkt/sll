@@ -23,21 +23,72 @@ export default function Assinaturas() {
   const [subscriptions, setSubscriptions] = useState<StoreSubscription[]>([]);
   const [billingAnchorDay, setBillingAnchorDay] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [packOpen, setPackOpen] = useState(searchParams.get("addon") === "ai_messages");
 
+  async function resolveStoreId(): Promise<string | null> {
+    if (storeId) return storeId;
+    if (!user?.id) return null;
+    try {
+      const { data: owned } = await (supabase as any)
+        .from('stores')
+        .select('id')
+        .eq('owner_user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (owned?.id) return owned.id;
+      const { data: member } = await (supabase as any)
+        .from('store_members')
+        .select('store_id')
+        .eq('user_id', user.id)
+        .limit(1)
+        .maybeSingle();
+      return member?.store_id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
   async function load() {
-    if (!storeId) return;
     setLoading(true);
+    setLoadError(null);
+    try {
+      const resolvedId = await resolveStoreId();
+      if (!resolvedId) {
+        setSubscriptions([]);
+        setBillingAnchorDay(null);
+        return;
+      }
+      const [subs, storeInfo] = await Promise.all([
+        getActiveSubscriptions(resolvedId),
+        supabase.from("stores").select("billing_anchor_day").eq("id", resolvedId).maybeSingle(),
+      ]);
+      setSubscriptions(subs ?? []);
+      setBillingAnchorDay((storeInfo as any)?.data?.billing_anchor_day ?? null);
+    } catch {
+      setLoadError("Não foi possível carregar suas assinaturas agora.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
-    const [subs, storeInfo] = await Promise.all([
-      getActiveSubscriptions(storeId),
-      supabase.from("stores").select("billing_anchor_day").eq("id", storeId).maybeSingle(),
-    ]);
+  useEffect(() => {
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      if (alive) setLoading(false);
+    }, 10000);
+    void load().finally(() => {
+      window.clearTimeout(timer);
+    });
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [storeId, user?.id]);
 
-    setSubscriptions(subs);
-    setBillingAnchorDay(storeInfo.data?.billing_anchor_day ?? null);
-    setLoading(false);
+ing(false);
   }
 
   useEffect(() => {
@@ -85,6 +136,19 @@ export default function Assinaturas() {
             {"Assinar novo m\u00f3dulo"}
           </Link>
         </div>
+
+        {loadError && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p className="text-sm font-bold text-amber-900">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="rounded-xl bg-amber-900 px-4 py-2 text-xs font-black text-white hover:bg-amber-800 cursor-pointer"
+            >
+              Tentar de novo
+            </button>
+          </div>
+        )}
 
         {subscriptions.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 p-12 text-center">
