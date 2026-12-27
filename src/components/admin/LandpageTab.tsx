@@ -176,6 +176,11 @@ export default function LandpageTab() {
           </section>
         );
       })}
-      <div className="mt-6"><ReactivationTab /></div>    </div>
+      {plans === 'reativacao' && (
+        <div className="mt-6">
+          <ReactivationTab />
+        </div>
+      )}
+</div>
   );
 }
