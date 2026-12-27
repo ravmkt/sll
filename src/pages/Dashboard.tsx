@@ -18,6 +18,7 @@ import DashboardTour from '@/components/dashboard/DashboardTour';
 import { joinWaitlist, useDashboardData, usePulse, type DashData } from '@/components/dashboard/useDashboardData';
 import { useLoja } from '@/contexts/LojaContext';
 import { sortModules } from '@/lib/moduleOrder';
+import { isSetupSkippedForStore, resolveStoreIdentity, setSetupSkippedForStore } from '@/lib/hubReadinessFixes';
 import { CLUBE_COMMISSION_RULE, formatStorageQuota, resolveSingleSegment } from '@/lib/hubOverviewGuards';
 import { GESTOR_OVERVIEW_COPY, formatGestorPeriodMetrics, partitionOverviewModules } from '@/lib/dashboardGestorOverview';
 import { showError, showSuccess } from '@/utils/toast';
@@ -666,6 +667,7 @@ void NOAH_LOGO;
 void Mini;
 void ArrowUpRight;
 void ModulePreview;
+
 
 
 

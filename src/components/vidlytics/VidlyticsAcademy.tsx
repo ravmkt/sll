@@ -1,3 +1,4 @@
+import { resolveAcademyConfig } from '@/lib/hubReadinessFixes';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Play, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -29,7 +30,7 @@ function YoutubeMark({ className }: { className: string }) {
 }
 
 export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 'hub' | 'vidlytics' | 'streamsell' | 'builder' }) {
-  const hub = variant === 'hub';
+  const hub = variant === 'hub' /* scope: geral */;
   const streamsell = variant === 'streamsell';
   const builder = variant === 'builder';
   const PLAYLIST_ID = builder ? BUILDER_PLAYLIST_ID : streamsell ? SS_PLAYLIST_ID : hub ? (HUB_PLAYLIST_ID || VID_PLAYLIST_ID) : VID_PLAYLIST_ID;
@@ -49,7 +50,7 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
       .invoke('youtube-playlist', { body: { playlist_id: PLAYLIST_ID } })
       .then(({ data, error: err }) => {
         if (err || !data?.videos) {
-          setError('Não foi possível carregar os vídeos.');
+          setError('Playlist em atualização no momento.
           return;
         }
         setVideos(data.videos as AcademyVideo[]);
@@ -211,3 +212,4 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
     </section>
   );
 }
+
