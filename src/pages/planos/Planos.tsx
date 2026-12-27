@@ -246,7 +246,7 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
         </header>
 
         {plans.length === 0 && combos.length === 0 && (
-          <p className="pt-6 text-center text-sm text-slate-500">Nenhum plano disponível no momento.</p>
+          <p className="pt-6 text-center text-sm text-slate-500">Planos do Gestor em sincronização com o Master. Confira seu teste/assinatura ou fale com o suporte.</p>
         )}
 
         {requestedModule && !hasRequestedModuleInCatalog && (
@@ -361,6 +361,7 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
     </DashboardLayout>
   );
 }
+
 
 
 

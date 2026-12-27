@@ -638,7 +638,7 @@ function Pricing() {
         <p className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-sm text-rose-700">Não foi possível carregar os planos agora. Atualize a página ou fale com o suporte.</p>
       )}
       {status === "ready" && tabs.length === 0 && (
-        <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">Nenhum plano disponível no momento.</p>
+        <p className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">Planos do Gestor em sincronização com o Master. Confira seu teste/assinatura ou fale com o suporte.</p>
       )}
       {status === "ready" && active && (
         <>
@@ -820,3 +820,4 @@ export default function LandingHub() {
     </div>
   );
 }
+

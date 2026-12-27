@@ -90,7 +90,7 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
       </div>
     );
   }
-  if (!PLAYLIST_ID || (!loading && videos.length === 0 && !error)) return null;
+  if (!PLAYLIST_ID || (!loading && videos.length === 0)) return null;
 
   const arrowCls =
     'absolute top-[4.2rem] z-10 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-[color:var(--sll-b-brand)] shadow hover:bg-slate-50';
@@ -212,4 +212,5 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
     </section>
   );
 }
+
 

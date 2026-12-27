@@ -1,3 +1,4 @@
+import { isSetupSkippedForStore } from '@/lib/hubReadinessFixes';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { AlertTriangle, Loader2 } from 'lucide-react';
@@ -44,7 +45,7 @@ export function OnboardingGuard() {
     return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-white"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>;
   }
   if (status === 'pending') {
-    if (sessionStorage.getItem(ONBOARDING_SKIP_KEY) !== '1') return <Navigate to="/dashboard/onboarding" replace />;
+    if ((sessionStorage.getItem(ONBOARDING_SKIP_KEY) !== '1' && !isSetupSkippedForStore(storeId))) return <Navigate to="/dashboard/onboarding" replace />;
     return (
       <div className="fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 shadow-lg">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
