@@ -140,36 +140,6 @@
   footer a{color:var(--cinza);padding:8px 2px}
 
   /* painel Master (pré-visualização) */
-  .fab-master{position:fixed;right:18px;z-index:40;border:0;border-radius:999px;padding:13px 20px;
-    bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
-    background:#0f2c44;color:#fff;font-weight:800;box-shadow:0 16px 36px rgba(15,44,68,.4);
-    display:flex;align-items:center;gap:9px}
-  .fab-master small{font-weight:600;color:#9fc6e8}
-  .drawer{position:fixed;inset:0;z-index:50;display:none}
-  .drawer.aberto{display:block}
-  .drawer .veu{position:absolute;inset:0;background:rgba(9,32,52,.5)}
-  .drawer .painel{position:absolute;right:0;top:0;bottom:0;width:min(380px,92vw);background:#fff;
-    padding:24px;overflow:auto;box-shadow:-20px 0 50px rgba(9,32,52,.3);
-    padding-bottom:calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
-  .painel h2{font-size:1.2rem}
-  .painel .sub{color:var(--cinza);font-size:.9rem;line-height:1.55;margin:8px 0 20px}
-  .painel .grupo{margin-bottom:22px}
-  .painel .grupo>span{display:block;font-weight:800;font-size:.85rem;margin-bottom:9px}
-  .segmentos{display:flex;background:var(--fundo);border:1px solid var(--linha);border-radius:12px;padding:4px}
-  .segmentos button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px 6px;font-weight:700;color:var(--cinza);font-size:.88rem}
-  .segmentos button[aria-pressed="true"]{background:#fff;color:var(--tinta);box-shadow:0 2px 8px rgba(11,72,120,.15)}
-  .segmentos button:disabled{opacity:.4;cursor:not-allowed}
-  .linha-toggle{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--linha)}
-  .linha-toggle div b{display:block;font-size:.93rem}
-  .linha-toggle div small{color:var(--cinza);line-height:1.4}
-  .switch{position:relative;flex:0 0 auto;width:52px;height:30px;border-radius:999px;border:0;background:#c9d9e6;min-height:30px}
-  .switch::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .18s;box-shadow:0 2px 6px rgba(0,0,0,.2)}
-  .switch[aria-checked="true"]{background:var(--verde)}
-  .switch[aria-checked="true"]::after{left:25px}
-  .precos-master{display:grid;gap:10px}
-  .precos-master label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600;font-size:.93rem}
-  .precos-master input{width:110px;padding:10px 12px;border:1.5px solid var(--linha);border-radius:10px;font:inherit;font-weight:700;text-align:right}
-  .fechar{position:absolute;top:16px;right:16px;width:40px;height:40px;border-radius:50%;border:1px solid var(--linha);background:#fff;font-size:1.05rem}
 
   /* modal de confirmação */
   .modal{position:fixed;inset:0;z-index:60;display:none;place-items:center;padding:18px}
@@ -205,14 +175,11 @@
 
 <header class="wrap">
   <div class="topo">
-    <div class="logo">
-      <span class="mark" aria-hidden="true">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
-      </span>
-      <span><b>SLL</b><span>hub</span></span>
-    </div>
+    <a class="logo" href="/" aria-label="SLL Hub">
+      <img id="logo-sllhub" src="/assets/sll-hub-logo-wide-transp.png" alt="SLL Hub" style="height:36px;width:auto;object-fit:contain;display:block" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='/sll-hub-logo-wide-transp.png';}" />
+    </a>
     <div class="conta">
-      <span class="avatar" aria-hidden="true">UA</span>
+      <img id="conta-logo" alt="Logo da loja" style="width:38px;height:38px;border-radius:10px;object-fit:contain;background:#fff;border:1px solid var(--linha);padding:3px;display:none" /><span class="avatar" id="conta-avatar-fallback" aria-hidden="true">UA</span>
       <span class="email">contato@useanny.com</span>
       <a href="#" id="sair">Sair da conta</a>
     </div>
@@ -238,7 +205,7 @@
 
     <aside class="guardado" id="bloco-guardado">
       <div class="cab">
-        <span class="avatar" aria-hidden="true">UA</span>
+        <img id="guardado-logo" alt="Logo da loja" style="width:46px;height:46px;border-radius:14px;object-fit:contain;background:#fff;border:1px solid var(--linha);padding:4px;display:none" /><span class="avatar" id="guardado-avatar-fallback" aria-hidden="true">UA</span>
         <div>
           <h2 id="guardado-titulo">Use Anny</h2>
           <p id="guardado-sub">Loja pausada · dados preservados</p>
@@ -304,60 +271,6 @@
     </span>
   </footer>
 </main>
-
-<!-- Botão + painel do Master (pré-visualização do layout) -->
-<button type="button" class="fab-master" id="abrir-master" aria-haspopup="dialog">
-  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-  Master <small>pré-visualização</small>
-</button>
-
-<div class="drawer" id="drawer-master" role="dialog" aria-modal="true" aria-label="Controles do Master">
-  <div class="veu" data-fechar-master></div>
-  <div class="painel">
-    <button type="button" class="fechar" data-fechar-master aria-label="Fechar painel do Master">✕</button>
-    <h2>O que o Master controla</h2>
-    <p class="sub">Nesta pré-visualização, tudo o que aparece na página de reativação é ligado,
-      desligado e precificado aqui — do mesmo jeito que o Master vai mandar na página real.</p>
-
-    <div class="grupo">
-      <span>Quem está entrando</span>
-      <div class="segmentos" id="seg-cenario">
-        <button type="button" data-cenario="voltou" aria-pressed="true">Já teve conta</button>
-        <button type="button" data-cenario="novo" aria-pressed="false">Pessoa nova</button>
-      </div>
-    </div>
-
-    <div class="grupo">
-      <span>Plano que ela assinava antes</span>
-      <div class="segmentos" id="seg-anterior">
-        <button type="button" data-anterior="starter" aria-pressed="false">Starter</button>
-        <button type="button" data-anterior="pro" aria-pressed="true">Pro</button>
-        <button type="button" data-anterior="scale" aria-pressed="false">Scale</button>
-      </div>
-    </div>
-
-    <div class="grupo">
-      <span>Preços mensais (R$) — anual = 10× o mensal</span>
-      <div class="precos-master" id="precos-master"></div>
-    </div>
-
-    <div class="grupo">
-      <span>Blocos da página</span>
-      <div class="linha-toggle">
-        <div><b>Dados preservados</b><small>Card “sua loja está guardada aqui”</small></div>
-        <button type="button" class="switch" role="switch" aria-checked="true" data-toggle="guardado" aria-label="Mostrar dados preservados"></button>
-      </div>
-      <div class="linha-toggle">
-        <div><b>Outros produtos</b><small>Vidlytics, Stream Sell e Try-On</small></div>
-        <button type="button" class="switch" role="switch" aria-checked="true" data-toggle="produtos" aria-label="Mostrar outros produtos"></button>
-      </div>
-      <div class="linha-toggle">
-        <div><b>Ajuda e troca de e-mail</b><small>Suporte e “entrar com outro e-mail”</small></div>
-        <button type="button" class="switch" role="switch" aria-checked="true" data-toggle="ajuda" aria-label="Mostrar bloco de ajuda"></button>
-      </div>
-    </div>
-  </div>
-</div>
 
 <!-- Modal de confirmação -->
 <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
@@ -531,7 +444,46 @@
       Array.prototype.forEach.call(document.querySelectorAll("#seg-cenario button"), function(x){
         x.setAttribute("aria-pressed", x === b);
       });
-      renderCenario();
+      
+  function aplicarDadosConta(payload){
+    if (!payload || typeof payload !== "object") return;
+    if (payload.email) {
+      var em = $(".conta .email");
+      if (em) em.textContent = payload.email;
+    }
+    if (payload.storeName) {
+      estado.storeName = payload.storeName;
+      var gt = $("#guardado-titulo");
+      if (gt) gt.textContent = payload.storeName;
+      var tit = $("#titulo");
+      if (tit && estado.cenario === "voltou") {
+        tit.innerHTML = 'Olá, <em>' + payload.storeName + '</em>!<br>Que bom te ver <span class="volta">de volta</span>.';
+      }
+    }
+    var logoUrl = payload.logoUrl || payload.storeLogoUrl || "";
+    ["conta-logo","guardado-logo"].forEach(function(id){
+      var img = document.getElementById(id);
+      var fb = document.getElementById(id.replace("-logo","-avatar-fallback"));
+      if (img && logoUrl) {
+        img.src = logoUrl;
+        img.style.display = "block";
+        if (fb) fb.style.display = "none";
+      }
+    });
+  }
+  window.addEventListener("message", function(ev){
+    if (ev && ev.data && ev.data.type === "SLL_REACTIVATE_CONTEXT") aplicarDadosConta(ev.data.payload);
+  });
+  try {
+    var qs = new URLSearchParams(window.location.search);
+    aplicarDadosConta({
+      email: qs.get("email") || "",
+      storeName: qs.get("storeName") || "",
+      logoUrl: qs.get("logoUrl") || ""
+    });
+  } catch(e){}
+
+  renderCenario();
     });
   });
   Array.prototype.forEach.call(document.querySelectorAll("#seg-anterior button"), function(b){
