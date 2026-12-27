@@ -104,7 +104,8 @@ function AppRoutes() {
   const { pathname } = useLocation();
   const isPdvRoute = pathname.startsWith('/dashboard/modules/pdv') || pathname.startsWith('/dashboard/modules/gestor/pdv');
 
-  if (loading || (user && lojaLoading && pathname !== '/reativar-conta')) {
+  const checkingLoginStore = typeof window !== 'undefined' && sessionStorage.getItem('sll_checking_store') === '1';
+  if (loading || checkingLoginStore || (user && lojaLoading && pathname !== '/reativar-conta')) {
     return <PageLoader />;
   }
 

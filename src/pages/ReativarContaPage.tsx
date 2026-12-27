@@ -95,12 +95,13 @@ export default function ReativarContaPage() {
   };
 
   useEffect(() => {
+    try { sessionStorage.removeItem('sll_checking_store'); } catch {}
     void loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inactiveStore?.id, accountStatus]);
 
   const isReturningStore = accountStatus === 'inactive_store' || !!inactiveStore;
-  const storeName = inactiveStore?.name || 'sua loja';
+  const storeName = inactiveStore?.name || (user?.user_metadata?.store_name as string) || 'sua loja';
 
   const goCheckout = (plan: MasterPlan) => {
     const qs = new URLSearchParams({
