@@ -88,13 +88,6 @@ export default function Assinaturas() {
     };
   }, [storeId, user?.id]);
 
-ing(false);
-  }
-
-  useEffect(() => {
-    load();
-  }, [storeId]);
-
   // Total mensal: cada assinatura (plano + complementos) dividida pelos meses do ciclo
   const totalMensalCents = subscriptions.reduce((acc, s) => {
     if (s.status === "canceled" || !s.plan) return acc;
