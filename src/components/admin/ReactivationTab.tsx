@@ -66,7 +66,10 @@ export default function ReactivationTab() {
       };
       const { error } = await sb
         .from('hub_settings')
-        .upsert({ key: 'reactivate_blocks', value: payload, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+        .upsert(
+          { key: 'reactivate_blocks', value: payload, updated_at: new Date().toISOString() },
+          { onConflict: 'key' }
+        );
       if (error) throw error;
       setCfg(payload);
       toast.success('Configuracoes de Reativacao salvas no Master.');
@@ -79,26 +82,26 @@ export default function ReactivationTab() {
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-        <RefreshCw className="h-4 w-4 animate-spin" /> Carregando configuracoes de Reativacao...
+      <div className="flex items-center gap-2 rounded-xl border border-[#1e3350] bg-[#0b192c] px-5 py-8 text-sm text-slate-300">
+        <RefreshCw className="h-4 w-4 animate-spin text-[#0094EB]" /> Carregando configuracoes de Reativacao...
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 rounded-xl border bg-card p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-6 rounded-xl border border-[#1e3350] bg-[#0b192c] p-6 text-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1e3350] pb-4">
         <div>
-          <h3 className="text-base font-bold">Reativacao da Conta</h3>
-          <p className="text-sm text-muted-foreground">
-            Controle o prazo de retencao antes da exclusao e quais blocos aparecem em /reativar-conta.
+          <h3 className="text-base font-bold text-white">Reativacao da Conta</h3>
+          <p className="text-sm text-slate-400">
+            Controle o prazo de retencao antes da exclusao e os blocos exibidos em /reativar-conta.
           </p>
         </div>
         <button
           type="button"
           disabled={saving}
           onClick={() => void handleSave()}
-          className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-60 cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#0094EB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0080cc] disabled:opacity-60 cursor-pointer"
         >
           <Save className="h-4 w-4" />
           {saving ? 'Salvando...' : 'Salvar Reativacao'}
@@ -106,9 +109,9 @@ export default function ReactivationTab() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1.5 rounded-lg border p-4 text-sm">
-          <span className="font-semibold">Prazo de retencao (dias)</span>
-          <span className="text-xs text-muted-foreground">
+        <label className="flex flex-col gap-2 rounded-xl border border-[#1e3350] bg-[#081322] p-4 text-sm">
+          <span className="font-semibold text-white">Prazo de retencao (dias)</span>
+          <span className="text-xs text-slate-400">
             Tempo que os dados da loja ficam guardados apos cancelamento, exclusao ou atraso.
           </span>
           <input
@@ -117,46 +120,50 @@ export default function ReactivationTab() {
             max={90}
             value={cfg.retention_days}
             onChange={(e) => setCfg((prev) => ({ ...prev, retention_days: Number(e.target.value) || 7 }))}
-            className="mt-1 w-32 rounded-md border bg-background px-3 py-2 text-sm font-semibold"
+            className="mt-1 w-32 rounded-lg border border-[#284469] bg-[#0b192c] px-3 py-2 text-sm font-semibold text-white outline-none focus:border-[#0094EB]"
           />
         </label>
 
-        <div className="space-y-3 rounded-lg border p-4 text-sm">
-          <span className="block font-semibold">Blocos exibidos na pagina</span>
+        <div className="space-y-3 rounded-xl border border-[#1e3350] bg-[#081322] p-4 text-sm">
+          <span className="block font-semibold text-white">Blocos exibidos na pagina</span>
 
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
+          <label className="flex items-center justify-between gap-3 cursor-pointer text-slate-200">
             <span>Card de dados preservados</span>
             <input
               type="checkbox"
               checked={cfg.show_guardado}
               onChange={(e) => setCfg((prev) => ({ ...prev, show_guardado: e.target.checked }))}
+              className="h-4 w-4 accent-[#0094EB]"
             />
           </label>
 
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
+          <label className="flex items-center justify-between gap-3 cursor-pointer text-slate-200">
             <span>Exibir outros produtos (Vidlytics / Stream Sell)</span>
             <input
               type="checkbox"
               checked={cfg.show_outros_produtos}
               onChange={(e) => setCfg((prev) => ({ ...prev, show_outros_produtos: e.target.checked }))}
+              className="h-4 w-4 accent-[#0094EB]"
             />
           </label>
 
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
+          <label className="flex items-center justify-between gap-3 cursor-pointer text-slate-200">
             <span>Exibir Try-On dentro de outros produtos</span>
             <input
               type="checkbox"
               checked={cfg.show_tryon}
               onChange={(e) => setCfg((prev) => ({ ...prev, show_tryon: e.target.checked }))}
+              className="h-4 w-4 accent-[#0094EB]"
             />
           </label>
 
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
+          <label className="flex items-center justify-between gap-3 cursor-pointer text-slate-200">
             <span>Bloco de ajuda e troca de e-mail</span>
             <input
               type="checkbox"
               checked={cfg.show_ajuda}
               onChange={(e) => setCfg((prev) => ({ ...prev, show_ajuda: e.target.checked }))}
+              className="h-4 w-4 accent-[#0094EB]"
             />
           </label>
         </div>
