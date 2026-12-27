@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, CheckCircle2, RefreshCw, Store } from 'lucide-react';
+import { Check, RefreshCw, RotateCcw, ShoppingCart, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLoja } from '@/contexts/LojaContext';
@@ -15,29 +15,58 @@ type MasterPlan = {
   plan_tier: string | null;
   module_slug: string | null;
   price_monthly_cents: number;
-  price_annual_cents: number | null;
+  price_semiannual_cents?: number | null;
+  price_annual_cents?: number | null;
   trial_days?: number | null;
+  is_active?: boolean;
 };
 
-type LastSubInfo = {
-  module_key: string | null;
-  billing_cycle: string | null;
+type LastSub = {
   dynamic_plan_id: string | null;
-  plan_name: string | null;
+  billing_cycle: string | null;
+  module_key: string | null;
 };
+
+type BlockFlags = {
+  showGuardado: boolean;
+  showOutrosProdutos: boolean;
+  showAjuda: boolean;
+  showTryOn: boolean;
+};
+
+const DEFAULT_ITEMS = [
+  'Pedidos, produtos e estoque',
+  'Financeiro e DRE em linguagem simples',
+  'Cotação de frete e PDV integrados',
+];
+
+const EXTRA_PRODUCTS = [
+  { id: 'vidlytics', name: 'Vidlytics', desc: 'Vídeos interativos na sua loja para mostrar o produto em uso e vender mais.' },
+  { id: 'streamsell', name: 'Stream Sell', desc: 'Vendas ao vivo: apresente os produtos em live e receba pedidos na hora.' },
+  { id: 'tryon', name: 'Try-On', desc: 'Provador virtual para o cliente experimentar antes de comprar e trocar menos.' },
+];
 
 export default function ReativarContaPage() {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { accountStatus, inactiveStore, loadError, refreshStore } = useLoja() as any;
 
+  const [cycle, setCycle] = useState<'monthly' | 'yearly'>('monthly');
   const [plans, setPlans] = useState<MasterPlan[]>([]);
-  const [lastSub, setLastSub] = useState<LastSubInfo | null>(null);
+  const [lastSub, setLastSub] = useState<LastSub | null>(null);
+  const [flags, setFlags] = useState<BlockFlags>({
+    showGuardado: true,
+    showOutrosProdutos: true,
+    showAjuda: true,
+    showTryOn: false,
+  });
   const [loading, setLoading] = useState(true);
   const [timedOut, setTimedOut] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [selectedPlan, setSelectedPlan] = useState<MasterPlan | null>(null);
+  const [interested, setInterested] = useState<Record<string, boolean>>({});
+  const [confirming, setConfirming] = useState(false);
 
-  const loadData = async () => {
+  const loadAll = async () => {
     setLoading(true);
     setTimedOut(false);
     const timer = window.setTimeout(() => {
@@ -46,43 +75,51 @@ export default function ReativarContaPage() {
     }, 10000);
 
     try {
-      const res: any = await sb
-        .from('dynamic_plans')
-        .select('id, plan_name, plan_tier, module_slug, price_monthly_cents, price_annual_cents, trial_days')
-        .eq('is_active', true)
-        .eq('module_slug', 'gestor')
-        .gt('price_monthly_cents', 0)
-        .order('price_monthly_cents', { ascending: true });
-
-      let dpList: MasterPlan[] = Array.isArray(res?.data) ? res.data : [];
-      if (res?.error && dpList.length === 0) {
-        const fb: any = await sb
+      const [plansRes, cfgRes] = await Promise.all([
+        sb
           .from('dynamic_plans')
-          .select('id, plan_name, plan_tier, module_slug, price_monthly_cents, price_annual_cents')
+          .select('id, plan_name, plan_tier, module_slug, price_monthly_cents, price_semiannual_cents, price_annual_cents, trial_days, is_active')
           .eq('is_active', true)
           .eq('module_slug', 'gestor')
           .gt('price_monthly_cents', 0)
-          .order('price_monthly_cents', { ascending: true });
-        dpList = Array.isArray(fb?.data) ? fb.data : [];
-      }
+          .order('price_monthly_cents', { ascending: true }),
+        sb
+          .from('hub_settings')
+          .select('key, value')
+          .in('key', ['reactivate_blocks', 'tryon_enabled'])
+          .limit(10),
+      ]);
+
+      const dpList: MasterPlan[] = Array.isArray(plansRes?.data) ? plansRes.data : [];
       setPlans(dpList);
+
+      const nextFlags: BlockFlags = {
+        showGuardado: true,
+        showOutrosProdutos: true,
+        showAjuda: true,
+        showTryOn: false,
+      };
+      if (Array.isArray(cfgRes?.data)) {
+        for (const row of cfgRes.data) {
+          if (row?.key === 'tryon_enabled') nextFlags.showTryOn = Boolean(row?.value?.enabled ?? row?.value === true);
+          if (row?.key === 'reactivate_blocks' && row?.value && typeof row.value === 'object') {
+            if (typeof row.value.guardado === 'boolean') nextFlags.showGuardado = row.value.guardado;
+            if (typeof row.value.outros_produtos === 'boolean') nextFlags.showOutrosProdutos = row.value.outros_produtos;
+            if (typeof row.value.ajuda === 'boolean') nextFlags.showAjuda = row.value.ajuda;
+          }
+        }
+      }
+      setFlags(nextFlags);
 
       if (inactiveStore?.id) {
         const { data: sub } = await sb
           .from('subscriptions')
-          .select('module_key, billing_cycle, dynamic_plan_id, created_at')
+          .select('dynamic_plan_id, billing_cycle, module_key')
           .eq('store_id', inactiveStore.id)
           .order('created_at', { ascending: false })
           .limit(1)
           .maybeSingle();
-
-        const match = sub?.dynamic_plan_id ? dpList.find((p) => p.id === sub.dynamic_plan_id) : null;
-        setLastSub({
-          module_key: sub?.module_key ?? 'gestor',
-          billing_cycle: sub?.billing_cycle ?? 'monthly',
-          dynamic_plan_id: sub?.dynamic_plan_id ?? null,
-          plan_name: match?.plan_name ?? null,
-        });
+        setLastSub(sub || null);
       } else {
         setLastSub(null);
       }
@@ -96,162 +133,347 @@ export default function ReativarContaPage() {
 
   useEffect(() => {
     try { sessionStorage.removeItem('sll_checking_store'); } catch {}
-    void loadData();
+    void loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inactiveStore?.id, accountStatus]);
 
-  const isReturningStore = accountStatus === 'inactive_store' || !!inactiveStore;
+  const isReturning = accountStatus === 'inactive_store' || Boolean(inactiveStore);
   const storeName = inactiveStore?.name || (user?.user_metadata?.store_name as string) || 'sua loja';
+  const initials = storeName
+    .split(/s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s: string) => s[0]?.toUpperCase() || '')
+    .join('') || 'SLL';
 
-  const goCheckout = (plan: MasterPlan) => {
-    const qs = new URLSearchParams({
-      plan: plan.id,
-      cycle: lastSub?.billing_cycle === 'yearly' || lastSub?.billing_cycle === 'annual' ? 'yearly' : 'monthly',
-      module: 'gestor',
-      ...(isReturningStore && inactiveStore?.id ? { reactivate: String(inactiveStore.id) } : {}),
-    });
-    navigate(`/dashboard/checkout?${qs.toString()}`);
+  const visibleExtras = useMemo(
+    () => EXTRA_PRODUCTS.filter((p) => p.id !== 'tryon' || flags.showTryOn),
+    [flags.showTryOn]
+  );
+
+  const planPriceCents = (p: MasterPlan) => {
+    if (cycle === 'yearly') {
+      if (p.price_annual_cents && p.price_annual_cents > 0) return p.price_annual_cents;
+      return p.price_monthly_cents * 10;
+    }
+    return p.price_monthly_cents;
   };
 
-  const handleReactivatePlan = async (plan: MasterPlan) => {
-    if (!isReturningStore || !inactiveStore?.id) {
-      navigate('/auth?mode=signup&module=gestor');
-      return;
-    }
-    setBusy(true);
+  const handleConfirmModal = async () => {
+    if (!selectedPlan) return;
+    setConfirming(true);
     try {
-      const { error } = await sb.from('stores').update({ active: true }).eq('id', inactiveStore.id);
-      if (error) {
-        goCheckout(plan);
-        return;
+      if (isReturning && inactiveStore?.id) {
+        const { error } = await sb.from('stores').update({ active: true }).eq('id', inactiveStore.id);
+        if (!error) {
+          await refreshStore();
+          toast.success(`Bem-vindo de volta! ${storeName} está ativa novamente.`);
+          navigate('/dashboard', { replace: true });
+          return;
+        }
       }
-      await refreshStore();
-      toast.success(`Bem-vindo de volta! ${storeName} está ativa novamente.`);
-      navigate('/dashboard', { replace: true });
-    } catch {
-      goCheckout(plan);
+      const qs = new URLSearchParams({
+        plan: selectedPlan.id,
+        cycle,
+        module: 'gestor',
+        ...(isReturning && inactiveStore?.id ? { reactivate: String(inactiveStore.id) } : {}),
+      });
+      navigate(`/dashboard/checkout?${qs.toString()}`);
     } finally {
-      setBusy(false);
+      setConfirming(false);
     }
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6 py-10 px-4">
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-[#0094eb]">
-            {isReturningStore ? <Store className="h-5 w-5" /> : <AlertTriangle className="h-5 w-5 text-amber-600" />}
-          </div>
-          <div className="space-y-1">
-            <h1 className="text-2xl font-black text-slate-900">
-              {isReturningStore
-                ? `Olá, ${storeName}, bem-vindo de volta!`
-                : 'Bem-vindo ao SLL Hub — escolha seu plano para começar'}
-            </h1>
-            <p className="text-sm text-slate-600">
-              {isReturningStore
-                ? 'Reative seu plano para voltar a usar o Gestor com os dados da sua loja.'
-                : 'Este login ainda não tem uma loja ativa. Escolha um plano do Gestor abaixo ou crie sua conta grátis.'}
-            </p>
-            {user?.email && <p className="text-xs text-slate-500">Conta: {user.email}</p>}
-          </div>
+    <div className="min-h-screen bg-[#eef5fb] text-[#0f2233]">
+      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 pt-6 pb-2">
+        <Link to="/" className="flex items-center gap-2.5 font-extrabold text-xl">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0b84e6] text-white shadow-sm">
+            <ShoppingCart className="h-5 w-5" />
+          </span>
+          <span><span className="text-[#0b84e6]">SLL</span><span className="text-[#ea580c]">hub</span></span>
+        </Link>
+        <div className="flex items-center gap-3 text-sm text-[#5b7183]">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#f97316] to-[#ffb25e] text-xs font-bold text-white">
+            {initials}
+          </span>
+          {user?.email && <span className="hidden sm:inline">{user.email}</span>}
+          <button
+            type="button"
+            onClick={() => { void signOut(); navigate('/auth', { replace: true }); }}
+            className="font-semibold text-[#075fa8] hover:underline cursor-pointer"
+          >
+            Sair da conta
+          </button>
         </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-10 px-5 py-6">
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-[1.25fr_.9fr]">
+          <div className="space-y-4 py-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#dce9f3] bg-white px-3.5 py-1.5 text-xs font-bold text-[#075fa8]">
+              <span className="h-2 w-2 rounded-full bg-[#12805c]" />
+              {isReturning ? 'Sua loja está guardada aqui' : 'Pronto para começar'}
+            </span>
+            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
+              {isReturning ? (
+                <>Olá, <span className="text-[#0b84e6]">{storeName}</span>! Que bom te ver <span className="text-[#ea580c]">de volta</span>.</>
+              ) : (
+                <>Escolha seu plano para <span className="text-[#0b84e6]">começar</span>.</>
+              )}
+            </h1>
+            <p className="max-w-xl text-base leading-relaxed text-[#5b7183]">
+              {isReturning
+                ? 'Sentimos sua falta. Reative seu plano para voltar a usar o Gestor com os dados da sua loja, sem cadastrar tudo de novo.'
+                : 'Este login ainda não possui uma loja ativa no SLL Hub. Escolha um plano do Gestor abaixo para criar a sua.'}
+            </p>
+            <div className="flex flex-wrap gap-2 pt-1 text-sm font-semibold">
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#dce9f3] bg-white px-3.5 py-2">
+                <b className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0b84e6] text-xs text-white">1</b> Escolha o plano
+              </span>
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#dce9f3] bg-white px-3.5 py-2">
+                <b className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0b84e6] text-xs text-white">2</b> Confirme o pagamento
+              </span>
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#dce9f3] bg-white px-3.5 py-2">
+                <b className="flex h-5 w-5 items-center justify-center rounded-full bg-[#0b84e6] text-xs text-white">3</b> Volte a vender
+              </span>
+            </div>
+          </div>
+
+          {flags.showGuardado && isReturning && (
+            <aside className="rounded-3xl border border-[#dce9f3] bg-white p-6 shadow-sm space-y-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f97316] to-[#ffb25e] font-bold text-white">
+                  {initials}
+                </span>
+                <div>
+                  <h2 className="text-base font-bold">{storeName}</h2>
+                  <p className="text-xs text-[#5b7183]">Conta pausada · dados preservados</p>
+                </div>
+              </div>
+              <ul className="space-y-2.5 text-sm">
+                {['Produtos e estoque cadastrados', 'Histórico de pedidos e clientes', 'Configurações da loja e do frete', 'Integrações já conectadas'].map((item) => (
+                  <li key={item} className="flex items-center gap-2.5">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#e6f6ef] text-[#12805c]">
+                      <Check className="h-3.5 w-3.5" />
+                    </span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="rounded-xl bg-[#e6f6ef] px-3.5 py-2.5 text-xs font-semibold text-[#0b5c40]">
+                Ao reativar, tudo volta do jeitinho que você deixou.
+              </p>
+            </aside>
+          )}
+        </section>
 
         {(loadError || timedOut) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
-            <span>{loadError || 'A consulta demorou mais que o esperado.'}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#dce9f3] bg-white p-4 text-sm">
+            <span className="font-semibold text-[#0f2233]">
+              {loadError || 'A consulta demorou mais que o esperado.'}
+            </span>
             <button
               type="button"
-              onClick={() => { void refreshStore(); void loadData(); }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-900 px-3 py-1.5 text-white cursor-pointer"
+              onClick={() => { void refreshStore(); void loadAll(); }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b84e6] px-4 py-2 text-xs font-bold text-white cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" /> Tentar de novo
             </button>
           </div>
         )}
-      </div>
 
-      {loading ? (
-        <div className="flex min-h-[220px] items-center justify-center gap-2 text-sm text-slate-500">
-          <RefreshCw className="h-4 w-4 animate-spin" /> Carregando planos do Gestor...
-        </div>
-      ) : plans.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {plans.map((p) => {
-            const isPrev =
-              isReturningStore &&
-              (lastSub?.dynamic_plan_id === p.id || (lastSub?.plan_name && lastSub.plan_name === p.plan_name));
-            return (
-              <div
-                key={p.id}
-                className={`flex flex-col justify-between rounded-2xl border p-6 shadow-sm ${
-                  isPrev ? 'border-[#0094eb] ring-2 ring-[#0094eb]/20 bg-sky-50/40' : 'border-slate-200 bg-white'
-                }`}
+        <section className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h2 className="text-2xl font-extrabold">
+                {isReturning ? 'Reative no plano que você já tinha' : 'Escolha seu plano para começar'}
+              </h2>
+              <p className="mt-1 text-sm text-[#5b7183]">
+                Preços e condições sincronizados com o Master. Troque de plano quando quiser.
+              </p>
+            </div>
+            <div className="inline-flex rounded-full border border-[#dce9f3] bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setCycle('monthly')}
+                className={`rounded-full px-4 py-2 text-sm font-bold cursor-pointer ${cycle === 'monthly' ? 'bg-[#0b84e6] text-white' : 'text-[#5b7183]'}`}
               >
-                <div className="space-y-3">
-                  {isPrev && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#0094eb] px-3 py-1 text-[11px] font-bold text-white">
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Seu plano anterior
-                    </span>
-                  )}
-                  <h2 className="text-lg font-black text-slate-900">{p.plan_name}</h2>
-                  <p className="text-3xl font-black text-[#0094eb]">
-                    {brl(p.price_monthly_cents)}
-                    <span className="text-xs font-medium text-slate-500">/mês</span>
-                  </p>
-                  {p.price_annual_cents && p.price_annual_cents > 0 ? (
-                    <p className="text-xs font-semibold text-emerald-700">Anual: {brl(p.price_annual_cents)}/ano</p>
-                  ) : null}
-                  {p.trial_days && p.trial_days > 0 ? (
-                    <p className="text-xs font-medium text-slate-600">Teste grátis: {p.trial_days} dias</p>
-                  ) : null}
-                </div>
+                Mensal
+              </button>
+              <button
+                type="button"
+                onClick={() => setCycle('yearly')}
+                className={`rounded-full px-4 py-2 text-sm font-bold cursor-pointer ${cycle === 'yearly' ? 'bg-[#0b84e6] text-white' : 'text-[#5b7183]'}`}
+              >
+                Anual <span className="text-xs opacity-90">2 meses grátis</span>
+              </button>
+            </div>
+          </div>
 
-                <div className="mt-6 space-y-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => (isReturningStore && isPrev ? void handleReactivatePlan(p) : goCheckout(p))}
-                    className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-white cursor-pointer disabled:opacity-60 ${
-                      isPrev ? 'bg-[#0094eb] hover:opacity-95' : 'bg-slate-900 hover:bg-slate-800'
+          {loading ? (
+            <div className="flex min-h-[200px] items-center justify-center gap-2 text-sm text-[#5b7183]">
+              <RefreshCw className="h-4 w-4 animate-spin" /> Carregando planos do Master...
+            </div>
+          ) : plans.length > 0 ? (
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+              {plans.map((p) => {
+                const isPrev = isReturning && lastSub?.dynamic_plan_id === p.id;
+                const cents = planPriceCents(p);
+                return (
+                  <article
+                    key={p.id}
+                    className={`relative flex flex-col rounded-3xl border-2 bg-white p-6 shadow-sm ${
+                      isPrev ? 'border-[#f97316] ring-4 ring-[#f97316]/15' : 'border-[#dce9f3]'
                     }`}
                   >
-                    {isReturningStore && isPrev ? 'Reativar neste plano' : 'Assinar este plano'}
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
-                </div>
+                    {isPrev && (
+                      <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-gradient-to-r from-[#f97316] to-[#ea580c] px-4 py-1 text-xs font-extrabold text-white shadow">
+                        ★ Seu plano anterior — recomendamos
+                      </span>
+                    )}
+                    <h3 className="text-lg font-extrabold">{p.plan_name}</h3>
+                    <div className="mt-3 flex items-baseline gap-1">
+                      <span className={`text-3xl font-extrabold ${isPrev ? 'text-[#ea580c]' : 'text-[#075fa8]'}`}>
+                        {brl(cents)}
+                      </span>
+                      <span className="text-sm font-semibold text-[#5b7183]">/{cycle === 'yearly' ? 'ano' : 'mês'}</span>
+                    </div>
+                    {p.trial_days && p.trial_days > 0 ? (
+                      <p className="mt-1 text-xs font-bold text-[#12805c]">{p.trial_days} dias de teste</p>
+                    ) : null}
+                    <ul className="my-5 space-y-2.5 border-t border-[#dce9f3] pt-4 text-sm">
+                      {DEFAULT_ITEMS.map((item) => (
+                        <li key={item} className="flex items-center gap-2">
+                          <Check className="h-4 w-4 text-[#12805c]" /> <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlan(p)}
+                      className={`mt-auto w-full rounded-xl px-4 py-3.5 text-sm font-extrabold cursor-pointer ${
+                        isPrev
+                          ? 'bg-gradient-to-r from-[#f97316] to-[#ea580c] text-white shadow'
+                          : 'bg-[#e8f2fb] text-[#075fa8] hover:bg-[#d8ebfa]'
+                      }`}
+                    >
+                      {isPrev ? 'Reativar neste plano →' : isReturning ? 'Voltar neste plano →' : 'Assinar este plano →'}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-[#dce9f3] bg-white p-6 text-center space-y-3">
+              <p className="text-sm font-bold">Não foi possível carregar os planos agora.</p>
+              <button
+                type="button"
+                onClick={() => void loadAll()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0b84e6] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> Tentar de novo
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center gap-3 rounded-2xl bg-[#0f2c44] px-5 py-4 text-sm text-[#dceefc]">
+            <Sparkles className="h-4 w-4 shrink-0 text-[#7ee2b8]" />
+            <p><strong className="text-white">Tudo do Gestor liberado desde o Starter</strong> — pedidos, produtos, financeiro, frete e PDV. Os planos mudam os limites de uso.</p>
+          </div>
+        </section>
+
+        {flags.showOutrosProdutos && (
+          <section className="space-y-4">
+            <div>
+              <h2 className="text-xl font-extrabold">Aproveite a volta e conheça também</h2>
+              <p className="text-sm text-[#5b7183]">Outros módulos do SLL Hub controlados pelo Master.</p>
+            </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {visibleExtras.map((ext) => {
+                const active = Boolean(interested[ext.id]);
+                return (
+                  <article key={ext.id} className="flex flex-col rounded-2xl border border-[#dce9f3] bg-white p-5">
+                    <h3 className="text-base font-extrabold">{ext.name}</h3>
+                    <p className="mt-1.5 text-sm text-[#5b7183]">{ext.desc}</p>
+                    <div className="mt-4 flex items-center justify-between pt-2">
+                      <span className="rounded-full bg-[#eef5fb] px-3 py-1 text-xs font-bold text-[#5b7183]">Master</span>
+                      <button
+                        type="button"
+                        onClick={() => setInterested((prev) => ({ ...prev, [ext.id]: !prev[ext.id] }))}
+                        className={`rounded-xl border-2 px-3.5 py-2 text-xs font-extrabold cursor-pointer ${
+                          active ? 'border-[#12805c] bg-[#12805c] text-white' : 'border-[#0b84e6] text-[#075fa8]'
+                        }`}
+                      >
+                        {active ? '✓ Quero conhecer' : 'Quero conhecer'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {flags.showAjuda && (
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#dce9f3] bg-white p-6">
+            <div>
+              <h2 className="text-lg font-extrabold">Não era você? Ou ficou alguma dúvida?</h2>
+              <p className="text-sm text-[#5b7183]">Troque de conta ou fale com o suporte para voltar com tranquilidade.</p>
+            </div>
+            <div className="flex flex-wrap gap-2.5">
+              <Link to="/dashboard/suporte" className="rounded-xl bg-[#0b84e6] px-4 py-2.5 text-sm font-extrabold text-white">
+                Falar com o suporte
+              </Link>
+              <button
+                type="button"
+                onClick={() => { void signOut(); navigate('/auth', { replace: true }); }}
+                className="rounded-xl border-2 border-[#dce9f3] bg-white px-4 py-2.5 text-sm font-bold cursor-pointer"
+              >
+                Entrar com outro e-mail
+              </button>
+            </div>
+          </section>
+        )}
+      </main>
+
+      {selectedPlan && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-[#092034]/60 p-4">
+          <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-xl space-y-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#e6f6ef] text-[#12805c]">
+              <RotateCcw className="h-6 w-6" />
+            </div>
+            <h2 className="text-2xl font-extrabold">{isReturning ? 'Bem-vindo de volta!' : 'Confirmar plano'}</h2>
+            <p className="text-sm text-[#5b7183]">
+              {isReturning
+                ? `Você vai reativar ${storeName} no ${selectedPlan.plan_name} e manter seus dados preservados.`
+                : `Você vai iniciar com o ${selectedPlan.plan_name} no Gestor.`}
+            </p>
+            <div className="space-y-2 rounded-2xl border border-[#dce9f3] bg-[#eef5fb] p-4 text-sm">
+              <div className="flex justify-between"><span>Plano</span><strong>{selectedPlan.plan_name}</strong></div>
+              <div className="flex justify-between"><span>Ciclo</span><span>{cycle === 'yearly' ? 'Anual' : 'Mensal'}</span></div>
+              <div className="flex justify-between border-t border-[#dce9f3] pt-2 text-base font-extrabold">
+                <span>Total</span><span>{brl(planPriceCents(selectedPlan))}/{cycle === 'yearly' ? 'ano' : 'mês'}</span>
               </div>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-3">
-          <p className="text-sm font-bold text-amber-900">Não foi possível carregar os planos do Gestor agora.</p>
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-900 px-4 py-2 text-xs font-bold text-white cursor-pointer"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> Tentar de novo
-          </button>
+            </div>
+            <button
+              type="button"
+              disabled={confirming}
+              onClick={() => void handleConfirmModal()}
+              className="w-full rounded-xl bg-gradient-to-r from-[#f97316] to-[#ea580c] py-3.5 text-sm font-extrabold text-white cursor-pointer disabled:opacity-60"
+            >
+              {confirming ? 'Confirmando...' : 'Confirmar e ir para o pagamento'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedPlan(null)}
+              className="w-full py-2 text-sm font-bold text-[#5b7183] cursor-pointer"
+            >
+              Voltar e ver os outros planos
+            </button>
+          </div>
         </div>
       )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-slate-500">
-        <div className="flex items-center gap-4">
-          <Link to="/gestor" className="font-semibold text-[#0094eb] hover:underline">Ver planos no /gestor</Link>
-          {!isReturningStore && (
-            <Link to="/auth?mode=signup" className="font-semibold text-slate-700 hover:underline">Criar conta grátis</Link>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={() => { void signOut(); navigate('/auth', { replace: true }); }}
-          className="font-bold text-slate-700 hover:underline cursor-pointer"
-        >
-          Sair da conta
-        </button>
-      </div>
     </div>
   );
 }
