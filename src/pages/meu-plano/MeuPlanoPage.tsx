@@ -126,12 +126,13 @@ export default function MeuPlanoPage() {
   const load = useCallback(async () => {
     try {
       const id = await getCurrentStoreId();
-  const storeId = id || (await resolveStoreFallback(supabase as any));
-      setStoreId(id);
+      const resolvedStoreId = id || (await resolveStoreFallback(supabase as any));
+      setStoreId(resolvedStoreId);
+      if (!resolvedStoreId) { setFiles([]); return; }
       const sb = supabase as any;
       const [l, u] = await Promise.all([
-        sb.rpc('store_files_list', { p_store: id }),
-        sb.rpc('store_storage_usage', { p_store: id }),
+        sb.rpc('store_files_list', { p_store: resolvedStoreId }),
+        sb.rpc('store_storage_usage', { p_store: resolvedStoreId }),
       ]);
       if (l.error) throw l.error;
       setFiles(((l.data?.files ?? []) as FileRow[]).filter((f) => Number(f.bytes) > 0));

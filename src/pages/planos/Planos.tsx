@@ -119,21 +119,29 @@ export default function Planos() {
   }
 
   useEffect(() => {
+    let alive = true;
+    const timer = window.setTimeout(() => { if (alive) setLoading(false); }, 10000);
     Promise.all([
       getCatalogShowcase(),
       getCatalogModules(),
       getCatalogCombos(),
       sb.from("addons").select("id,name,description,price_monthly,scope,target_resource,upsell_headline").eq("is_active", true).order("price_monthly"),
     ]).then(([list, m, cb, ad]: any[]) => {
-      setPlans(list);
-      setMods(m);
-      setCombos(cb);
-      const cleanAddons = ((ad?.data || []) as any[]).filter((r) => !/add_500|500.?v[ií]deos|29[,.]90|videos.?tste/i.test(String(r?.id || r?.key || r?.slug || r?.name || "")));
-        const rawAddons = (ad?.data || []) as any[];
-        const filteredAddons = rawAddons.filter((r) => !/add_500|500.?v[ií]deos|29[,.]90|videos.?tste/i.test(String(r?.id||"")+String(r?.key||"")+String(r?.slug||"")+String(r?.name||"")));
-        setAddons(filteredAddons.map((r) => ({ ...r, price_monthly: normalizeAddonMonthlyReais(r.price_monthly) })));
-      setLoading(false);
+      if (!alive) return;
+      setPlans(Array.isArray(list) ? list : []);
+      setMods(Array.isArray(m) ? m : []);
+      setCombos(Array.isArray(cb) ? cb : []);
+      const rawAddons = (ad?.data || []) as any[];
+      const filteredAddons = rawAddons.filter((r) => !/add_500|500.?v[ií]deos|29[,.]90|videos.?tste/i.test(String(r?.id||"")+String(r?.key||"")+String(r?.slug||"")+String(r?.name||"")));
+      setAddons(filteredAddons.map((r) => ({ ...r, price_monthly: normalizeAddonMonthlyReais(r.price_monthly) })));
+    }).catch(() => {
+      if (!alive) return;
+      setPlans([]);
+    }).finally(() => {
+      window.clearTimeout(timer);
+      if (alive) setLoading(false);
     });
+    return () => { alive = false; window.clearTimeout(timer); };
   }, []);
 
   useEffect(() => {
