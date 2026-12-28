@@ -220,7 +220,7 @@ export async function loadOmnichannelCashSnapshot(params: {
     while (true) {
       let q = sb
         .from('orders')
-        .select('id,store_id,number,channel,external_id,status,payment_status,payment_method,total,source_module,paid_at,canceled_at,created_at,cash_session_id')
+        .select('id,store_id,number,channel,external_id,status,payment_status,payment_method,total,source_module,paid_at,canceled_at,created_at,cash_session_id,is_test')
         .eq('store_id', storeId) /* SLL_ORDERS_ORIGIN_FILTER: import_source/is_test */
         .gte('created_at', startIso)
         .order('created_at', { ascending: false })
