@@ -74,6 +74,16 @@ export default function EmpresaPage() {
   const [logoBusy, setLogoBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastAutoCnpjRef = useRef<string>('');
+  useEffect(() => {
+    if (!canEdit || loading || lookup !== null) return;
+    if (form.person_type !== 'pj') return;
+    const digits = onlyDigits(form.cnpj);
+    if (digits.length !== 14) { lastAutoCnpjRef.current = ''; return; }
+    if (lastAutoCnpjRef.current === digits) return;
+    if (!isValidCnpj(digits)) return;
+    lastAutoCnpjRef.current = digits;
+    void cnpjLookup(form.cnpj);
+  }, [canEdit, loading, lookup, form.person_type, form.cnpj]);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -228,7 +238,7 @@ export default function EmpresaPage() {
     }
     setSaving(true);
     try {
-      await saveCompany(storeId, { ...form, state: form.state.trim().toUpperCase() });
+      await saveCompany(storeId, { ...form, state: form.state.trim().toUpperCase(), ie_indicator: form.ie_indicator || (form.ie_exempt ? '2' : form.ie.trim() ? '1' : '9') });
       showSuccess('Dados da empresa salvos.');
       await load();
     } catch (e) {
