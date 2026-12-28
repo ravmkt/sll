@@ -265,7 +265,7 @@ export default function StoreEmailSettingsCard({ storeId, canEdit }: Props) {
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-200)]">Nome do remetente</label>
-              <input className={fieldCls} value={fromName} onChange={(e) => setFromName(e.target.value)} placeholder="Ex.: Use Anny" disabled={!canEdit} />
+              <input className={fieldCls} value={fromName} onChange={(e) => setFromName(e.target.value)} placeholder="Ex.: Nome da loja" disabled={!canEdit} />
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-200)]">E-mail remetente *</label>
@@ -275,7 +275,7 @@ export default function StoreEmailSettingsCard({ storeId, canEdit }: Props) {
             {false && activePreset.mode === 'smtp' && (
               <>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-200)]">Servidor SMTP (host) *</label>
+                  <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-200)]">Servidor de envio (oculto) *</label>
                   <input className={fieldCls} value={host} onChange={(e) => setHost(e.target.value)} placeholder="smtp.seudominio.com.br" disabled={!canEdit} />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -302,7 +302,7 @@ export default function StoreEmailSettingsCard({ storeId, canEdit }: Props) {
                   </div>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-200)]">Usuário SMTP</label>
+                  <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-200)]">Usuário de envio (oculto)</label>
                   <input className={fieldCls} value={username} onChange={(e) => setUsername(e.target.value)} placeholder="pedidos@sualoja.com.br" disabled={!canEdit} />
                 </div>
               </>
@@ -310,7 +310,7 @@ export default function StoreEmailSettingsCard({ storeId, canEdit }: Props) {
 
             <div>
               <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-200)]">
-                {activePreset.mode === 'resend' ? 'API Key do Resend' : 'Senha SMTP / Senha de app'}
+                {activePreset.mode === 'resend' ? 'API Key do Resend' : 'Chave de envio (oculta)'}
                 {hasSecret ? ' (salva — preencha só para trocar)' : ' *'}
               </label>
               <input
