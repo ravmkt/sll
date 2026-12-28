@@ -1,5 +1,4 @@
-﻿import SidebarSupportLinks from '@/components/layout/SidebarSupportLinks';
-import { NOTIFICACOES_ATIVAS } from "@/config/features";
+﻿import { NOTIFICACOES_ATIVAS } from "@/config/features";
 import React from 'react';
 import { Radio,
   LayoutDashboard,
@@ -114,8 +113,6 @@ export function LiveSidebar({ activeTab, onTabChange, isCollapsed, onToggle }: L
             );
           })}
         </div>
-      
-        <SidebarSupportLinks isExpanded={isExpanded} />
       </nav>
       <div className="mt-auto pb-4"><SidebarTourSlot isExpanded={isExpanded} /></div>
 
@@ -147,3 +144,4 @@ export function LiveSidebar({ activeTab, onTabChange, isCollapsed, onToggle }: L
     </aside>
   );
 }
+
