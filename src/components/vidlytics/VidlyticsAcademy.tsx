@@ -1,21 +1,81 @@
-import { resolveAcademyConfig } from '@/lib/hubReadinessFixes';
-import { useEffect, useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Play, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 type AcademyVideo = { id: string; title: string; thumbnail: string; published: string };
 
-const VID_PLAYLIST_ID =
-  (import.meta.env.VITE_VIDLYTICS_PLAYLIST_ID as string | undefined) ||
-  (import.meta.env.VITE_ACADEMY_PLAYLIST_ID as string | undefined) ||
-  '';
-const HUB_PLAYLIST_ID = (import.meta.env.VITE_ACADEMY_HUB_PLAYLIST_ID as string | undefined) || '';
-const CHANNEL_URL = (import.meta.env.VITE_ACADEMY_CHANNEL_URL as string | undefined) || 'https://www.youtube.com';
-const SS_PLAYLIST_ID = (import.meta.env.VITE_ACADEMY_STREAMSELL_PLAYLIST_ID as string | undefined) || 'PLUDa6nzRbJ0Y';
-const BUILDER_PLAYLIST_ID = (import.meta.env.VITE_ACADEMY_BUILDER_PLAYLIST_ID as string | undefined) || 'PLIRprlCqZ_0w';
-const BUILDER_PLAYLIST_URL = 'https://www.youtube.com/playlist?list=' + BUILDER_PLAYLIST_ID;
-const SS_PLAYLIST_URL = 'https://www.youtube.com/playlist?list=' + SS_PLAYLIST_ID;
-const SUBSCRIBE_URL = CHANNEL_URL + (CHANNEL_URL.includes('?') ? '&' : '?') + 'sub_confirmation=1';
+export type AcademyVariant =
+  | 'hub'
+  | 'gestor'
+  | 'vidlytics'
+  | 'streamsell'
+  | 'builder'
+  | 'pulse'
+  | 'promocoes'
+  | 'medidas'
+  | 'tryon';
+
+const CHANNEL_URL =
+  (import.meta.env.VITE_ACADEMY_CHANNEL_URL as string | undefined) || 'https://www.youtube.com';
+const SUBSCRIBE_URL =
+  CHANNEL_URL + (CHANNEL_URL.includes('?') ? '&' : '?') + 'sub_confirmation=1';
+
+const PLAYLISTS: Record<AcademyVariant, { id: string; description: string; moreText: string }> = {
+  hub: {
+    id: (import.meta.env.VITE_ACADEMY_HUB_PLAYLIST_ID as string | undefined) || '',
+    description:
+      'Aulas e dicas do nosso canal para impulsionar o seu e-commerce: operação, tráfego, margem e vendas.',
+    moreText: 'Veja mais vídeos e dicas para impulsionar o seu e-commerce no nosso canal do YouTube.',
+  },
+  gestor: {
+    id: (import.meta.env.VITE_ACADEMY_GESTOR_PLAYLIST_ID as string | undefined) || 'PLWaadQrBagl0',
+    description:
+      'Aprenda a dominar o Gestor: pedidos, estoque, financeiro, PDV, etiquetas e notas fiscais.',
+    moreText: 'Veja todas as aulas do Gestor na playlist oficial do SLL Academy.',
+  },
+  vidlytics: {
+    id: (import.meta.env.VITE_VIDLYTICS_PLAYLIST_ID as string | undefined) || 'PLXIC2kT2lvP0',
+    description:
+      'Veja como configurar o Vidlytics, tire dúvidas e aprenda dicas para vender mais com vídeos interativos.',
+    moreText: 'Veja todos os vídeos do Vidlytics na playlist oficial do SLL Academy.',
+  },
+  streamsell: {
+    id: (import.meta.env.VITE_ACADEMY_STREAMSELL_PLAYLIST_ID as string | undefined) || 'PLXLk_7UcEE28',
+    description:
+      'Aprenda a configurar sua live, apresentar seus produtos e vender mais com Stream Sell.',
+    moreText: 'Veja todas as aulas do Stream Sell na playlist oficial do SLL Academy.',
+  },
+  builder: {
+    id: (import.meta.env.VITE_ACADEMY_BUILDER_PLAYLIST_ID as string | undefined) || 'PLId8mpYINIWs',
+    description:
+      'Aprenda a criar páginas que convertem, usar os templates e captar mais leads com o Builder.',
+    moreText: 'Veja todas as aulas do Builder na playlist oficial do SLL Academy.',
+  },
+  pulse: {
+    id: (import.meta.env.VITE_ACADEMY_PULSE_PLAYLIST_ID as string | undefined) || 'PLADOXo_f_UyM',
+    description:
+      'Aprenda a criar alertas, gatilhos, prova social e campanhas de alta conversão com o Pulse.',
+    moreText: 'Veja todas as aulas do Pulse na playlist oficial do SLL Academy.',
+  },
+  promocoes: {
+    id: (import.meta.env.VITE_ACADEMY_PROMOCOES_PLAYLIST_ID as string | undefined) || 'PLOKrCnSLEH2g',
+    description:
+      'Aprenda a montar campanhas, roletas, artes promocionais e ofertas que aumentam seu ticket médio.',
+    moreText: 'Veja todas as aulas de Promoções na playlist oficial do SLL Academy.',
+  },
+  medidas: {
+    id: (import.meta.env.VITE_ACADEMY_MEDIDAS_PLAYLIST_ID as string | undefined) || 'PLMPYkMHI8xCs',
+    description:
+      'Aprenda a configurar tabelas de medidas inteligentes para reduzir trocas e aumentar a conversão.',
+    moreText: 'Veja todas as aulas de Medidas na playlist oficial do SLL Academy.',
+  },
+  tryon: {
+    id: (import.meta.env.VITE_ACADEMY_TRYON_PLAYLIST_ID as string | undefined) || 'PLRkDmGTwUPNc',
+    description:
+      'Aprenda a ativar o provador virtual Try-On na sua loja e encantar clientes na hora da compra.',
+    moreText: 'Veja todas as aulas do Try-On na playlist oficial do SLL Academy.',
+  },
+};
 
 function YoutubeMark({ className }: { className: string }) {
   return (
@@ -29,34 +89,42 @@ function YoutubeMark({ className }: { className: string }) {
   );
 }
 
-export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 'hub' | 'vidlytics' | 'streamsell' | 'builder' }) {
-  const hub = variant === 'hub' /* scope: geral */;
-  const streamsell = variant === 'streamsell';
-  const builder = variant === 'builder';
-  const PLAYLIST_ID = builder ? BUILDER_PLAYLIST_ID : streamsell ? SS_PLAYLIST_ID : hub ? (HUB_PLAYLIST_ID || VID_PLAYLIST_ID) : VID_PLAYLIST_ID;
-  const channelUrl = builder ? BUILDER_PLAYLIST_URL : streamsell ? SS_PLAYLIST_URL : CHANNEL_URL;
+export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: AcademyVariant }) {
+  const cfg = PLAYLISTS[variant] ?? PLAYLISTS.hub;
+  const playlistId = cfg.id;
+  const playlistUrl = playlistId ? `https://www.youtube.com/playlist?list=${playlistId}` : SUBSCRIBE_URL;
   const [videos, setVideos] = useState<AcademyVideo[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(playlistId));
   const [error, setError] = useState<string | null>(null);
   const [active, setActive] = useState<AcademyVideo | null>(null);
   const trackRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!PLAYLIST_ID) {
+    if (!playlistId) {
+      setVideos([]);
       setLoading(false);
       return;
     }
+    let alive = true;
+    setLoading(true);
     supabase.functions
-      .invoke('youtube-playlist', { body: { playlist_id: PLAYLIST_ID } })
+      .invoke('youtube-playlist', { body: { playlist_id: playlistId } })
       .then(({ data, error: err }) => {
-        if (err || !data?.videos) {
-          setError(null); setVideos([]);
+        if (!alive) return;
+        if (err || !Array.isArray(data?.videos)) {
+          setError(null);
+          setVideos([]);
           return;
         }
         setVideos(data.videos as AcademyVideo[]);
       })
-      .finally(() => setLoading(false));
-  }, []);
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [playlistId]);
 
   useEffect(() => {
     if (!active) return;
@@ -73,39 +141,46 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
     el.scrollBy({ left: dir * Math.max(252, el.clientWidth * 0.8), behavior: 'smooth' });
   };
 
-  // ACADEMY_VAZIO_STREAMSELL
-  if ((streamsell || builder) && PLAYLIST_ID && !loading && videos.length === 0 && !error) {
-    return (
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <p className="text-sm font-semibold text-slate-800">SLL Academy</p>
-        <p className="mt-1 text-xs text-slate-500">Novos v&iacute;deos em breve.</p>
-        <a
-          href={channelUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex items-center rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700"
-        >
-          Ver playlist no YouTube
-        </a>
-      </div>
-    );
-  }
-  if (!PLAYLIST_ID || (!loading && videos.length === 0)) return null;
-
   const arrowCls =
-    'absolute top-[4.2rem] z-10 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-[color:var(--sll-b-brand)] shadow hover:bg-slate-50';
+    'absolute top-[4.2rem] z-10 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-b-brand)] shadow hover:bg-[color:var(--sll-surface-2)]';
 
   return (
-    <section data-tour="academy" className="flex w-full max-w-2xl flex-col gap-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm transition-shadow duration-200 hover:shadow-md">
+    <section
+      data-tour="academy"
+      className="flex h-full w-full max-w-2xl flex-col gap-4 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm transition-shadow duration-200 hover:shadow-md"
+    >
       <div className="flex flex-col items-start gap-2">
-        <img src="/assets/sll-academy-logo-wide-transp.png" alt="SLL Academy" className="shrink-0 object-contain object-left shrink-0 shrink-0 shrink-0 shrink-0 w-auto max-w-none shrink-0" style={{ height: 30, width: 'auto' }} />
-        <p className="text-sm font-medium text-slate-700">
-          {builder ? 'Aprenda a criar p\u00e1ginas que convertem, usar os templates e captar mais leads com o Builder.' : streamsell ? 'Aprenda a configurar sua live, apresentar seus produtos e vender mais com Stream Sell.' : hub ? 'Aulas e dicas do nosso canal para impulsionar o seu e-commerce: operação, tráfego, margem e vendas.' : 'Veja como configurar o Vidlytics, tire dúvidas e aprenda dicas para vender mais com vídeos interativos.'}
-        </p>
+        <img
+          src="/assets/sll-academy-logo-wide-transp.png"
+          alt="SLL Academy"
+          className="w-auto max-w-none shrink-0 object-contain object-left"
+          style={{ height: 30, width: 'auto' }}
+        />
+        <p className="text-sm font-medium text-[color:var(--sll-muted)]">{cfg.description}</p>
       </div>
 
-      {loading && <p className="text-sm text-slate-500">Carregando vídeos...</p>}
+      {loading && <p className="text-sm text-[color:var(--sll-muted)]">Carregando vídeos...</p>}
       {error && <p className="text-sm text-rose-600">{error}</p>}
+
+      {!loading && videos.length === 0 && (
+        <div className="flex flex-1 flex-col justify-between gap-3 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-4">
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-[color:var(--sll-text)]">
+              {playlistId ? 'Aulas práticas na playlist do módulo' : 'Aulas e novidades no canal SLL Academy'}
+            </p>
+            <p className="text-xs text-[color:var(--sll-muted)]">{cfg.moreText}</p>
+          </div>
+          <a
+            href={playlistUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex w-fit items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-red-700"
+          >
+            <YoutubeMark className="h-4 w-4" />
+            {playlistId ? 'Abrir playlist no YouTube' : 'Acessar canal no YouTube'}
+          </a>
+        </div>
+      )}
 
       {videos.length > 0 && (
         <div className="relative">
@@ -133,13 +208,13 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
                     </div>
                   </div>
                 </div>
-                <p className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-slate-700">{v.title}</p>
+                <p className="mt-2 line-clamp-2 text-xs font-semibold leading-snug text-[color:var(--sll-text)]">{v.title}</p>
               </button>
             ))}
 
             <div className="w-60 shrink-0 snap-start">
               <a
-                href={SUBSCRIBE_URL}
+                href={playlistUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="flex h-[135px] w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl bg-gradient-to-br from-red-600 to-red-800 p-3 text-center text-white shadow-sm transition-transform hover:scale-[1.02]"
@@ -147,10 +222,10 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
                 <YoutubeMark className="h-7 w-7" />
                 <span className="text-sm font-black leading-tight">Quer ver mais?</span>
                 <span className="line-clamp-3 text-[11px] font-medium leading-snug text-white/90">
-                  {hub ? 'Veja mais vídeos e dicas para impulsionar o seu e-commerce no nosso canal do YouTube.' : 'Veja todos os vídeos do Vidlytics no nosso canal do YouTube.'}
+                  {cfg.moreText}
                 </span>
               </a>
-              <p className="mt-2 text-xs font-semibold leading-snug text-slate-700">Mais vídeos no canal</p>
+              <p className="mt-2 text-xs font-semibold leading-snug text-[color:var(--sll-text)]">Ver playlist completa</p>
             </div>
           </div>
           {videos.length >= 2 && (
@@ -162,10 +237,12 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
       )}
 
       <a
-        href={SUBSCRIBE_URL}
+        href={playlistUrl}
         target="_blank"
         rel="noreferrer"
-        className={`mt-auto inline-flex items-center gap-1.5 self-end text-xs font-bold hover:underline ${streamsell ? 'text-[#DC2626]' : 'text-[color:var(--sll-b-brand)]'}`}
+        className={`mt-auto inline-flex items-center gap-1.5 self-end text-xs font-bold hover:underline ${
+          variant === 'streamsell' ? 'text-red-600' : 'text-[color:var(--sll-b-brand)]'
+        }`}
       >
         <Play className="h-3.5 w-3.5" /> Assistir e se inscrever <ArrowRight className="h-3 w-3" />
       </a>
@@ -178,9 +255,9 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
           aria-modal="true"
           aria-label={active.title}
         >
-          <div className="w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-3xl overflow-hidden rounded-2xl bg-[color:var(--sll-surface)] shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3 px-4 py-3">
-              <h4 className="text-sm font-bold leading-snug text-slate-800">{active.title}</h4>
+              <h4 className="text-sm font-bold leading-snug text-[color:var(--sll-text)]">{active.title}</h4>
               <button type="button" aria-label="Fechar" onClick={() => setActive(null)} className="cursor-pointer p-1 text-slate-400 hover:text-slate-700">
                 <X className="h-5 w-5" />
               </button>
@@ -197,10 +274,10 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
             </div>
             <div className="p-4">
               <a
-                href={SUBSCRIBE_URL}
+                href={playlistUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ff0000] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#d90000]"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-red-700"
               >
                 <YoutubeMark className="h-4 w-4" />
                 VER MAIS VÍDEOS E ASSINAR O CANAL NO YOUTUBE
@@ -212,5 +289,3 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
     </section>
   );
 }
-
-

@@ -1,3 +1,4 @@
+﻿import VidlyticsAcademy from '@/components/vidlytics/VidlyticsAcademy';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { TopBar } from '@/components/layout/TopBar';
@@ -44,6 +45,7 @@ export default function PromocoesLayout({
             </header>
             )}
             {children(tab)}
+            <div className="w-full [&>*]:!max-w-none"><VidlyticsAcademy variant="promocoes" /></div>
           </main>
           <AppFooter />
         </div>
@@ -51,3 +53,4 @@ export default function PromocoesLayout({
     </div>
   );
 }
+

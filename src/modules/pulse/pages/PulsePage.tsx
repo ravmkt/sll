@@ -1,4 +1,5 @@
-﻿import { useCallback, useEffect, useState } from "react";
+﻿import VidlyticsAcademy from '@/components/vidlytics/VidlyticsAcademy';
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRightLeft, Code2, Copy, ExternalLink, Eye, Loader2, MessageCircle, Pencil, Plus, ShieldCheck, Trash2,
@@ -454,7 +455,10 @@ export default function PulsePage({ tab = "campanhas" }: { tab?: PulseTab }) {
           </div>
         </div>
       </div>
+    
+      <div className="mt-6 w-full [&>*]:!max-w-none"><VidlyticsAcademy variant="pulse" /></div>
     </div>
   );
 }
+
 

@@ -1,3 +1,4 @@
+﻿import VidlyticsAcademy from '@/components/vidlytics/VidlyticsAcademy';
 import { BeforeSellingChecklistCard } from '../components/BeforeSellingChecklistCard';
 import { useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1215,12 +1216,16 @@ export default function GestorHomePage() {
       </section>
 
       {storeId && (
-        <section>
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-2 items-stretch">
           <ShippingSavingsCard storeId={storeId} days={days} variant="home" />
+          <div className="w-full [&>*]:!max-w-none">
+            <VidlyticsAcademy variant="gestor" />
+          </div>
         </section>
       )}
     </div>
   );
 }
+
 
 

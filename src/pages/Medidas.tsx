@@ -1,3 +1,4 @@
+﻿import VidlyticsAcademy from '@/components/vidlytics/VidlyticsAcademy';
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Package, Plus, Trash2, User } from 'lucide-react';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
@@ -253,7 +254,9 @@ export default function Medidas() {
                 {saving ? <Loader2 size={16} className="animate-spin" /> : null} {saving ? 'Salvando...' : 'Salvar'}
               </button>
             </div>
-          </div>
+          
+      <div className="mt-6 w-full [&>*]:!max-w-none"><VidlyticsAcademy variant="medidas" /></div>
+    </div>
         </Modal>
       )}
 

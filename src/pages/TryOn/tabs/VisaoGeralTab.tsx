@@ -1,3 +1,4 @@
+﻿import VidlyticsAcademy from '@/components/vidlytics/VidlyticsAcademy';
 import { useEffect, useState } from 'react';
 import EnabledSwitch from '../components/EnabledSwitch';
 import { Camera, CheckCircle2, AlertTriangle, Palette, Code2, RefreshCw } from 'lucide-react';
@@ -155,6 +156,8 @@ export default function VisaoGeralTab({ storeId, onGoTab }: Props) {
           </div>
         </button>
       </div>
+    
+      <div className="mt-6 w-full [&>*]:!max-w-none"><VidlyticsAcademy variant="tryon" /></div>
     </div>
   );
 }
