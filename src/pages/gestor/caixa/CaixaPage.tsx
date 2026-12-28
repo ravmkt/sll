@@ -386,7 +386,6 @@ export default function CaixaPage() {
               <CreditCard className="h-5 w-5" />
             </span>
           </div>
-        </SllCard>
 
         <SllCard>
           <div className="flex items-start justify-between">
@@ -414,6 +413,8 @@ export default function CaixaPage() {
             </span>
           </div>
         </SllCard>
+        </SllCard>
+
       </div>
 
       {/* ABA 1: VISÃO GERAL CONSOLIDADA */}
