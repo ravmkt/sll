@@ -31,13 +31,6 @@ const GROUPS: Group[] = [
       { name: 'Meu plano', icon: Gauge, path: '/dashboard/meu-plano' },
     ],
   },
-  {
-    title: 'Apoio',
-    items: [
-      { name: 'Insights do Noah', icon: Lightbulb, path: '/dashboard/dicas' },
-      { name: 'Suporte', icon: MessageSquarePlus, path: '/dashboard/suporte' },
-    ],
-  },
 ];
 
 export function Sidebar({ isCollapsed, onToggle }: SidebarProps) {
@@ -173,4 +166,5 @@ export function Sidebar({ isCollapsed, onToggle }: SidebarProps) {
     </aside>
   );
 }
+
 

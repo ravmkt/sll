@@ -1,5 +1,4 @@
-﻿import SidebarSupportLinks from '@/components/layout/SidebarSupportLinks';
-import { createPortal } from 'react-dom';
+﻿import { createPortal } from 'react-dom';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ElementType } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -284,8 +283,6 @@ function GestorLayoutInner() {
             className="flex min-h-0 flex-col overflow-y-auto px-4 py-5 [&::-webkit-scrollbar]:hidden"
           >
             <div className="flex flex-col gap-1">{visibleGroups.map(renderGroup)}</div>
-          
-        <SidebarSupportLinks isExpanded={isExpanded} />
       </nav>
 
           <div className="mt-auto pb-4"><SidebarTourSlot isExpanded={isExpanded} /></div>
@@ -334,6 +331,7 @@ export default function GestorLayout() {
     </ShowMigratedProvider></GestorAccessProvider>
   );
 }
+
 
 
 

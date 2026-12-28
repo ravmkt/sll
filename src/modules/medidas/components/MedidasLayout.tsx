@@ -1,5 +1,4 @@
-﻿import SidebarSupportLinks from '@/components/layout/SidebarSupportLinks';
-import { useState, type ReactNode } from 'react';
+﻿import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, MousePointerClick, Palette, Ruler } from 'lucide-react';
 import { TopBar } from '@/components/layout/TopBar';
@@ -47,8 +46,6 @@ export default function MedidasLayout({ children }: { children: (tab: MedidasTab
               <Ruler size={18} />
               Tabelas de medidas
             </Link>
-          
-        <SidebarSupportLinks isExpanded={true} />
       </nav>
           <div className="mt-8 border-t border-slate-200 px-3 pt-4">
             <Link to="/dashboard" className="flex items-center gap-2 px-3 py-2 text-xs text-slate-500 hover:text-slate-800">
@@ -61,3 +58,4 @@ export default function MedidasLayout({ children }: { children: (tab: MedidasTab
     </div>
   );
 }
+

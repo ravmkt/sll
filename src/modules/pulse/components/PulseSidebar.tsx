@@ -1,5 +1,4 @@
-﻿import SidebarSupportLinks from '@/components/layout/SidebarSupportLinks';
-import type { ElementType } from 'react';
+﻿import type { ElementType } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, BellRing, CalendarClock, Code2, DoorOpen, LayoutGrid, LogOut, PanelLeftClose, PanelLeftOpen, Rocket, Users, Zap } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -84,8 +83,6 @@ export function PulseSidebar({
             );
           })}
         </div>
-      
-        <SidebarSupportLinks isExpanded={isExpanded} />
       </nav>
 
       <div className="mt-auto pb-4"><SidebarTourSlot isExpanded={isExpanded} /></div>
@@ -119,3 +116,4 @@ export function PulseSidebar({
 }
 
 export default PulseSidebar;
+
