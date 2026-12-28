@@ -42,6 +42,14 @@ export async function getCompany(storeId: string): Promise<{ company: Company; c
   return { company, canEdit: !!d.can_edit, saved: !!d.saved };
 }
 
+// SLL_CONTRIB_NORMALIZED: normaliza indicador de contribuinte antes de validar/salvar
+const normalizeIeIndicator = (val?: string) => {
+  const v = (val ?? '').trim().toLowerCase();
+  if (!v || v === 'nao_contribuinte' || v === 'não contribuinte' || v === 'non_contributor' || v === '9') return '9';
+  if (v === 'isento' || v === '2') return '2';
+  if (v === 'contribuinte' || v === '1') return '1';
+  return val ?? '';
+};
 export async function saveCompany(storeId: string, c: Company): Promise<void> {
   const dg = (v: string) => v.replace(/\D/g, '');
   const resolvedIndicator: IeIndicator = c.ie_indicator || (c.ie_exempt ? '2' : c.ie.trim() ? '1' : '');
@@ -154,4 +162,5 @@ export function splitEmpresaDocumentoPayload(
     cnae: digits(raw.cnae) || null,
   };
 }
+
 

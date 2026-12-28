@@ -162,6 +162,22 @@ export default function EmpresaPage() {
     }
   };
 
+    // SLL_AUTO_CNPJ_LOOKUP
+  useEffect(() => {
+    if (!canEdit || docMode !== 'cnpj') return;
+    const digits = onlyDigits(form.cnpj);
+    if (digits.length !== 14) return;
+    if (digits === lastAutoCnpjRef.current || digits === inFlightCnpjRef.current) return;
+    if (!isValidCnpj(maskCnpj(digits))) return;
+
+    const timer = window.setTimeout(() => {
+      lastAutoCnpjRef.current = digits;
+      void cnpjLookup(digits);
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [canEdit, docMode, form.cnpj]);
+
   const cnpjLookup = async (rawOverride?: string) => {
     const masked = maskCnpjCpf(rawOverride ?? form.cnpj);
     const digits = onlyDigits(masked);
@@ -260,7 +276,7 @@ export default function EmpresaPage() {
     }
     setSaving(true);
     try {
-      await saveCompany(storeId, { ...form, state: form.state.trim().toUpperCase() });
+      await saveCompany(storeId, { ie_indicator: docMode === 'cpf' ? '9' : (form.ie_indicator || '9'), ...form, state: form.state.trim().toUpperCase() });
       showSuccess('Dados da empresa salvos.');
       await load();
     } catch (e) {
@@ -391,7 +407,7 @@ export default function EmpresaPage() {
       </div>
       {errMsg('cnpj')}
     </SllField>
-    {txt('Razão social', 'legal_name', 'sm:col-span-2')}
+    {txt('Razão social', 'legal_name')}
     {txt('Nome fantasia', 'trade_name', 'sm:col-span-2')}
   </>
 ) : (
@@ -407,7 +423,7 @@ export default function EmpresaPage() {
       />
       {errMsg('cnpj')}
     </SllField>
-    {txt('Nome completo', 'legal_name', 'sm:col-span-2')}
+    {txt('Nome completo', 'legal_name')}
   </>
 )}
 {docMode === 'cnpj' && (<SllField label="Contribuinte *">
@@ -470,6 +486,7 @@ export default function EmpresaPage() {
     </div>
   );
 }
+
 
 
 
