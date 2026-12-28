@@ -330,197 +330,56 @@ export default function CaixaPage() {
       </div>
 
       {/* KPIs Consolidados */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <SllCard className="border-[color:var(--sll-b-brand-border)]">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">
-                Receita recebida · {snapshot?.periodLabel ?? 'Período selecionado'}
-              </p>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-[color:var(--sll-b-brand)]">
-                {formatBRL(snapshot?.totalPaid ?? 0)}
-              </p>
-              <p className="mt-1 text-xs text-[color:var(--sll-muted)]">
-                {snapshot?.totalOrdersCount ?? 0} pedido(s) · Ticket médio {formatBRL(snapshot?.averageTicket ?? 0)}
-              </p>
-            </div>
-            <span className="rounded-lg bg-[color:var(--sll-b-brand-soft)] p-2.5 text-[color:var(--sll-b-brand)]">
-              <Building2 className="h-5 w-5" />
-            </span>
+      <SllFilterBar>
+        <SllField label="Buscar">
+          <input type="text" value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="Canal, forma ou referência..." className={sllFieldCls} />
+        </SllField>
+        <SllField label="Período">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
+            {PERIOD_PRESETS.map((p) => (
+              <button key={p.key} type="button" onClick={() => handlePeriodChange(p.key)} className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${period === p.key ? 'bg-[color:var(--sll-b-brand)] text-white' : 'text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-b-brand-soft)]/50'}`}>{p.label}</button>
+            ))}
           </div>
-        </SllCard>
+        </SllField>
+        <SllField label="Canal">
+          <select value={channelFilter} onChange={(e) => setParam('canal', e.target.value)} className={sllFieldCls}>
+            <option value="all">Todos os canais</option>
+            {(snapshot?.channels ?? []).map((ch) => <option key={ch} value={ch}>{ch}</option>)}
+          </select>
+        </SllField>
+        <SllField label="Forma de pagamento">
+          <select value={paymentFilter} onChange={(e) => setParam('forma', e.target.value)} className={sllFieldCls}>
+            <option value="all">Todas as formas</option>
+            <option value="pix">PIX</option>
+            <option value="cash">Dinheiro</option>
+            <option value="credit">Crédito</option>
+            <option value="debit">Débito</option>
+          </select>
+        </SllField>
+      </SllFilterBar>
 
-        <SllCard>
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">
-                Dinheiro nas gavetas (PDVs abertos)
-              </p>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                {formatBRL(snapshot?.pdvCashInDrawers ?? 0)}
-              </p>
-              <p className="mt-1 text-xs text-[color:var(--sll-muted)]">
-                {snapshot?.openDrawersCount ?? 0} caixa(s) de PDV aberto(s) agora
-              </p>
-            </div>
-            <span className="rounded-lg bg-emerald-500/15 p-2.5 text-emerald-600">
-              <Wallet className="h-5 w-5" />
-            </span>
-          </div>
-        </SllCard>
-
-        <SllCard>
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">
-                Aguardando compensação
-              </p>
-              <p className="mt-2 text-2xl font-bold tabular-nums text-[color:var(--sll-text)]">
-                {formatBRL(snapshot?.totalPending ?? 0)}
-              </p>
-              <p className="mt-1 text-xs text-[color:var(--sll-muted)]">
-                Pedidos pendentes de confirmação de pagamento
-              </p>
-            </div>
-            <span className="rounded-lg bg-[color:var(--sll-surface-2)] p-2.5 text-[color:var(--sll-text)]">
-              <CreditCard className="h-5 w-5" />
-            </span>
-          </div>
-
-        <SllCard>
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">
-                Diferença nos fechamentos PDV
-              </p>
-              <p
-                className={`mt-2 text-2xl font-bold tabular-nums ${
-                  (snapshot?.totalDrawerDifference ?? 0) === 0
-                    ? 'text-[color:var(--sll-text)]'
-                    : (snapshot?.totalDrawerDifference ?? 0) > 0
-                      ? 'text-emerald-600'
-                      : 'text-rose-600'
-                }`}
-              >
-                {formatBRL(snapshot?.totalDrawerDifference ?? 0)}
-              </p>
-              <p className="mt-1 text-xs text-[color:var(--sll-muted)]">
-                Soma das sobras e faltas conferidas pelos vendedores
-              </p>
-            </div>
-            <span className="rounded-lg bg-amber-500/15 p-2.5 text-amber-600">
-              <Store className="h-5 w-5" />
-            </span>
-          </div>
-        </SllCard>
-        </SllCard>
-
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div title="Pedidos pagos podem diferir de títulos a receber e repasses. Confira em Contas a receber." className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">Receita recebida · {snapshot?.periodLabel ?? 'Período selecionado'}</p>
+          <p className="mt-1.5 text-xl font-bold tabular-nums text-[color:var(--sll-b-brand)]">{formatBRL(snapshot?.totalPaid ?? 0)}</p>
+          <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">{snapshot?.paidCount ?? 0} pedido(s) · Ticket médio {formatBRL(snapshot?.avgTicket ?? 0)}</p>
+        </div>
+        <div title="Saldo em dinheiro físico nas gavetas dos PDVs abertos." className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">Dinheiro nas gavetas</p>
+          <p className="mt-1.5 text-xl font-bold tabular-nums text-emerald-600">{formatBRL(snapshot?.openDrawerCash ?? 0)}</p>
+          <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">{snapshot?.openSessionsCount ?? 0} caixa(s) de PDV aberto(s)</p>
+        </div>
+        <div title="Pedidos pendentes de confirmação de pagamento ou repasse." className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">Aguardando compensação</p>
+          <p className="mt-1.5 text-xl font-bold tabular-nums text-[color:var(--sll-text)]">{formatBRL(snapshot?.totalPending ?? 0)}</p>
+          <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">{snapshot?.pendingCount ?? 0} pedido(s) pendente(s)</p>
+        </div>
+        <div title="Soma das sobras e faltas conferidas nos fechamentos de PDV." className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">Diferença nos fechamentos PDV</p>
+          <p className="mt-1.5 text-xl font-bold tabular-nums text-[color:var(--sll-text)]">{formatBRL(snapshot?.totalDrawerDifference ?? 0)}</p>
+          <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">Sobras e faltas conferidas</p>
+        </div>
       </div>
-
-      {/* ABA 1: VISÃO GERAL CONSOLIDADA */}
-      {activeTab === 'visao-geral' && (
-        <div className="space-y-5">
-          <SllFilterBar>
-            <SllField label="Período">
-              <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
-                {PERIOD_PRESETS.map((p) => {
-                  const active = period === p.key;
-                  return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() => handlePeriodChange(p.key)}
-                      className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                        active
-                          ? 'bg-[color:var(--sll-b-brand)] text-white'
-                          : 'text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-b-brand-soft)]/50 hover:text-[color:var(--sll-text)]'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </SllField>
-
-            {period === 'personalizado' && (
-              <>
-                <SllField label="De">
-                  <input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => updateParam('de', e.target.value)}
-                    className={sllFieldCls}
-                  />
-                </SllField>
-                <SllField label="Até">
-                  <input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => updateParam('ate', e.target.value)}
-                    className={sllFieldCls}
-                  />
-                </SllField>
-              </>
-            )}
-
-            <SllField label="Canal">
-              <select
-                value={channelFilter}
-                onChange={(e) => updateParam('canal', e.target.value)}
-                className={sllFieldCls}
-              >
-                <option value="all">Todos os canais</option>
-                <optgroup label="Por tipo">
-                  <option value="pdv">Todos os PDVs</option>
-                  <option value="ecommerce">Todos os E-commerces</option>
-                  <option value="marketplace">Todos os Marketplaces</option>
-                </optgroup>
-                {(snapshot?.availableChannels ?? []).some((c) => c.group === 'pdv') && (
-                  <optgroup label="PDVs individuais">
-                    {(snapshot?.availableChannels ?? [])
-                      .filter((c) => c.group === 'pdv')
-                      .map((c) => (
-                        <option key={c.value} value={c.value}>{c.label}</option>
-                      ))}
-                  </optgroup>
-                )}
-                {(snapshot?.availableChannels ?? []).some((c) => c.group === 'ecommerce') && (
-                  <optgroup label="E-commerces individuais">
-                    {(snapshot?.availableChannels ?? [])
-                      .filter((c) => c.group === 'ecommerce')
-                      .map((c) => (
-                        <option key={c.value} value={c.value}>{c.label}</option>
-                      ))}
-                  </optgroup>
-                )}
-                {(snapshot?.availableChannels ?? []).some((c) => c.group === 'marketplace') && (
-                  <optgroup label="Marketplaces individuais">
-                    {(snapshot?.availableChannels ?? [])
-                      .filter((c) => c.group === 'marketplace')
-                      .map((c) => (
-                        <option key={c.value} value={c.value}>{c.label}</option>
-                      ))}
-                  </optgroup>
-                )}
-              </select>
-            </SllField>
-
-            <SllField label="Forma de pagamento">
-              <select
-                value={paymentFilter}
-                onChange={(e) => updateParam('forma', e.target.value)}
-                className={sllFieldCls}
-              >
-                <option value="all">Todas as formas</option>
-                <option value="dinheiro">Dinheiro</option>
-                <option value="pix">PIX</option>
-                <option value="credito">Cartão de Crédito</option>
-                <option value="debito">Cartão de Débito</option>
-                <option value="boleto">Boleto</option>
-              </select>
-            </SllField>
-          </SllFilterBar>
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <SllCard>
