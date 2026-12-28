@@ -109,7 +109,32 @@ export default function EmpresaPage() {
     const masked = maskCnpj(rawOverride ?? form.cnpj);
     if (onlyDigits(masked).length !== 14) { showError('CNPJ incompleto. Digite os 14 números.'); return; }
     if (!isValidCnpj(masked)) { showError('CNPJ inválido. Confira os dígitos.'); return; }
-    setForm((f) => ({ ...f, cnpj: masked }));
+    setForm((f) => {
+        const nextIndicator = r.ie_indicator || f.ie_indicator;
+        const nextExempt = nextIndicator === '2';
+        return {
+          ...f,
+          legal_name: r.legal_name || f.legal_name,
+          trade_name: r.trade_name || f.trade_name || r.legal_name,
+          email: r.email || f.email,
+          phone: r.phone || f.phone,
+          website: f.website,
+          zip: r.zip ? fmtCep(r.zip) : f.zip,
+          street: r.street || f.street,
+          number: r.number || f.number,
+          complement: r.complement || f.complement,
+          district: r.district || f.district,
+          city: r.city || f.city,
+          state: r.state || f.state,
+          ibge_code: ibge || f.ibge_code,
+          tax_regime: r.tax_regime || f.tax_regime,
+          ie_indicator: nextIndicator,
+          ie_exempt: nextExempt,
+          ie: nextExempt ? '' : (r.ie || f.ie),
+          im: r.im || f.im,
+          cnae: r.cnae || f.cnae,
+        };
+      });
     setLookup('cnpj');
     try {
       const r = await fetchCnpj(masked);
@@ -344,6 +369,7 @@ export default function EmpresaPage() {
     </div>
   );
 }
+
 
 
 
