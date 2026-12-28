@@ -22,7 +22,7 @@ const CYCLES: { key: PlanCycle; label: string; note: string }[] = [
 
 const nf = (n: number) => n.toLocaleString("pt-BR");
 
-// Fallback: monta a lista a partir dos limites do plano quando o Master nao preencheu os destaques
+// Fallback: monta a lista a partir dos limites do plano  os destaques
 function bullets(l?: Record<string, any>): string[] {
   if (!l) return [];
   const out: string[] = [];

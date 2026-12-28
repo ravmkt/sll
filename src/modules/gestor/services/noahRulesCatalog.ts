@@ -1,4 +1,4 @@
-﻿import type { Reports360Data } from './relatorios';
+import type { Reports360Data } from './relatorios';
 import type { NoahTip, NoahTipKind } from '../components/DicaDoNoahCard';
 
 export type NoahTab = NoahTip['tab'];
@@ -446,7 +446,7 @@ export const NOAH_RULES_CATALOG: NoahRuleDefinition[] = [
     minSampleUnit: 'skus',
     thresholds: { minDiscountPct: 20 },
     formula: 'avg_discount_pct > 20% AND count(negative_margin) > 0',
-    ctaLabel: 'Ver SKUs no Prejuízo',
+    ctaLabel: 'Ver itens no Prejuízo',
     evaluate: (ctx, rule) => {
       const d = ctx.data.discounts_summary;
       const nm = ctx.data.negative_margin;
@@ -454,7 +454,7 @@ export const NOAH_RULES_CATALOG: NoahRuleDefinition[] = [
       const mf = 30 / Math.max(1, ctx.periodDays);
       const loss = Math.abs(nm.reduce((a, b) => a + Number(b.profit || 0), 0));
       return {
-        title: `Descontos > ${rule.thresholds.minDiscountPct}% com ${nm.length} SKU(s) no prejuízo`,
+        title: `Descontos > ${rule.thresholds.minDiscountPct}% com ${nm.length} item(ns) no prejuízo`,
         summary: `Desconto médio de ${pct(d.avg_discount_pct)} gerou ${brl(loss)} de margem negativa nos itens com custo.`,
         baseLabel: `Período ${ctx.periodDays}d`,
         n: nm.length,
@@ -518,7 +518,7 @@ export const NOAH_RULES_CATALOG: NoahRuleDefinition[] = [
       const top = hits[0];
       const mf = 30 / Math.max(1, ctx.periodDays);
       return {
-        title: `${hits.length} SKU(s) acabam antes da reposição`,
+        title: `${hits.length} item(ns) acabam antes da reposição`,
         summary: `${top.name} acaba em ${top.coverage_days}d e o fornecedor leva ${ctx.leadTimeDays}d.`,
         baseLabel: `Período ${ctx.periodDays}d + estoque`,
         n: hits.length,
@@ -548,7 +548,7 @@ export const NOAH_RULES_CATALOG: NoahRuleDefinition[] = [
       if (val < rule.thresholds.minStoppedValue) return null;
       return {
         kindOverride: ctx.hasPlaceholderStock ? 'atencao' : 'problema',
-        title: `${ds.length} SKU(s) encalhados somam ${brl(val)}`,
+        title: `${ds.length} item(ns) encalhados somam ${brl(val)}`,
         summary: ctx.hasPlaceholderStock
           ? 'Valor elevado frente ao faturamento — confira se há saldo-placeholder antes de liquidar.'
           : 'Produtos há 60+ dias sem giro travando capital. Faça campanha de giro antes de comprar mais.',

@@ -1,4 +1,4 @@
-﻿import {
+import {
   NOAH_RULES_CATALOG,
   type NoahRuleContext,
   type NoahRuleDefinition,
@@ -204,7 +204,7 @@ function enrichTip(tip: NoahTip, ctx: NoahRuleContext): NoahTip {
       const lowA = data.abc_curve.filter((i) => i.abc_class === 'A' && i.coverage_days != null && i.coverage_days < 15);
       plainExplanation = 'Estes produtos estão na Classe A (os que mais geram receita) e têm menos de 15 dias de estoque no ritmo atual de vendas.';
       steps = [
-        'Priorize a reposição destes SKUs antes de qualquer outra compra.',
+        'Priorize a reposição destes itens antes de qualquer outra compra.',
         'Confira se já existe pedido em aberto com o fornecedor.',
         'Se a entrega demorar, ajuste o ritmo de anúncio para evitar ruptura.',
       ];
@@ -238,7 +238,7 @@ function enrichTip(tip: NoahTip, ctx: NoahRuleContext): NoahTip {
         editLabel: 'Cadastrar custo',
       }));
       if (noCost.length > 50) {
-        affectedCapNote = `Mostrando os 50 primeiros de ${noCost.length} SKUs sem custo.`;
+        affectedCapNote = `Mostrando os 50 primeiros de ${noCost.length} itens sem custo.`;
       }
       fixRoute = '/dashboard/modules/gestor/produtos';
       fixLabel = 'Ir para Produtos';
@@ -420,7 +420,7 @@ export function buildNoahInsightsBundle(inp: BuildNoahInput): NoahInsightsResult
       baseTip.suspectReason = 'Saldo-placeholder detectado (valor em estoque desproporcional ao faturamento).';
       baseTip.suppressImpact = true;
       baseTip.impactMonthly = 0;
-      baseTip.title = `Qualidade de dado: conferir ${hit.n} SKU(s) com saldo elevado`;
+      baseTip.title = `Qualidade de dado: conferir ${hit.n} item(ns) com saldo elevado`;
     }
     // 3) Estoque negativo é sempre qualidade de dado (sem impacto "/mês" inventado)
     if (rule.ruleNumber === 16) {
@@ -437,7 +437,7 @@ export function buildNoahInsightsBundle(inp: BuildNoahInput): NoahInsightsResult
         baseTip.suspectReason = baseTip.suspectReason || 'Amostra inclui dados migrados/saldo elevado ainda não conferidos.';
         baseTip.suppressImpact = true;
         baseTip.impactMonthly = 0;
-        baseTip.title = `Qualidade de dado: conferir ${hit.n} SKU(s) com saldo elevado`;
+        baseTip.title = `Qualidade de dado: conferir ${hit.n} item(ns) com saldo elevado`;
       } else if (baseTip.impactMonthly > 0) {
         baseTip.suppressImpact = true;
         baseTip.impactMonthly = 0;
@@ -482,7 +482,7 @@ export function buildNoahInsightsBundle(inp: BuildNoahInput): NoahInsightsResult
       descontos: { title: inp.data.discounts_summary.with_discount_orders > 0 ? `Desconto médio de ${inp.data.discounts_summary.avg_discount_pct.toFixed(1)}%` : 'Sem descontos no período', summary: `${inp.data.discounts_summary.with_discount_orders} pedido(s) c/ desconto vs ${inp.data.discounts_summary.without_discount_orders} s/ desconto.`, rule: 11 },
       financeiro: { title: inp.data.finance.summary.overdue_receivable > 0 ? `Atenção a receber vencido` : 'Contas a receber em dia', summary: `${inp.data.finance.summary.overdue_receivable_count} título(s) vencido(s) em aberto no cadastro financeiro.`, rule: 25 },
       clientes: { title: `${inp.data.rfv.length} cliente(s) na base RFV`, summary: 'Clique em um bloco do mapa para filtrar e acionar o segmento.', rule: 20 },
-      produtos: { title: `${inp.data.abc_curve.length} SKU(s) ativos na Curva ABC`, summary: `${k.no_cost_lines} item(ns) sem custo cadastrado no período.`, rule: 18 },
+      produtos: { title: `${inp.data.abc_curve.length} item(ns) ativos na Curva ABC`, summary: `${k.no_cost_lines} item(ns) sem custo cadastrado no período.`, rule: 18 },
       vendedores: { title: `${inp.sellerSummary.length} vendedor(es) no período`, summary: `Cobertura de UF em ${k.uf_coverage_pct.toFixed(1)}% dos pedidos válidos.`, rule: 31 },
       decisao: { title: 'Premissas prontas para simulação', summary: 'Ajuste custo fixo, imposto e prazo de fornecedor para recalcular PE e compras.', rule: 23 },
     };

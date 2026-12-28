@@ -963,10 +963,10 @@ function RelatoriosPageCore() {
         tabLabel,
         tips,
         kpis: [
-          { label: 'Valor em Estoque', value: brl(ss.total_stock_value), sub: `${ss.positive_skus} SKUs positivos` },
+          { label: 'Valor em Estoque', value: brl(ss.total_stock_value), sub: `${ss.positive_skus} itens positivos` },
           { label: 'Encalhados (60d+)', value: String(data.dead_stock.length) },
           { label: 'Estoque Negativo', value: String(ss.negative_skus) },
-          { label: 'SKUs Curva ABC', value: String(data.abc_curve.length) },
+          { label: 'itens na Curva ABC', value: String(data.abc_curve.length) },
         ],
         charts: [
           { title: 'Top 10 Produtos por Receita', items: data.abc_curve.slice(0, 10).map((i) => ({ label: i.name, value: i.revenue, color: '#0284c7' })), formatValue: brl },
@@ -1554,7 +1554,7 @@ function RelatoriosPageCore() {
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
-                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">SKU / Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Cobertura</th><th className="py-2 text-right">Demanda/dia</th><th className="py-2 text-right">Sugestão Compra</th><th className="py-2 text-right">Custo Est.</th></tr></thead>
+                    <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Código / Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Cobertura</th><th className="py-2 text-right">Demanda/dia</th><th className="py-2 text-right">Sugestão Compra</th><th className="py-2 text-right">Custo Est.</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {purchaseSuggestions.length === 0 ? (
                         <tr><td colSpan={6} className="py-4 text-center text-slate-400">Nenhuma reposição urgente para os parâmetros atuais.</td></tr>
@@ -2068,7 +2068,7 @@ function RelatoriosPageCore() {
             <div className="space-y-4">
               {renderTipsStrip(tipsByTab.produtos)}
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Dinheiro em mercadoria — estoque</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(ss.total_stock_value)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{ss.positive_skus} SKUs positivos</p><div className="mt-2"><BaseBadge source="Cadastro de estoque" tone={hasPlaceholderStock ? 'warn' : 'neutral'} /></div></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Dinheiro em mercadoria — estoque</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(ss.total_stock_value)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{ss.positive_skus} itens positivos</p><div className="mt-2"><BaseBadge source="Cadastro de estoque" tone={hasPlaceholderStock ? 'warn' : 'neutral'} /></div></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Encalhados (60d+)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-amber-600">{data.dead_stock.length}</p></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Estoques Negativos</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-rose-600">{ss.negative_skus}</p></div>
               </div>
@@ -2089,7 +2089,7 @@ function RelatoriosPageCore() {
                 <div className={cardCls}>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-[13px] font-bold uppercase tracking-wide text-[color:var(--sll-text)]">Curva ABC (fecha em 100%)</h3>
-                    <input value={abcSearch} onChange={(e) => { setAbcSearch(e.target.value); setAbcPage(1); }} placeholder="Buscar SKU, produto ou categoria..." className={sllFieldCls + ' !w-56 !py-1.5 !text-xs'} />
+                    <input value={abcSearch} onChange={(e) => { setAbcSearch(e.target.value); setAbcPage(1); }} placeholder="Buscar código, produto ou categoria..." className={sllFieldCls + ' !w-56 !py-1.5 !text-xs'} />
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs">
