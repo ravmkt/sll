@@ -429,25 +429,7 @@ export default function CaixaPage() {
               </p>
             </div>
 
-            <div className="flex flex-nowrap items-center gap-1 overflow-x-auto rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-1">
-                {PERIOD_PRESETS.map((p) => {
-                  const active = period === p.key;
-                  return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() => handlePeriodChange(p.key)}
-                      className={`cursor-pointer rounded-lg whitespace-nowrap px-2.5 py-1.5 text-xs font-semibold transition ${
-                        active
-                          ? 'bg-[color:var(--sll-b-brand)] text-white'
-                          : 'text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-b-brand-soft)]/50 hover:text-[color:var(--sll-text)]'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
+            
 
         <div
               title="Saldo em dinheiro físico nos caixas de PDV abertos."
@@ -767,3 +749,4 @@ export default function CaixaPage() {
     </div>
   );
 }
+
