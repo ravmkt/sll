@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, ExternalLink, HelpCircle, Loader2, Pencil, Plus, Search, Sparkles, Wand2, X } from 'lucide-react';
 import { Modal, inputCls, primaryBtn } from '@/components/products/Modal';
 import { showError, showSuccess } from '@/utils/toast';
@@ -319,10 +319,10 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
                       <label className="block text-xs font-bold sm:col-span-4">Nome da regra *
                         <input className={inputCls + ' mt-1 font-normal'} value={form.name} placeholder="Ex.: Vestuário feminino" onChange={(e) => setForm({ ...form, name: e.target.value })} />
                       </label>
-                      <label className="block text-xs font-bold">NCM * (8 dígitos)
+                      <label className="block text-xs font-bold">NCM * (8 dígitos — código que identifica o tipo do produto na nota fiscal)
                         <input className={inputCls + ' mt-1 font-mono font-normal'} inputMode="numeric" value={form.ncm} onChange={(e) => setForm({ ...form, ncm: digits(e.target.value, 8) })} />
                       </label>
-                      <label className="block text-xs font-bold">CEST (7 dígitos)
+                      <label className="block text-xs font-bold">CEST (7 dígitos — código extra usado só em produtos com substituição tributária)
                         <input className={inputCls + ' mt-1 font-mono font-normal'} inputMode="numeric" value={form.cest} onChange={(e) => setForm({ ...form, cest: digits(e.target.value, 7) })} />
                       </label>
                       <label className="block text-xs font-bold">CFOP (4 dígitos)
@@ -442,7 +442,7 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
               </div>
 
               <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-700 dark:bg-slate-800/40">
-                <p className="font-extrabold text-slate-900 dark:text-white">2. Como encontrar o CEST (7 dígitos)</p>
+                <p className="font-extrabold text-slate-900 dark:text-white">2. Como encontrar o CEST (7 dígitos — código extra usado só em produtos com substituição tributária)</p>
                 <ol className="list-decimal space-y-1 pl-4 text-slate-600 dark:text-slate-300">
                   <li>Abra a página oficial do <b>Convênio ICMS 142/2018</b> (CONFAZ).</li>
                   <li>Pressione <b>Ctrl + F</b> no teclado e busque pela <b>palavra-chave</b> do produto (ex.: <b>vestuário</b>) ou pelos <b>2 primeiros dígitos</b> do NCM (capítulo, ex.: <b>62</b>). Alguns itens aparecem agrupados por capítulo (ex.: <i>Capítulos 61, 62 e 64</i>).</li>
@@ -475,3 +475,5 @@ export default function FiscalRulesDialog({ storeId, canEdit, onChanged, onClose
     </Modal>
   );
 }
+
+

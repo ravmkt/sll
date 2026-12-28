@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRightLeft, Code2, Copy, ExternalLink, Eye, Loader2, MessageCircle, Pencil, Plus, ShieldCheck, Trash2,
@@ -295,7 +295,7 @@ export default function PulsePage({ tab = "campanhas" }: { tab?: PulseTab }) {
               </label>
               <label className="space-y-1 text-xs font-semibold text-slate-600">
                 <span>Domínios da loja (separados por vírgula)</span>
-                <input className={inputCls} value={form.domains} onChange={(e) => set("domains", e.target.value)} placeholder="useanny.com" />
+                <input className={inputCls} value={form.domains} onChange={(e) => set("domains", e.target.value)} placeholder="sualoja.com.br" />
               </label>
 
               <div className="space-y-1 text-xs font-semibold text-slate-600 md:col-span-2">
@@ -313,7 +313,7 @@ export default function PulsePage({ tab = "campanhas" }: { tab?: PulseTab }) {
                     className={inputCls}
                     value={form.gate_url}
                     onChange={(e) => set("gate_url", e.target.value)}
-                    placeholder="https://black.useanny.com/black"
+                    placeholder="https://sualoja.com.br/promocao"
                   />
                 ) : (
                   <a href={form.gate_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[color:var(--sll-b-brand)] hover:underline">
@@ -457,3 +457,4 @@ export default function PulsePage({ tab = "campanhas" }: { tab?: PulseTab }) {
     </div>
   );
 }
+

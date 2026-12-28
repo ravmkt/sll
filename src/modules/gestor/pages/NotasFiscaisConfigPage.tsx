@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, ChevronUp,
@@ -516,7 +516,7 @@ export default function NotasFiscaisConfigPage() {
                 )}
               >
                 <div className="flex w-full items-center justify-between">
-                  <span className="text-sm font-extrabold text-slate-800 dark:text-white">Homologação (Modo Teste)</span>
+                  <span className="text-sm font-extrabold text-slate-800 dark:text-white">Homologação (ambiente de testes da Receita — notas sem valor fiscal)</span>
                   {environment === 'homologacao' && <CheckCircle2 size={17} className="text-[color:var(--sll-b-brand)]" />}
                 </div>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
@@ -1472,7 +1472,7 @@ export default function NotasFiscaisConfigPage() {
               <div className="mb-3 flex items-center justify-between gap-2">
                 <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-800 dark:text-white">
                   <FileEdit size={16} className="text-[color:var(--sll-b-brand)]" />
-                  Cartas de Correção (CC-e)
+                  Cartas de Correção (CC-e — corrige pequenos dados da nota sem cancelar)
                 </h3>
                 <Link to="/dashboard/modules/gestor/notas-fiscais" className="text-xs font-bold text-[color:var(--sll-b-brand)] hover:underline">
                   Ir para Notas Fiscais →
@@ -1511,3 +1511,5 @@ export default function NotasFiscaisConfigPage() {
     </div>
   );
 }
+
+

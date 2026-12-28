@@ -1,4 +1,4 @@
-import StorageUsageCard from '@/components/billing/StorageUsageCard';
+﻿import StorageUsageCard from '@/components/billing/StorageUsageCard';
 import { VISAO_GERAL_TAGS } from '@/tours/visaoGeralVidlyticsTour';
 import TourTagger from '@/tours/TourTagger';
 import { setModuleAppEnabled } from '@/services/moduleAppService';
@@ -376,7 +376,7 @@ export default function VisaoGeralTab() {
   const noahTip = seasonal ? { title: seasonal.title, text: seasonal.text } : vidTip ? { title: vidTip.title, text: plainText(vidTip.content) } : academyTip;
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(store?.referral_code ? (window.location.origin + '/?ref=' + store.referral_code) : 'https://vidlytics.com.br/indica/useanny');
+    navigator.clipboard.writeText(store?.referral_code ? (window.location.origin + '/?ref=' + store.referral_code) : 'https://sllhub.com.br/indica/sualoja');
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -693,3 +693,4 @@ export default function VisaoGeralTab() {
     </div>
   );
 }
+

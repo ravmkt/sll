@@ -1,4 +1,4 @@
-import QRCode from 'qrcode';
+﻿import QRCode from 'qrcode';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Barcode, Check, Copy, ExternalLink, FileUp, Loader2, Printer, QrCode, RefreshCw, Trash2, Wallet, X } from 'lucide-react';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -562,7 +562,9 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   }
 
   const buyFooter = tab === 'label' && !loadingInfo && !!info && !label;
-  const footer = tab === 'manual' ? (
+  const isPickupOrder = /retir|pickup|balc[aã]o/i.test((row?.shipping_service ?? '') + ' ' + (row?.shipping_provider ?? ''));
+  const effectiveTab = isPickupOrder ? 'manual' : tab;
+  const footer = effectiveTab === 'manual' ? (
     <>
       <button type="button" onClick={onClose} className={sllBtnGhost}>Cancelar</button>
       <button type="button" onClick={() => void saveManual()} disabled={saving} className={sllBtnPrimary}>
@@ -605,14 +607,19 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
       footer={footer}
     >
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <button type="button" className={pillCls(tab === 'label')} onClick={() => setTab('label')}>Comprar etiqueta</button>
+        {!isPickupOrder && (<button type="button" className={pillCls(effectiveTab === 'label')} onClick={() => setTab('label')}>Comprar etiqueta</button>)}
         <button type="button" className={pillCls(tab === 'manual')} onClick={() => setTab('manual')}>Informar manualmente</button>
         {info?.env === 'sandbox' && (
           <span className="ml-auto rounded-full bg-[color:var(--sll-b-brand-soft)] px-2.5 py-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">Sandbox</span>
         )}
       </div>
 
-      {tab === 'label' && (
+      {isPickupOrder && (
+        <div className="mb-3 rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] px-3 py-2 text-xs text-[color:var(--sll-text)]">
+          <strong>Retirada no local:</strong> este pedido será retirado pelo cliente, por isso não oferece geração de etiqueta. Confirme a retirada abaixo.
+        </div>
+      )}
+      {!isPickupOrder && effectiveTab === 'label' && (
         <div className="space-y-3">
           {loadingInfo && <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /></div>}
           {!loadingInfo && infoError && <p className={errCls}>{infoError}</p>}
@@ -987,7 +994,7 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
         </div>
       )}
 
-      {tab === 'manual' && (
+      {effectiveTab === 'manual' && (
         <div className="space-y-3">
           <SllField label="Transportadora *" className="w-full">
             <input className={sllFieldCls} list="exp-providers" value={provider} onChange={(e) => setProvider(e.target.value)} />
@@ -1067,6 +1074,8 @@ export default function DispatchDialog({ row, onClose, onDone }: Props) {
   </>
   );
 }
+
+
 
 
 

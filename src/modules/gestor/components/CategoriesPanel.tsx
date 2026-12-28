@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft, Check, ChevronLeft, ChevronRight, Edit3, Link2, Loader2, Pencil, Plus,
   Receipt, Save, Search, ShoppingBag, Store, Tag, Tags, Wand2, X,
@@ -1003,7 +1003,7 @@ export default function CategoriesPanel({
                           />
                         </label>
                         <label className="block text-xs font-bold text-[color:var(--sll-p-text)]">
-                          NCM * (8 dígitos)
+                          NCM * (8 dígitos — código do tipo do produto na nota fiscal)
                           <input
                             className={cn(inputCls, 'mt-1 font-mono font-normal')}
                             inputMode="numeric"
@@ -1012,7 +1012,7 @@ export default function CategoriesPanel({
                           />
                         </label>
                         <label className="block text-xs font-bold text-[color:var(--sll-p-text)]">
-                          CEST (7 dígitos)
+                          CEST (7 dígitos — opcional, só para produtos com substituição tributária)
                           <input
                             className={cn(inputCls, 'mt-1 font-mono font-normal')}
                             inputMode="numeric"
@@ -1206,3 +1206,5 @@ export default function CategoriesPanel({
     </div>
   );
 }
+
+

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowLeftRight, Link2, Loader2, Pencil, Plug, Plus, SlidersHorizontal, Trash2, Truck } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -395,6 +395,16 @@ export default function LogisticaConfigPage() {
         title="Logística"
         actions={actions}
       />
+      {/* ponto5-logistica-guia */}
+      <div className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-4 text-xs text-[color:var(--sll-muted)]">
+        <p className="font-bold text-[color:var(--sll-text)]">Como configurar suas entregas em 2 passos</p>
+        <p className="mt-1">
+          <strong>1. Transportadoras e fretes:</strong> conecte uma integradora (ex.: Melhor Envio, SuperFrete ou Frenet) na aba <strong>Integrações</strong> ou cadastre um frete fixo abaixo.
+        </p>
+        <p className="mt-1">
+          <strong>2. Retirada no local:</strong> marque a opção de retirada para clientes que buscam na loja — pedidos de retirada não cobram frete e não geram etiqueta de envio.
+        </p>
+      </div>
 
       {!canEdit && <p className={noticeCls}>Só o dono e os administradores alteram a logística.</p>}
 
@@ -766,4 +776,5 @@ export default function LogisticaConfigPage() {
     </div>
   );
 }
+
 

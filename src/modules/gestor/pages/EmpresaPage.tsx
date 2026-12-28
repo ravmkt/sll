@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ImagePlus, Loader2, Search, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -188,6 +188,29 @@ export default function EmpresaPage() {
           </>
         ) : undefined}
       />
+      {/* ponto5-empresa-guiada */}
+      <div className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-4">
+        <p className="text-xs font-bold uppercase tracking-wider text-[color:var(--sll-b-brand)]">
+          Cadastro em 3 passos simples
+        </p>
+        <p className="mt-1 text-xs text-[color:var(--sll-muted)]">
+          Os campos marcados com <strong>*</strong> são obrigatórios para emitir notas fiscais e etiquetas de envio sem erro.
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
+          <div className="rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-2.5">
+            <strong className="text-[color:var(--sll-text)]">1. Dados da empresa</strong>
+            <p className="mt-0.5 text-[color:var(--sll-muted)]">Digite o CNPJ e clique em buscar para preencher quase tudo sozinho.</p>
+          </div>
+          <div className="rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-2.5">
+            <strong className="text-[color:var(--sll-text)]">2. Endereço de origem</strong>
+            <p className="mt-0.5 text-[color:var(--sll-muted)]">Informe o CEP de onde saem os pedidos para calcular frete e NF-e.</p>
+          </div>
+          <div className="rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-2.5">
+            <strong className="text-[color:var(--sll-text)]">3. Regime e contato</strong>
+            <p className="mt-0.5 text-[color:var(--sll-muted)]">Confirme regime tributário, Inscrição Estadual e e-mail da loja.</p>
+          </div>
+        </div>
+      </div>
 
       {ro && <p className="rounded-xl bg-amber-50 px-4 py-2 text-sm font-medium text-amber-800">Você pode ver estes dados, mas só o dono e quem tem permissão de edição em Configurações altera.</p>}
       {!saved && canEdit && <p className="rounded-xl bg-[color:var(--sll-b-brand-soft)] px-4 py-2 text-sm font-medium text-[color:var(--sll-b-brand)]">Preenchemos o que já existia no cadastro da loja. Confira, complete o que faltar e clique em Salvar.</p>}

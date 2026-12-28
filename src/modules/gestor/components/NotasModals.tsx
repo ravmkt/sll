@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { FileUp, Loader2, X } from 'lucide-react';
 import { SllModal, sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -516,7 +516,7 @@ export function NotaSettingsModal({ storeId, onClose }: { storeId: string; onClo
           </SllField>
           <SllField label="Ambiente">
             <select value={f.environment} onChange={(e) => set('environment', e.target.value)} className={sllFieldCls}>
-              <option value="homologacao">Homologação</option>
+              <option value="homologacao">Homologação (modo teste, sem valor fiscal)</option>
               <option value="producao">Produção</option>
             </select>
           </SllField>
@@ -537,3 +537,4 @@ export function NotaSettingsModal({ storeId, onClose }: { storeId: string; onClo
     </SllModal>
   );
 }
+

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
@@ -17,8 +17,8 @@ const FIELDS: { key: keyof VariantDetails; label: string; mode: 'numeric' | 'dec
   { key: 'min_stock', label: 'Estoque mínimo', mode: 'numeric' },
   { key: 'cost_price', label: 'Custo (R$)', mode: 'decimal' },
   { key: 'ean', label: 'EAN/GTIN', mode: 'numeric', hint: '8, 12, 13 ou 14 dígitos' },
-  { key: 'ncm', label: 'NCM', mode: 'numeric', hint: '8 dígitos' },
-  { key: 'cest', label: 'CEST', mode: 'numeric', hint: '7 dígitos' },
+  { key: 'ncm', label: 'NCM', mode: 'numeric', hint: '8 dígitos (código do tipo do produto na nota fiscal)' },
+  { key: 'cest', label: 'CEST', mode: 'numeric', hint: '7 dígitos (só para produtos com substituição tributária)' },
   { key: 'weight_g', label: 'Peso (g)', mode: 'numeric' },
   { key: 'height_cm', label: 'Altura (cm)', mode: 'decimal' },
   { key: 'width_cm', label: 'Largura (cm)', mode: 'decimal' },
@@ -85,3 +85,4 @@ export default function VariantDetailsDialog({ variantId, label, onClose, onSave
     </Dialog>
   );
 }
+
