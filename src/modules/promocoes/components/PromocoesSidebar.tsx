@@ -1,3 +1,4 @@
+﻿import SidebarSupportLinks from '@/components/layout/SidebarSupportLinks';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, LogOut, Megaphone, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
@@ -97,6 +98,8 @@ export function PromocoesSidebar({
             </div>
           </div>
         ))}
+      
+        <SidebarSupportLinks isExpanded={isExpanded} />
       </nav>
 
       <div className="pb-4"><SidebarTourSlot isExpanded={isExpanded} /></div>

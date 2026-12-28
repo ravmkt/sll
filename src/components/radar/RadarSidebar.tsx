@@ -1,3 +1,4 @@
+﻿import SidebarSupportLinks from '@/components/layout/SidebarSupportLinks';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { ArrowLeft, LayoutGrid, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plug, Lightbulb, Settings, Sparkles, TrendingUp } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -78,6 +79,8 @@ export function RadarSidebar({ isCollapsed, onToggle }: { isCollapsed: boolean; 
             </NavLink>
           ))}
         </div>
+      
+        <SidebarSupportLinks isExpanded={isExpanded} />
       </nav>
 
       <div className="mt-auto pb-4"><SidebarTourSlot isExpanded={isExpanded} /></div>

@@ -1,3 +1,4 @@
+﻿import SidebarSupportLinks from '@/components/layout/SidebarSupportLinks';
 import React from 'react';
 import {
   LayoutDashboard,
@@ -123,6 +124,8 @@ export function VidlyticsSidebar({
             );
           })}
         </div>
+      
+        <SidebarSupportLinks isExpanded={isExpanded} />
       </nav>
       <div className="mt-auto pb-4"><SidebarTourSlot isExpanded={isExpanded} /></div>
 

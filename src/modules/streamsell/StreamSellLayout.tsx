@@ -1,3 +1,4 @@
+﻿import SidebarSupportLinks from '@/components/layout/SidebarSupportLinks';
 import { NavLink, Link, Outlet } from "react-router-dom";
 import {
   LayoutDashboard, Radio, Tag, Share2, MessageSquare, Palette, Settings,
@@ -46,7 +47,9 @@ export default function StreamSellLayout() {
               </span>
             </NavLink>
           ))}
-        </nav>
+        
+        <SidebarSupportLinks isExpanded={true} />
+      </nav>
 
         <div className="space-y-1 border-t border-slate-200 p-3">
           <Link to="/" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-slate-100">
@@ -64,3 +67,4 @@ export default function StreamSellLayout() {
     </div>
   );
 }
+

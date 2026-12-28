@@ -1,3 +1,4 @@
+﻿import SidebarSupportLinks from '@/components/layout/SidebarSupportLinks';
 import { LayoutDashboard, LayoutGrid } from 'lucide-react';
 import type { ElementType } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -79,6 +80,8 @@ export function BuilderSidebar({ isCollapsed, onToggle }: { isCollapsed: boolean
             </NavLink>
           ))}
         </div>
+      
+        <SidebarSupportLinks isExpanded={isExpanded} />
       </nav>
 
       <div className="mt-auto pb-4"><SidebarTourSlot isExpanded={isExpanded} /></div>
