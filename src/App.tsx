@@ -1,4 +1,4 @@
-import CheckoutIntentWatcher from '@/components/auth/CheckoutIntentWatcher';
+﻿import CheckoutIntentWatcher from '@/components/auth/CheckoutIntentWatcher';
 import AuthRedirect from '@/components/auth/AuthRedirect';
 import SellerGate, { HideForSeller } from '@/components/auth/SellerGate';
 import React, { Suspense, lazy } from 'react';
@@ -12,6 +12,7 @@ import { LojaProvider } from './contexts/LojaContext';
 import { OnboardingModal } from './components/OnboardingModal';
 import { CommentAlertModal } from './components/alerts/CommentAlerts';
 import NoahChatWidget from '@/components/support/NoahChatWidget';
+import SuportePage from '@/pages/suporte/SuportePage';
 import { SubscriptionGate } from './components/auth/SubscriptionGate';
 import { ModuleGate } from './components/auth/ModuleGate';
 import { AdminGuard } from '@/components/admin/AdminGuard';
@@ -382,6 +383,18 @@ function AppRoutes() {
             user ? (
               <SubscriptionGate>
                 <DicasNoah />
+        <Route
+          path="/dashboard/suporte"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <SuportePage />
+              </SubscriptionGate>
+            ) : (
+              <Navigate to="/auth" replace />
+            )
+          }
+        />
               </SubscriptionGate>
             ) : (
               <Navigate to="/auth" replace />
@@ -449,6 +462,7 @@ export default function App() {
     </TryOnSwitch></Router>
   );
 }
+
 
 
 

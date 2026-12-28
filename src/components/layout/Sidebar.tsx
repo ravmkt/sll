@@ -1,4 +1,4 @@
-
+﻿
 import { useEffect, useState } from 'react';
 import type { ElementType } from 'react';
 import { Link, useLocation } from 'react-router-dom';
@@ -35,7 +35,7 @@ const GROUPS: Group[] = [
     title: 'Apoio',
     items: [
       { name: 'Insights do Noah', icon: Lightbulb, path: '/dashboard/dicas' },
-      { name: 'Suporte', icon: MessageSquarePlus, path: '/dashboard/dicas' },
+      { name: 'Suporte', icon: MessageSquarePlus, path: '/dashboard/suporte' },
     ],
   },
 ];
@@ -173,3 +173,4 @@ export function Sidebar({ isCollapsed, onToggle }: SidebarProps) {
     </aside>
   );
 }
+
