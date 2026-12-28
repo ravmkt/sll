@@ -114,3 +114,44 @@ export function validateCompany(rawC: Company): CompanyErrors {
   return e;
 }
 
+export type EmpresaDocumentoTipo = 'CNPJ' | 'CPF';
+
+export function splitEmpresaDocumentoPayload(
+  tipo: EmpresaDocumentoTipo,
+  raw: Record<string, unknown>
+): Record<string, unknown> {
+  const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+  const text = (v: unknown) => String(v ?? '').trim();
+
+  if (tipo === 'CPF') {
+    return {
+      ...raw,
+      document_type: 'CPF',
+      person_type: 'CPF',
+      cpf: digits(raw.cpf) || null,
+      cnpj: null,
+      nome_fantasia: null,
+      regime_tributario: null,
+      contribuinte: 'nao_contribuinte',
+      inscricao_estadual: null,
+      inscricao_municipal: null,
+      cnae: null,
+    };
+  }
+
+  return {
+    ...raw,
+    document_type: 'CNPJ',
+    person_type: 'CNPJ',
+    cnpj: digits(raw.cnpj) || null,
+    cpf: null,
+    razao_social: text(raw.razao_social ?? raw.razaoSocial) || null,
+    nome_fantasia: text(raw.nome_fantasia ?? raw.nomeFantasia) || null,
+    regime_tributario: raw.regime_tributario ?? raw.regimeTributario ?? null,
+    contribuinte: raw.contribuinte ?? null,
+    inscricao_estadual: text(raw.inscricao_estadual ?? raw.inscricaoEstadual) || null,
+    inscricao_municipal: text(raw.inscricao_municipal ?? raw.inscricaoMunicipal) || null,
+    cnae: digits(raw.cnae) || null,
+  };
+}
+
