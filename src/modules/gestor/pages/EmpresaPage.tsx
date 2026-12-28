@@ -141,23 +141,32 @@ export default function EmpresaPage() {
       if (!r) { showError('CNPJ não encontrado na Receita.'); return; }
       let ibge = r.ibge_code;
       if (!ibge && r.zip) { try { ibge = (await fetchCep(r.zip))?.ibge_code ?? ''; } catch { /* segue sem IBGE */ } }
-      setForm((f) => ({
-        ...f,
-        legal_name: r.legal_name || f.legal_name,
-        trade_name: f.trade_name.trim() ? f.trade_name : (r.trade_name || r.legal_name),
-        email: f.email || r.email,
-        phone: f.phone || r.phone,
-        zip: r.zip ? fmtCep(r.zip) : f.zip,
-        street: r.street || f.street, number: r.number || f.number, complement: r.complement || f.complement,
-        district: r.district || f.district, city: r.city || f.city, state: r.state || f.state,
-        ibge_code: ibge || f.ibge_code,
-        tax_regime: r.tax_regime || f.tax_regime,
-        ie_indicator: r.ie_indicator || f.ie_indicator,
-        ie_exempt: r.ie_indicator ? r.ie_indicator === '2' : f.ie_exempt,
-        ie: r.ie_indicator === '2' ? '' : (r.ie || f.ie),
-        im: r.im || f.im,
-        cnae: r.cnae || f.cnae,
-      }));
+      setForm((f) => {
+        const nextIndicator = r.ie_indicator || f.ie_indicator;
+        const nextExempt = nextIndicator === '2';
+        return {
+          ...f,
+          legal_name: r.legal_name || f.legal_name,
+          trade_name: r.trade_name || f.trade_name || r.legal_name,
+          email: r.email || f.email,
+          phone: r.phone || f.phone,
+          website: f.website,
+          zip: r.zip ? fmtCep(r.zip) : f.zip,
+          street: r.street || f.street,
+          number: r.number || f.number,
+          complement: r.complement || f.complement,
+          district: r.district || f.district,
+          city: r.city || f.city,
+          state: r.state || f.state,
+          ibge_code: ibge || f.ibge_code,
+          tax_regime: r.tax_regime || f.tax_regime,
+          ie_indicator: nextIndicator,
+          ie_exempt: nextExempt,
+          ie: nextExempt ? '' : (r.ie || f.ie),
+          im: r.im || f.im,
+          cnae: r.cnae || f.cnae,
+        };
+      });
       if (r.situation && r.situation.toUpperCase() !== 'ATIVA') showError(`Atenção: situação na Receita é "${r.situation}".`);
       else showSuccess('Dados da Receita carregados. Confira e salve.');
     } catch (e) { showError((e as Error).message); }
@@ -369,6 +378,7 @@ export default function EmpresaPage() {
     </div>
   );
 }
+
 
 
 
