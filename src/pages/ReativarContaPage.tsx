@@ -1,21 +1,30 @@
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 export default function ReativarContaPage() {
-  const navigate = useNavigate();
+  const loggingOutRef = useRef(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const handleLogout = async () => {
+    if (loggingOutRef.current) return;
+    loggingOutRef.current = true;
+    setLoggingOut(true);
+
     try {
-      await supabase.auth.signOut();
-    } catch {}
+      await supabase.auth.signOut({ scope: 'local' });
+    } catch {
+      try {
+        await supabase.auth.signOut();
+      } catch {}
+    }
+
     try {
       Object.keys(localStorage).forEach((k) => {
         if (k.startsWith('sb-') || k.includes('supabase')) localStorage.removeItem(k);
       });
       sessionStorage.clear();
     } catch {}
-    navigate('/auth', { replace: true });
+
     window.location.replace('/auth');
   };
 
@@ -31,18 +40,21 @@ export default function ReativarContaPage() {
 
   return (
     <div className="fixed inset-0 h-screen w-screen bg-[#eef5fb]">
-      <button
-        type="button"
-        onClick={() => void handleLogout()}
-        className="fixed top-4 right-5 z-[9999] rounded-lg border border-slate-300 bg-white/95 px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50 cursor-pointer"
-      >
-        Sair da conta
-      </button>
       <iframe
         src="/reativar-conta.html"
         title="Reativar conta — Gestor SLL Hub"
-        className="h-full w-full border-0 bg-[#eef5fb]"
+        className={
+          loggingOut
+            ? 'h-full w-full border-0 bg-[#eef5fb] opacity-0 transition-none'
+            : 'h-full w-full border-0 bg-[#eef5fb]'
+        }
       />
+      {loggingOut && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-[9999] bg-[#eef5fb]"
+        />
+      )}
     </div>
   );
 }

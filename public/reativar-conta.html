@@ -622,23 +622,14 @@
 (function(){
   function forcarLogout(ev){
     if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-    var sent = false;
+    document.documentElement.style.opacity = "0";
     try {
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({ type: "SLL_REACTIVATE_LOGOUT" }, "*");
-        sent = true;
+        return;
       }
     } catch (e) {}
-    setTimeout(function(){
-      try {
-        Object.keys(localStorage || {}).forEach(function(k){
-          if (k.indexOf("sb-") === 0 || k.indexOf("supabase") !== -1) localStorage.removeItem(k);
-        });
-      } catch (e) {}
-      if (!sent || document.visibilityState === "visible") {
-        try { window.top.location.replace("/auth"); } catch (e) { window.location.replace("/auth"); }
-      }
-    }, 350);
+    try { window.top.location.replace("/auth"); } catch (e) { window.location.replace("/auth"); }
   }
   function bindSair(){
     var el = document.getElementById("sair");
