@@ -1,4 +1,4 @@
-import ModuleAppBadge from '@/components/dashboard/ModuleAppBadge';
+﻿import ModuleAppBadge from '@/components/dashboard/ModuleAppBadge';
 import ModuleTrialButton from '@/components/dashboard/ModuleTrialButton';
 import SubscribeModalButton from '@/components/dashboard/SubscribeModalButton';
 import { useEffect, useMemo, useState } from 'react';
@@ -390,7 +390,24 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className={`grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-5 ${loading ? 'opacity-60' : ''}`}>
+          {loading ? (
+            <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-busy="true" aria-label="Carregando resultados da loja">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div key={idx} className={`${CARD} flex h-full min-h-[148px] flex-col justify-between p-4`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="h-3.5 w-24 animate-pulse rounded bg-[color:var(--sll-surface-2)]" />
+                    <div className="h-9 w-9 shrink-0 animate-pulse rounded-xl bg-[color:var(--sll-surface-2)]" />
+                  </div>
+                  <div className="space-y-2">
+                    <div className="h-8 w-28 animate-pulse rounded-lg bg-[color:var(--sll-surface-2)]" />
+                    <div className="h-3.5 w-32 animate-pulse rounded bg-[color:var(--sll-surface-2)]" />
+                  </div>
+                  <div className="h-4 w-20 animate-pulse rounded-full bg-[color:var(--sll-surface-2)]" />
+                </div>
+              ))}
+            </div>
+          ) : (
+          <div className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <div className={`${CARD} group relative flex h-full min-h-[148px] flex-col justify-between p-4`}>
               
               
@@ -415,6 +432,7 @@ export default function Dashboard() {
             <div className={hasVid ? 'contents' : 'opacity-50 [&>*]:h-full'}><Metric label="Cliques & interações" value={hasVid ? int(data.clicksRange) : '0'} hint={hasVid ? 'Comprar e WhatsApp' : 'Ative o Vidlytics'} icon={MousePointerClick} tip="Cliques nos botões de compra e no WhatsApp feitos a partir dos seus vídeos." /></div>
             <div className={hasVid ? 'contents' : 'opacity-50 [&>*]:h-full'}><Metric label="Taxa de conversão (CTR)" value={hasVid ? pct(data.ctrRange) : '0%'} hint={hasVid ? 'Cliques ÷ visualizações' : 'Ative o Vidlytics'} icon={Activity} tipRight tip="Percentual das visualizações que viraram clique: cliques ÷ visualizações." /></div>
           </div>
+          )}
           <div className="flex justify-end">
             <button
               type="button"
@@ -667,6 +685,7 @@ void NOAH_LOGO;
 void Mini;
 void ArrowUpRight;
 void ModulePreview;
+
 
 
 

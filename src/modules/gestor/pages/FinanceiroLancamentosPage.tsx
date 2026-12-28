@@ -1,4 +1,4 @@
-import { maskDocument } from '../utils/privacy';
+﻿import { maskDocument } from '../utils/privacy';
 import { ShowMigratedToggle, useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
@@ -1193,16 +1193,33 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
           <p className="text-xs text-[color:var(--sll-text-muted)]">Em aberto</p>
-          <p className="mt-1 text-xl font-bold tabular-nums">{brl(totais.aberto)}</p>
+          {loading ? (
+            <div className="mt-2 h-7 w-28 animate-pulse rounded-lg bg-[color:var(--sll-surface-2)]" />
+          ) : (
+            <p className="mt-1 text-xl font-bold tabular-nums">{brl(totais.aberto)}</p>
+          )}
         </div>
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
           <p className="text-xs text-[color:var(--sll-text-muted)]">Liquidado / cancelado</p>
-          <p className="mt-1 text-xl font-bold tabular-nums">{brl(totais.liquidado)}</p>
+          {loading ? (
+            <div className="mt-2 h-7 w-28 animate-pulse rounded-lg bg-[color:var(--sll-surface-2)]" />
+          ) : (
+            <p className="mt-1 text-xl font-bold tabular-nums">{brl(totais.liquidado)}</p>
+          )}
         </div>
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
           <p className="text-xs text-[color:var(--sll-text-muted)]">Total do filtro</p>
-          <p className="mt-1 text-xl font-bold tabular-nums">{brl(totais.soma)}</p>
-          <p className="mt-0.5 text-xs text-[color:var(--sll-text-muted)]">{totais.qtd} lançamento(s)</p>
+          {loading ? (
+            <>
+              <div className="mt-2 h-7 w-28 animate-pulse rounded-lg bg-[color:var(--sll-surface-2)]" />
+              <div className="mt-1.5 h-3.5 w-24 animate-pulse rounded bg-[color:var(--sll-surface-2)]" />
+            </>
+          ) : (
+            <>
+              <p className="mt-1 text-xl font-bold tabular-nums">{brl(totais.soma)}</p>
+              <p className="mt-0.5 text-xs text-[color:var(--sll-text-muted)]">{totais.qtd} lançamento(s)</p>
+            </>
+          )}
         </div>
       </div>
       {resumoUniverso.totalQtd > 0 && (
