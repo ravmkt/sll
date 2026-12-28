@@ -94,7 +94,6 @@ export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown 
               </button>
             </div>
           )}
-                <button type="button" className={`${item} text-[color:var(--sll-b-tx-200)]`} onClick={() => { setOpen(false); void signOut() => { window.location.href = '/auth?switch=1'; }); }}>Entrar com outro e-mail</button>
         </div>
       </div>
     </header>
