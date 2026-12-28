@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ImagePlus, Loader2, Search, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -73,6 +73,7 @@ export default function EmpresaPage() {
   const [logoBusy, setLogoBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastAutoCnpjRef = useRef<string>('');
+  const inFlightCnpjRef = useRef<string>('');
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -80,6 +81,7 @@ export default function EmpresaPage() {
       const r = await getCompany(storeId);
       const f = fmt(r.company);
       setForm(f); setBase(f); setCanEdit(r.canEdit); setSaved(r.saved);
+      lastAutoCnpjRef.current = onlyDigits(f.cnpj);
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar a empresa.');
     } finally {
@@ -158,6 +160,8 @@ export default function EmpresaPage() {
       showError('CNPJ inválido. Confira os dígitos.');
       return;
     }
+    if (inFlightCnpjRef.current === digits) return;
+    inFlightCnpjRef.current = digits;
     setLookup('cnpj');
     try {
       const r = await fetchCnpj(masked);
@@ -197,6 +201,7 @@ export default function EmpresaPage() {
     } catch (e) {
       showError((e as Error).message);
     } finally {
+      inFlightCnpjRef.current = '';
       setLookup(null);
     }
   };
