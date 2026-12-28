@@ -1,8 +1,8 @@
-import ClearCacheButton from '@/components/layout/ClearCacheButton';
+﻿import ClearCacheButton from '@/components/layout/ClearCacheButton';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { CreditCard, LogOut, Plug, Settings, User, Code } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { CreditCard, HelpCircle, Lightbulb, LogOut, Plug, Settings, User, Code } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLoja } from '@/contexts/LojaContext';
@@ -17,6 +17,7 @@ const initials = (name: string) =>
 
 // Header global: continuo, fica por cima da Sidebar. "actions" recebe controles do modulo (ex.: switch do app).
 export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown }) {
+  const { pathname } = useLocation();
   const { signOut } = useAuth() as { signOut: () => Promise<unknown> | void };
   const { store, storeId } = useLoja() as { store: any; storeId: string | null };
   const [open, setOpen] = useState(false);
@@ -49,6 +50,8 @@ export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown 
   /* SLL-LINKS-REAIS */
   const storeName = name || store?.name || 'Minha loja';
   const item = 'flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100';
+  const insightsActive = pathname === '/dashboard/dicas' || pathname.startsWith('/dashboard/dicas/') || pathname.startsWith('/dashboard/insights-noah');
+  const suporteActive = pathname === '/dashboard/suporte' || pathname.startsWith('/dashboard/suporte/');
 
   return (
     <header className="sticky top-[var(--trial-h,0px)] z-40 flex h-14 w-full shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
@@ -58,14 +61,43 @@ export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown 
         ) : (
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[color:var(--sll-b-brand)] text-xs font-black text-white">{initials(storeName)}</span>
         )}
-        <span className="truncate text-sm font-bold text-slate-800">{storeName}</span>
+        <span className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">{storeName}</span>
       </Link>
 
       <div className="flex items-center gap-2">
         <MasterButton />
         {actions}
-        <div className="flex items-center gap-2"><ThemeToggle />
-          <ClearCacheButton /><ModuleSwitcher /></div>
+        <div className="flex items-center gap-2">
+          <Link
+            to="/dashboard/dicas"
+            title="Insights do Noah"
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
+              insightsActive
+                ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+                : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]'
+            }`}
+          >
+            <Lightbulb className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">Insights</span>
+          </Link>
+
+          <Link
+            to="/dashboard/suporte"
+            title="Suporte"
+            aria-label="Suporte"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+              suporteActive
+                ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+                : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]'
+            }`}
+          >
+            <HelpCircle className="h-4 w-4 shrink-0" />
+          </Link>
+
+          <ThemeToggle />
+          <ClearCacheButton />
+          <ModuleSwitcher />
+        </div>
 
         <div ref={ref} className="relative">
           <button
@@ -87,7 +119,7 @@ export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown 
               <p className="truncate px-3 py-2 text-xs font-bold text-slate-500">{storeName}</p>
               <Link to="/dashboard/settings" className={item} onClick={() => setOpen(false)}><Settings className="h-4 w-4" /> Configurações</Link>
               <Link to="/dashboard/integracao" className={item} onClick={() => setOpen(false)}><Plug className="h-4 w-4" /> Integrações</Link>
-                  <Link to="/dashboard/instalacao" className={item} onClick={() => setOpen(false)}><Code className="h-4 w-4" /> Instalação & Script</Link>
+              <Link to="/dashboard/instalacao" className={item} onClick={() => setOpen(false)}><Code className="h-4 w-4" /> Instalação & Script</Link>
               <Link to="/dashboard/assinaturas" className={item} onClick={() => setOpen(false)}><CreditCard className="h-4 w-4" /> Assinatura e planos</Link>
               <button type="button" className={`${item} text-rose-600 hover:bg-rose-50`} onClick={() => { setOpen(false); void signOut(); }}>
                 <LogOut className="h-4 w-4" /> Sair
