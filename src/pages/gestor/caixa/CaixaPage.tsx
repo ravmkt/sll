@@ -337,31 +337,13 @@ export default function CaixaPage() {
                 type="text"
                 value={caixaSearch}
                 onChange={(e) => setCaixaSearch(e.target.value)}
-                placeholder="Pedido, canal, forma de pagamento ou operador..."
+                placeholder="Canal, forma de pagamento ou referência..."
                 className={sllFieldCls}
               />
             </SllField>
 
             <SllField label="Período">
-              <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
-                {PERIOD_PRESETS.map((p) => {
-                  const active = period === p.key;
-                  return (
-                    <button
-                      key={p.key}
-                      type="button"
-                      onClick={() => handlePeriodChange(p.key)}
-                      className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
-                        active
-                          ? 'bg-[color:var(--sll-b-brand)] text-white'
-                          : 'text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-b-brand-soft)]/50 hover:text-[color:var(--sll-text)]'
-                      }`}
-                    >
-                      {p.label}
-                    </button>
-                  );
-                })}
-              </div>
+              
             </SllField>
 
             <SllField label="Canal">
@@ -431,7 +413,27 @@ export default function CaixaPage() {
               </p>
             </div>
 
-            <div
+            <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
+                {PERIOD_PRESETS.map((p) => {
+                  const active = period === p.key;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => handlePeriodChange(p.key)}
+                      className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? 'bg-[color:var(--sll-b-brand)] text-white'
+                          : 'text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-b-brand-soft)]/50 hover:text-[color:var(--sll-text)]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+        <div
               title="Saldo em dinheiro físico nos caixas de PDV abertos."
               className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm"
             >
