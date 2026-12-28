@@ -55,10 +55,10 @@ export function resolvePlansAvailabilityMessage(params: {
   plansCount: number;
   hasActiveModule: boolean;
 }): string | null {
-  if (params.loading) return 'Carregando planos do Master...';
+  if (params.loading) return 'Carregando planos...';
   if (params.plansCount > 0) return null;
   if (params.hasActiveModule) {
-    return 'Seu módulo está ativo. Novos planos adicionais estão em atualização no Master.';
+    return 'Seu módulo está ativo. Novos planos adicionais estão em atualização.';
   }
-  return 'Planos em atualização no Master. Fale com o suporte para ativar.';
+  return 'Planos em atualização. Fale com o suporte para ativar.';
 }

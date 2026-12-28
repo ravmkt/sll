@@ -374,7 +374,7 @@ export default function InfraCostsCard({ onChanged }: { onChanged: () => void })
       <section className={BOX}>
         <h2 className="text-[15px] font-bold text-yellow-300">Outros custos e taxas</h2>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Field label="Gateway de pagamento (%)" value={form.gateway_fee_percent ?? ''} onChange={(v) => set('gateway_fee_percent', v)} />
+          <Field label="Taxa do meio de pagamento (%)" value={form.gateway_fee_percent ?? ''} onChange={(v) => set('gateway_fee_percent', v)} />
           <Field label="Impostos / Simples Nacional (%)" value={form.tax_percent ?? ''} onChange={(v) => set('tax_percent', v)} />
         </div>
 

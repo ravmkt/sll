@@ -76,7 +76,7 @@ export function resolveCatalogPlanState(params: {
   hasActiveGestor: boolean;
 }) {
   if (params.loading) {
-    return { mode: 'loading' as const, message: 'Carregando planos do Master...' };
+    return { mode: 'loading' as const, message: 'Carregando planos...' };
   }
   if (params.plansCount > 0) {
     return { mode: 'plans' as const, message: null };
@@ -84,11 +84,11 @@ export function resolveCatalogPlanState(params: {
   if (params.hasTrialOffer || params.hasActiveGestor) {
     return {
       mode: 'trial_or_active' as const,
-      message: 'Gestor ativo ou com teste disponível. Tabela de planos em sincronização com o Master.',
+      message: 'Gestor ativo ou com teste disponível. Tabela de planos em sincronização.',
     };
   }
   return {
     mode: 'empty' as const,
-    message: 'Nenhum plano público publicado no Master no momento. Fale com o suporte para ativar.',
+    message: 'Nenhum plano público disponível no momento. Fale com o suporte para ativar.',
   };
 }

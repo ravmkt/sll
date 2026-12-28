@@ -81,6 +81,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const signOut = async () => {
     clearOfflineCache();
     await supabase.auth.signOut();
+    try { sessionStorage.clear(); } catch {}
   };
 
   return (

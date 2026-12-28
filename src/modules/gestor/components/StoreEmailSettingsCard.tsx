@@ -272,7 +272,7 @@ export default function StoreEmailSettingsCard({ storeId, canEdit }: Props) {
               <input className={fieldCls} value={fromEmail} onChange={(e) => setFromEmail(e.target.value)} placeholder="pedidos@sualoja.com.br" disabled={!canEdit} />
             </div>
 
-            {activePreset.mode === 'smtp' && (
+            {false && activePreset.mode === 'smtp' && (
               <>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[color:var(--sll-b-tx-200)]">Servidor SMTP (host) *</label>

@@ -118,7 +118,7 @@ export function useGestorSalesSource(force = false): GestorSalesSourceState {
       setPlans(nextPlans);
       setStatus('ready');
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Não foi possível carregar os dados do Master.');
+      setErrorMessage(err?.message || 'Não foi possível carregar os configurações do painel.');
       setStatus('error');
     }
   }, []);

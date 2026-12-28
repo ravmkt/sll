@@ -48,7 +48,7 @@ export default function AuthRedirect() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
 
-  if (loading) return null;
+  if (loading) return <div className="p-6 text-sm text-[color:var(--sll-muted)]">Carregando...</div>;
   if (!storeId || needsOnboarding) return <Navigate to="/dashboard/onboarding" replace />;
   if (ready && intent) return <Navigate to={checkoutUrl(intent)} replace />;
   return <Navigate to="/dashboard" replace />;

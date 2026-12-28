@@ -127,7 +127,7 @@ export function SubscriptionModuleCard({ sub, onCanceled }: { sub: StoreSubscrip
         open={askCancel}
         title="CANCELAR ASSINATURA"
         itemName={sub.plan?.name ?? "Plano"}
-        message={"Cancelar a assinatura de " + (sub.plan?.name ?? "este plano") + "? A cobran\u00e7a recorrente tamb\u00e9m ser\u00e1 cancelada no gateway de pagamento."}
+        message={"Cancelar a assinatura de " + (sub.plan?.name ?? "este plano") + "? A cobran\u00e7a recorrente tamb\u00e9m ser\u00e1 cancelada no meio de pagamento."}
         confirmLabel="Cancelar assinatura"
         busy={canceling}
         onClose={() => setAskCancel(false)}
