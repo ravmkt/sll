@@ -810,7 +810,7 @@ function RelatoriosPageCore() {
     { key: 'produtos', label: 'Produtos & ABC', icon: Package },
     { key: 'vendedores', label: 'Vendedores', icon: Users },
     { key: 'uf', label: 'UF', icon: MapPin },
-    { key: 'dicas', label: 'Dicas do Noah (' + noahBundle.allActive.length + ')', icon: Sparkles },
+    { key: 'dicas', label: 'Dicas do Noah (' + (noahBundle.allActive.length || (noahBundle.all?.length ?? 0)) + ')', icon: Sparkles },
   ];
 
   const buildActiveTabSnapshot = (): {

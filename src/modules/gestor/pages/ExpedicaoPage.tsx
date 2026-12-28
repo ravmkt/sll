@@ -1153,7 +1153,7 @@ export default function ExpedicaoPage() {
             }}
             className={sllFieldCls + ' cursor-pointer'}
           >
-            <option value="all">Todos ({statusCounts.all ?? counts.all ?? 0})</option>
+            <option value="all">Todos ({Math.max(Number(statusCounts.all ?? 0), Number(counts.all ?? 0), orders.length)})</option>
             {orderStatuses.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name} ({statusCounts[s.id] ?? 0})
