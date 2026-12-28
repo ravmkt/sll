@@ -499,7 +499,8 @@
     });
   }
 
-  function renderCenario(){
+  function renderCenario(payload){
+  payload = payload || window.__SLL_REACTIVATE_PAYLOAD__ || estado || {};
     var voltou = estado.cenario === "voltou";
     $("#selo-txt").textContent = voltou ? "Sua loja está guardada aqui" : "Ainda não há loja neste login";
     $("#titulo").innerHTML = voltou
@@ -616,5 +617,48 @@
   if (el) el.addEventListener("click", sairDaConta);
 })();
 </script>
+
+<script>
+(function(){
+  function forcarLogout(ev){
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+    var sent = false;
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "SLL_REACTIVATE_LOGOUT" }, "*");
+        sent = true;
+      }
+    } catch (e) {}
+    setTimeout(function(){
+      try {
+        Object.keys(localStorage || {}).forEach(function(k){
+          if (k.indexOf("sb-") === 0 || k.indexOf("supabase") !== -1) localStorage.removeItem(k);
+        });
+      } catch (e) {}
+      if (!sent || document.visibilityState === "visible") {
+        try { window.top.location.replace("/auth"); } catch (e) { window.location.replace("/auth"); }
+      }
+    }, 350);
+  }
+  function bindSair(){
+    var el = document.getElementById("sair");
+    if (!el || el.dataset.sllLogoutBound) return;
+    el.dataset.sllLogoutBound = "1";
+    el.setAttribute("href", "/auth");
+    el.addEventListener("click", forcarLogout, true);
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindSair);
+  } else {
+    bindSair();
+  }
+  window.addEventListener("message", function(ev){
+    if (ev && ev.data && ev.data.type === "SLL_REACTIVATE_CONTEXT") {
+      window.__SLL_REACTIVATE_PAYLOAD__ = ev.data.payload || {};
+    }
+  });
+})();
+</script>
+
 </body>
 </html>
