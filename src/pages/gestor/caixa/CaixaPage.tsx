@@ -337,7 +337,7 @@ export default function CaixaPage() {
                 type="text"
                 value={caixaSearch}
                 onChange={(e) => setCaixaSearch(e.target.value)}
-                placeholder="Canal, forma de pagamento ou referência..."
+                placeholder="Pedido, canal, forma de pagamento ou operador..."
                 className={sllFieldCls}
               />
             </SllField>
@@ -413,7 +413,7 @@ export default function CaixaPage() {
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-1">
+            <div className="flex flex-nowrap items-center gap-1 overflow-x-auto rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-1">
                 {PERIOD_PRESETS.map((p) => {
                   const active = period === p.key;
                   return (
@@ -421,7 +421,7 @@ export default function CaixaPage() {
                       key={p.key}
                       type="button"
                       onClick={() => handlePeriodChange(p.key)}
-                      className={`cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                      className={`cursor-pointer rounded-lg whitespace-nowrap px-2.5 py-1.5 text-xs font-semibold transition ${
                         active
                           ? 'bg-[color:var(--sll-b-brand)] text-white'
                           : 'text-[color:var(--sll-text-muted)] hover:bg-[color:var(--sll-b-brand-soft)]/50 hover:text-[color:var(--sll-text)]'
@@ -751,6 +751,7 @@ export default function CaixaPage() {
     </div>
   );
 }
+
 
 
 
