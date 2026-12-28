@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react';
+﻿import { useLayoutEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Clock, AlertTriangle, Sparkles, Flame } from 'lucide-react';
 import { useTrialStatus } from '@/hooks/useTrialStatus';
@@ -23,12 +23,21 @@ export function TrialBanner() {
 
   const { pathname } = useLocation();
   const current = currentModuleKey(pathname);
-  const mod = useMemo(
-    () => (current ? trials.find((t) => t.moduleKey === current) ?? null : null),
-    [trials, current]
-  );
 
-  // A barra por loja foi removida: so aparece dentro do modulo em teste
+  // Dentro de um modulo: so mostra se ESSE modulo estiver em trial (modulo pago nao mostra).
+  // Fora de modulos (Hub/Visao Geral/etc.): mostra o trial mais urgente entre os modulos em teste.
+  const mod = useMemo(() => {
+    if (current) {
+      return trials.find((t) => t.moduleKey === current) ?? null;
+    }
+    if (trials.length === 0) return null;
+    const sorted = [...trials].sort((a, b) => {
+      if (a.expired !== b.expired) return a.expired ? 1 : -1;
+      return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
+    });
+    return sorted[0] ?? null;
+  }, [trials, current]);
+
   const storeVisible = false;
   const moduleVisible = !loading && !storeVisible && !!mod;
   const kind: 'store' | 'module' | null = storeVisible ? 'store' : moduleVisible ? 'module' : null;
@@ -82,6 +91,7 @@ export function TrialBanner() {
 
   const Icon = expired ? AlertTriangle : last ? Flame : urgent ? Clock : Sparkles;
 
+  const multi = !current && trials.length > 1;
   const what = label ? ` do ${label}` : '';
   let text: string;
   if (isModule) {
@@ -106,8 +116,7 @@ export function TrialBanner() {
           : `Você está em período de teste gratuito: faltam ${left} dias. Escolha seu plano.`;
   }
   const to = isModule && mod ? `${PLANOS_PATH}?modulo=${mod.moduleKey}` : PLANOS_PATH;
-  const cta = expired ? 'Reativar agora' : isModule ? 'Assinar' : 'Escolher plano';
-  const multi = false;
+  const cta = expired ? 'Reativar agora' : multi ? 'Ver módulos' : isModule ? 'Assinar' : 'Escolher plano';
 
   const dismiss = () => {
     try {
@@ -120,7 +129,6 @@ export function TrialBanner() {
 
   return (
     <>
-      <style>{`body{padding-top:var(--trial-h,0px)}.min-h-screen{min-height:calc(100vh - var(--trial-h,0px))!important}aside{top:var(--trial-h,0px)!important;height:calc(100vh - var(--trial-h,0px))!important}`}</style>
       <div
         className={`${tone} text-white fixed top-0 left-0 right-0 z-[60] px-4 sm:px-6 flex items-center justify-center gap-3 sm:gap-5 shadow-md`}
         style={{ height: BANNER_H }}
@@ -157,4 +165,3 @@ export function TrialBanner() {
     </>
   );
 }
-
