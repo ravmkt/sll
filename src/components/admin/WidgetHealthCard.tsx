@@ -10,7 +10,7 @@ const ST: Record<WidgetHealthStatus, { label: string; hint: string; cls: string 
   ok: { label: 'Funcionando', hint: 'O loader está rodando na loja.', cls: 'bg-emerald-500/15 text-emerald-300' },
   error: { label: 'Com erro', hint: 'O último ping do loader veio com erro.', cls: 'bg-rose-500/15 text-rose-300' },
   stale: { label: 'Sem sinal', hint: 'Nenhum ping há mais de 7 dias. Pode ter sido removido ou a loja não tem visitas.', cls: 'bg-amber-500/15 text-amber-300' },
-  legacy: { label: 'Eventos sem ping do loader', hint: 'A loja envia eventos, mas ainda não houve ping. Loader antigo em memoria temporaria ou widget instalado direto.', cls: 'bg-sky-500/15 text-sky-300' },
+  legacy: { label: 'Eventos sem ping do loader', hint: 'A loja envia eventos, mas ainda não houve ping. Loader antigo em memória temporária ou widget instalado direto.', cls: 'bg-sky-500/15 text-sky-300' },
   never: { label: 'Não instalado', hint: 'Nenhum ping nem evento recebido desta loja.', cls: 'bg-slate-500/15 text-slate-300' },
 };
 
