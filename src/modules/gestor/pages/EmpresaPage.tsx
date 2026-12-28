@@ -20,6 +20,34 @@ const maskCnpj = (v: string) =>
     .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
     .replace(/\.(\d{3})(\d)/, '.$1/$2')
     .replace(/(\d{4})(\d)/, '$1-$2');
+const maskCnpjCpf = (v: string) => {
+  const d = onlyDigits(v).slice(0, 14);
+  if (d.length <= 11) {
+    return d
+      .replace(/^(\d{3})(\d)/, '$1.$2')
+      .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1-$2');
+  }
+  return d
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1/$2')
+    .replace(/(\d{4})(\d)/, '$1-$2');
+};
+const isValidCpf = (v: string) => {
+  const d = onlyDigits(v);
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  let sum = 0;
+  for (let i = 0; i < 9; i++) sum += Number(d[i]) * (10 - i);
+  let r1 = (sum * 10) % 11;
+  if (r1 === 10) r1 = 0;
+  if (r1 !== Number(d[9])) return false;
+  sum = 0;
+  for (let i = 0; i < 10; i++) sum += Number(d[i]) * (11 - i);
+  let r2 = (sum * 10) % 11;
+  if (r2 === 10) r2 = 0;
+  return r2 === Number(d[10]);
+};
 const maskCep = (v: string) => onlyDigits(v).slice(0, 8).replace(/^(\d{5})(\d)/, '$1-$2');
 
 function Card({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -104,48 +132,46 @@ export default function EmpresaPage() {
     } catch (e) { showError((e as Error).message); }
     finally { setLookup(null); }
   };
-
   const cnpjLookup = async (rawOverride?: string) => {
-    const masked = maskCnpj(rawOverride ?? form.cnpj);
-    if (onlyDigits(masked).length !== 14) { showError('CNPJ incompleto. Digite os 14 números.'); return; }
-    if (!isValidCnpj(masked)) { showError('CNPJ inválido. Confira os dígitos.'); return; }
-    setForm((f) => {
-        const nextIndicator = r.ie_indicator || f.ie_indicator;
-        const nextExempt = nextIndicator === '2';
-        return {
-          ...f,
-          legal_name: r.legal_name || f.legal_name,
-          trade_name: r.trade_name || f.trade_name || r.legal_name,
-          email: r.email || f.email,
-          phone: r.phone || f.phone,
-          website: f.website,
-          zip: r.zip ? fmtCep(r.zip) : f.zip,
-          street: r.street || f.street,
-          number: r.number || f.number,
-          complement: r.complement || f.complement,
-          district: r.district || f.district,
-          city: r.city || f.city,
-          state: r.state || f.state,
-          ibge_code: ibge || f.ibge_code,
-          tax_regime: r.tax_regime || f.tax_regime,
-          ie_indicator: nextIndicator,
-          ie_exempt: nextExempt,
-          ie: nextExempt ? '' : (r.ie || f.ie),
-          im: r.im || f.im,
-          cnae: r.cnae || f.cnae,
-        };
-      });
+    const masked = maskCnpjCpf(rawOverride ?? form.cnpj);
+    const digits = onlyDigits(masked);
+    if (digits.length === 11) {
+      if (!isValidCpf(digits)) {
+        showError('CPF inválido. Confira os dígitos.');
+        return;
+      }
+      setForm((f) => ({
+        ...f,
+        cnpj: masked,
+        ie_indicator: f.ie_indicator || '9',
+        ie_exempt: false,
+        ie: '',
+      }));
+      showSuccess('CPF válido. Preencha ou confira os dados da pessoa física.');
+      return;
+    }
+    if (digits.length !== 14) {
+      showError('Documento incompleto. Digite 11 dígitos (CPF) ou 14 dígitos (CNPJ).');
+      return;
+    }
+    if (!isValidCnpj(masked)) {
+      showError('CNPJ inválido. Confira os dígitos.');
+      return;
+    }
     setLookup('cnpj');
     try {
       const r = await fetchCnpj(masked);
       if (!r) { showError('CNPJ não encontrado na Receita.'); return; }
       let ibge = r.ibge_code;
-      if (!ibge && r.zip) { try { ibge = (await fetchCep(r.zip))?.ibge_code ?? ''; } catch { /* segue sem IBGE */ } }
+      if (!ibge && r.zip) {
+        try { ibge = (await fetchCep(r.zip))?.ibge_code ?? ''; } catch { /* segue sem IBGE */ }
+      }
       setForm((f) => {
         const nextIndicator = r.ie_indicator || f.ie_indicator;
         const nextExempt = nextIndicator === '2';
         return {
           ...f,
+          cnpj: masked,
           legal_name: r.legal_name || f.legal_name,
           trade_name: r.trade_name || f.trade_name || r.legal_name,
           email: r.email || f.email,
@@ -167,26 +193,14 @@ export default function EmpresaPage() {
           cnae: r.cnae || f.cnae,
         };
       });
-      if (r.situation && r.situation.toUpperCase() !== 'ATIVA') showError(`Atenção: situação na Receita é "${r.situation}".`);
-      else showSuccess('Dados da Receita carregados. Confira e salve.');
-    } catch (e) { showError((e as Error).message); }
-    finally { setLookup(null); }
+      showSuccess('Dados do CNPJ preenchidos. Confira antes de salvar.');
+    } catch (e) {
+      showError((e as Error).message);
+    } finally {
+      setLookup(null);
+    }
   };
 
-  /* AUTO_CNPJ_LOOKUP_EFFECT */
-  useEffect(() => {
-    if (loading || lojaLoading || ro || lookup === 'cnpj') return;
-    const d = onlyDigits(form.cnpj);
-    if (d.length !== 14) {
-      lastAutoCnpjRef.current = '';
-      return;
-    }
-    if (d === onlyDigits(base.cnpj) || d === lastAutoCnpjRef.current) return;
-    if (!isValidCnpj(maskCnpj(d))) return;
-    lastAutoCnpjRef.current = d;
-    void cnpjLookup(d);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.cnpj, base.cnpj, loading, lojaLoading, ro]);
   const onLogo = async (file?: File) => {
     if (fileRef.current) fileRef.current.value = '';
     if (!file || !storeId) return;
@@ -293,12 +307,12 @@ export default function EmpresaPage() {
 
       <Card title="Dados da empresa" hint="Digite o CNPJ e clique em Buscar: razão social, endereço e regime vêm da Receita.">
         <div className="grid gap-3 sm:grid-cols-3">
-          <SllField label="CNPJ *">
+          <SllField label="CNPJ ou CPF *">
             <div className="flex gap-2">
               <input
-                className={sllFieldCls + errCls('cnpj')} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="00.000.000/0000-00"
+                className={sllFieldCls + errCls('cnpj')} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="00.000.000/0000-00 ou 000.000.000-00"
                 inputMode="numeric" maxLength={18}
-                onChange={(e) => set('cnpj', maskCnpj(e.target.value))}
+                onChange={(e) => set('cnpj', maskCnpjCpf(e.target.value))}
                 onKeyDown={(e) => { if (e.key === 'Enter' && canEdit) { e.preventDefault(); void cnpjLookup(); } }}
               />
               {canEdit && (
@@ -378,6 +392,8 @@ export default function EmpresaPage() {
     </div>
   );
 }
+
+
 
 
 
