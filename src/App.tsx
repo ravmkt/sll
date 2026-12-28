@@ -17,6 +17,7 @@ import { SubscriptionGate } from './components/auth/SubscriptionGate';
 import { ModuleGate } from './components/auth/ModuleGate';
 import { AdminGuard } from '@/components/admin/AdminGuard';
 import { GlobalTrialBanner } from '@/components/layout/GlobalTrialBanner';
+import { GlobalTopBar } from '@/components/layout/GlobalTopBar';
 import TrialExpiredModal from '@/components/layout/TrialExpiredModal';
 import DashboardShell from '@/components/layout/DashboardShell';
 import { AccountGate } from '@/components/auth/AccountGate';
@@ -116,7 +117,7 @@ function AppRoutes() {
       {user && accountStatus === 'active' && <HideForSeller><OnboardingModal /></HideForSeller>}
       {user && <HideForSeller><CommentAlertModal /></HideForSeller>}
       {user && !isPdvRoute && <HideForSeller><NoahChatWidget /></HideForSeller>}
-      {user && <HideForSeller><GlobalTrialBanner /></HideForSeller>}
+      {user && <HideForSeller><GlobalTrialBanner /><GlobalTopBar /></HideForSeller>}
       {user && <HideForSeller><TrialExpiredModal /></HideForSeller>}
 
       <><CheckoutIntentWatcher /><HideForSeller><SocialPopupOverlay /></HideForSeller><ScrollToTop />
@@ -462,6 +463,7 @@ export default function App() {
     </TryOnSwitch></Router>
   );
 }
+
 
 
 

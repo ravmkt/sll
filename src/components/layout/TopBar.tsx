@@ -1,6 +1,7 @@
 ﻿import ClearCacheButton from '@/components/layout/ClearCacheButton';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { CreditCard, HelpCircle, Lightbulb, LogOut, Plug, Settings, User, Code } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -9,14 +10,14 @@ import { useLoja } from '@/contexts/LojaContext';
 import { MasterButton } from '@/components/admin/MasterButton';
 import { ModuleSwitcher } from '@/components/layout/ModuleSwitcher';
 import ThemeToggle from '@/components/ui/ThemeToggle';
+import { GLOBAL_TOPBAR_EVENT, GLOBAL_TOPBAR_SLOT_ID } from '@/components/layout/GlobalTopBar';
 
 const sb: any = supabase;
 
 const initials = (name: string) =>
   (name || 'Loja').trim().split(/\s+/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') || 'L';
 
-// Header global: continuo, fica por cima da Sidebar. "actions" recebe controles do modulo (ex.: switch do app).
-export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown }) {
+export function TopBarContent({ actions, fixed = false }: { actions?: ReactNode; fixed?: boolean }) {
   const { pathname } = useLocation();
   const { signOut } = useAuth() as { signOut: () => Promise<unknown> | void };
   const { store, storeId } = useLoja() as { store: any; storeId: string | null };
@@ -53,8 +54,12 @@ export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown 
   const insightsActive = pathname === '/dashboard/dicas' || pathname.startsWith('/dashboard/dicas/') || pathname.startsWith('/dashboard/insights-noah');
   const suporteActive = pathname === '/dashboard/suporte' || pathname.startsWith('/dashboard/suporte/');
 
+  const posCls = fixed
+    ? 'fixed top-[var(--trial-h,0px)] left-0 right-0 z-40'
+    : 'sticky top-[var(--trial-h,0px)] z-40';
+
   return (
-    <header className="sticky top-[var(--trial-h,0px)] z-40 flex h-14 w-full shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900">
+    <header className={`${posCls} flex h-14 w-full shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900`}>
       <Link to="/dashboard" aria-label="Ir para o início" className="flex min-w-0 items-center gap-2.5">
         {logo && !logoFailed ? (
           <img src={logo} alt={storeName} className="h-9 w-9 shrink-0 rounded-lg object-contain" onError={() => setLogoFailed(true)} />
@@ -130,6 +135,31 @@ export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown 
       </div>
     </header>
   );
+}
+
+// Header global: quando GlobalTopBar esta montado, apenas preserva a altura (h-14) e envia actions via portal.
+export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(() =>
+    typeof document !== 'undefined' ? document.getElementById(GLOBAL_TOPBAR_SLOT_ID) : null
+  );
+
+  useEffect(() => {
+    const sync = () => setSlot(document.getElementById(GLOBAL_TOPBAR_SLOT_ID));
+    sync();
+    window.addEventListener(GLOBAL_TOPBAR_EVENT, sync);
+    return () => window.removeEventListener(GLOBAL_TOPBAR_EVENT, sync);
+  }, []);
+
+  if (slot) {
+    return (
+      <>
+        <div className="h-14 w-full shrink-0" aria-hidden="true" />
+        {actions ? createPortal(actions, slot) : null}
+      </>
+    );
+  }
+
+  return <TopBarContent actions={actions} />;
 }
 
 export default TopBar;

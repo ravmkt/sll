@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+﻿import { Suspense } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { DashboardFrame, InShellContext } from '@/components/layout/DashboardLayout';
@@ -17,6 +17,7 @@ const PREFIX = [
   '/dashboard/meu-plano',
   '/dashboard/insights-noah',
   '/dashboard/dicas',
+  '/dashboard/suporte',
   '/dashboard/metricas',
   '/dashboard/pedidos-dos-lojistas',
   '/dashboard/leads',
@@ -30,7 +31,7 @@ function inShell(pathname: string): boolean {
 function ContentLoader() {
   return (
     <div className="flex items-center justify-center py-24">
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-[color:color-mix(in_srgb,var(--sll-b-brand)_20%,transparent)] border-t-[#0094eb]" />
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-[color:color-mix(in_srgb,var(--sll-b-brand)_20%,transparent)] border-t-[color:var(--sll-b-brand)]" />
     </div>
   );
 }
