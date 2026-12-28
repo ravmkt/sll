@@ -35,7 +35,7 @@ const GROUPS: Group[] = [
     title: 'Apoio',
     items: [
       { name: 'Insights do Noah', icon: Lightbulb, path: '/dashboard/dicas' },
-      { name: 'Suporte', icon: MessageSquarePlus, path: '/dashboard/assinaturas' },
+      { name: 'Suporte', icon: MessageSquarePlus, path: '/dashboard/dicas' },
     ],
   },
 ];

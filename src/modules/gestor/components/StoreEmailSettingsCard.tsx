@@ -208,7 +208,7 @@ export default function StoreEmailSettingsCard({ storeId, canEdit }: Props) {
         <div className="flex items-center gap-2">
           <Mail size={18} className="text-[color:var(--sll-b-brand)]" />
           <div>
-            <h3 className="text-sm font-bold text-[color:var(--sll-b-tx-100)]">E-mail da loja (SMTP próprio / Resend)</h3>
+            <h3 className="text-sm font-bold text-[color:var(--sll-b-tx-100)]">E-mail de envio da loja</h3>
             <p className="text-xs text-[color:var(--sll-text-muted)]">
               Os avisos de pedido e código de rastreio saem direto do seu domínio. Senhas ficam criptografadas com AES-256.
             </p>
