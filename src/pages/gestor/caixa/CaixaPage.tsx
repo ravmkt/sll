@@ -330,26 +330,42 @@ export default function CaixaPage() {
         })}
       </div>
 
-      {/* KPIs Consolidados */}
+            {/* ABA 1: VISÃO GERAL CONSOLIDADA */}
+      {activeTab === 'visao-geral' && (
+        <div className="space-y-4">
           <SllFilterBar>
-            <SllField label="Buscar">
-              <input
-                type="text"
-                value={caixaSearch}
-                onChange={(e) => setCaixaSearch(e.target.value)}
-                placeholder="Pedido, canal, forma de pagamento ou operador..."
-                className={sllFieldCls}
-              />
-            </SllField>
+            <SllSearch
+              value={caixaSearch}
+              onChange={setCaixaSearch}
+              placeholder="Canal, forma de pagamento ou referência..."
+            />
 
             <SllField label="Período">
-              
+              <div className="flex flex-nowrap items-center gap-1 overflow-x-auto rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-1">
+                {PERIOD_PRESETS.map((p) => {
+                  const active = period === p.key;
+                  return (
+                    <button
+                      key={p.key}
+                      type="button"
+                      onClick={() => handlePeriodChange(p.key)}
+                      className={`cursor-pointer whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                        active
+                          ? 'bg-[color:var(--sll-b-brand)] text-white shadow-sm'
+                          : 'text-[color:var(--sll-muted)] hover:bg-[color:var(--sll-surface-2)] hover:text-[color:var(--sll-text)]'
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  );
+                })}
+              </div>
             </SllField>
 
             <SllField label="Canal">
               <select
                 value={channelFilter}
-                onChange={(e) => setParam('canal', e.target.value)}
+                onChange={(e) => updateParam('canal', e.target.value)}
                 className={sllFieldCls}
               >
                 <option value="all">Todos os canais</option>
@@ -362,7 +378,7 @@ export default function CaixaPage() {
             <SllField label="Forma de pagamento">
               <select
                 value={paymentFilter}
-                onChange={(e) => setParam('forma', e.target.value)}
+                onChange={(e) => updateParam('forma', e.target.value)}
                 className={sllFieldCls}
               >
                 <option value="all">Todas as formas</option>
@@ -381,7 +397,7 @@ export default function CaixaPage() {
                   <input
                     type="date"
                     value={startDate}
-                    onChange={(e) => setParam('de', e.target.value)}
+                    onChange={(e) => updateParam('de', e.target.value)}
                     className={sllFieldCls}
                   />
                 </SllField>
@@ -389,7 +405,7 @@ export default function CaixaPage() {
                   <input
                     type="date"
                     value={endDate}
-                    onChange={(e) => setParam('ate', e.target.value)}
+                    onChange={(e) => updateParam('ate', e.target.value)}
                     className={sllFieldCls}
                   />
                 </SllField>
@@ -745,13 +761,9 @@ export default function CaixaPage() {
                 </table>
               </div>
             )}
-          </SllCard>
+                    </SllCard>
         </div>
       )}
     </div>
   );
 }
-
-
-
-
