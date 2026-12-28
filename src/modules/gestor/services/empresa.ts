@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+﻿import { supabase } from '@/lib/supabase';
 import { isValidCnpj } from './fornecedoresLookup';
 
 const sb: any = supabase;
@@ -35,12 +35,17 @@ export async function getCompany(storeId: string): Promise<{ company: Company; c
     if (k === 'ie_exempt') company.ie_exempt = !!c.ie_exempt;
     else (company as any)[k] = s(c[k]);
   });
+  if (!company.ie_indicator) {
+    if (company.ie_exempt) company.ie_indicator = '2';
+    else if (company.ie.trim()) company.ie_indicator = '1';
+  }
   return { company, canEdit: !!d.can_edit, saved: !!d.saved };
 }
 
 export async function saveCompany(storeId: string, c: Company): Promise<void> {
   const dg = (v: string) => v.replace(/\D/g, '');
-  const payload = { ...c, ie: c.ie_indicator === '2' ? '' : c.ie.trim(), ie_exempt: c.ie_indicator === '2', cnpj: dg(c.cnpj), zip: dg(c.zip), cnae: dg(c.cnae), ibge_code: dg(c.ibge_code) };
+  const resolvedIndicator: IeIndicator = c.ie_indicator || (c.ie_exempt ? '2' : c.ie.trim() ? '1' : '');
+  const payload = { ...c, ie_indicator: resolvedIndicator, ie: resolvedIndicator === '2' ? '' : c.ie.trim(), ie_exempt: resolvedIndicator === '2', cnpj: dg(c.cnpj), zip: dg(c.zip), cnae: dg(c.cnae), ibge_code: dg(c.ibge_code) };
   const { error } = await sb.rpc('gestor_company_save', { p_store: storeId, p_data: payload });
   if (error) throw new Error(error.message);
 }
@@ -95,7 +100,11 @@ export function requiredFields(c: Company): (keyof Company)[] {
 }
 
 /** Erros por campo, usados para marcar em vermelho na tela e para bloquear o salvamento. */
-export function validateCompany(c: Company): CompanyErrors {
+export function validateCompany(rawC: Company): CompanyErrors {
+  const c: Company = {
+    ...rawC,
+    ie_indicator: rawC.ie_indicator || (rawC.ie_exempt ? '2' : rawC.ie.trim() ? '1' : ''),
+  };
   const e: CompanyErrors = {};
   for (const k of requiredFields(c)) {
     if (!String(c[k] ?? '').trim()) e[k] = REQUIRED_MSG[k] ?? 'Campo obrigatório.';
