@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ImagePlus, Loader2, Search, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -8,8 +8,7 @@ import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
 import { showError, showSuccess } from '@/utils/toast';
 import { EMPTY_COMPANY, IE_INDICATORS, REGIMES, getCompany, saveCompany, requiredFields, uploadStoreLogo, validateCompany } from '../services/empresa';
-import { isValidCpf } from '../services/empresa';
-import type { Company, CompanyErrors, PersonType } from '../services/empresa';
+import type { Company, CompanyErrors } from '../services/empresa';
 import { fetchCep, fetchCnpj, fmtCep, fmtCnpjCpf, isValidCnpj, onlyDigits } from '../services/fornecedoresLookup';
 
 const fmt = (c: Company): Company => ({ ...c, cnpj: fmtCnpjCpf(c.cnpj), zip: fmtCep(c.zip) });
@@ -74,16 +73,6 @@ export default function EmpresaPage() {
   const [logoBusy, setLogoBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const lastAutoCnpjRef = useRef<string>('');
-  useEffect(() => {
-    if (!canEdit || loading || lookup !== null) return;
-    if (form.person_type !== 'pj') return;
-    const digits = onlyDigits(form.cnpj);
-    if (digits.length !== 14) { lastAutoCnpjRef.current = ''; return; }
-    if (lastAutoCnpjRef.current === digits) return;
-    if (!isValidCnpj(digits)) return;
-    lastAutoCnpjRef.current = digits;
-    void cnpjLookup(form.cnpj);
-  }, [canEdit, loading, lookup, form.person_type, form.cnpj]);
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -238,7 +227,7 @@ export default function EmpresaPage() {
     }
     setSaving(true);
     try {
-      await saveCompany(storeId, { ...form, state: form.state.trim().toUpperCase(), ie_indicator: form.ie_indicator || (form.ie_exempt ? '2' : form.ie.trim() ? '1' : '9') });
+      await saveCompany(storeId, { ...form, state: form.state.trim().toUpperCase() });
       showSuccess('Dados da empresa salvos.');
       await load();
     } catch (e) {
@@ -316,114 +305,56 @@ export default function EmpresaPage() {
         </div>
       </Card>
 
-      <Card
-        title="Dados da empresa"
-        hint={form.person_type === 'pf'
-          ? 'Cadastro como Pessoa Física: informe CPF, nome completo e endereço.'
-          : 'Digite o CNPJ e clique em Buscar: razão social, endereço e regime vêm da Receita.'}
-      >
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          {(['pj', 'pf'] as PersonType[]).map((tipo) => {
-            const active = form.person_type === tipo;
-            return (
-              <button
-                key={tipo}
-                type="button"
-                disabled={ro}
-                onClick={() => {
-                  setForm((f) => ({
-                    ...f,
-                    person_type: tipo,
-                    cnpj: '',
-                    ie: tipo === 'pf' ? '' : f.ie,
-                    ie_exempt: tipo === 'pj' && f.ie_indicator === '2',
-                    ie_indicator: tipo === 'pf' ? '9' : (f.ie_indicator || '2'),
-                  }));
-                  setErrors({});
-                }}
-                className={
-                  active
-                    ? 'rounded-lg border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand)] px-3.5 py-1.5 text-xs font-semibold text-white'
-                    : 'rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] px-3.5 py-1.5 text-xs font-semibold text-[color:var(--sll-text)]'
-                }
-              >
-                {tipo === 'pj' ? 'Pessoa Jurídica (CNPJ)' : 'Pessoa Física (CPF)'}
-              </button>
-            );
-          })}
-        </div>
-
+      <Card title="Dados da empresa" hint="Digite o CNPJ e clique em Buscar: razão social, endereço e regime vêm da Receita.">
         <div className="grid gap-3 sm:grid-cols-3">
-          <SllField label={form.person_type === 'pf' ? 'CPF *' : 'CNPJ *'}>
+          <SllField label="CNPJ ou CPF *">
             <div className="flex gap-2">
               <input
-                className={sllFieldCls + errCls('cnpj')}
-                data-invalid={errors.cnpj ? 'true' : undefined}
-                disabled={ro}
-                value={form.cnpj}
-                placeholder={form.person_type === 'pf' ? '000.000.000-00' : '00.000.000/0000-00'}
-                inputMode="numeric"
-                maxLength={form.person_type === 'pf' ? 14 : 18}
-                onChange={(e) => set('cnpj', form.person_type === 'pf' ? maskCnpjCpf(e.target.value).slice(0, 14) : maskCnpj(e.target.value))}
-                onKeyDown={(e) => { if (e.key === 'Enter' && canEdit && form.person_type === 'pj') { e.preventDefault(); void cnpjLookup(); } }}
+                className={sllFieldCls + errCls('cnpj')} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="00.000.000/0000-00 ou 000.000.000-00"
+                inputMode="numeric" maxLength={18}
+                onChange={(e) => set('cnpj', maskCnpjCpf(e.target.value))}
+                onKeyDown={(e) => { if (e.key === 'Enter' && canEdit) { e.preventDefault(); void cnpjLookup(); } }}
               />
-              {canEdit && form.person_type === 'pj' && (
+              {canEdit && (
                 <button type="button" disabled={lookup !== null || onlyDigits(form.cnpj).length !== 14} onClick={() => void cnpjLookup()} className={sllBtnGhost + ' shrink-0 !px-4 !py-2'}>
                   {lookup === 'cnpj' ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Buscar
                 </button>
               )}
             </div>
-            {errMsg('cnpj')}
+          {errMsg('cnpj')}
           </SllField>
-
-          {txt(form.person_type === 'pf' ? 'Nome completo' : 'Razão social', 'legal_name', 'sm:col-span-2')}
-          {form.person_type === 'pj' && txt('Nome fantasia', 'trade_name', 'sm:col-span-2')}
-
-          {form.person_type === 'pj' && (
-            <>
-              <SllField label="Regime tributário *">
-                <select className={sllFieldCls + ' cursor-pointer' + errCls('tax_regime')} data-invalid={errors.tax_regime ? 'true' : undefined} disabled={ro} value={form.tax_regime} onChange={(e) => set('tax_regime', e.target.value)}>
-                  <option value="">Selecione</option>
-                  {REGIMES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-                </select>
-                {errMsg('tax_regime')}
-              </SllField>
-              <SllField label="Contribuinte *">
-                <select
-                  className={sllFieldCls + ' cursor-pointer' + errCls('ie_indicator')}
-                  data-invalid={errors.ie_indicator ? 'true' : undefined}
-                  disabled={ro}
-                  value={form.ie_indicator}
-                  onChange={(e) => {
-                    const val = e.target.value as Company['ie_indicator'];
-                    setForm((f) => ({
-                      ...f,
-                      ie_indicator: val,
-                      ie_exempt: val === '2',
-                      ie: val === '2' ? '' : f.ie,
-                    }));
-                    setErrors((x) => { const n = { ...x }; delete n.ie_indicator; delete n.ie; return n; });
-                  }}
-                >
-                  <option value="">Selecione</option>
-                  {IE_INDICATORS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-                {errMsg('ie_indicator')}
-                {form.ie_indicator && !errors.ie_indicator && <p className="mt-1 text-xs text-slate-500">{IE_INDICATORS.find((o) => o.value === form.ie_indicator)?.hint}</p>}
-              </SllField>
-              <SllField label={form.ie_indicator === '1' ? 'Inscrição estadual *' : 'Inscrição estadual'}>
-                <input
-                  className={sllFieldCls + errCls('ie')} data-invalid={errors.ie ? 'true' : undefined}
-                  disabled={ro || form.ie_indicator === '2'} value={form.ie_indicator === '2' ? '' : form.ie}
-                  placeholder={form.ie_indicator === '2' ? 'Isento' : form.ie_indicator === '9' ? 'Opcional' : ''}
-                  onChange={(e) => set('ie', e.target.value)}
-                />
-                {errMsg('ie')}
-              </SllField>
-              {txt('Inscrição municipal', 'im')}
-              {txt('CNAE (7 dígitos)', 'cnae', '', { max: 9, placeholder: '0000000' })}
-            </>
-          )}
+          {txt('Razão social', 'legal_name', 'sm:col-span-2')}
+          {txt('Nome fantasia', 'trade_name', 'sm:col-span-2')}
+          <SllField label="Regime tributário *">
+            <select className={sllFieldCls + ' cursor-pointer' + errCls('tax_regime')} data-invalid={errors.tax_regime ? 'true' : undefined} disabled={ro} value={form.tax_regime} onChange={(e) => set('tax_regime', e.target.value)}>
+              <option value="">Selecione</option>
+              {REGIMES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+            </select>
+            {errMsg('tax_regime')}
+          </SllField>
+          <SllField label="Contribuinte *">
+            <select
+              className={sllFieldCls + ' cursor-pointer' + errCls('ie_indicator')} data-invalid={errors.ie_indicator ? 'true' : undefined}
+              disabled={ro} value={form.ie_indicator}
+              onChange={(e) => { set('ie_indicator', e.target.value as Company['ie_indicator']); setErrors((x) => { const n = { ...x }; delete n.ie; return n; }); }}
+            >
+              <option value="">Selecione</option>
+              {IE_INDICATORS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+            {errMsg('ie_indicator')}
+            {form.ie_indicator && !errors.ie_indicator && <p className="mt-1 text-xs text-slate-500">{IE_INDICATORS.find((o) => o.value === form.ie_indicator)?.hint}</p>}
+          </SllField>
+          <SllField label={form.ie_indicator === '1' ? 'Inscrição estadual *' : 'Inscrição estadual'}>
+            <input
+              className={sllFieldCls + errCls('ie')} data-invalid={errors.ie ? 'true' : undefined}
+              disabled={ro || form.ie_indicator === '2'} value={form.ie_indicator === '2' ? '' : form.ie}
+              placeholder={form.ie_indicator === '2' ? 'Isento' : form.ie_indicator === '9' ? 'Opcional' : ''}
+              onChange={(e) => set('ie', e.target.value)}
+            />
+            {errMsg('ie')}
+          </SllField>
+          {txt('Inscrição municipal', 'im')}
+          {txt('CNAE (7 dígitos)', 'cnae', '', { max: 9, placeholder: '0000000' })}
         </div>
       </Card>
 
