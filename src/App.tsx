@@ -383,18 +383,18 @@ function AppRoutes() {
             user ? (
               <SubscriptionGate>
                 <DicasNoah />
-        <Route
-          path="/dashboard/suporte"
-          element={
-            user ? (
-              <SubscriptionGate>
-                <SuportePage />
               </SubscriptionGate>
             ) : (
               <Navigate to="/auth" replace />
             )
           }
         />
+      <Route
+          path="/dashboard/suporte"
+          element={
+            user ? (
+              <SubscriptionGate>
+                <SuportePage />
               </SubscriptionGate>
             ) : (
               <Navigate to="/auth" replace />
@@ -462,6 +462,7 @@ export default function App() {
     </TryOnSwitch></Router>
   );
 }
+
 
 
 
