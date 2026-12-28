@@ -578,7 +578,7 @@
     if (e.key === "Escape"){ fecharModal(); }
   });
 
-  ["sair","btn-trocar","btn-suporte"].forEach(function(id){
+  ["btn-trocar","btn-suporte"].forEach(function(id){
     var el = document.getElementById(id);
     if (el) el.addEventListener("click", function(e){ e.preventDefault(); });
   });
@@ -597,6 +597,23 @@
       console.error("Erro ao renderizar reativacao:", err);
       try { renderPlanos(); } catch (e2) {}
     }
+})();
+</script>
+
+<script>
+(function(){
+  function sairDaConta(ev){
+    if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: "SLL_REACTIVATE_LOGOUT" }, "*");
+        return;
+      }
+    } catch (e) {}
+    try { window.top.location.replace("/auth"); } catch (e) { window.location.replace("/auth"); }
+  }
+  var el = document.getElementById("sair");
+  if (el) el.addEventListener("click", sairDaConta);
 })();
 </script>
 </body>
