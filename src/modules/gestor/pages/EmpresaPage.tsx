@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ImagePlus, Loader2, Search, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -63,6 +63,7 @@ function Card({ title, hint, children }: { title: string; hint?: string; childre
 export default function EmpresaPage() {
   const { storeId, loading: lojaLoading } = useLoja();
   const [form, setForm] = useState<Company>(EMPTY_COMPANY);
+  const [docMode, setDocMode] = useState<'cnpj' | 'cpf'>('cnpj');
   const [base, setBase] = useState<Company>(EMPTY_COMPANY);
   const [canEdit, setCanEdit] = useState(false);
   const [saved, setSaved] = useState(true);
@@ -80,7 +81,7 @@ export default function EmpresaPage() {
     try {
       const r = await getCompany(storeId);
       const f = fmt(r.company);
-      setForm(f); setBase(f); setCanEdit(r.canEdit); setSaved(r.saved);
+      setForm(f); setBase(f); setDocMode(onlyDigits(f.cnpj).length === 11 ? 'cpf' : 'cnpj'); setCanEdit(r.canEdit); setSaved(r.saved);
       lastAutoCnpjRef.current = onlyDigits(f.cnpj);
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar a empresa.');
@@ -134,6 +135,33 @@ export default function EmpresaPage() {
     } catch (e) { showError((e as Error).message); }
     finally { setLookup(null); }
   };
+    const handleDocModeChange = (nextMode: 'cnpj' | 'cpf') => {
+    setDocMode(nextMode);
+    lastAutoCnpjRef.current = '';
+    inFlightCnpjRef.current = '';
+    setErrors((prev) => {
+      const copy = { ...prev };
+      delete copy.cnpj;
+      return copy;
+    });
+    if (nextMode === 'cpf') {
+      setForm((prev) => ({
+        ...prev,
+        cnpj: onlyDigits(prev.cnpj).length === 11 ? maskCnpjCpf(prev.cnpj) : '',
+        trade_name: '',
+        ie_indicator: '',
+        state_registration: '',
+        municipal_registration: '',
+        cnae: '',
+      }));
+    } else {
+      setForm((prev) => ({
+        ...prev,
+        cnpj: onlyDigits(prev.cnpj).length === 14 ? maskCnpj(prev.cnpj) : '',
+      }));
+    }
+  };
+
   const cnpjLookup = async (rawOverride?: string) => {
     const masked = maskCnpjCpf(rawOverride ?? form.cnpj);
     const digits = onlyDigits(masked);
@@ -312,32 +340,77 @@ export default function EmpresaPage() {
 
       <Card title="Dados da empresa" hint="Digite o CNPJ e clique em Buscar: razão social, endereço e regime vêm da Receita.">
         <div className="grid gap-3 sm:grid-cols-3">
-          <SllField label="CNPJ ou CPF *">
-            <div className="flex gap-2">
-              <input
-                className={sllFieldCls + errCls('cnpj')} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="00.000.000/0000-00 ou 000.000.000-00"
-                inputMode="numeric" maxLength={18}
-                onChange={(e) => set('cnpj', maskCnpjCpf(e.target.value))}
-                onKeyDown={(e) => { if (e.key === 'Enter' && canEdit) { e.preventDefault(); void cnpjLookup(); } }}
-              />
-              {canEdit && (
-                <button type="button" disabled={lookup !== null || onlyDigits(form.cnpj).length !== 14} onClick={() => void cnpjLookup()} className={sllBtnGhost + ' shrink-0 !px-4 !py-2'}>
-                  {lookup === 'cnpj' ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Buscar
-                </button>
-              )}
-            </div>
-          {errMsg('cnpj')}
-          </SllField>
-          {txt('Razão social', 'legal_name', 'sm:col-span-2')}
-          {txt('Nome fantasia', 'trade_name', 'sm:col-span-2')}
-          <SllField label="Regime tributário *">
-            <select className={sllFieldCls + ' cursor-pointer' + errCls('tax_regime')} data-invalid={errors.tax_regime ? 'true' : undefined} disabled={ro} value={form.tax_regime} onChange={(e) => set('tax_regime', e.target.value)}>
-              <option value="">Selecione</option>
-              {REGIMES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-            </select>
-            {errMsg('tax_regime')}
-          </SllField>
-          <SllField label="Contribuinte *">
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Tipo de documento">
+  <button
+    type="button"
+    disabled={ro}
+    onClick={() => handleDocModeChange('cnpj')}
+    className={`rounded-lg border px-3.5 py-1.5 text-sm font-medium transition ${
+      docMode === 'cnpj'
+        ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+        : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)]'
+    }`}
+  >
+    CNPJ (Empresa)
+  </button>
+  <button
+    type="button"
+    disabled={ro}
+    onClick={() => handleDocModeChange('cpf')}
+    className={`rounded-lg border px-3.5 py-1.5 text-sm font-medium transition ${
+      docMode === 'cpf'
+        ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
+        : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)]'
+    }`}
+  >
+    CPF (Pessoa Física)
+  </button>
+</div>
+
+{docMode === 'cnpj' ? (
+  <>
+    <SllField label="CNPJ *">
+      <div className="flex gap-2">
+        <input
+          className={sllFieldCls + errCls('cnpj')}
+          data-invalid={errors.cnpj ? 'true' : undefined}
+          disabled={ro}
+          value={form.cnpj}
+          placeholder="00.000.000/0000-00"
+          onChange={(e) => set('cnpj', maskCnpj(e.target.value))}
+          onKeyDown={(e) => { if (e.key === 'Enter' && canEdit) { e.preventDefault(); void cnpjLookup(); } }}
+        />
+        <button
+          type="button"
+          disabled={lookup !== null || onlyDigits(form.cnpj).length !== 14}
+          onClick={() => void cnpjLookup()}
+          className={sllBtnGhost + ' shrink-0 !px-4 !py-2'}
+        >
+          {lookup === 'cnpj' ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Buscar
+        </button>
+      </div>
+      {errMsg('cnpj')}
+    </SllField>
+    {txt('Razão social', 'legal_name', 'sm:col-span-2')}
+    {txt('Nome fantasia', 'trade_name', 'sm:col-span-2')}
+  </>
+) : (
+  <>
+    <SllField label="CPF *">
+      <input
+        className={sllFieldCls + errCls('cnpj')}
+        data-invalid={errors.cnpj ? 'true' : undefined}
+        disabled={ro}
+        value={form.cnpj}
+        placeholder="000.000.000-00"
+        onChange={(e) => set('cnpj', maskCnpjCpf(e.target.value))}
+      />
+      {errMsg('cnpj')}
+    </SllField>
+    {txt('Nome completo', 'legal_name', 'sm:col-span-2')}
+  </>
+)}
+{docMode === 'cnpj' && (<SllField label="Contribuinte *">
             <select
               className={sllFieldCls + ' cursor-pointer' + errCls('ie_indicator')} data-invalid={errors.ie_indicator ? 'true' : undefined}
               disabled={ro} value={form.ie_indicator}
@@ -348,7 +421,7 @@ export default function EmpresaPage() {
             </select>
             {errMsg('ie_indicator')}
             {form.ie_indicator && !errors.ie_indicator && <p className="mt-1 text-xs text-slate-500">{IE_INDICATORS.find((o) => o.value === form.ie_indicator)?.hint}</p>}
-          </SllField>
+          </SllField>)}
           <SllField label={form.ie_indicator === '1' ? 'Inscrição estadual *' : 'Inscrição estadual'}>
             <input
               className={sllFieldCls + errCls('ie')} data-invalid={errors.ie ? 'true' : undefined}
@@ -397,6 +470,7 @@ export default function EmpresaPage() {
     </div>
   );
 }
+
 
 
 
