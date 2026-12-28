@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+﻿import { supabase } from '@/lib/supabase';
 
 const sb: any = supabase;
 
@@ -69,6 +69,8 @@ export interface OmnichannelCashSnapshot {
   totalPaid: number;
   totalPending: number;
   totalOrdersCount: number;
+  paidCount: number;
+  pendingCount: number;
   averageTicket: number;
   pdvCashInDrawers: number;
   openDrawersCount: number;
@@ -173,7 +175,7 @@ function resolvePeriodRange(period: string, startDate?: string, endDate?: string
   }
   const d = new Date(startOfToday);
   d.setDate(d.getDate() - 6);
-  return { startIso: d.toISOString(), label: `Últimos ${period} dias` };
+  return { startIso: d.toISOString(), label: 'Últimos 7 dias' };
 }
 
 function isOrderPaid(row: any): boolean {
@@ -271,8 +273,7 @@ export async function loadOmnichannelCashSnapshot(params: {
       const key = String(ch.channel);
       const lbl = String(ch.label || ch.channel);
       registeredLabels.set(key, lbl);
-      /* SLL_CAIXA_HIDE_MIGRATED */ if (true && ((String(row.source_module || '').toLowerCase() === 'migracao' || String((row as any).import_source || '').toLowerCase() === 'migracao') || Boolean((row as any).is_test))) continue;
-    const meta = classifyChannel(key, null, registeredLabels);
+      const meta = classifyChannel(key, null, registeredLabels);
       availableChannelMap.set(key, { value: key, label: meta.label, group: meta.group });
     }
   }
@@ -428,6 +429,8 @@ export async function loadOmnichannelCashSnapshot(params: {
     totalPaid,
     totalPending,
     totalOrdersCount,
+    paidCount: paidOrdersCount,
+    pendingCount: Math.max(0, totalOrdersCount - paidOrdersCount),
     averageTicket: paidOrdersCount > 0 ? totalPaid / paidOrdersCount : 0,
     pdvCashInDrawers,
     openDrawersCount: openSessions.length,
@@ -440,6 +443,7 @@ export async function loadOmnichannelCashSnapshot(params: {
     recentOrders,
   };
 }
+
 
 
 

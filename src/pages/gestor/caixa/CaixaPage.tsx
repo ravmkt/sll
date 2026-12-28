@@ -369,8 +369,8 @@ export default function CaixaPage() {
                 className={sllFieldCls}
               >
                 <option value="all">Todos os canais</option>
-                {(snapshot?.channels ?? []).map((ch) => (
-                  <option key={ch} value={ch}>{ch}</option>
+                {(snapshot?.availableChannels ?? []).map((ch) => (
+                  <option key={ch.value} value={ch.value}>{ch.label}</option>
                 ))}
               </select>
             </SllField>
@@ -425,7 +425,7 @@ export default function CaixaPage() {
                 {formatBRL(snapshot?.totalPaid ?? 0)}
               </p>
               <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">
-                {snapshot?.paidCount ?? 0} pedido(s) · Ticket médio {formatBRL(snapshot?.avgTicket ?? 0)}
+                {snapshot?.paidCount ?? 0} pedido(s) · Ticket médio {formatBRL(snapshot?.averageTicket ?? 0)}
               </p>
             </div>
 
@@ -439,10 +439,10 @@ export default function CaixaPage() {
                 Dinheiro nas gavetas
               </p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-emerald-600">
-                {formatBRL(snapshot?.openDrawerCash ?? 0)}
+                {formatBRL(snapshot?.pdvCashInDrawers ?? 0)}
               </p>
               <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">
-                {snapshot?.openSessionsCount ?? 0} caixa(s) de PDV aberto(s)
+                {snapshot?.openDrawersCount ?? 0} caixa(s) de PDV aberto(s)
               </p>
             </div>
 
@@ -749,4 +749,5 @@ export default function CaixaPage() {
     </div>
   );
 }
+
 
