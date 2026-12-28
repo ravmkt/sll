@@ -25,7 +25,12 @@ export default function ReativarContaPage() {
       sessionStorage.clear();
     } catch {}
 
-    window.location.replace('/auth');
+    try {
+      localStorage.removeItem('sll_saved_login');
+      localStorage.removeItem('sll_login_creds');
+      sessionStorage.clear();
+    } catch {}
+    window.location.replace('/auth?switch=1');;
   };
 
   useEffect(() => {

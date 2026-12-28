@@ -38,8 +38,8 @@ export default function Auth() {
       const saved = JSON.parse(raw);
       if (saved?.remember) {
         setRememberMe(true);
-        if (saved.e) setEmail(decodeCred(saved.e));
-        if (saved.p) setPassword(decodeCred(saved.p));
+        const isSwitch = new URLSearchParams(window.location.search).get('switch') === '1'; if (!isSwitch && saved.e) setEmail(decodeCred(saved.e));
+        if (!isSwitch && saved.p) setPassword(decodeCred(saved.p));
       }
     } catch {
       /* ignora storage corrompido */
@@ -193,7 +193,7 @@ export default function Auth() {
             {isLogin ? 'Entrar' : 'Criar conta'}
           </h2>
 
-          <form onSubmit={handleAuth} autoComplete="on" className="flex flex-col gap-4">
+          <form onSubmit={handleAuth} autoComplete={new URLSearchParams(window.location.search).get('switch') === '1' ? 'off' : 'on'} className="flex flex-col gap-4">
             {!isLogin && (
               <input
                 type="text"
