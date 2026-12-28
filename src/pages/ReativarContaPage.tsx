@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 export default function ReativarContaPage() {
+  const signOut = async () => { await supabase.auth.signOut(); };
   const navigate = useNavigate();
   useEffect(() => {
     const onMessage = async (event: MessageEvent) => {
