@@ -1,4 +1,4 @@
-export const onlyDigits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '');
+﻿export const onlyDigits = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '');
 
 export function fmtCnpjCpf(v: string): string {
   const d = onlyDigits(v);
@@ -83,6 +83,8 @@ export interface CnpjResult {
   contact_name: string;
   ie: string;
   ie_indicator: '' | '1' | '2' | '9';
+  im: string;
+  cnae: string;
   zip: string;
   street: string;
   number: string;
@@ -120,7 +122,9 @@ function mapCnpjWs(j: any): CnpjResult {
   const ieNum = ieAtiva?.inscricao_estadual ? String(ieAtiva.inscricao_estadual).trim() : '';
   const ieIndicator: '' | '1' | '2' | '9' = ieNum
     ? (ieNum.toUpperCase() === 'ISENTO' ? '2' : '1')
-    : '';
+    : '9';
+  const cnaeRaw = onlyDigits(String(est?.atividade_principal?.id ?? '')).slice(0, 7);
+  const imRaw = String(est?.inscricao_municipal ?? '').trim();
 
   const phoneRaw =
     (est.ddd1 && est.telefone1 ? `${est.ddd1}${est.telefone1}` : '') ||
@@ -141,6 +145,8 @@ function mapCnpjWs(j: any): CnpjResult {
     contact_name: titleCaseName(firstSocio),
     ie: ieNum.toUpperCase() === 'ISENTO' ? '' : ieNum,
     ie_indicator: ieIndicator,
+    im: imRaw,
+    cnae: cnaeRaw,
     zip: onlyDigits(est.cep || ''),
     street: [est.tipo_logradouro, est.logradouro].filter(Boolean).join(' '),
     number: est.numero || '',
@@ -165,6 +171,8 @@ function mapBrasilApi(j: any): CnpjResult {
     contact_name: titleCaseName(firstSocio),
     ie: '',
     ie_indicator: '',
+    im: '',
+    cnae: onlyDigits(String(j.cnae_fiscal ?? '')).slice(0, 7),
     zip: onlyDigits(j.cep || ''),
     street: [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' '),
     number: j.numero || '',

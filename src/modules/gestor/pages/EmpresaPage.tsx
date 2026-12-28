@@ -127,6 +127,10 @@ export default function EmpresaPage() {
         district: r.district || f.district, city: r.city || f.city, state: r.state || f.state,
         ibge_code: ibge || f.ibge_code,
         tax_regime: r.tax_regime || f.tax_regime,
+        ie_indicator: r.ie_indicator || f.ie_indicator,
+        ie_exempt: r.ie_indicator ? r.ie_indicator === '2' : f.ie_exempt,
+        ie: r.ie_indicator === '2' ? '' : (r.ie || f.ie),
+        im: r.im || f.im,
         cnae: r.cnae || f.cnae,
       }));
       if (r.situation && r.situation.toUpperCase() !== 'ATIVA') showError(`Atenção: situação na Receita é "${r.situation}".`);
@@ -340,4 +344,5 @@ export default function EmpresaPage() {
     </div>
   );
 }
+
 
