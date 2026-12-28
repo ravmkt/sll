@@ -44,6 +44,7 @@ export default function EmpresaPage() {
   const [errors, setErrors] = useState<CompanyErrors>({});
   const [logoBusy, setLogoBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const lastAutoCnpjRef = useRef<string>('');
 
   const load = useCallback(async () => {
     if (!storeId) { setLoading(false); return; }
@@ -104,8 +105,8 @@ export default function EmpresaPage() {
     finally { setLookup(null); }
   };
 
-  const cnpjLookup = async () => {
-    const masked = maskCnpj(form.cnpj);
+  const cnpjLookup = async (rawOverride?: string) => {
+    const masked = maskCnpj(rawOverride ?? form.cnpj);
     if (onlyDigits(masked).length !== 14) { showError('CNPJ incompleto. Digite os 14 números.'); return; }
     if (!isValidCnpj(masked)) { showError('CNPJ inválido. Confira os dígitos.'); return; }
     setForm((f) => ({ ...f, cnpj: masked }));
@@ -134,6 +135,20 @@ export default function EmpresaPage() {
     finally { setLookup(null); }
   };
 
+  /* AUTO_CNPJ_LOOKUP_EFFECT */
+  useEffect(() => {
+    if (loading || lojaLoading || ro || lookup === 'cnpj') return;
+    const d = onlyDigits(form.cnpj);
+    if (d.length !== 14) {
+      lastAutoCnpjRef.current = '';
+      return;
+    }
+    if (d === onlyDigits(base.cnpj) || d === lastAutoCnpjRef.current) return;
+    if (!isValidCnpj(maskCnpj(d))) return;
+    lastAutoCnpjRef.current = d;
+    void cnpjLookup(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.cnpj, base.cnpj, loading, lojaLoading, ro]);
   const onLogo = async (file?: File) => {
     if (fileRef.current) fileRef.current.value = '';
     if (!file || !storeId) return;
@@ -199,7 +214,7 @@ export default function EmpresaPage() {
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3 text-xs">
           <div className="rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-2.5">
             <strong className="text-[color:var(--sll-text)]">1. Dados da empresa</strong>
-            <p className="mt-0.5 text-[color:var(--sll-muted)]">Digite o CNPJ e clique em buscar para preencher quase tudo sozinho.</p>
+            <p className="mt-0.5 text-[color:var(--sll-muted)]">Digite ou cole o CNPJ para preencher os dados da empresa automaticamente.</p>
           </div>
           <div className="rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-2.5">
             <strong className="text-[color:var(--sll-text)]">2. Endereço de origem</strong>
@@ -325,3 +340,4 @@ export default function EmpresaPage() {
     </div>
   );
 }
+
