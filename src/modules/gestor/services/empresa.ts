@@ -72,7 +72,7 @@ export function missingFields(c: Company): string[] {
 export const IE_INDICATORS: { value: Exclude<IeIndicator, ''>; label: string; hint: string }[] = [
   { value: '1', label: 'Contribuinte de ICMS', hint: 'Tem inscrição estadual (vende produtos). Informe o número.' },
   { value: '2', label: 'Contribuinte isento de inscrição', hint: 'Contribuinte dispensado de ter inscrição estadual. A IE fica vazia.' },
-  { value: '9', label: 'Não contribuinte', hint: 'Não recolhe ICMS (ex.: só presta serviços ou MEI sem ICMS). A IE é opcional; informe a inscrição municipal e o CNAE.' },
+  { value: '9', label: 'Não contribuinte', hint: 'Não recolhe ICMS (ex.: só presta serviços ou MEI sem ICMS). IE, inscrição municipal e CNAE são opcionais.' },
 ];
 
 export type CompanyErrors = Partial<Record<keyof Company, string>>;
@@ -90,13 +90,10 @@ const REQUIRED_MSG: Partial<Record<keyof Company, string>> = {
 };
 
 /** Campos obrigatorios conforme o tipo de contribuinte. */
-export function requiredFields(c: Company): (keyof Company)[] {
-  const list: (keyof Company)[] = [
+export function requiredFields(_c: Company): (keyof Company)[] {
+  return [
     'ie_indicator', 'legal_name', 'cnpj', 'tax_regime', 'email', 'zip', 'street', 'number', 'district', 'city', 'state',
   ];
-  if (c.ie_indicator === '1') list.push('ie');
-  if (c.ie_indicator === '9') list.push('im', 'cnae');
-  return list;
 }
 
 /** Erros por campo, usados para marcar em vermelho na tela e para bloquear o salvamento. */
@@ -116,3 +113,4 @@ export function validateCompany(rawC: Company): CompanyErrors {
   if (!e.state && c.state.trim() && c.state.trim().length !== 2) e.state = 'UF deve ter 2 letras.';
   return e;
 }
+
