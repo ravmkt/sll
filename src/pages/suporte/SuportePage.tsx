@@ -8,6 +8,7 @@ import {
   MessageCircle,
   MessageSquarePlus,
 } from 'lucide-react';
+import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllCard } from '@/components/sll/SllCard';
 import { useLoja } from '@/contexts/LojaContext';
@@ -29,7 +30,8 @@ export default function SuportePage() {
   const whatsappUrl = buildSupportUrl(storeName, storeId);
 
   return (
-    <div className="space-y-5">
+    <DashboardLayout>
+      <div className="space-y-5">
       <SllPageHeader
         title="Suporte"
         subtitle="Fale com o time do SLL Hub, acompanhe sugestões ou acesse as dicas do Noah."
@@ -121,6 +123,8 @@ export default function SuportePage() {
           ))}
         </ul>
       </SllCard>
-    </div>
+      </div>
+    </DashboardLayout>
   );
 }
+
