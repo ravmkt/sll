@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, ShoppingBag, Ticket, Wallet } from 'lucide-react';
 import { SllCard } from '../../sll/SllCard';
 import type { CashSessionSummary } from '../../../types/cashControl';

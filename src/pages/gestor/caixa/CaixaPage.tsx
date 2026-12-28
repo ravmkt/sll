@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownCircle,
@@ -337,7 +337,7 @@ export default function CaixaPage() {
                 type="text"
                 value={caixaSearch}
                 onChange={(e) => setCaixaSearch(e.target.value)}
-                placeholder="Canal, forma de pagamento ou referência..."
+                placeholder="Pedido, canal, forma de pagamento ou operador..."
                 className={sllFieldCls}
               />
             </SllField>
@@ -749,5 +749,6 @@ export default function CaixaPage() {
     </div>
   );
 }
+
 
 
