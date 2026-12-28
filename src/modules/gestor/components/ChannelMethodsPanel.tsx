@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { sllBtnGhost, sllBtnPrimary } from '@/components/sll/SllModal';
@@ -131,7 +131,7 @@ export default function ChannelMethodsPanel({ storeId, channel, readOnly, onChan
         <label className="flex items-center justify-between gap-3 rounded-xl border border-[color:var(--sll-b-card-bd)] px-3 py-2.5">
           <span>
             <span className="font-semibold">Parcelas sem juros (cartão de crédito)</span>
-            <span className="block text-xs text-[color:var(--sll-b-tx-400)]">Máximo de {cfg.settings.max_installments}x. Acima disso, o juros do gateway é repassado.</span>
+            <span className="block text-xs text-[color:var(--sll-b-tx-400)]">Máximo de {cfg.settings.max_installments}x. Acima disso, os juros da operadora de pagamento são repassados.</span>
           </span>
           <input type="number" min={0} max={cfg.settings.max_installments} step={1}
             className={sllFieldCls + ' w-20 text-right'}

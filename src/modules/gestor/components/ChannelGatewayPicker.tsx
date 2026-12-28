@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+﻿import { useCallback, useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { sllFieldCls } from '@/components/sll/SllFilterBar';
 import { showError, showSuccess } from '@/utils/toast';
@@ -43,7 +43,7 @@ export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, ca
     const g = map[inheritFrom] ?? null;
     return (
       <p className={wrap + 'text-xs text-[color:var(--sll-b-tx-400)]'}>
-        Gateway: {g ? gatewayName(g) : 'nenhum (usa as taxas do cartão do canal)'}, igual ao do canal de origem.
+        Operadora de pagamento: {g ? gatewayName(g) : 'nenhum (usa as taxas do cartão do canal)'}, igual ao do canal de origem.
       </p>
     );
   }
@@ -77,9 +77,10 @@ export default function ChannelGatewayPicker({ storeId, channel, inheritFrom, ca
 
   return (
     <div className="mt-3 flex flex-wrap items-center gap-3">
-      <span className="text-sm font-semibold text-[color:var(--sll-p-text)]">Gateway deste canal</span>
+      <span className="text-sm font-semibold text-[color:var(--sll-p-text)]">Operadora de pagamento (gateway) deste canal</span>
       {select}
       {busy && <Loader2 size={16} className="animate-spin text-[color:var(--sll-b-brand)]" />}
     </div>
   );
 }
+

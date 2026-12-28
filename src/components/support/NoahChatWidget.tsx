@@ -1,4 +1,4 @@
-import { getModuleAppEnabled } from '@/services/moduleAppService';
+﻿import { getModuleAppEnabled } from '@/services/moduleAppService';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Loader2, MessageCircle, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
@@ -24,6 +24,12 @@ const HIDDEN_ON = ['/admin-master', '/dashboard/onboarding', '/auth'];
 const GREETING = 'Olá! Sou o Noah, assistente do SLL Hub. Como posso te ajudar agora?';
 const FALLBACK = 'Não consegui responder agora. Tente de novo em instantes ou chame nosso time no WhatsApp.';
 const MAX_LEN = 500;
+const QUICK_QUESTIONS = [
+  'Como configuro minha empresa e notas fiscais?',
+  'Como cadastro produtos e estoque?',
+  'Como configuro frete e retirada no local?',
+  'Como funciona meu plano e o período de teste?',
+];
 function Avatar({ size, className = '' }: { size: number; className?: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
@@ -152,8 +158,8 @@ export default function NoahChatWidget() {
     }
   };
 
-  const send = async () => {
-    const text = input.trim().slice(0, MAX_LEN);
+  const send = async (overrideText?: string) => {
+    const text = (overrideText ?? input).trim().slice(0, MAX_LEN);
     if (!text || loading || !storeId) return;
     const next: Msg[] = [...messages, { role: 'user', content: text }];
     setMessages(next);
@@ -244,6 +250,23 @@ export default function NoahChatWidget() {
               </div>
             </div>
           )}
+                    {messages.length <= 1 && !loading && (
+            <div className="space-y-1.5 pt-1">
+              <p className="text-[11px] font-semibold text-slate-400">Sugestões rápidas:</p>
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_QUESTIONS.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => void send(q)}
+                    className="cursor-pointer rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-2.5 py-1.5 text-left text-xs font-medium text-[color:var(--sll-text)] transition hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div ref={endRef} />
         </div>
 
@@ -298,3 +321,4 @@ export default function NoahChatWidget() {
     </div>
   );
 }
+

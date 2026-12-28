@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+﻿import React, { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { clearLocalCache } from '@/lib/clearLocalCache';
 
@@ -36,12 +36,12 @@ export default function ClearCacheButton({ variant = 'light', className = '' }: 
       type="button"
       onClick={onClick}
       disabled={busy}
-      title="Limpar cache e atualizar os dados do painel (mantém seu login e sua loja)"
-      aria-label="Limpar cache"
+      title="Atualiza os dados exibidos na tela sem sair da sua conta"
+      aria-label="Atualizar dados"
       className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-xs font-semibold transition-colors ${tone} ${className}`}
     >
       <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} />
-      <span className="hidden sm:inline">{confirming ? 'Confirmar?' : 'Limpar cache'}</span>
+      <span className="hidden sm:inline">{confirming ? 'Confirmar?' : 'Atualizar dados'}</span>
     </button>
   );
 }

@@ -88,15 +88,16 @@ export function TopBarContent({ actions, fixed = false }: { actions?: ReactNode;
 
           <Link
             to="/dashboard/suporte"
-            title="Suporte"
+            title="Suporte e ajuda"
             aria-label="Suporte"
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+            className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors ${
               suporteActive
                 ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
                 : 'border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] text-[color:var(--sll-text)] hover:border-[color:var(--sll-b-brand)] hover:text-[color:var(--sll-b-brand)]'
             }`}
           >
             <HelpCircle className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">Suporte</span>
           </Link>
 
           <ThemeToggle />
@@ -163,3 +164,4 @@ export function TopBar({ actions }: { actions?: ReactNode; [k: string]: unknown 
 }
 
 export default TopBar;
+
