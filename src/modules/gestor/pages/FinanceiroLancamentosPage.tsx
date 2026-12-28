@@ -1,4 +1,4 @@
-﻿import { maskDocument } from '../utils/privacy';
+import { maskDocument } from '../utils/privacy';
 import { ShowMigratedToggle, useShowMigrated } from '../context/ShowMigratedContext';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
@@ -1167,6 +1167,29 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         </div>
       )}
 
+      <SllFilterBar>
+        <SllSearch
+            value={busca}
+            onChange={setBusca}
+            placeholder={`${labelPessoa}, documento ou categoria...`}
+          />
+
+        <SllPeriodFilter value={periodo} onChange={setPeriodo} />
+
+        <SllField label="Status">
+          <select
+            value={statusFiltro}
+            onChange={(e) => setStatusFiltro(e.target.value as '' | StatusChave)}
+            className={sllFieldCls}
+          >
+            <option value="">Todos os status</option>
+            <option value="aberto">Em aberto</option>
+            <option value="vencido">Vencido</option>
+            <option value="pago">Pago</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+        </SllField>
+      </SllFilterBar>
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
           <p className="text-xs text-[color:var(--sll-text-muted)]">Em aberto</p>
@@ -1200,29 +1223,6 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         </div>
       )}
 
-      <SllFilterBar>
-        <SllSearch
-            value={busca}
-            onChange={setBusca}
-            placeholder={`${labelPessoa}, documento ou categoria...`}
-          />
-
-        <SllPeriodFilter value={periodo} onChange={setPeriodo} />
-
-        <SllField label="Status">
-          <select
-            value={statusFiltro}
-            onChange={(e) => setStatusFiltro(e.target.value as '' | StatusChave)}
-            className={sllFieldCls}
-          >
-            <option value="">Todos os status</option>
-            <option value="aberto">Em aberto</option>
-            <option value="vencido">Vencido</option>
-            <option value="pago">Pago</option>
-            <option value="cancelado">Cancelado</option>
-          </select>
-        </SllField>
-      </SllFilterBar>
 
       {selectedItems.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--sll-b-brand)]/40 bg-[color:var(--sll-b-brand-soft)] px-4 py-3">
