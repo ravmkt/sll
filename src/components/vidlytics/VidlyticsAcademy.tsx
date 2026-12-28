@@ -174,7 +174,7 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
             href={playlistUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex w-fit items-center gap-2 rounded-lg bg-red-600 px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-red-700"
+            className="inline-flex w-fit items-center gap-2 rounded-lg bg-[color:var(--sll-b-brand)] px-3.5 py-2 text-xs font-bold text-white transition-colors hover:bg-[color:var(--sll-b-brand-hover)]"
           >
             <YoutubeMark className="h-4 w-4" />
             {playlistId ? 'Abrir playlist no YouTube' : 'Acessar canal no YouTube'}
@@ -217,7 +217,7 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
                 href={playlistUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-[135px] w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl bg-gradient-to-br from-red-600 to-red-800 p-3 text-center text-white shadow-sm transition-transform hover:scale-[1.02]"
+                className="flex h-[135px] w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl bg-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-hover)] p-3 text-center text-white shadow-sm transition-transform hover:scale-[1.02]"
               >
                 <YoutubeMark className="h-7 w-7" />
                 <span className="text-sm font-black leading-tight">Quer ver mais?</span>
@@ -289,3 +289,4 @@ export default function VidlyticsAcademy({ variant = 'vidlytics' }: { variant?: 
     </section>
   );
 }
+
