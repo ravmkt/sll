@@ -136,7 +136,7 @@ function validateCardForm(c: CardForm, prefix: string): string | null {
 
 function CheckoutPageInner() {
   const nav = useNavigate();
-  const [sp] = useSearchParams();
+  const [sp, setSearchParams] = useSearchParams();
   const { user } = useAuth() as { user: any };
   const { store, storeId, loading: lojaLoading } = useLoja() as { store: any; storeId: string | null; loading: boolean };
 
@@ -707,7 +707,7 @@ function CheckoutPageInner() {
               <button type="button" onClick={() => void copyText(pix.payload, 'Código Pix copiado.')} className="mx-auto flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2.5 text-sm font-bold text-white"><Copy size={15} /> Copiar código Pix</button>
               {trialInfo ? (
                 <div className="space-y-2">
-                  <p className="text-xs text-slate-600">Seu teste grátis segue ativo até <strong>{trialInfo.dateBR}</strong>. Este Pix vence apenas nessa data — você não perde nenhum dia.</p>
+                  <p className="text-xs text-slate-600">Pagamento instantâneo via Pix: seu teste grátis segue ativo até <strong>{trialInfo.dateBR}</strong> e a cobrança só é confirmada no fim do período sem perder dias.</p>
                   <button type="button" onClick={() => nav(`/billing/success?sub=${subId}&deferred=1&first=${encodeURIComponent(trialInfo.endsAt.slice(0, 10))}`, { replace: true })} className="mx-auto block cursor-pointer rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Continuar no painel</button>
                 </div>
               ) : (
@@ -980,7 +980,18 @@ function CheckoutPageInner() {
           <h2 className="text-lg font-black">Seu carrinho</h2>
           <label className="block">
             <span className={LB}>Assinatura</span>
-            <select value={cycle} onChange={(e) => setCycle(e.target.value as Cycle)} disabled={!!pix || !!boleto} className={`${IN} cursor-pointer`}>
+            <select
+              value={cycle}
+              onChange={(e) => {
+                const nextCycle = e.target.value as Cycle;
+                setCycle(nextCycle);
+                const nextSp = new URLSearchParams(sp);
+                nextSp.set('cycle', nextCycle);
+                setSearchParams(nextSp, { replace: true });
+              }}
+              disabled={!!pix || !!boleto}
+              className={`${IN} cursor-pointer`}
+            >
               {CYCLES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
             </select>
           </label>

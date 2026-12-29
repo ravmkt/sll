@@ -104,6 +104,11 @@ export function SubscriptionModuleCard({ sub, onCanceled }: { sub: StoreSubscrip
             {dateLabel + " " + new Date(endDateIso as string).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) + " (cobran\u00e7a " + cycleAdj + ")"}
           </p>
         )}
+        {scheduledTrial && (
+          <p className="mt-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
+            Devido hoje: R$ 0,00 · cobrança após o teste
+          </p>
+        )}
       </div>
 
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">{error}</p>}
