@@ -938,7 +938,7 @@ function CheckoutPageInner() {
                 <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3">
                   <BadgeCheck size={22} className="mt-0.5 shrink-0 text-emerald-600" />
                   <div>
-                    <p className="text-sm font-black text-emerald-800">Garantia incondicional de 14 dias</p>
+                    <p className="text-sm font-black text-emerald-800">Garantia incondicional de 7 dias corridos (1ª assinatura)</p>
                     <p className="text-xs text-emerald-700">Não gostou? Cancele em até 7 dias corridos da primeira assinatura e receba o reembolso integral, sem burocracia.</p>
                   </div>
                 </div>
@@ -1111,4 +1111,5 @@ export default function CheckoutPage() {
     </CheckoutPageBoundary>
   );
 }
+
 
