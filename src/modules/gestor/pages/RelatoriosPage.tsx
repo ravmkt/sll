@@ -1,6 +1,6 @@
 import React from 'react';
 import { useShowMigrated } from '../context/ShowMigratedContext';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, ArrowUpDown, BarChart3, ChevronLeft, ChevronRight, Compass, CreditCard,
@@ -299,11 +299,23 @@ function RelatoriosPageCore() {
   const [ufChartModal, setUfChartModal] = useState<'revenue' | 'avg_shipping' | null>(null);
   const [generatingGeoPdf, setGeneratingGeoPdf] = useState(false);
   const [loading, setLoading] = useState(true);
+  const relReqRef = useRef(0);
+  const prevStoreIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      relReqRef.current += 1;
+      setLoading(true);
+    }
+  }, [storeId]);
 
   const range = useMemo(() => periodRange(period), [period]);
 
   const load = useCallback(async () => {
+    if (lojaLoading) return;
     if (!storeId) { setLoading(false); return; }
+    const reqId = ++relReqRef.current;
     const cacheKey = JSON.stringify([
       storeId, range.from ?? null, range.to ?? null,
       channel, stateUf, payment, seller, showMigrated,
@@ -340,6 +352,7 @@ function RelatoriosPageCore() {
         }).catch(() => ({ geral: null, by_region: {}, by_state: {}, by_city: {} } as GeoPaymentsBundle)),
       ]);
       REPORTS_CACHE.set(cacheKey, { rep, mem, costsList, taxCfg, overruns3m, stPay, updatedAt: Date.now() });
+      if (reqId !== relReqRef.current) return;
       setData(rep);
       setMembers(mem);
       setGeoPayments(stPay);
@@ -349,11 +362,11 @@ function RelatoriosPageCore() {
       if (taxCfg && taxCfg.aliquota_imposto_pct > 0) setTaxRatePct(taxCfg.aliquota_imposto_pct);
       setHasSavedPremises(activeCosts > 0);
     } catch (e) {
-      showError((e as Error).message || 'Erro ao carregar relatórios.');
+      if (reqId === relReqRef.current) showError((e as Error).message || 'Erro ao carregar relatórios.');
     } finally {
-      setLoading(false);
+      if (reqId === relReqRef.current) setLoading(false);
     }
-  }, [storeId, range.from, range.to, channel, stateUf, payment, seller, showMigrated]);
+  }, [storeId, lojaLoading, range.from, range.to, channel, stateUf, payment, seller, showMigrated]);
 
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
@@ -1556,7 +1569,9 @@ function RelatoriosPageCore() {
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Código / Produto</th><th className="py-2 text-right">Estoque</th><th className="py-2 text-right">Cobertura</th><th className="py-2 text-right">Demanda/dia</th><th className="py-2 text-right">Sugestão Compra</th><th className="py-2 text-right">Custo Est.</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {purchaseSuggestions.length === 0 ? (
+                      {loading ? (
+                        <tr><td colSpan={6} className="py-4 text-center text-slate-400">Carregando...</td></tr>
+                      ) : purchaseSuggestions.length === 0 ? (
                         <tr><td colSpan={6} className="py-4 text-center text-slate-400">Nenhuma reposição urgente para os parâmetros atuais.</td></tr>
                       ) : purchaseSuggestions.map((ps) => (
                         <tr key={ps.sku}>
@@ -1882,8 +1897,8 @@ function RelatoriosPageCore() {
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Atrasado p/ receber — inadimplência</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-rose-600">{brl(fin.overdue_receivable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_receivable_count} título(s)</p><div className="mt-2"><BaseBadge source="Cadastro financeiro" /></div></div>
                 <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Atrasado p/ pagar — vencidos</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-amber-600">{brl(fin.overdue_payable)}</p><p className="text-[10px] text-[color:var(--sll-text-muted)]">{fin.overdue_payable_count} título(s)</p></div>
-                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Receber (Próx. 7d)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-emerald-600">{brl(fin.next7_receivable)}</p></div>
-                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Pagar (Próx. 7d)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{brl(fin.next7_payable)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Receber (Próx. 7d)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight text-emerald-600">{loading ? '—' : brl(fin.next7_receivable)}</p></div>
+                <div className={cardCls}><p className="text-[11px] font-semibold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Pagar (Próx. 7d)</p><p className="mt-1.5 text-2xl font-bold tabular-nums tracking-tight">{loading ? '—' : brl(fin.next7_payable)}</p></div>
               </div>
 
               <div className="grid gap-4 lg:grid-cols-2">
@@ -1892,7 +1907,9 @@ function RelatoriosPageCore() {
                   <table className="w-full text-xs">
                     <thead><tr className="border-b border-slate-200 text-left text-slate-500 dark:border-slate-700"><th className="py-2">Faixa</th><th className="py-2 text-right">Receber (Qtd)</th><th className="py-2 text-right">Receber (R$)</th><th className="py-2 text-right">Pagar (Qtd)</th><th className="py-2 text-right">Pagar (R$)</th></tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {data.finance.aging.length === 0 ? (
+                      {loading ? (
+                        <tr><td colSpan={5} className="py-4 text-center text-slate-400">Carregando...</td></tr>
+                      ) : data.finance.aging.length === 0 ? (
                         <tr><td colSpan={5} className="py-4 text-center text-slate-400">Nenhum título vencido em aberto.</td></tr>
                       ) : data.finance.aging.map((ag) => (
                         <tr key={ag.bucket}>
@@ -2012,7 +2029,7 @@ function RelatoriosPageCore() {
                   </div>
                 </div>
                 <div className="mb-3 flex flex-wrap gap-1.5">
-                  <button type="button" onClick={() => { setRfvFilter(''); setRfvPage(1); }} className={cn('cursor-pointer rounded-full px-3 py-1 text-xs font-bold', rfvFilter === '' ? 'bg-[color:var(--sll-b-brand)] text-white' : 'border border-slate-200 dark:border-slate-700')}>Todos ({data.rfv.length})</button>
+                  <button type="button" onClick={() => { setRfvFilter(''); setRfvPage(1); }} className={cn('cursor-pointer rounded-full px-3 py-1 text-xs font-bold', rfvFilter === '' ? 'bg-[color:var(--sll-b-brand)] text-white' : 'border border-slate-200 dark:border-slate-700')}>Todos ({loading ? '—' : data.rfv.length})</button>
                   {rfvSummary.map((s) => <button key={s.segment} type="button" onClick={() => { setRfvFilter(s.segment); setRfvPage(1); }} className={cn('cursor-pointer rounded-full px-3 py-1 text-xs font-bold', rfvFilter === s.segment ? 'bg-[color:var(--sll-b-brand)] text-white' : 'border border-slate-200 dark:border-slate-700')}>{s.segment} ({s.count})</button>)}
                 </div>
                 <div className="overflow-x-auto">
@@ -2727,7 +2744,13 @@ function RelatoriosPageCore() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[color:var(--sll-b-card-bd)]/60">
-                        {tableRows.length === 0 ? (
+                        {loading ? (
+                          <tr>
+                            <td colSpan={9} className="py-6 text-center text-[color:var(--sll-text-muted)]">
+                              Carregando...
+                            </td>
+                          </tr>
+                        ) : tableRows.length === 0 ? (
                           <tr>
                             <td colSpan={9} className="py-6 text-center text-[color:var(--sll-text-muted)]">
                               Nenhum registro encontrado para este filtro.

@@ -103,7 +103,7 @@ function Metric({ label, value, icon: Icon, tone }: { label: string; value: numb
 }
 
 export default function PulsePage({ tab = "campanhas" }: { tab?: PulseTab }) {
-  const { store } = useLoja();
+  const { store, loading: lojaLoading } = useLoja();
   const storeId = store?.id;
   const [gates, setGates] = useState<Gate[]>([]);
   const [pages, setPages] = useState<BuilderPageOption[]>([]);
@@ -128,7 +128,9 @@ export default function PulsePage({ tab = "campanhas" }: { tab?: PulseTab }) {
   };
 
   const load = useCallback(async () => {
-    if (!storeId) return;
+    if (lojaLoading) return;
+    if (!storeId) { setLoading(false); return; }
+    setLoading(true);
     try {
       const list = await listGates(storeId);
       setGates(list);
@@ -147,7 +149,7 @@ export default function PulsePage({ tab = "campanhas" }: { tab?: PulseTab }) {
       setPagesError(e instanceof Error ? e.message : "Não foi possível listar as páginas do Builder");
     }
     setLoading(false);
-  }, [storeId]);
+  }, [storeId, lojaLoading]);
 
   useEffect(() => {
     load();
@@ -323,6 +325,8 @@ export default function PulsePage({ tab = "campanhas" }: { tab?: PulseTab }) {
                 )}
                 {pagesError ? (
                   <p className="font-normal text-rose-600">Não foi possível listar as páginas do Builder: {pagesError}</p>
+                ) : loading ? (
+                  <p className="font-normal text-slate-400">Carregando...</p>
                 ) : pages.length === 0 ? (
                   <p className="font-normal text-slate-500">
                     Nenhuma página publicada no Builder.{" "}
@@ -379,7 +383,10 @@ export default function PulsePage({ tab = "campanhas" }: { tab?: PulseTab }) {
 
         <div className={tab === "campanhas" ? "space-y-4" : "hidden"}>
           <CardTitle icon={ShieldCheck}>Campanhas</CardTitle>
-          {gates.length === 0 && !form && (
+          {loading && !form && (
+            <div className={`${card} text-sm text-slate-500`}>Carregando...</div>
+          )}
+          {!loading && gates.length === 0 && !form && (
             <div className={`${card} text-sm text-slate-500`}>Nenhuma campanha criada.</div>
           )}
           {gates.map((g) => {

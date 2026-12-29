@@ -623,23 +623,23 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
             <span>Vinculados</span>
             <CheckCircle2 size={13} />
           </div>
-          <p className="mt-1 text-lg font-bold text-[color:var(--sll-success)]">{channelLinkedCount}</p>
+          <p className="mt-1 text-lg font-bold text-[color:var(--sll-success)]">{loading ? '—' : channelLinkedCount}</p>
         </div>
         <div className="rounded-xl border border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-2.5">
           <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[color:var(--sll-b-tx-400)]">
             <span>Serviços ativos</span>
             <Truck size={13} />
           </div>
-          <p className="mt-1 text-lg font-bold text-[color:var(--sll-b-tx-100)]">{activeMethodsCount}</p>
+          <p className="mt-1 text-lg font-bold text-[color:var(--sll-b-tx-100)]">{loading ? '—' : activeMethodsCount}</p>
         </div>
       </div>
 
       {/* Filtros e busca */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" className={pillCls(filter === 'all')} onClick={() => setFilter('all')}>Todos ({channelRows.length})</button>
-          <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({channelPendingCount})</button>
-          <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({channelLinkedCount})</button>
+          <button type="button" className={pillCls(filter === 'all')} onClick={() => setFilter('all')}>Todos ({loading ? '—' : channelRows.length})</button>
+          <button type="button" className={pillCls(filter === 'pending')} onClick={() => setFilter('pending')}>Sem vínculo ({loading ? '—' : channelPendingCount})</button>
+          <button type="button" className={pillCls(filter === 'linked')} onClick={() => setFilter('linked')}>Vinculados ({loading ? '—' : channelLinkedCount})</button>
         </div>
 
         <div className="relative min-w-[14rem] flex-1 sm:max-w-xs">
@@ -693,8 +693,12 @@ export default function FretesVinculosCard({ storeId, canEdit }: Props) {
             <span />
           </div>
           <div className="space-y-2">
-            {shown.map(renderRow)}
-            {shown.length === 0 && (
+            {loading ? (
+              <p className="sll-body-muted py-4 text-center">Carregando...</p>
+            ) : (
+              <>{shown.map(renderRow)}</>
+            )}
+            {!loading && shown.length === 0 && (
               <p className="sll-body-muted py-4 text-center">
                 {filter === 'pending'
                   ? `Todos os fretes de ${activeTabObj?.label ?? 'este canal'} estão vinculados.`

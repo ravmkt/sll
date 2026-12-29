@@ -36,14 +36,14 @@ export default function VidlyticsMetricas() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Lojas assinantes" value={d ?? nf(x?.subscribers ?? 0)} hint={`${nf(x?.subs_without_video ?? 0)} sem vídeo ativo`} icon={Store} tone="bg-sky-500/15 text-sky-300" />
-        <Metric label="Vídeos" value={d ?? nf(x?.videos_active ?? 0)} hint={`${nf(x?.videos_total ?? 0)} no total · ${nf(x?.stories ?? 0)} stories`} icon={Video} tone="bg-violet-500/15 text-violet-300" />
-        <Metric label="Armazenamento" value={d ?? fmtBytes(x?.storage_bytes ?? 0)} hint={`${nf(x?.stores_with_video ?? 0)} loja(s) com vídeo`} icon={HardDrive} tone="bg-amber-500/15 text-amber-300" />
-        <Metric label="Faturamento atribuído" value={d ?? brl(x?.revenue ?? 0)} hint={`${nf(x?.orders ?? 0)} pedido(s) pago(s)`} icon={DollarSign} tone="bg-emerald-500/15 text-emerald-300" />
+        <Metric label="Lojas assinantes" value={d ?? nf(x?.subscribers ?? 0)} hint={loading ? 'Carregando...' : `${nf(x?.subs_without_video ?? 0)} sem vídeo ativo`} icon={Store} tone="bg-sky-500/15 text-sky-300" />
+        <Metric label="Vídeos" value={d ?? nf(x?.videos_active ?? 0)} hint={loading ? 'Carregando...' : `${nf(x?.videos_total ?? 0)} no total · ${nf(x?.stories ?? 0)} stories`} icon={Video} tone="bg-violet-500/15 text-violet-300" />
+        <Metric label="Armazenamento" value={d ?? fmtBytes(x?.storage_bytes ?? 0)} hint={loading ? 'Carregando...' : `${nf(x?.stores_with_video ?? 0)} loja(s) com vídeo`} icon={HardDrive} tone="bg-amber-500/15 text-amber-300" />
+        <Metric label="Faturamento atribuído" value={d ?? brl(x?.revenue ?? 0)} hint={loading ? 'Carregando...' : `${nf(x?.orders ?? 0)} pedido(s) pago(s)`} icon={DollarSign} tone="bg-emerald-500/15 text-emerald-300" />
         <Metric label="Visualizações" value={d ?? nf(x?.views ?? 0)} icon={Eye} tone="bg-sky-500/15 text-sky-300" />
-        <Metric label="Plays" value={d ?? nf(x?.plays ?? 0)} hint={`Taxa de play ${pct(x?.plays ?? 0, x?.views ?? 0)}`} icon={Play} tone="bg-violet-500/15 text-violet-300" />
-        <Metric label="Cliques" value={d ?? nf(x?.clicks ?? 0)} hint={`Taxa de clique ${pct(x?.clicks ?? 0, x?.views ?? 0)}`} icon={MousePointerClick} tone="bg-emerald-500/15 text-emerald-300" />
-        <Metric label="Curtidas e comentários" value={d ?? nf((x?.likes ?? 0) + (x?.comments ?? 0))} hint={`${nf(x?.likes ?? 0)} curtidas · ${nf(x?.comments ?? 0)} comentários`} icon={Heart} tone="bg-rose-500/15 text-rose-300" />
+        <Metric label="Plays" value={d ?? nf(x?.plays ?? 0)} hint={loading ? 'Carregando...' : `Taxa de play ${pct(x?.plays ?? 0, x?.views ?? 0)}`} icon={Play} tone="bg-violet-500/15 text-violet-300" />
+        <Metric label="Cliques" value={d ?? nf(x?.clicks ?? 0)} hint={loading ? 'Carregando...' : `Taxa de clique ${pct(x?.clicks ?? 0, x?.views ?? 0)}`} icon={MousePointerClick} tone="bg-emerald-500/15 text-emerald-300" />
+        <Metric label="Curtidas e comentários" value={d ?? nf((x?.likes ?? 0) + (x?.comments ?? 0))} hint={loading ? 'Carregando...' : `${nf(x?.likes ?? 0)} curtidas · ${nf(x?.comments ?? 0)} comentários`} icon={Heart} tone="bg-rose-500/15 text-rose-300" />
       </div>
 
       <div className="grid gap-4">

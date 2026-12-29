@@ -23,7 +23,9 @@ export default function CatalogPage() {
   const [saving, setSaving] = useState(false);
 
   const reload = useCallback(async () => {
-    if (!storeId) { setLoading(false); return; }
+    if (lojaLoading) return;
+    if (!storeId) { setCats([]); setBrands([]); setLoading(false); return; }
+    setLoading(true);
     try {
       const [c, b] = await Promise.all([listCategories(storeId), listBrands(storeId)]);
       setCats(c);
@@ -34,7 +36,7 @@ export default function CatalogPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId]);
+  }, [storeId, lojaLoading]);
 
   useEffect(() => { if (!lojaLoading) reload(); }, [lojaLoading, reload]);
 
@@ -68,7 +70,7 @@ export default function CatalogPage() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+        <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Carregando...</div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="rounded-lg border bg-white">

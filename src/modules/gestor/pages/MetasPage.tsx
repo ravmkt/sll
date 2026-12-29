@@ -1,5 +1,5 @@
 ﻿import { useShowMigrated } from '../context/ShowMigratedContext';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { Loader2, Pencil, Plus, Target, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
@@ -23,6 +23,19 @@ export default function MetasPage() {
   const [actualNative, setActualNative] = useState<{ totalRevenue: number; totalOrders: number; bySeller: Record<string, { revenue: number; orders: number }> }>({ totalRevenue: 0, totalOrders: 0, bySeller: {} });
   const [actualWithLegacy, setActualWithLegacy] = useState<{ totalRevenue: number; totalOrders: number; bySeller: Record<string, { revenue: number; orders: number }> }>({ totalRevenue: 0, totalOrders: 0, bySeller: {} });
   const [loading, setLoading] = useState(true);
+  const metasReqRef = useRef(0);
+  const prevStoreIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      metasReqRef.current += 1;
+      setGoals([]);
+      setActualNative({ totalRevenue: 0, totalOrders: 0, bySeller: {} });
+      setActualWithLegacy({ totalRevenue: 0, totalOrders: 0, bySeller: {} });
+      setLoading(true);
+    }
+  }, [storeId]);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
@@ -35,7 +48,9 @@ export default function MetasPage() {
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
-    if (!storeId) { setLoading(false); return; }
+    if (lojaLoading) return;
+    if (!storeId) { setGoals([]); setLoading(false); return; }
+    const reqId = ++metasReqRef.current;
     setLoading(true);
     try {
       const [gList, mem, actNoLeg, actLeg] = await Promise.all([
@@ -44,16 +59,17 @@ export default function MetasPage() {
         getMonthOrdersActuals(storeId, monthRef, false),
         getMonthOrdersActuals(storeId, monthRef, true),
       ]);
+      if (reqId !== metasReqRef.current) return;
       setGoals(gList);
       setMembers(mem.filter((m) => m.user_id));
       setActualNative(actNoLeg);
       setActualWithLegacy(actLeg);
     } catch (e) {
-      showError((e as Error).message || 'Erro ao carregar metas.');
+      if (reqId === metasReqRef.current) showError((e as Error).message || 'Erro ao carregar metas.');
     } finally {
-      setLoading(false);
+      if (reqId === metasReqRef.current) setLoading(false);
     }
-  }, [storeId, monthRef]);
+  }, [storeId, lojaLoading, monthRef]);
 
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
@@ -142,7 +158,7 @@ export default function MetasPage() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-12"><Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" /></div>
+        <div className="flex items-center justify-center gap-2 py-12 text-sm text-[color:var(--sll-text-muted)]"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /> Carregando...</div>
       ) : goals.length === 0 ? (
         <div className={cn(cardCls, 'flex flex-col items-center justify-center py-12 text-center')}>
           <Target size={28} className="mb-2 text-[color:var(--sll-b-brand)]" />

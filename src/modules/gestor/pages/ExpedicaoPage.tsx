@@ -257,6 +257,29 @@ export default function ExpedicaoPage() {
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState<Partial<Record<Stage, number>>>({});
   const [loading, setLoading] = useState(true);
+  const [loadedStoreId, setLoadedStoreId] = useState<string | null>(null);
+  const [statusCountsLoadedStoreId, setStatusCountsLoadedStoreId] = useState<string | null>(null);
+  const [statusesLoadedStoreId, setStatusesLoadedStoreId] = useState<string | null>(null);
+  const prevStoreIdRef = useRef<string | null>(null);
+  const statusReqRef = useRef(0);
+
+  useEffect(() => {
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      statusReqRef.current += 1;
+      setRows([]);
+      setTotal(0);
+      setCounts({});
+      setCarrierList([]);
+      setOrderStatuses([]);
+      setStatusCounts({});
+      setSelected(new Set());
+      setLoadedStoreId(null);
+      setStatusesLoadedStoreId(null);
+      setStatusCountsLoadedStoreId(null);
+      setLoading(true);
+    }
+  }, [storeId]);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [lastSelectedId, setLastSelectedId] = useState<string | null>(null);
@@ -319,7 +342,14 @@ export default function ExpedicaoPage() {
 
     const reload = useCallback(async (silent = false) => {
     const reqId = ++reloadReqRef.current;
-    if (!storeId) { setLoading(false); return; }
+    if (!storeId) {
+      if (!lojaLoading) {
+        setLoadedStoreId('');
+        setStatusCountsLoadedStoreId('');
+        setLoading(false);
+      }
+      return;
+    }
     if (!silent) setLoading(true);
     try {
       if (alertaParam === 'atraso') {
@@ -340,6 +370,7 @@ export default function ExpedicaoPage() {
         const merged = [...(shippedRes.rows as Row[]), ...(outRes.rows as Row[])].filter((x) =>
           delayedIds.has(String(x.id))
         );
+        if (reqId !== reloadReqRef.current) return;
         const start = page * EXP_PAGE_SIZE;
         setRows(merged.slice(start, start + EXP_PAGE_SIZE));
         setTotal(merged.length);
@@ -357,6 +388,7 @@ export default function ExpedicaoPage() {
         const merged = results.flatMap((res, idx) =>
           (res.rows as Row[]).map((row) => ({ ...row, stage: row.stage ?? stagesToShip[idx] }))
         );
+        if (reqId !== reloadReqRef.current) return;
         const start = page * EXP_PAGE_SIZE;
         setRows(merged.slice(start, start + EXP_PAGE_SIZE));
         setTotal(merged.length);
@@ -447,9 +479,12 @@ export default function ExpedicaoPage() {
       console.error('[Gestor]', e);
       if (!silent) showError('Erro ao carregar a expedição.');
     } finally {
-      if (!silent && reqId === reloadReqRef.current) setLoading(false);
+      if (!silent && reqId === reloadReqRef.current) {
+        setLoadedStoreId(storeId);
+        setLoading(false);
+      }
     }
-  }, [storeId, stage, statusFilter, orderStatuses, query, page, carrier, range.from, range.to, alertaParam, showMigrated]);
+  }, [storeId, lojaLoading, stage, statusFilter, orderStatuses, query, page, carrier, range.from, range.to, alertaParam, showMigrated]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
 
@@ -465,6 +500,7 @@ export default function ExpedicaoPage() {
   // Contagem real por order_status_id para o filtro de Status
   const loadStatusCounts = useCallback(async () => {
     if (!storeId) return;
+    const statusReq = ++statusReqRef.current;
     try {
       const { data } = await sb
         .from('orders')
@@ -484,7 +520,9 @@ export default function ExpedicaoPage() {
         const key = resolved?.id || r.order_status_id;
         if (key) map[key] = (map[key] ?? 0) + 1;
       }
+      if (statusReq !== statusReqRef.current) return;
       setStatusCounts(map);
+      setStatusCountsLoadedStoreId(storeId);
     } catch {
       /* mantém contagem anterior */
     }
@@ -500,10 +538,16 @@ export default function ExpedicaoPage() {
     let alive = true;
     listOrderStatuses(storeId, true, 'sale')
       .then((list) => {
-        if (alive) setOrderStatuses(list.filter((s) => !s.is_cancel));
+        if (alive) {
+          setOrderStatuses(list.filter((s) => !s.is_cancel));
+          setStatusesLoadedStoreId(storeId);
+        }
       })
       .catch(() => {
-        if (alive) setOrderStatuses([]);
+        if (alive) {
+          setOrderStatuses([]);
+          setStatusesLoadedStoreId(storeId);
+        }
       });
     return () => { alive = false; };
   }, [storeId]);
@@ -872,7 +916,7 @@ export default function ExpedicaoPage() {
               type="button"
               onClick={(e) => { e.stopPropagation(); setDetailOrderId(r.id); }}
               title="Abrir resumo e editar pedido"
-              className="inline-flex items-center gap-1 font-bold text-[color:var(--sll-p-text)] hover:text-[#0094EB] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 font-bold text-[color:var(--sll-p-text)] hover:text-[color:var(--sll-b-brand)] hover:underline cursor-pointer"
             >
               #{r.number}
               {r.internal_note && <span title={r.internal_note} className="text-[color:var(--sll-warning)]"><StickyNote size={14} /></span>}
@@ -1010,6 +1054,8 @@ export default function ExpedicaoPage() {
     },
   ];
 
+  const isExpLoading = loading || lojaLoading || (Boolean(storeId) && loadedStoreId !== storeId);
+  const isStatusCountsLoading = lojaLoading || (Boolean(storeId) && (statusesLoadedStoreId !== storeId || (orderStatuses.length > 0 && statusCountsLoadedStoreId !== storeId)));
   const bulk = (BULK_ACTIONS[stage] ?? []).filter((b) => canFinalize || !FINAL_ONLY.includes(b.to));
   const visibleStages = STAGES.filter((s) => s.key !== 'completed' || (counts.completed ?? 0) > 0 || stage === 'completed');
 
@@ -1153,10 +1199,10 @@ export default function ExpedicaoPage() {
             }}
             className={sllFieldCls + ' cursor-pointer'}
           >
-            <option value="all">Todos ({Math.max(Number(statusCounts.all ?? 0), Number(counts.all ?? 0), rows.length)})</option>
+            <option value="all">Todos ({isExpLoading || isStatusCountsLoading ? '—' : Math.max(Number(statusCounts.all ?? 0), Number(counts.all ?? 0), rows.length)})</option>
             {orderStatuses.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name} ({statusCounts[s.id] ?? 0})
+                {s.name} ({isStatusCountsLoading ? '—' : (statusCounts[s.id] ?? 0)})
               </option>
             ))}
           </select>
@@ -1171,14 +1217,14 @@ export default function ExpedicaoPage() {
 
       <SllTable
         columns={columns}
-        rows={visible}
+        rows={isExpLoading ? [] : visible}
         rowKey={(r) => r.id}
-        loading={loading}
+        loading={isExpLoading}
         empty="Nenhum pedido nesta etapa."
         minWidth="68rem"
       />
 
-      <SllPager page={page} pages={pages} total={total} noun="pedido(s)" onPage={setPage} />
+      {!isExpLoading && <SllPager page={page} pages={pages} total={total} noun="pedido(s)" onPage={setPage} />}
 
       {selected.size > 0 && (
         <div className="fixed bottom-4 left-1/2 z-40 flex max-w-[95vw] -translate-x-1/2 flex-wrap items-center gap-2 rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-bg-0)] px-4 py-2 shadow-lg">
@@ -1330,7 +1376,7 @@ export default function ExpedicaoPage() {
                     <option value="">Selecione o status de origem...</option>
                     {orderStatuses.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({statusCounts[s.id] ?? 0})
+                        {s.name} ({isStatusCountsLoading ? '—' : (statusCounts[s.id] ?? 0)})
                       </option>
                     ))}
                   </select>

@@ -51,25 +51,27 @@ function Stat({ label, value, icon: Icon, hint }: { label: string; value: string
 
 export default function BuilderOverviewPage() {
   const navigate = useNavigate();
-  const { storeId, store } = useLoja() as { storeId: string | null; store: any };
+  const { storeId, store, loading: lojaLoading } = useLoja() as { storeId: string | null; store: any; loading: boolean };
   const [days, setDays] = useState(30);
   const [data, setData] = useState<BuilderOverview | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [tips, setTips] = useState<ScopedTip[]>([]);
   const sectorId = useStoreSector();
 
   useEffect(() => {
-    if (!storeId) return;
+    if (lojaLoading) return;
+    if (!storeId) { setData(null); setLoading(false); return; }
     let alive = true;
     setLoading(true);
+    setData(null);
     getBuilderOverview(storeId, days)
       .then((d) => { if (alive) { setData(d); setError(null); } })
       .catch((e) => { if (alive) setError((e as Error).message); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [storeId, days]);
+  }, [storeId, lojaLoading, days]);
 
   useEffect(() => {
     let alive = true;
@@ -77,6 +79,7 @@ export default function BuilderOverviewPage() {
     return () => { alive = false; };
   }, []);
 
+  const isOvLoading = loading || lojaLoading || (Boolean(storeId) && !data && !error);
   const views = data?.views ?? 0;
   const leads = data?.leads ?? 0;
   const conv = views > 0 ? (leads / views) * 100 : 0;
@@ -102,10 +105,10 @@ export default function BuilderOverviewPage() {
         <h3 className="mb-3 px-1 text-xl font-bold leading-tight text-slate-900">Consumo do Plano</h3>
         <div className="mb-4"><StorageUsageCard /></div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="Páginas publicadas" value={fmtInt(data?.published ?? 0)} icon={FileText} hint="No ar agora" />
-          <Stat label="Rascunhos" value={fmtInt(data?.drafts ?? 0)} icon={Pencil} hint="Ainda não publicadas" />
-          <Stat label="Visualizações" value={fmtInt(data?.views_month ?? 0)} icon={Eye} hint="No mês atual" />
-          <Stat label="Leads captados" value={fmtInt(data?.leads_month ?? 0)} icon={Users} hint="No mês atual" />
+          <Stat label="Páginas publicadas" value={isOvLoading || !data ? '—' : fmtInt(data.published ?? 0)} icon={FileText} hint="No ar agora" />
+          <Stat label="Rascunhos" value={isOvLoading || !data ? '—' : fmtInt(data.drafts ?? 0)} icon={Pencil} hint="Ainda não publicadas" />
+          <Stat label="Visualizações" value={isOvLoading || !data ? '—' : fmtInt(data.views_month ?? 0)} icon={Eye} hint="No mês atual" />
+          <Stat label="Leads captados" value={isOvLoading || !data ? '—' : fmtInt(data.leads_month ?? 0)} icon={Users} hint="No mês atual" />
         </div>
       </div>
 
@@ -126,18 +129,18 @@ export default function BuilderOverviewPage() {
           <div className={`grid grid-cols-1 gap-3 sm:grid-cols-3 ${loading ? 'opacity-50' : ''}`}>
             <div className="space-y-1 rounded-xl border border-slate-100 p-3">
               <span className="text-[11px] font-bold uppercase text-slate-400">Visualizações</span>
-              <p className="text-xl font-black text-slate-800">{fmtInt(views)}</p>
-              <Delta cur={views} prev={data?.views_prev ?? 0} />
+              <p className="text-xl font-black text-slate-800">{isOvLoading || !data ? '—' : fmtInt(views)}</p>
+              {isOvLoading ? <span className="text-[11px] text-slate-400">Carregando...</span> : data ? <Delta cur={views} prev={data.views_prev ?? 0} /> : null}
             </div>
             <div className="space-y-1 rounded-xl border border-slate-100 p-3">
               <span className="text-[11px] font-bold uppercase text-slate-400">Leads</span>
-              <p className="text-xl font-black text-slate-800">{fmtInt(leads)}</p>
-              <Delta cur={leads} prev={data?.leads_prev ?? 0} />
+              <p className="text-xl font-black text-slate-800">{isOvLoading || !data ? '—' : fmtInt(leads)}</p>
+              {isOvLoading ? <span className="text-[11px] text-slate-400">Carregando...</span> : data ? <Delta cur={leads} prev={data.leads_prev ?? 0} /> : null}
             </div>
             <div className="space-y-1 rounded-xl border border-slate-100 p-3">
               <span className="text-[11px] font-bold uppercase text-slate-400">Conversão</span>
-              <p className="text-xl font-black text-slate-800">{fmtPct(conv)}</p>
-              <Delta cur={conv} prev={convPrev} />
+              <p className="text-xl font-black text-slate-800">{isOvLoading || !data ? '—' : fmtPct(conv)}</p>
+              {isOvLoading ? <span className="text-[11px] text-slate-400">Carregando...</span> : data ? <Delta cur={conv} prev={convPrev} /> : null}
             </div>
           </div>
 
@@ -147,7 +150,7 @@ export default function BuilderOverviewPage() {
             </p>
             {ranking.length === 0 ? (
               <p className="text-xs text-slate-500">
-                {loading ? 'Carregando...' : 'Nenhuma visita ou lead no período. As visitas passam a ser contadas nas páginas publicadas a partir da próxima publicação.'}
+                {isOvLoading ? 'Carregando...' : 'Nenhuma visita ou lead no período. As visitas passam a ser contadas nas páginas publicadas a partir da próxima publicação.'}
               </p>
             ) : (
               ranking.map((p, i) => (

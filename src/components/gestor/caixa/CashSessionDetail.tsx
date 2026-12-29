@@ -103,15 +103,15 @@ export const CashSessionDetail: React.FC<CashSessionDetailProps> = ({
             </div>
             <div className="rounded-lg border border-[color:var(--sll-border)] p-3">
               <span className="text-xs text-[color:var(--sll-muted)]">Esperado</span>
-              <p className="font-bold text-[color:var(--sll-text)]">{formatBRLFromCents(session.expected_cents ?? 0)}</p>
+              <p className="font-bold text-[color:var(--sll-text)]">{session.expected_cents == null ? '—' : formatBRLFromCents(session.expected_cents)}</p>
             </div>
             <div className="rounded-lg border border-[color:var(--sll-border)] p-3">
               <span className="text-xs text-[color:var(--sll-muted)]">Contado</span>
-              <p className="font-bold text-[color:var(--sll-text)]">{formatBRLFromCents(session.counted_cents ?? 0)}</p>
+              <p className="font-bold text-[color:var(--sll-text)]">{session.counted_cents == null ? '—' : formatBRLFromCents(session.counted_cents)}</p>
             </div>
             <div className="rounded-lg border border-[color:var(--sll-border)] p-3">
               <span className="text-xs text-[color:var(--sll-muted)]">Divergência</span>
-              <p className="font-bold text-rose-600">{formatBRLFromCents(session.difference_cents ?? 0)}</p>
+              <p className="font-bold text-rose-600">{session.difference_cents == null ? '—' : formatBRLFromCents(session.difference_cents)}</p>
             </div>
           </div>
 

@@ -20,7 +20,7 @@ export function ShippingSavingsReport({ storeId }: ShippingSavingsReportProps) {
   const [preset, setPreset] = useState<Preset>('30d');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<RealShippingSavingsSummary | null>(null);
 
   const range = useMemo(() => {
@@ -36,8 +36,9 @@ export function ShippingSavingsReport({ storeId }: ShippingSavingsReportProps) {
 
   useEffect(() => {
     let active = true;
-    if (!storeId) return;
+    if (!storeId) { setSummary(null); setLoading(false); return; }
     setLoading(true);
+    setSummary(null);
     getRealShippingSavings(storeId, range.since, range.until)
       .then((res) => {
         if (active) setSummary(res);
@@ -121,8 +122,8 @@ export function ShippingSavingsReport({ storeId }: ShippingSavingsReportProps) {
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-8">
-          <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
+        <div className="flex items-center justify-center gap-2 py-8 text-xs text-[color:var(--sll-text-muted)]">
+          <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /> Carregando...
         </div>
       ) : !summary || summary.count === 0 ? (
         <div className="rounded-xl border border-dashed border-[color:var(--sll-b-card-bd)] p-6 text-center text-xs text-[color:var(--sll-text-muted)]">

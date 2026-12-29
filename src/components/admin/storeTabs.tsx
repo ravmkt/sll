@@ -83,11 +83,11 @@ export function ResumoTab({ storeId, data }: { storeId: string; data: AdminStore
         <PeriodSelect value={sel} onChange={setSel} options={RES_PERIODS} />
       </div>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Kpi label="Pago ao SLL" value={brl(per?.paid_cents || 0)} hint={`${per?.paid_count || 0} fatura(s) paga(s) · acumulado`} />
+        <Kpi label="Pago ao SLL" value={loading || !per ? '—' : brl(per.paid_cents || 0)} hint={loading || !per ? 'Carregando...' : `${per.paid_count || 0} fatura(s) paga(s) · acumulado`} />
         <Kpi label="Em aberto" value={brl(data.open_cents)} hint={s.past_due_since ? `Atraso desde ${dt(s.past_due_since)}` : 'Sem atraso'} />
-        <Kpi label="Views" value={num(views)} />
-        <Kpi label="Cliques" value={num(clicks)} hint={views ? `CTR ${((clicks / views) * 100).toFixed(1).replace('.', ',')}%` : 'Sem views'} />
-        <Kpi label="Eventos" value={num(total)} />
+        <Kpi label="Views" value={loading || !per ? '—' : num(views)} />
+        <Kpi label="Cliques" value={loading || !per ? '—' : num(clicks)} hint={loading || !per ? 'Carregando...' : views ? `CTR ${((clicks / views) * 100).toFixed(1).replace('.', ',')}%` : 'Sem views'} />
+        <Kpi label="Eventos" value={loading || !per ? '—' : num(total)} />
         <Kpi label="Armazenamento" value={storage} hint="uso atual (sem histórico)" />
         <Kpi label="Vídeos" value={String(data.videos_count)} hint="total na loja" />
         {(s as any).plan_kind === 'lifetime'
@@ -100,7 +100,7 @@ export function ResumoTab({ storeId, data }: { storeId: string; data: AdminStore
       <div className={CARD}>
         <p className="mb-3 text-[15px] font-bold text-white">Eventos por tipo</p>
         <div className="space-y-2">
-          {Object.keys(ev).length === 0 && <span className="text-[13px] text-slate-500">Nenhum evento no período.</span>}
+          {loading || !per ? <span className="text-[13px] text-slate-500">Carregando...</span> : Object.keys(ev).length === 0 && <span className="text-[13px] text-slate-500">Nenhum evento no período.</span>}
           {Object.entries(ev).sort((a, b) => Number(b[1]) - Number(a[1])).map(([k, v]) => (
             <div key={k} className="flex items-center gap-3">
               <span className="w-40 shrink-0 truncate text-[13px] text-slate-300">{k}</span>
@@ -250,10 +250,10 @@ export function FinanceiroTab({ storeId }: { storeId: string }) {
     <div className={`space-y-4 ${loading ? 'opacity-60' : ''}`}>
       <div className="flex justify-end"><PeriodSelect value={sel} onChange={setSel} options={FIN_PERIODS} /></div>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Kpi label="Total pago (acumulado)" value={brl(per?.paid_cents || 0)} hint={`${per?.paid_count || 0} fatura(s) paga(s)`} />
-        <Kpi label="Pago no período" value={brl(paidPeriod)} />
-        <Kpi label="Em aberto no período" value={brl(openPeriod)} />
-        <Kpi label="Faturas no período" value={String(list.length)} />
+        <Kpi label="Total pago (acumulado)" value={loading || !per ? '—' : brl(per.paid_cents || 0)} hint={loading || !per ? 'Carregando...' : `${per.paid_count || 0} fatura(s) paga(s)`} />
+        <Kpi label="Pago no período" value={loading || !per ? '—' : brl(paidPeriod)} />
+        <Kpi label="Em aberto no período" value={loading || !per ? '—' : brl(openPeriod)} />
+        <Kpi label="Faturas no período" value={loading || !per ? '—' : String(list.length)} />
       </div>
       <div className={`${CARD} overflow-x-auto p-0`}>
         <table className="w-full text-left text-[13px]">
@@ -264,7 +264,7 @@ export function FinanceiroTab({ storeId }: { storeId: string }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-white/5">
-            {list.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Sem faturas no período.</td></tr>}
+            {loading || !per ? <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Carregando...</td></tr> : list.length === 0 && <tr><td colSpan={8} className="px-4 py-8 text-center text-slate-500">Sem faturas no período.</td></tr>}
             {list.map((i) => {
               const st = invState(i);
               return (
@@ -320,9 +320,9 @@ export function IndicacoesTab({ storeId }: { storeId: string }) {
         )}
       </div>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-        <Kpi label="Lojas indicadas" value={String(list.length)} />
-        <Kpi label="Comissão acumulada" value={commission.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} />
-        <Kpi label="Indicada por" value={d?.referred_by?.name || 'Cadastro Direto / Orgânico'} />
+        <Kpi label="Lojas indicadas" value={!d ? '—' : String(list.length)} />
+        <Kpi label="Comissão acumulada" value={!d ? '—' : commission.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} />
+        <Kpi label="Indicada por" value={!d ? 'Carregando...' : (d.referred_by?.name || 'Cadastro Direto / Orgânico')} />
       </div>
       <div className={`${CARD} overflow-x-auto p-0`}>
         <table className="w-full text-left text-[13px]">
@@ -333,7 +333,7 @@ export function IndicacoesTab({ storeId }: { storeId: string }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-white/5">
-            {list.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">Nenhuma indicação.</td></tr>}
+            {!d ? <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">Carregando...</td></tr> : list.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">Nenhuma indicação.</td></tr>}
             {list.map((r) => (
               <tr key={r.id}>
                 <td className="px-3 py-2 font-bold text-white">{r.name || 'Sem nome'}</td>

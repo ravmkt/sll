@@ -198,7 +198,9 @@ export default function PdvPage() {
   const idem = useRef(newSaleKey());
 
   const load = useCallback(async () => {
-    if (!storeId) { setLoading(false); return; }
+    if (lojaLoading) return;
+    if (!storeId) { setProducts([]); setLoading(false); return; }
+    setLoading(true);
     const useCache = async (): Promise<boolean> => {
       const snap = await loadSnapshot(storeId);
       if (!snap) return false;
@@ -235,7 +237,7 @@ export default function PdvPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId]);
+  }, [storeId, lojaLoading]);
 
   useEffect(() => { if (!lojaLoading) void load(); }, [lojaLoading, load]);
 
@@ -1233,7 +1235,7 @@ export default function PdvPage() {
                         </Fragment>
                       );
                     })}
-                    {list.length === 0 && <li className="px-3 py-6 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum produto encontrado.</li>}
+                    {loading ? <li className="px-3 py-6 text-center text-sm text-[color:var(--sll-b-tx-400)]">Carregando...</li> : list.length === 0 && <li className="px-3 py-6 text-center text-sm text-[color:var(--sll-b-tx-400)]">Nenhum produto encontrado.</li>}
                   </ul>
                   {list.length > limit && (
                     <div className="border-t border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-100)] px-3 py-1.5 text-center">
@@ -1413,7 +1415,7 @@ export default function PdvPage() {
               </div>
 
               {!fin ? (
-                <div className="flex justify-center py-4"><Loader2 size={18} className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
+                <div className="flex items-center justify-center gap-2 py-4 text-xs text-[color:var(--sll-text-muted)]"><Loader2 size={16} className="animate-spin text-[color:var(--sll-b-brand)]" /> Carregando...</div>
               ) : methods.length === 0 ? (
                 <p className="text-xs text-amber-700">Nenhuma forma de pagamento liberada para esta loja.</p>
               ) : (

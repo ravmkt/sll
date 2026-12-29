@@ -72,10 +72,13 @@ export default function GestorPage() {
   const [classifyFor, setClassifyFor] = useState<GProduct | null>(null);
 
   const reload = useCallback(async () => {
+    if (lojaLoading) return;
     if (!storeId) {
+      setProducts([]);
       setLoading(false);
       return;
     }
+    setLoading(true);
     try {
       const [p, st] = await Promise.all([
         listGestorProducts(storeId),
@@ -89,7 +92,7 @@ export default function GestorPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId]);
+  }, [storeId, lojaLoading]);
 
   useEffect(() => {
     if (!lojaLoading) reload();
@@ -212,7 +215,7 @@ export default function GestorPage() {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+          <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Carregando...</div>
         ) : filtered.length === 0 ? (
           <div className="rounded-lg border p-10 text-center text-muted-foreground">Nenhum produto encontrado.</div>
         ) : (

@@ -526,7 +526,9 @@ export default function CustosOrcamentoPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[color:var(--sll-b-card-bd)]/60">
-                  {categories.length === 0 ? (
+                  {loading ? (
+                    <tr><td colSpan={4} className="py-6 text-center text-[color:var(--sll-text-muted)]">Carregando...</td></tr>
+                  ) : categories.length === 0 ? (
                     <tr>
                       <td colSpan={4} className="py-6 text-center text-[color:var(--sll-text-muted)]">
                         Clique em &ldquo;Carregar categorias padrão&rdquo; para criar as 9 categorias recomendadas em 1 clique.
@@ -606,7 +608,9 @@ export default function CustosOrcamentoPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[color:var(--sll-b-card-bd)]/60">
-                      {comparison.byCategory.length === 0 ? (
+                      {loading ? (
+                        <tr><td colSpan={5} className="py-6 text-center text-[color:var(--sll-text-muted)]">Carregando...</td></tr>
+                      ) : comparison.byCategory.length === 0 ? (
                         <tr><td colSpan={5} className="py-6 text-center text-[color:var(--sll-text-muted)]">Nenhum custo previsto ou lançado neste mês.</td></tr>
                       ) : comparison.byCategory.map((r) => {
                         const diff = r.real - r.previsto;

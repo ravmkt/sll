@@ -81,7 +81,22 @@ export default function OrdersPage() {
 
   const [rows, setRows] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadedStoreId, setLoadedStoreId] = useState<string | null>(null); // isOrdersLoading
+  const loadReqRef = useRef(0);
+  const prevStoreIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      loadReqRef.current += 1;
+      setRows([]);
+      setTotal(0);
+      setNotasMap({});
+      setLoadedStoreId(null);
+      setLoading(true);
+    }
+  }, [storeId]);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(PAGE_SIZE);
   const [sortOption, setSortOption] = useState<string>('data:desc');
@@ -117,7 +132,15 @@ export default function OrdersPage() {
   const [batchOpen, setBatchOpen] = useState(false);
 
   const load = useCallback(async () => {
-    if (!storeId) return;
+    if (lojaLoading) return;
+    if (!storeId) {
+      setRows([]);
+      setTotal(0);
+      setLoadedStoreId('');
+      setLoading(false);
+      return;
+    }
+    const reqId = ++loadReqRef.current;
     setLoading(true);
     try {
       const range = periodRange(period);
@@ -134,26 +157,28 @@ export default function OrdersPage() {
         page,
         pageSize,
       });
+      if (reqId !== loadReqRef.current) return;
       setRows(res.rows || []);
       setTotal(Number(res.total || 0));
+      setLoadedStoreId(storeId);
 
       const ids = (res.rows || []).map((r) => String(r.id));
       if (ids.length > 0) {
         try {
           const map = await activeNotasByOrder(storeId, ids);
-          setNotasMap(map || {});
+          if (reqId === loadReqRef.current) setNotasMap(map || {});
         } catch {
-          setNotasMap({});
+          if (reqId === loadReqRef.current) setNotasMap({});
         }
       } else {
         setNotasMap({});
       }
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erro ao carregar vendas.');
+      if (reqId === loadReqRef.current) showError(e instanceof Error ? e.message : 'Erro ao carregar vendas.');
     } finally {
-      setLoading(false);
+      if (reqId === loadReqRef.current) setLoading(false);
     }
-  }, [storeId, debouncedSearch, period, statusFilter, channelFilter, page, pageSize, sortOption]);
+  }, [storeId, lojaLoading, debouncedSearch, period, statusFilter, channelFilter, page, pageSize, sortOption]);
 
   useEffect(() => {
     void load();
@@ -669,9 +694,10 @@ export default function OrdersPage() {
       </div>
 
       {/* Lista de cartões de pedido */}
-      {loading ? (
-        <div className="flex min-h-[200px] items-center justify-center rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)]">
-          <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
+      {loading || lojaLoading || (Boolean(storeId) && loadedStoreId !== storeId) ? (
+        <div className="flex min-h-[200px] items-center justify-center gap-2 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] text-sm text-[color:var(--sll-text-muted)]">
+          <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
+          <span>Carregando...</span>
         </div>
       ) : rows.length === 0 ? (
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-card-bg)] p-10 text-center text-sm text-[color:var(--sll-text-muted)]">

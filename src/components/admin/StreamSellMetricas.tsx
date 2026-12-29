@@ -40,14 +40,14 @@ export default function StreamSellMetricas() {
       <ErrorBox text={error} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Lojas assinantes" value={d ?? nf(x?.subscribers ?? 0)} hint={`${nf(x?.subs_without_live ?? 0)} nunca fizeram live`} icon={Store} tone="bg-sky-500/15 text-sky-300" />
+        <Metric label="Lojas assinantes" value={d ?? nf(x?.subscribers ?? 0)} hint={loading ? 'Carregando...' : `${nf(x?.subs_without_live ?? 0)} nunca fizeram live`} icon={Store} tone="bg-sky-500/15 text-sky-300" />
         <Metric label="Lojas com live" value={d ?? nf(x?.stores_live_now ?? 0)} hint="Ao vivo agora" icon={Radio} tone="bg-rose-500/15 text-rose-300" />
-        <Metric label="Lives" value={d ?? nf(x?.lives_held ?? 0)} hint={`${nf(x?.lives_total ?? 0)} no total (com agendadas)`} icon={Radio} tone="bg-violet-500/15 text-violet-300" />
+        <Metric label="Lives" value={d ?? nf(x?.lives_held ?? 0)} hint={loading ? 'Carregando...' : `${nf(x?.lives_total ?? 0)} no total (com agendadas)`} icon={Radio} tone="bg-violet-500/15 text-violet-300" />
         <Metric label="Pico de espectadores" value={d ?? nf(x?.peak ?? 0)} hint="Maior audiência simultânea" icon={TrendingUp} tone="bg-amber-500/15 text-amber-300" />
-        <Metric label="Visualizações" value={d ?? nf(x?.views_unique ?? 0)} hint={`${nf(x?.views_total ?? 0)} eventos de view`} icon={Eye} tone="bg-emerald-500/15 text-emerald-300" />
-        <Metric label="Cliques em produtos" value={d ?? nf(x?.product_clicks ?? 0)} hint={`Taxa de clique ${pct(x?.product_clicks ?? 0, x?.views_unique ?? 0)}`} icon={MousePointerClick} tone="bg-sky-500/15 text-sky-300" />
-        <Metric label="Leads captados" value={d ?? nf(x?.leads ?? 0)} hint={`${nf(x?.chat_messages ?? 0)} mensagens no chat`} icon={UserPlus} tone="bg-violet-500/15 text-violet-300" />
-        <Metric label="Faturamento" value={d ?? brl(x?.revenue ?? 0)} hint={`${nf(x?.orders ?? 0)} pedido(s) pago(s)`} icon={DollarSign} tone="bg-emerald-500/15 text-emerald-300" />
+        <Metric label="Visualizações" value={d ?? nf(x?.views_unique ?? 0)} hint={loading ? 'Carregando...' : `${nf(x?.views_total ?? 0)} eventos de view`} icon={Eye} tone="bg-emerald-500/15 text-emerald-300" />
+        <Metric label="Cliques em produtos" value={d ?? nf(x?.product_clicks ?? 0)} hint={loading ? 'Carregando...' : `Taxa de clique ${pct(x?.product_clicks ?? 0, x?.views_unique ?? 0)}`} icon={MousePointerClick} tone="bg-sky-500/15 text-sky-300" />
+        <Metric label="Leads captados" value={d ?? nf(x?.leads ?? 0)} hint={loading ? 'Carregando...' : `${nf(x?.chat_messages ?? 0)} mensagens no chat`} icon={UserPlus} tone="bg-violet-500/15 text-violet-300" />
+        <Metric label="Faturamento" value={d ?? brl(x?.revenue ?? 0)} hint={loading ? 'Carregando...' : `${nf(x?.orders ?? 0)} pedido(s) pago(s)`} icon={DollarSign} tone="bg-emerald-500/15 text-emerald-300" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

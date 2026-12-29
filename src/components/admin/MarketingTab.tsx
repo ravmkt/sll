@@ -154,10 +154,10 @@ function Visao() {
   }, [start, end]);
 
   const countsItems = (c?: MktCounts) => [
-    { label: 'Impress\u00f5es', value: c?.impressions ?? 0 },
-    { label: 'Cliques', value: c?.clicks ?? 0 },
-    { label: 'CTR', value: c ? ctr(c) : '0,0%' },
-    { label: 'Sa\u00eddas', value: c?.closes ?? 0 },
+    { label: 'Impress\u00f5es', value: c ? c.impressions : '—' },
+    { label: 'Cliques', value: c ? c.clicks : '—' },
+    { label: 'CTR', value: c ? ctr(c) : '—' },
+    { label: 'Sa\u00eddas', value: c ? c.closes : '—' },
   ];
 
   // Para um novo modulo/canal, adicione um item aqui.
@@ -533,13 +533,15 @@ function ItemForm({ draft, onChange, onCancel, onSave, saving }: {
 
 function ItemsPanel({ kind }: { kind: MktKind }) {
   const [items, setItems] = useState<MktItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<MktDraft | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    listItems(kind).then(setItems).catch((e) => setErr(e?.message || 'Erro ao carregar'));
+    setLoading(true);
+    listItems(kind).then(setItems).catch((e) => setErr(e?.message || 'Erro ao carregar')).finally(() => setLoading(false));
   }, [kind]);
   useEffect(() => { setDraft(null); setConfirmId(null); load(); }, [load]);
 
@@ -571,9 +573,10 @@ function ItemsPanel({ kind }: { kind: MktKind }) {
       </div>
       {err && <p className="text-[15px] text-rose-400">{err}</p>}
       {draft && <ItemForm draft={draft} onChange={setDraft} onCancel={() => setDraft(null)} onSave={save} saving={saving} />}
-      {!draft && <KpiGrid kpis={itemKpis(kind, items)} />}
+      {!draft && !loading && <KpiGrid kpis={itemKpis(kind, items)} />}
       {!draft && <MarketingChart kind={kind} />}
-      {items.length === 0 && !draft && <p className="text-[15px] text-slate-500">Nenhum item criado.</p>}
+      {loading && !draft && <p className="text-[15px] text-slate-500">Carregando...</p>}
+      {!loading && items.length === 0 && !draft && <p className="text-[15px] text-slate-500">Nenhum item criado.</p>}
       {items.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
           <table className="w-full text-left text-[13px]">
@@ -750,6 +753,7 @@ function CouponPlanPicker({ plans, value, onChange }: {
 
 function Cupom() {
   const [items, setItems] = useState<MktCoupon[]>([]);
+  const [loading, setLoading] = useState(true);
   const [plans, setPlans] = useState<CouponPlanOption[]>([]);
   const [draft, setDraft] = useState<CouponDraft | null>(null);
   const [saving, setSaving] = useState(false);
@@ -758,8 +762,9 @@ function Cupom() {
   const { confirm, dialog } = useConfirm();
 
   const load = useCallback(() => {
+    setLoading(true);
     listCouponPlanOptions().then(setPlans).catch(() => {});
-    listMktCoupons().then(setItems).catch((e) => setErr(e?.message || 'Erro ao carregar cupons'));
+    listMktCoupons().then(setItems).catch((e) => setErr(e?.message || 'Erro ao carregar cupons')).finally(() => setLoading(false));
   }, []);
   useEffect(() => { load(); }, [load]);
 
@@ -851,9 +856,10 @@ function Cupom() {
         </div>
       )}
 
-      {!draft && <KpiGrid kpis={couponKpis(items)} />}
+      {!draft && !loading && <KpiGrid kpis={couponKpis(items)} />}
       {!draft && <CouponRanking />}
-      {items.length === 0 && !draft && <p className="text-[15px] text-slate-500">Nenhum cupom criado.</p>}
+      {loading && !draft && <p className="text-[15px] text-slate-500">Carregando...</p>}
+      {!loading && items.length === 0 && !draft && <p className="text-[15px] text-slate-500">Nenhum cupom criado.</p>}
 
       <div className="space-y-2">
         {items.map((c) => {

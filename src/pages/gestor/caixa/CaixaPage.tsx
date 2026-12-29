@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownCircle,
@@ -117,6 +117,20 @@ export default function CaixaPage() {
   const [snapshot, setSnapshot] = useState<OmnichannelCashSnapshot | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadedStoreId, setLoadedStoreId] = useState<string | null>(null);
+  const reqRef = useRef(0);
+  const prevStoreIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      reqRef.current += 1;
+      setSnapshot(null);
+      setError(null);
+      setLoadedStoreId(null);
+      setLoading(true);
+    }
+  }, [storeId]);
 
   const canView =
     typeof access?.can === 'function'
@@ -148,7 +162,14 @@ export default function CaixaPage() {
   };
 
   const refresh = useCallback(async () => {
-    if (!storeId) return;
+    if (lojaLoading) return;
+    if (!storeId) {
+      setSnapshot(null);
+      setLoadedStoreId('');
+      setLoading(false);
+      return;
+    }
+    const reqId = ++reqRef.current;
     setLoading(true);
     setError(null);
     try {
@@ -160,13 +181,16 @@ export default function CaixaPage() {
         channelFilter,
         paymentFilter,
       });
+      if (reqId !== reqRef.current) return;
       setSnapshot(data);
+      setLoadedStoreId(storeId);
     } catch (err) {
+      if (reqId !== reqRef.current) return;
       setError(err instanceof Error ? err.message : 'Erro ao carregar o consolidado de caixa.');
     } finally {
-      setLoading(false);
+      if (reqId === reqRef.current) setLoading(false);
     }
-  }, [storeId, period, startDate, endDate, channelFilter, paymentFilter]);
+  }, [lojaLoading, storeId, period, startDate, endDate, channelFilter, paymentFilter]);
 
   useEffect(() => {
     void refresh();
@@ -234,6 +258,9 @@ export default function CaixaPage() {
     URL.revokeObjectURL(url);
   };
 
+  const isCashLoading = loading || lojaLoading || (Boolean(storeId) && loadedStoreId !== storeId && !error);
+  const hasSnapshot = !isCashLoading && !error && Boolean(snapshot);
+
   if (!canView && !access.loading) {
     return (
       <div className="sll-page mx-auto max-w-2xl py-10">
@@ -282,7 +309,7 @@ export default function CaixaPage() {
             <SllButton
               type="button"
               variant="secondary"
-              disabled={!snapshot || snapshot.recentOrders.length === 0}
+              disabled={isCashLoading || !snapshot || snapshot.recentOrders.length === 0}
               onClick={handleExportCsv}
               className="min-h-[40px]"
             >
@@ -419,13 +446,13 @@ export default function CaixaPage() {
               className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm"
             >
               <p className="text-xs font-semibold uppercase tracking-wide text-[color:var(--sll-muted)]">
-                Receita recebida · {snapshot?.periodLabel ?? 'Período selecionado'}
+                Receita recebida · {isCashLoading ? 'Carregando...' : (snapshot?.periodLabel ?? 'Período selecionado')}
               </p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-[color:var(--sll-b-brand)]">
-                {formatBRL(snapshot?.totalPaid ?? 0)}
+                {hasSnapshot && snapshot ? formatBRL(snapshot.totalPaid) : '—'}
               </p>
               <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">
-                {snapshot?.paidCount ?? 0} pedido(s) · Ticket médio {formatBRL(snapshot?.averageTicket ?? 0)}
+                {isCashLoading ? 'Carregando...' : hasSnapshot && snapshot ? `${snapshot.paidCount} pedido(s) · Ticket médio ${formatBRL(snapshot.averageTicket)}` : '—'}
               </p>
             </div>
 
@@ -439,10 +466,10 @@ export default function CaixaPage() {
                 Dinheiro nas gavetas
               </p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-emerald-600">
-                {formatBRL(snapshot?.pdvCashInDrawers ?? 0)}
+                {hasSnapshot && snapshot ? formatBRL(snapshot.pdvCashInDrawers) : '—'}
               </p>
               <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">
-                {snapshot?.openDrawersCount ?? 0} caixa(s) de PDV aberto(s)
+                {isCashLoading ? 'Carregando...' : hasSnapshot && snapshot ? `${snapshot.openDrawersCount} caixa(s) de PDV aberto(s)` : '—'}
               </p>
             </div>
 
@@ -454,10 +481,10 @@ export default function CaixaPage() {
                 Aguardando compensação
               </p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-[color:var(--sll-text)]">
-                {formatBRL(snapshot?.totalPending ?? 0)}
+                {hasSnapshot && snapshot ? formatBRL(snapshot.totalPending) : '—'}
               </p>
               <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">
-                {snapshot?.pendingCount ?? 0} pedido(s) pendente(s)
+                {isCashLoading ? 'Carregando...' : hasSnapshot && snapshot ? `${snapshot.pendingCount} pedido(s) pendente(s)` : '—'}
               </p>
             </div>
 
@@ -469,7 +496,7 @@ export default function CaixaPage() {
                 Diferença nos fechamentos PDV
               </p>
               <p className="mt-1.5 text-xl font-bold tabular-nums text-[color:var(--sll-text)]">
-                {formatBRL(snapshot?.totalDrawerDifference ?? 0)}
+                {hasSnapshot && snapshot ? formatBRL(snapshot.totalDrawerDifference) : '—'}
               </p>
               <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">
                 Sobras e faltas conferidas
@@ -481,10 +508,14 @@ export default function CaixaPage() {
             <SllCard>
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="sll-section-title">Receita por canal de venda</h2>
-                <span className="text-xs text-[color:var(--sll-muted)]">{snapshot?.periodLabel ?? ''}</span>
+                <span className="text-xs text-[color:var(--sll-muted)]">{isCashLoading ? 'Carregando...' : (snapshot?.periodLabel ?? '')}</span>
               </div>
 
-              {!snapshot || snapshot.byChannel.length === 0 ? (
+              {isCashLoading ? (
+                <p className="py-6 text-sm text-[color:var(--sll-muted)]">Carregando...</p>
+              ) : !snapshot ? (
+                <p className="py-6 text-sm text-[color:var(--sll-muted)]">{error || '—'}</p>
+              ) : snapshot.byChannel.length === 0 ? (
                 <p className="py-6 text-sm text-[color:var(--sll-muted)]">
                   Nenhuma venda registrada nos canais para o período selecionado.
                 </p>
@@ -529,7 +560,11 @@ export default function CaixaPage() {
                 <span className="text-xs text-[color:var(--sll-muted)]">Todos os canais</span>
               </div>
 
-              {!snapshot || snapshot.byPayment.length === 0 ? (
+              {isCashLoading ? (
+                <p className="py-6 text-sm text-[color:var(--sll-muted)]">Carregando...</p>
+              ) : !snapshot ? (
+                <p className="py-6 text-sm text-[color:var(--sll-muted)]">{error || '—'}</p>
+              ) : snapshot.byPayment.length === 0 ? (
                 <p className="py-6 text-sm text-[color:var(--sll-muted)]">
                   Nenhum pedido registrado neste período.
                 </p>
@@ -612,7 +647,11 @@ export default function CaixaPage() {
               </div>
             </div>
 
-            {filteredPdvSessions.length === 0 ? (
+            {isCashLoading ? (
+              <p className="py-6 text-sm text-[color:var(--sll-muted)]">Carregando...</p>
+            ) : !snapshot ? (
+              <p className="py-6 text-sm text-[color:var(--sll-muted)]">{error || '—'}</p>
+            ) : filteredPdvSessions.length === 0 ? (
               <p className="py-6 text-sm text-[color:var(--sll-muted)]">
                 Nenhum turno de caixa encontrado para os filtros selecionados.
               </p>
@@ -703,7 +742,11 @@ export default function CaixaPage() {
             <p className="mb-3 text-xs text-[color:var(--sll-muted)]">
               Auditoria de retiradas e reforços de troco nas gavetas dos caixas físicos.
             </p>
-            {filteredPdvMovements.length === 0 ? (
+            {isCashLoading ? (
+              <p className="py-6 text-sm text-[color:var(--sll-muted)]">Carregando...</p>
+            ) : !snapshot ? (
+              <p className="py-6 text-sm text-[color:var(--sll-muted)]">{error || '—'}</p>
+            ) : filteredPdvMovements.length === 0 ? (
               <p className="py-6 text-sm text-[color:var(--sll-muted)]">
                 Nenhuma sangria ou suprimento encontrado para os filtros selecionados.
               </p>

@@ -21,6 +21,7 @@ const PROVIDER_BADGE: Record<string, { label: string; cls: string }> = {
 export default function UnifiedLabelsModal({ open, storeId, onClose }: Props) {
   const [rows, setRows] = useState<UnifiedLabelRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [filterProvider, setFilterProvider] = useState<string>('all');
@@ -35,12 +36,14 @@ export default function UnifiedLabelsModal({ open, storeId, onClose }: Props) {
     } catch (e) {
       showError((e as Error).message);
     } finally {
+      setHasLoaded(true);
       setLoading(false);
     }
   }, [storeId]);
 
   useEffect(() => {
     if (open) void load();
+    else { setHasLoaded(false); setRows([]); }
   }, [open, load]);
 
   const filtered = useMemo(() => {
@@ -171,7 +174,7 @@ export default function UnifiedLabelsModal({ open, storeId, onClose }: Props) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)]">
-              {loading ? (
+              {loading || !hasLoaded ? (
                 <tr>
                   <td colSpan={7} className="px-3 py-8 text-center text-[color:var(--sll-text-muted)]">
                     <Loader2 size={16} className="mx-auto mb-1 animate-spin" /> Carregando etiquetas...

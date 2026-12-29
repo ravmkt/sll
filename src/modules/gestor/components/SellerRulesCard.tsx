@@ -49,6 +49,7 @@ function TriSelect({ value, onChange }: { value: Tri; onChange: (v: Tri) => void
 
 export default function SellerRulesCard({ storeId }: { storeId: string }) {
   const [rows, setRows] = useState<SellerRule[]>([]);
+  const [loading, setLoading] = useState(true);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [openId, setOpenId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -62,7 +63,14 @@ export default function SellerRulesCard({ storeId }: { storeId: string }) {
   }, []);
 
   useEffect(() => {
-    listSellerRules(storeId).then(apply).catch((e) => setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }));
+    let alive = true;
+    setLoading(true);
+    setRows([]);
+    listSellerRules(storeId)
+      .then((list) => { if (alive) apply(list); })
+      .catch((e) => { if (alive) setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
   }, [storeId, apply]);
 
   const patchDraft = (id: string, p: Partial<Draft>) => setDrafts((d) => ({ ...d, [id]: { ...d[id], ...p } }));
@@ -112,7 +120,9 @@ export default function SellerRulesCard({ storeId }: { storeId: string }) {
 
       {msg && <p className={'mb-2 text-xs ' + (msg.ok ? 'text-emerald-600' : 'text-rose-600')}>{msg.text}</p>}
 
-      {rows.length === 0 ? (
+      {loading ? (
+        <p className="text-xs text-[color:var(--sll-b-tx-500)]">Carregando...</p>
+      ) : rows.length === 0 ? (
         <p className="text-xs text-[color:var(--sll-b-tx-500)]">Nenhum vendedor cadastrado.</p>
       ) : (
         <ul className="space-y-2">

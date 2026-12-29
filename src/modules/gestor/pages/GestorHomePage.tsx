@@ -250,6 +250,28 @@ export default function GestorHomePage() {
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const prevStoreIdRef = useRef<string | null>(null);
+  const loadReqRef = useRef(0);
+
+  useEffect(() => {
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      loadReqRef.current += 1;
+      setOverview(EMPTY_OVERVIEW);
+      setLowStock([]);
+      setLowSupplies([]);
+      setOpAlerts({
+        toShipCount: 0,
+        delayedShipmentsCount: 0,
+        lostOrdersCount: 0,
+        expiringReturnsCount: 0,
+        expiredReturnsCount: 0,
+        disconnectedChannels: [],
+        externalNotices: [],
+      });
+      setLoading(true);
+    }
+  }, [storeId]);
 
   const [hideValues, setHideValues] = useState(() => {
     try { return localStorage.getItem(HIDE_VALUES_KEY) === '1'; } catch { return false; }
@@ -264,7 +286,8 @@ export default function GestorHomePage() {
   const money = (v: number) => (hideValues ? 'R$ •••••' : brl(v));
 
   const loadData = useCallback(async (isRefresh = false) => {
-    if (!storeId) { setLoading(false); return; }
+    if (!storeId) { if (!lojaLoading) setLoading(false); return; }
+    const reqId = ++loadReqRef.current;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
@@ -282,6 +305,7 @@ export default function GestorHomePage() {
           : Promise.resolve({ data: [], error: null }),
       ]);
       if (ovRes.error) throw new Error(ovRes.error.message);
+      if (reqId !== loadReqRef.current) return;
       const d = (ovRes.data ?? {}) as Partial<DashboardOverview>;
       setOverview({
         orders_today: { ...EMPTY_OVERVIEW.orders_today, ...(d.orders_today ?? {}) },
@@ -369,6 +393,7 @@ export default function GestorHomePage() {
         }
       }
 
+      if (reqId !== loadReqRef.current) return;
       setOpAlerts({
         toShipCount,
         delayedShipmentsCount,
@@ -379,13 +404,16 @@ export default function GestorHomePage() {
         externalNotices,
       });
     } catch (e) {
+      if (reqId !== loadReqRef.current) return;
       console.error('[GestorHome]', e);
       showError('Erro ao carregar resumo operacional do Gestor.');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (reqId === loadReqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
-  }, [storeId, days, includeLegacy, can]);
+  }, [storeId, lojaLoading, days, includeLegacy, can]);
 
   useEffect(() => {
     if (!lojaLoading) void loadData();
@@ -724,7 +752,7 @@ export default function GestorHomePage() {
             <h2 className="px-1 text-xl font-bold leading-tight text-[color:var(--sll-text)]">Alertas</h2>
             <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[color:var(--sll-text-muted)]">
               <Bell size={12} className="text-[color:var(--sll-b-brand)]" />
-              {alertItems.length > 0 ? `${alertItems.length} aviso(s)` : 'Tudo em dia'}
+              {loading ? 'Carregando...' : alertItems.length > 0 ? `${alertItems.length} aviso(s)` : 'Tudo em dia'}
             </span>
           </div>
 
@@ -890,7 +918,7 @@ export default function GestorHomePage() {
             <ul className="mt-3 space-y-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
               <li className="flex items-center justify-between">
                 <span className="text-slate-600 dark:text-slate-300">
-                  A receber ({overview.fin_today.receivable_count})
+                  A receber ({loading ? '—' : overview.fin_today.receivable_count})
                 </span>
                 <strong className="font-bold text-emerald-600">
                   {loading ? '—' : money(overview.fin_today.receivable)}
@@ -898,7 +926,7 @@ export default function GestorHomePage() {
               </li>
               <li className="flex items-center justify-between">
                 <span className="text-slate-600 dark:text-slate-300">
-                  A pagar ({overview.fin_today.payable_count})
+                  A pagar ({loading ? '—' : overview.fin_today.payable_count})
                 </span>
                 <strong className="font-bold text-rose-600">
                   {loading ? '—' : money(overview.fin_today.payable)}
@@ -932,16 +960,20 @@ export default function GestorHomePage() {
                 <Link
                   to="/dashboard/modules/gestor/config-certificado"
                   className={
-                    overview.cert_status === 'valid'
-                      ? 'font-bold text-emerald-600 hover:underline'
-                      : 'font-bold text-amber-600 hover:underline'
+                    loading
+                      ? 'font-bold text-[color:var(--sll-text-muted)] hover:underline'
+                      : overview.cert_status === 'valid'
+                        ? 'font-bold text-emerald-600 hover:underline'
+                        : 'font-bold text-amber-600 hover:underline'
                   }
                 >
-                  {overview.cert_status === 'valid'
-                    ? 'Ativo'
-                    : overview.cert_status === 'expired'
-                      ? 'Vencido · Renovar'
-                      : 'Configurar'}
+                  {loading
+                    ? '—'
+                    : overview.cert_status === 'valid'
+                      ? 'Ativo'
+                      : overview.cert_status === 'expired'
+                        ? 'Vencido · Renovar'
+                        : 'Configurar'}
                 </Link>
               </li>
             </ul>
@@ -1016,7 +1048,11 @@ export default function GestorHomePage() {
               </div>
             </div>
 
-            {overview.series.length === 0 ? (
+            {loading ? (
+              <div className="flex h-44 items-center justify-center text-xs text-[color:var(--sll-text-muted)]">
+                Carregando...
+              </div>
+            ) : overview.series.length === 0 ? (
               <div className="flex h-44 items-center justify-center text-xs text-[color:var(--sll-text-muted)]">
                 Sem vendas registradas neste período.
               </div>
@@ -1041,7 +1077,11 @@ export default function GestorHomePage() {
               <TrendingUp size={18} className="text-[color:var(--sll-b-brand)]" />
             </div>
 
-            {overview.series.length === 0 ? (
+            {loading ? (
+              <div className="flex h-44 items-center justify-center text-xs text-[color:var(--sll-text-muted)]">
+                Carregando...
+              </div>
+            ) : overview.series.length === 0 ? (
               <div className="flex h-44 items-center justify-center text-xs text-[color:var(--sll-text-muted)]">
                 Sem pedidos registrados neste período.
               </div>
@@ -1103,8 +1143,8 @@ export default function GestorHomePage() {
                   <div className="flex items-center gap-2">
                     <AlertTriangle className="h-4 w-4 text-amber-500" />
                     <h3 className="text-[11px] font-bold uppercase text-[color:var(--sll-text-muted)]">Estoque crítico</h3>
-                    <Badge variant={lowStock.length + lowSupplies.length > 0 ? 'destructive' : 'secondary'}>
-                      {lowStock.length + lowSupplies.length}
+                    <Badge variant={!loading && lowStock.length + lowSupplies.length > 0 ? 'destructive' : 'secondary'}>
+                      {loading ? '—' : lowStock.length + lowSupplies.length}
                     </Badge>
                   </div>
                   <Link
@@ -1125,7 +1165,7 @@ export default function GestorHomePage() {
                         : 'flex-1 cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[color:var(--sll-text-muted)] hover:bg-slate-100 dark:hover:bg-slate-800'
                     }
                   >
-                    Produtos ({lowStock.length})
+                    Produtos ({loading ? '—' : lowStock.length})
                   </button>
                   <button
                     type="button"
@@ -1136,7 +1176,7 @@ export default function GestorHomePage() {
                         : 'flex-1 cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold text-[color:var(--sll-text-muted)] hover:bg-slate-100 dark:hover:bg-slate-800'
                     }
                   >
-                    Suprimentos ({lowSupplies.length})
+                    Suprimentos ({loading ? '—' : lowSupplies.length})
                   </button>
                 </div>
 

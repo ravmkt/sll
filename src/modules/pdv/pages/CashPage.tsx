@@ -60,7 +60,10 @@ export default function CashPage() {
   const [moves, setMoves] = useState<CashMove[]>([]);
   const [history, setHistory] = useState<CashSession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadedStoreId, setLoadedStoreId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const reqRef = useRef(0);
+  const prevStoreIdRef = useRef<string | null>(null);
 
   const [openAmt, setOpenAmt] = useState('');
   const [modal, setModal] = useState<null | 'suprimento' | 'sangria' | 'fechar'>(null);
@@ -74,29 +77,52 @@ export default function CashPage() {
   const label = (c: string) => channels.find((x) => x.channel === c)?.label ?? c;
 
   useEffect(() => {
-    if (!storeId || lojaLoading) return;
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      reqRef.current += 1;
+      setChannels([]);
+      setChannel('');
+      setSession(null);
+      setMoves([]);
+      setHistory([]);
+      setLoadedStoreId(null);
+      setLoading(true);
+    }
+  }, [storeId]);
+
+  useEffect(() => {
+    if (lojaLoading) return;
+    if (!storeId) { setLoadedStoreId(''); setLoading(false); return; }
     let on = true;
     mySaleChannels(storeId)
-      .then((l) => { if (on) { setChannels(l); setChannel((cur) => cur || l[0]?.channel || ''); if (l.length === 0) setLoading(false); } })
-      .catch((e) => { showError((e as Error).message); if (on) setLoading(false); });
+      .then((l) => { if (on) { setChannels(l); setChannel((cur) => cur || l[0]?.channel || ''); if (l.length === 0) { setLoadedStoreId(storeId); setLoading(false); } } })
+      .catch((e) => { showError((e as Error).message); if (on) { setLoadedStoreId(storeId); setLoading(false); } });
     return () => { on = false; };
   }, [storeId, lojaLoading]);
 
   const refresh = useCallback(async () => {
-    if (!storeId || !channel) return;
+    if (lojaLoading || !storeId || !channel) return;
+    const reqId = ++reqRef.current;
+    setLoading(true);
     try {
       const [cur, hist] = await Promise.all([cashCurrent(storeId, channel), listCashSessions(storeId)]);
+      if (reqId !== reqRef.current) return;
       setSession(cur);
       setHistory(hist);
-      setMoves(cur ? await listCashMoves(cur.id) : []);
+      const nextMoves = cur ? await listCashMoves(cur.id) : [];
+      if (reqId !== reqRef.current) return;
+      setMoves(nextMoves);
+      setLoadedStoreId(storeId);
     } catch (e) {
-      showError((e as Error).message);
+      if (reqId === reqRef.current) showError((e as Error).message);
     } finally {
-      setLoading(false);
+      if (reqId === reqRef.current) setLoading(false);
     }
-  }, [storeId, channel]);
+  }, [lojaLoading, storeId, channel]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+
+  const isCashPageLoading = loading || lojaLoading || (Boolean(storeId) && loadedStoreId !== storeId);
 
   const openModal = (m: 'suprimento' | 'sangria' | 'fechar') => {
     idem.current = crypto.randomUUID();
@@ -247,22 +273,22 @@ export default function CashPage() {
           </div>
 
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-            <Kpi label="Abertura" value={brl(t?.opening ?? session.opening_amount)} />
-            <Kpi label="Vendas em dinheiro" value={brl(t?.cash_sales ?? 0)} />
-            <Kpi label="Suprimentos" value={brl(t?.supplies ?? 0)} />
-            <Kpi label="Sangrias" value={brl(t?.withdrawals ?? 0)} />
-            <Kpi label="Vendas no caixa" value={String(t?.sales_count ?? 0)} />
-            <Kpi label="Esperado em caixa" value={brl(t?.expected ?? session.opening_amount)} tone="brand" />
+            <Kpi label="Abertura" value={isCashPageLoading || !t ? '—' : brl(t.opening ?? session.opening_amount)} />
+            <Kpi label="Vendas em dinheiro" value={isCashPageLoading || !t ? '—' : brl(t.cash_sales ?? 0)} />
+            <Kpi label="Suprimentos" value={isCashPageLoading || !t ? '—' : brl(t.supplies ?? 0)} />
+            <Kpi label="Sangrias" value={isCashPageLoading || !t ? '—' : brl(t.withdrawals ?? 0)} />
+            <Kpi label="Vendas no caixa" value={isCashPageLoading || !t ? '—' : String(t.sales_count ?? 0)} />
+            <Kpi label="Esperado em caixa" value={isCashPageLoading || !t ? '—' : brl(t.expected ?? session.opening_amount)} tone="brand" />
           </div>
 
           <Card title="Movimentos do caixa">
-            <SllTable columns={moveCols} rows={moves} rowKey={(m) => m.id} empty="Nenhum suprimento ou sangria neste caixa." minWidth="32rem" />
+            <SllTable columns={moveCols} rows={isCashPageLoading ? [] : moves} rowKey={(m) => m.id} loading={isCashPageLoading} empty="Nenhum suprimento ou sangria neste caixa." minWidth="32rem" />
           </Card>
         </>
       )}
 
       <Card title="Histórico de caixas">
-        <SllTable columns={histCols} rows={history} rowKey={(s) => s.id} empty="Nenhum caixa aberto ainda." minWidth="48rem" />
+        <SllTable columns={histCols} rows={isCashPageLoading ? [] : history} rowKey={(s) => s.id} loading={isCashPageLoading} empty="Nenhum caixa aberto ainda." minWidth="48rem" />
       </Card>
 
       <SllModal
@@ -308,7 +334,7 @@ export default function CashPage() {
       >
         <div className="space-y-3">
           <p className="text-sm text-slate-600 dark:text-slate-300">
-            Conte o dinheiro que está na gaveta. Esperado pelo sistema: <strong>{brl(t?.expected ?? 0)}</strong>.
+            Conte o dinheiro que está na gaveta. Esperado pelo sistema: <strong>{isCashPageLoading || !t ? '—' : brl(t.expected ?? 0)}</strong>.
           </p>
           <SllField label="Valor contado (R$)">
             <input autoFocus className={sllFieldCls} inputMode="decimal" placeholder="0,00" value={counted} onChange={(e) => setCounted(e.target.value)} />

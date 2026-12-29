@@ -203,10 +203,22 @@ const FIN_CACHE = new Map<string, FinCacheEntry>();
 const FIN_PAGE_SIZE = 50;
 
 export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'receber' }) {
-  const { storeId } = useLoja();
+  const { storeId, loading: lojaLoading } = useLoja();
   const [lans, setLans] = useState<Lan[]>([]);
   const loadReqRef = useRef(0);
   const [loading, setLoading] = useState(true);
+  const [loadedStoreId, setLoadedStoreId] = useState<string | null>(null);
+  const prevStoreIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      loadReqRef.current += 1;
+      setLans([]);
+      setLoadedStoreId(null);
+      setLoading(true);
+    }
+  }, [storeId]);
   const { showMigrated } = useShowMigrated();
   const isLegacyLan = (l: { origem?: string | null; external_id?: string | null }) => { const ext = String(l.external_id ?? '').trim().toLowerCase(); if (ext.startsWith('manual-')) return false; const o = String(l.origem ?? '').trim().toLowerCase(); return o === 'bling' || o === 'migracao' || o === 'legado' || o === 'tiny'; };
   const [saving, setSaving] = useState(false);
@@ -307,7 +319,10 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
 
   const carregar = useCallback(async () => {
     const reqId = ++loadReqRef.current;
+    if (lojaLoading) return;
     if (!storeId) {
+      setLans([]);
+      setLoadedStoreId('');
       setLoading(false);
       return;
     }
@@ -315,6 +330,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
     const cached = FIN_CACHE.get(cacheKey);
     if (cached && cached.lans.length > 0) {
       setLans(cached.lans);
+      setLoadedStoreId(storeId);
       setLoading(false);
     } else {
       setLoading(true);
@@ -352,13 +368,13 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       }
       const data = allRows;
       const error = fetchErr;
+      if (reqId !== loadReqRef.current) return;
       if (error) {
         showError('Falha ao carregar lançamentos: ' + error.message);
         setLans([]);
       } else {
         const listaBanco = (data || []) as Lan[];
-        if (reqId !== loadReqRef.current) return;
-      FIN_CACHE.set(`${storeId}:${tipo}`, { lans: listaBanco, updatedAt: Date.now() });
+        FIN_CACHE.set(`${storeId}:${tipo}`, { lans: listaBanco, updatedAt: Date.now() });
         setLans((prev) => {
           const anexosMap = new Map<string, AnexoMeta | null>();
           for (const item of prev) {
@@ -371,6 +387,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         });
 
         const catRows = await listFinCategories(storeId, tipo);
+        if (reqId !== loadReqRef.current) return;
         setDbCategories(catRows);
         if (catRows.length > 0) {
           setCategorias((prev) => Array.from(new Set([...prev, ...catRows.map((c) => c.nome)])));
@@ -383,16 +400,23 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         }
       }
     } catch (e) {
-      showError((e as Error).message || 'Erro ao carregar lançamentos.');
-      setLans([]);
+      if (reqId === loadReqRef.current) {
+        showError((e as Error).message || 'Erro ao carregar lançamentos.');
+        setLans([]);
+      }
     } finally {
-      setLoading(false);
+      if (reqId === loadReqRef.current) {
+        setLoadedStoreId(storeId);
+        setLoading(false);
+      }
     }
-  }, [storeId, tipo]);
+  }, [storeId, lojaLoading, tipo]);
 
   useEffect(() => {
     void carregar();
   }, [carregar]);
+
+  const isFinLoading = loading || lojaLoading || (Boolean(storeId) && loadedStoreId !== storeId);
 
   // Alertas de contas vencidas e contas a vencer nos próximos 15 dias
   const alertaVencidas = useMemo(() => {
@@ -1193,7 +1217,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
           <p className="text-xs text-[color:var(--sll-text-muted)]">Em aberto</p>
-          {loading ? (
+          {isFinLoading ? (
             <div className="mt-2 h-7 w-28 animate-pulse rounded-lg bg-[color:var(--sll-surface-2)]" />
           ) : (
             <p className="mt-1 text-xl font-bold tabular-nums">{brl(totais.aberto)}</p>
@@ -1201,7 +1225,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         </div>
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
           <p className="text-xs text-[color:var(--sll-text-muted)]">Liquidado / cancelado</p>
-          {loading ? (
+          {isFinLoading ? (
             <div className="mt-2 h-7 w-28 animate-pulse rounded-lg bg-[color:var(--sll-surface-2)]" />
           ) : (
             <p className="mt-1 text-xl font-bold tabular-nums">{brl(totais.liquidado)}</p>
@@ -1209,7 +1233,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
         </div>
         <div className="rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-4 shadow-sm">
           <p className="text-xs text-[color:var(--sll-text-muted)]">Total do filtro</p>
-          {loading ? (
+          {isFinLoading ? (
             <>
               <div className="mt-2 h-7 w-28 animate-pulse rounded-lg bg-[color:var(--sll-surface-2)]" />
               <div className="mt-1.5 h-3.5 w-24 animate-pulse rounded bg-[color:var(--sll-surface-2)]" />
@@ -1337,7 +1361,7 @@ export default function FinanceiroLancamentosPage({ tipo }: { tipo: 'pagar' | 'r
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {isFinLoading ? (
               <tr>
                 <td colSpan={8} className="px-4 py-10 text-center text-sm text-[color:var(--sll-text-muted)]">
                   Carregando lançamentos...

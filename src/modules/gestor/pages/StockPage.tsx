@@ -239,7 +239,9 @@ export default function StockPage() {
   const [showFailed, setShowFailed] = useState(false);
 
   const reload = useCallback(async () => {
-    if (!storeId) { setLoading(false); return; }
+    if (lojaLoading) return;
+    if (!storeId) { setItems([]); setLoading(false); return; }
+    setLoading(true);
     try {
       const [rawProducts, vmap] = await Promise.all([listProducts(storeId), listVariantsByProduct(storeId)]);
       const products: CatalogProduct[] = Array.isArray(rawProducts)
@@ -258,7 +260,7 @@ export default function StockPage() {
     } finally {
       setLoading(false);
     }
-  }, [storeId]);
+  }, [storeId, lojaLoading]);
 
   useEffect(() => { if (!lojaLoading) void reload(); }, [lojaLoading, reload]);
   useEffect(() => { setPage(1); }, [search, fCat, fStatus, filter, chFilter, fOrigin, fWarehouse, pageSize, sortKey, asc]);
@@ -784,7 +786,7 @@ export default function StockPage() {
         </div>
 
         {loading || lojaLoading ? (
-          <div className="flex justify-center py-16"><Loader2 className="animate-spin text-[color:var(--sll-b-brand)]" /></div>
+          <div className="flex items-center justify-center gap-2 py-16 text-sm text-[color:var(--sll-text-muted)]"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /> Carregando...</div>
         ) : !storeId ? (
           <p className="py-12 text-center text-sm text-slate-500">Nenhuma loja vinculada à sua conta.</p>
         ) : (

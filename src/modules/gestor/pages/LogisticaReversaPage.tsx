@@ -162,6 +162,17 @@ export default function LogisticaReversaPage() {
 
   const [rows, setRows] = useState<ReverseLogisticsRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const revReqRef = useRef(0);
+  const prevStoreIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      revReqRef.current += 1;
+      setRows([]);
+      setLoading(true);
+    }
+  }, [storeId]);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -247,7 +258,9 @@ export default function LogisticaReversaPage() {
   const [busyAction, setBusyAction] = useState(false);
 
   const reload = useCallback(async () => {
-    if (!storeId) { setLoading(false); return; }
+    if (lojaLoading) return;
+    if (!storeId) { setRows([]); setLoading(false); return; }
+    const reqId = ++revReqRef.current;
     setLoading(true);
     try {
       const list = await listReverseLogistics({
@@ -257,16 +270,17 @@ export default function LogisticaReversaPage() {
         fromIso: dateFrom ? new Date(`${dateFrom}T00:00:00-03:00`).toISOString() : null,
         toIso: dateTo ? new Date(`${dateTo}T23:59:59-03:00`).toISOString() : null,
       });
+      if (reqId !== revReqRef.current) return [];
       setRows(list);
       setDetail((cur) => (cur ? list.find((x) => x.id === cur.id) ?? null : null));
       return list;
     } catch (e) {
-      showError((e as Error).message || 'Erro ao carregar trocas e devoluções.');
+      if (reqId === revReqRef.current) showError((e as Error).message || 'Erro ao carregar trocas e devoluções.');
       return [];
     } finally {
-      setLoading(false);
+      if (reqId === revReqRef.current) setLoading(false);
     }
-  }, [storeId, statusFilter, search, dateFrom, dateTo]);
+  }, [storeId, lojaLoading, statusFilter, search, dateFrom, dateTo]);
 
   useEffect(() => {
     if (!lojaLoading) void reload();
@@ -897,8 +911,8 @@ export default function LogisticaReversaPage() {
       {/* Tabela principal */}
       <SllCard>
         {loading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="h-6 w-6 animate-spin text-[color:var(--sll-b-brand)]" />
+          <div className="flex items-center justify-center gap-2 py-12 text-sm text-[color:var(--sll-text-muted)]">
+            <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /> Carregando...
           </div>
         ) : rows.length === 0 ? (
           <div className="py-12 text-center">

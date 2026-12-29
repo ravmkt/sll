@@ -67,6 +67,7 @@ export function MeCartModal({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [env, setEnv] = useState<string>('production');
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [payingProvider, setPayingProvider] = useState<ShippingProviderKey | null>(null);
   const [clearingProvider, setClearingProvider] = useState<ShippingProviderKey | null>(null);
@@ -111,9 +112,14 @@ export function MeCartModal({
     } catch (e) {
       showError((e as Error).message || 'Erro ao carregar o carrinho de etiquetas.');
     } finally {
+      setHasLoaded(true);
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (!open) { setHasLoaded(false); setItems([]); }
+  }, [open]);
 
   useEffect(() => {
     if (open) {
@@ -404,7 +410,7 @@ export function MeCartModal({
           </div>
         }
       >
-        {loading && items.length === 0 ? (
+        {(loading || !hasLoaded) && items.length === 0 ? (
           <div className="flex items-center justify-center py-10 text-sm text-slate-500">
             <Loader2
               size={18}

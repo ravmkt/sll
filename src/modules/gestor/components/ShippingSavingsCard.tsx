@@ -22,12 +22,13 @@ export function ShippingSavingsCard({
   variant = 'banner',
 }: ShippingSavingsCardProps) {
   const [summary, setSummary] = useState<RealShippingSavingsSummary | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    if (!storeId) return;
+    if (!storeId) { setSummary(null); setLoading(false); return; }
     setLoading(true);
+    setSummary(null);
     const since = new Date(Date.now() - days * 86400_000).toISOString();
     getRealShippingSavings(storeId, since)
       .then((s) => {
@@ -83,6 +84,14 @@ export function ShippingSavingsCard({
             Ver relatório completo <ArrowRight size={13} />
           </Link>
         </div>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="rounded-xl border border-[color:var(--sll-b-border,var(--sll-border))] bg-[color:var(--sll-b-surface,var(--sll-surface))] p-4 text-xs text-[color:var(--sll-text-muted)]">
+        Carregando...
       </div>
     );
   }

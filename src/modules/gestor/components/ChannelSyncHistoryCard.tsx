@@ -50,13 +50,13 @@ const fmtDate = (iso: string | null) => {
 
 export default function ChannelSyncHistoryCard({ storeId, channel, canEdit, refreshKey = 0 }: Props) {
   const [rows, setRows] = useState<BatchRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [confirmRow, setConfirmRow] = useState<BatchRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!storeId) return;
+    if (!storeId) { setRows([]); setLoading(false); return; }
     setLoading(true);
     try {
       const { data, error } = await (supabase as any)
@@ -110,7 +110,7 @@ export default function ChannelSyncHistoryCard({ storeId, channel, canEdit, refr
     <section className="rounded-2xl border border-[color:var(--sll-border)] bg-white p-4 shadow-sm">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <History size={16} className="text-[#0094EB]" />
+          <History size={16} className="text-[color:var(--sll-b-brand)]" />
           <h3 className="text-sm font-bold text-[color:var(--sll-p-text)]">
             Histórico de sincronizações
           </h3>
@@ -122,6 +122,8 @@ export default function ChannelSyncHistoryCard({ storeId, channel, canEdit, refr
         <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
           Não foi possível carregar o histórico: {err}
         </p>
+      ) : loading ? (
+        <p className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-b-bg-0)] px-3.5 py-3 text-xs text-[color:var(--sll-text-muted)]">Carregando...</p>
       ) : rows.length === 0 ? (
         <p className="rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-b-bg-0)] px-3.5 py-3 text-xs text-[color:var(--sll-text-muted)]">
           Nenhuma sincronização registrada neste canal ainda. Assim que você confirmar uma importação, o lote aparecerá aqui com opção de desfazer.

@@ -30,6 +30,7 @@ export default function PendingBatchesModal({
 }) {
   const [rows, setRows] = useState<PendingBatchRow[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -38,12 +39,14 @@ export default function PendingBatchesModal({
     } catch (e) {
       showError(e instanceof Error ? e.message : 'Erro ao carregar lotes pendentes.');
     } finally {
+      setHasLoaded(true);
       setLoading(false);
     }
   };
 
   useEffect(() => {
     if (open && storeId) void load();
+    else if (!open) { setHasLoaded(false); setRows([]); }
   }, [open, storeId]);
 
   const handleCancel = async (id: string) => {
@@ -73,8 +76,8 @@ export default function PendingBatchesModal({
         </div>
       }
     >
-      {loading ? (
-        <div className="flex justify-center py-8"><Loader2 size={24} className="animate-spin text-[#0094EB]" /></div>
+      {loading || !hasLoaded ? (
+        <div className="flex items-center justify-center gap-2 py-8 text-xs text-[color:var(--sll-text-muted)]"><Loader2 size={20} className="animate-spin text-[color:var(--sll-b-brand)]" /> Carregando...</div>
       ) : rows.length === 0 ? (
         <p className="py-8 text-center text-xs text-[color:var(--sll-text-muted)]">
           Nenhum lote pendente ou pausado no momento.

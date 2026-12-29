@@ -22,12 +22,14 @@ export default function OrderStatusDialog({ ids, onClose, onDone }: Props) {
   const [rules, setRules] = useState<Map<string, StatusTransition>>(new Map());
   const [showAll, setShowAll] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [statusId, setStatusId] = useState('');
   const [busy, setBusy] = useState(false);
   const open = !!ids;
 
   useEffect(() => {
-    if (!open || !storeId || !ids) return;
+    if (!open) { setHasLoaded(false); setStatuses([]); return; }
+    if (!storeId || !ids) return;
     let alive = true;
     setStatusId('');
     setShowAll(false);
@@ -55,7 +57,7 @@ export default function OrderStatusDialog({ ids, onClose, onDone }: Props) {
         setOrigins(orig);
       })
       .catch((e: Error) => { if (alive) showError(e.message); })
-      .finally(() => { if (alive) setLoading(false); });
+      .finally(() => { if (alive) { setHasLoaded(true); setLoading(false); } });
     return () => { alive = false; };
   }, [open, storeId, ids]);
 
@@ -110,8 +112,8 @@ export default function OrderStatusDialog({ ids, onClose, onDone }: Props) {
       <p className="mb-3 text-sm text-[color:var(--sll-text-muted)]">
         Novo status para <strong className="text-[color:var(--sll-text)]">{ids?.length ?? 0}</strong> pedido(s). Pedidos cancelados não são alterados. Para cancelar, use a ação de cancelamento do pedido.
       </p>
-      {loading ? (
-        <div className="flex justify-center py-6 text-[color:var(--sll-text-muted)]"><Loader2 size={20} className="animate-spin" /></div>
+      {loading || !hasLoaded ? (
+        <div className="flex items-center justify-center gap-2 py-6 text-xs text-[color:var(--sll-text-muted)]"><Loader2 size={18} className="animate-spin" /> Carregando...</div>
       ) : statuses.length === 0 ? (
         <p className="py-4 text-center text-sm text-[color:var(--sll-text-muted)]">Nenhum status ativo cadastrado.</p>
       ) : (

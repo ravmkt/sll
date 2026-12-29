@@ -86,7 +86,7 @@ export function SllTable<T>({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-            {rows.map((r) => (
+            {!loading && rows.map((r) => (
               <tr
                 key={rowKey(r)}
                 onClick={onRowClick ? () => onRowClick(r) : undefined}
@@ -104,8 +104,11 @@ export function SllTable<T>({
             ))}
             {loading && (
               <tr>
-                <td colSpan={columns.length} className="px-3 py-10 text-center">
-                  <Loader2 className="mx-auto h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
+                <td colSpan={columns.length} className="px-3 py-10 text-center text-sm font-medium text-[color:var(--sll-text-muted)]">
+                  <span className="inline-flex items-center justify-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin text-[color:var(--sll-b-brand)]" />
+                    Carregando...
+                  </span>
                 </td>
               </tr>
             )}
@@ -132,23 +135,25 @@ export function SllPager({
   pages,
   total,
   noun = 'registro(s)',
+  loading = false,
   onPage,
 }: {
   page: number;
   pages: number;
   total: number;
   noun?: string;
+  loading?: boolean;
   onPage: (p: number) => void;
 }) {
   return (
     <div className="flex items-center justify-end gap-2 text-xs font-medium text-slate-500">
       <span>
-        {total} {noun} · Página {page + 1} de {pages}
+        {loading ? 'Carregando...' : `${total} ${noun} · Página ${page + 1} de ${pages}`}
       </span>
-      <button type="button" disabled={page === 0} onClick={() => onPage(page - 1)} aria-label="Anterior" className={pageBtn}>
+      <button type="button" disabled={loading || page === 0} onClick={() => onPage(page - 1)} aria-label="Anterior" className={pageBtn}>
         <ChevronLeft size={16} />
       </button>
-      <button type="button" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)} aria-label="Próxima" className={pageBtn}>
+      <button type="button" disabled={loading || page + 1 >= pages} onClick={() => onPage(page + 1)} aria-label="Próxima" className={pageBtn}>
         <ChevronRight size={16} />
       </button>
     </div>

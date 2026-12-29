@@ -164,17 +164,17 @@ export default function SaquesTab() {
       <div className="grid gap-4 sm:grid-cols-3">
         <div className={card}>
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Pendentes</p>
-          <p className="mt-1 text-2xl font-black text-amber-300">{brl(summary?.pending_amount || 0)}</p>
-          <p className="text-xs text-slate-500">{summary?.pending_count || 0} pedido(s)</p>
+          <p className="mt-1 text-2xl font-black text-amber-300">{loading || !summary ? '—' : brl(summary.pending_amount || 0)}</p>
+          <p className="text-xs text-slate-500">{loading || !summary ? 'Carregando...' : `${summary.pending_count || 0} pedido(s)`}</p>
         </div>
         <div className={card}>
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Aprovados a pagar</p>
-          <p className="mt-1 text-2xl font-black text-sky-300">{brl(summary?.approved_amount || 0)}</p>
-          <p className="text-xs text-slate-500">{summary?.approved_count || 0} pedido(s)</p>
+          <p className="mt-1 text-2xl font-black text-sky-300">{loading || !summary ? '—' : brl(summary.approved_amount || 0)}</p>
+          <p className="text-xs text-slate-500">{loading || !summary ? 'Carregando...' : `${summary.approved_count || 0} pedido(s)`}</p>
         </div>
         <div className={card}>
           <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Total pago</p>
-          <p className="mt-1 text-2xl font-black text-emerald-300">{brl(summary?.paid_amount || 0)}</p>
+          <p className="mt-1 text-2xl font-black text-emerald-300">{loading || !summary ? '—' : brl(summary.paid_amount || 0)}</p>
           <p className="text-xs text-slate-500">desde o início</p>
         </div>
       </div>

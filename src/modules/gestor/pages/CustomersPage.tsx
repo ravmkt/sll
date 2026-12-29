@@ -1,5 +1,5 @@
 import { maskEmail } from '../utils/privacy';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Loader2, Plus, Tags, Upload } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllField, SllFilterBar, SllSearch, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -37,6 +37,7 @@ export default function CustomersPage() {
   const { can: allow } = useGestorAccess();
   const ctx: any = useLoja();
   const storeId: string | null = ctx?.loja?.id ?? ctx?.store?.id ?? ctx?.storeId ?? ctx?.lojaId ?? null;
+  const lojaLoading = Boolean(ctx?.loading);
 
   const [rows, setRows] = useState<CustomerRow[]>([]);
   const [total, setTotal] = useState(0);
@@ -48,7 +49,23 @@ export default function CustomersPage() {
   const [tagList, setTagList] = useState<CustomerTag[]>([]);
   const [sort, setSort] = useState<SortKey>('total_spent');
   const [dir, setDir] = useState<SortDir>('desc');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadedStoreId, setLoadedStoreId] = useState<string | null>(null);
+  const loadReqRef = useRef(0);
+  const prevStoreIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prevStoreIdRef.current !== storeId) {
+      prevStoreIdRef.current = storeId ?? null;
+      loadReqRef.current += 1;
+      setRows([]);
+      setTotal(0);
+      setTagList([]);
+      setSelected(new Set());
+      setLoadedStoreId(null);
+      setLoading(true);
+    }
+  }, [storeId]);
   const [err, setErr] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -129,19 +146,29 @@ export default function CustomersPage() {
   }, [loadTags]);
 
   const load = useCallback(async () => {
-    if (!storeId) return;
+    if (lojaLoading) return;
+    if (!storeId) {
+      setRows([]);
+      setTotal(0);
+      setLoadedStoreId('');
+      setLoading(false);
+      return;
+    }
+    const reqId = ++loadReqRef.current;
     setLoading(true);
     setErr('');
     try {
       const r = await listCustomers({ storeId, search: debounced, tag, sort, dir, page, pageSize });
+      if (reqId !== loadReqRef.current) return;
       setRows(r.rows);
       setTotal(r.total);
+      setLoadedStoreId(storeId);
     } catch (e: any) {
-      setErr(e?.message ?? 'Erro ao carregar clientes');
+      if (reqId === loadReqRef.current) setErr(e?.message ?? 'Erro ao carregar clientes');
     } finally {
-      setLoading(false);
+      if (reqId === loadReqRef.current) setLoading(false);
     }
-  }, [storeId, debounced, tag, sort, dir, page, pageSize]);
+  }, [storeId, lojaLoading, debounced, tag, sort, dir, page, pageSize]);
 
   useEffect(() => {
     void load();
@@ -157,6 +184,7 @@ export default function CustomersPage() {
     setPage(0);
   };
 
+  const isCustomersLoading = loading || lojaLoading || (Boolean(storeId) && loadedStoreId !== storeId);
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const open = (id: string | null) => {
     setOpenId(id);
@@ -447,12 +475,12 @@ export default function CustomersPage() {
 
       <SllTable
         columns={columns}
-        rows={rows}
+        rows={isCustomersLoading ? [] : rows}
         rowKey={(r) => r.customer_id}
         sort={{ key: sort, dir }}
         onSort={onSort}
         onRowClick={(r) => open(r.customer_id)}
-        loading={loading}
+        loading={isCustomersLoading}
         empty="Nenhum cliente encontrado."
         minWidth="56rem"
         fixedLayout
@@ -478,7 +506,7 @@ export default function CustomersPage() {
             </select>
           </div>
         </label>
-        <SllPager page={page} pages={pages} total={total} noun="cliente(s)" onPage={setPage} />
+        <SllPager page={page} pages={pages} total={total} noun="cliente(s)" loading={isCustomersLoading} onPage={setPage} />
       </div>
 
       <ConfirmDangerModal

@@ -7,7 +7,7 @@ import VideoRetentionModal from '@/components/vidlytics/VideoRetentionModal';
 import { supabase } from '@/lib/supabase';
 import React, { useState, useEffect, useMemo } from 'react';
 import { BarChart3, Film, CheckSquare, Sparkles, Hourglass, CheckCircle2, DollarSign, Wallet, Eye, MousePointerClick, Heart, MessageCircle, Percent, ArrowUpRight, TrendingDown, Compass, RefreshCw, Zap, Search, Clock, Flame, LogOut, Volume2, Maximize2, Play, Share2, TrendingUp, Info } from 'lucide-react';
-import { useLoja } from '../../../contexts/LojaContext';
+import { useLoja } from '../../../contexts/LojaContext';
 import { useCardTip } from '@/hooks/useCardTip';
 import { VidlyticsDatabaseService, VidlyticsOverviewMetrics, VidlyticsVideoRow, VidlyticsRetentionRow, VidlyticsInsightRow } from '../../../services/vidlytics/VidlyticsDatabaseService';
 import { AffiliateDatabaseService, AffiliateSummary } from '../../../services/AffiliateDatabaseService';
@@ -120,15 +120,15 @@ export default function ResultadosTab() {
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const [metrics, setMetrics] = useState<VidlyticsOverviewMetrics>(emptyMetrics);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [videosList, setVideosList] = useState<VidlyticsVideoRow[]>([]);
-  const [videosLoading, setVideosLoading] = useState(false);
+  const [videosLoading, setVideosLoading] = useState(true);
 
   const [retentionList, setRetentionList] = useState<VidlyticsRetentionRow[]>([]);
-  const [retentionLoading, setRetentionLoading] = useState(false);
+  const [retentionLoading, setRetentionLoading] = useState(true);
   const [insightsList, setInsightsList] = useState<VidlyticsInsightRow[]>([]);
-  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [insightsLoading, setInsightsLoading] = useState(true);
   const HEAD_TIPS: Record<string, string> = {
     'Vídeo': 'Vídeo publicado na sua loja.',
     'Views': 'Quantas vezes o vídeo foi visualizado no período.',
@@ -469,8 +469,8 @@ export default function ResultadosTab() {
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">Vendas Pagas</span>
                   </div>
-                  <p className="text-2xl font-bold text-emerald-500">{formatCurrency(metrics.totalRevenue)}</p>
-                  <p className="text-xs text-slate-400">{metrics.totalConversions} {metrics.totalConversions === 1 ? 'pedido confirmado' : 'pedidos confirmados'}</p>
+                  <p className="text-2xl font-bold text-emerald-500">{loading ? '—' : formatCurrency(metrics.totalRevenue)}</p>
+                  <p className="text-xs text-slate-400">{loading ? 'Carregando...' : `${metrics.totalConversions} ${metrics.totalConversions === 1 ? 'pedido confirmado' : 'pedidos confirmados'}`}</p>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-500 flex items-center justify-center border border-emerald-100 flex-shrink-0">
                   <CheckCircle2 className="w-4 h-4" />
@@ -482,7 +482,7 @@ export default function ResultadosTab() {
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">Indicações</span>
                   </div>
-                  <p className="text-2xl font-bold text-purple-600">{formatCurrency(affiliateSummary?.available_balance || 0)}</p>
+                  <p className="text-2xl font-bold text-purple-600">{affiliateSummary === null ? '—' : formatCurrency(affiliateSummary.available_balance || 0)}</p>
                   <p className="text-xs text-slate-400">Comissões disponíveis</p>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center border border-purple-100 flex-shrink-0">
@@ -495,7 +495,7 @@ export default function ResultadosTab() {
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">Total Gerado</span>
                   </div>
-                  <p className="text-2xl font-bold text-[color:var(--sll-b-brand)]">{formatCurrency(metrics.totalRevenue + (affiliateSummary?.total_generated || 0))}</p>
+                  <p className="text-2xl font-bold text-[color:var(--sll-b-brand)]">{loading || affiliateSummary === null ? '—' : formatCurrency(metrics.totalRevenue + (affiliateSummary.total_generated || 0))}</p>
                   <p className="text-xs text-slate-400">Vendas Pagas + Indicações</p>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-[color:var(--sll-b-brand)] text-white flex items-center justify-center shadow-xs flex-shrink-0">
@@ -521,7 +521,7 @@ export default function ResultadosTab() {
                   <div className="flex items-center gap-1.5">
                     <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">Visualizações</span>
                   </div>
-                  <p className="text-2xl font-bold text-slate-800">{metrics.totalViews.toLocaleString('pt-BR')}</p>
+                  <p className="text-2xl font-bold text-slate-800">{loading ? '—' : metrics.totalViews.toLocaleString('pt-BR')}</p>
                   <p className="text-xs text-slate-400">Sessões de stories abertas</p>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)] flex items-center justify-center border border-[color:var(--sll-b-brand-border)] flex-shrink-0">
@@ -607,7 +607,11 @@ export default function ResultadosTab() {
               </div>
             </div>
 
-            {metrics.dailySeries.length === 0 && !loading ? (
+            {loading && metrics.dailySeries.length === 0 ? (
+              <div className="w-full h-44 flex items-center justify-center text-xs text-slate-400">
+                Carregando...
+              </div>
+            ) : metrics.dailySeries.length === 0 ? (
               <div className="w-full h-44 flex items-center justify-center text-xs text-slate-400">
                 Sem dados suficientes para este período.
               </div>

@@ -7,11 +7,13 @@ import { periodArgs, rangeArgs, useMetricasPeriodo } from '@/components/admin/Me
 const sb: any = supabase;
 type Alert = { id: string; name: string; what: string; pct?: number; days?: number };
 
-function AlertList({ title, items, suffix }: { title: string; items: Alert[]; suffix: (a: Alert) => string }) {
+function AlertList({ title, items, suffix, loading = false }: { title: string; items: Alert[]; suffix: (a: Alert) => string; loading?: boolean }) {
   return (
     <div className={card}>
       <p className="mb-3 flex items-center gap-2 text-[15px] font-bold text-white"><AlertTriangle className="h-4 w-4 text-amber-400" /> {title}</p>
-      {items.length === 0 ? (
+      {loading ? (
+        <p className="text-[13px] text-slate-500">Carregando...</p>
+      ) : items.length === 0 ? (
         <p className="text-[13px] text-slate-500">Nenhuma loja.</p>
       ) : (
         <ul className="space-y-2">
@@ -82,22 +84,22 @@ export default function VisaoGeralMetricas() {
       <ErrorBox text={error} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <Metric label={'Receita mensal'} value={dash ?? brl(Number(h.mrr_cents ?? 0) / 100)} hint={`Add-ons: ${brl(Number(h.addon_mrr_cents ?? 0) / 100)}`} icon={DollarSign} tone="bg-emerald-500/15 text-emerald-300" />
+        <Metric label={'Receita mensal'} value={dash ?? brl(Number(h.mrr_cents ?? 0) / 100)} hint={loading ? 'Carregando...' : `Add-ons: ${brl(Number(h.addon_mrr_cents ?? 0) / 100)}`} icon={DollarSign} tone="bg-emerald-500/15 text-emerald-300" />
         <Metric label="Lojas ativas" value={dash ?? nf(h.active_stores ?? 0)} icon={Store} tone="bg-sky-500/15 text-sky-300" />
         <Metric label="Cancelamentos" value={dash ?? nf(h.churn_30d ?? 0)} hint={'No per\u00edodo'} icon={TrendingDown} tone="bg-rose-500/15 text-rose-300" />
-        <Metric label={'Convers\u00e3o do trial'} value={dash ?? (te > 0 ? `${Math.round((tc / te) * 100)}%` : '-')} hint={`${tc} de ${te} trials encerrados`} icon={Percent} tone="bg-amber-500/15 text-amber-300" />
-        <Metric label="Lives realizadas" value={dash ?? nf(ss.lives_held ?? 0)} hint={`${nf(ss.views_total ?? 0)} visualiza\u00e7\u00f5es`} icon={Radio} tone="bg-violet-500/15 text-violet-300" />
-        <Metric label="Vendas das lives" value={dash ?? brl(Number(ss.revenue ?? 0))} hint={`${nf(ss.orders ?? 0)} pedido(s)`} icon={DollarSign} tone="bg-emerald-500/15 text-emerald-300" />
-        <Metric label={'Visualiza\u00e7\u00f5es Vidlytics'} value={dash ?? nf(vid.views ?? 0)} hint={`${nf(vid.clicks ?? 0)} cliques`} icon={Eye} tone="bg-sky-500/15 text-sky-300" />
-        <Metric label="Receita Vidlytics" value={dash ?? brl(Number(vid.revenue ?? 0))} hint={`${nf(vid.orders ?? 0)} pedido(s)`} icon={Video} tone="bg-emerald-500/15 text-emerald-300" />
-        <Metric label={'Satisfa\u00e7\u00e3o (NPS)'} value={dash ?? (nps.nps == null ? '-' : String(nps.nps))} hint={`${nf(nps.total ?? 0)} resposta(s)`} icon={Gauge} tone="bg-sky-500/15 text-sky-300" />
-        <Metric label={'Aprova\u00e7\u00e3o do Noah'} value={dash ?? (noahTotal > 0 ? `${Math.round((Number(noah.up ?? 0) / noahTotal) * 100)}%` : '-')} hint={`${nf(noahTotal)} voto(s)`} icon={ThumbsUp} tone="bg-violet-500/15 text-violet-300" />
+        <Metric label={'Convers\u00e3o do trial'} value={dash ?? (te > 0 ? `${Math.round((tc / te) * 100)}%` : '-')} hint={loading ? 'Carregando...' : `${tc} de ${te} trials encerrados`} icon={Percent} tone="bg-amber-500/15 text-amber-300" />
+        <Metric label="Lives realizadas" value={dash ?? nf(ss.lives_held ?? 0)} hint={loading ? 'Carregando...' : `${nf(ss.views_total ?? 0)} visualiza\u00e7\u00f5es`} icon={Radio} tone="bg-violet-500/15 text-violet-300" />
+        <Metric label="Vendas das lives" value={dash ?? brl(Number(ss.revenue ?? 0))} hint={loading ? 'Carregando...' : `${nf(ss.orders ?? 0)} pedido(s)`} icon={DollarSign} tone="bg-emerald-500/15 text-emerald-300" />
+        <Metric label={'Visualiza\u00e7\u00f5es Vidlytics'} value={dash ?? nf(vid.views ?? 0)} hint={loading ? 'Carregando...' : `${nf(vid.clicks ?? 0)} cliques`} icon={Eye} tone="bg-sky-500/15 text-sky-300" />
+        <Metric label="Receita Vidlytics" value={dash ?? brl(Number(vid.revenue ?? 0))} hint={loading ? 'Carregando...' : `${nf(vid.orders ?? 0)} pedido(s)`} icon={Video} tone="bg-emerald-500/15 text-emerald-300" />
+        <Metric label={'Satisfa\u00e7\u00e3o (NPS)'} value={dash ?? (nps.nps == null ? '-' : String(nps.nps))} hint={loading ? 'Carregando...' : `${nf(nps.total ?? 0)} resposta(s)`} icon={Gauge} tone="bg-sky-500/15 text-sky-300" />
+        <Metric label={'Aprova\u00e7\u00e3o do Noah'} value={dash ?? (noahTotal > 0 ? `${Math.round((Number(noah.up ?? 0) / noahTotal) * 100)}%` : '-')} hint={loading ? 'Carregando...' : `${nf(noahTotal)} voto(s)`} icon={ThumbsUp} tone="bg-violet-500/15 text-violet-300" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <AlertList title="Perto do limite" items={alerts.near_limit ?? []} suffix={(a) => `${a.what} ${a.pct ?? 0}%`} />
-        <AlertList title={'Pagamento em atraso'} items={alerts.past_due ?? []} suffix={(a) => `${a.days ?? 0} dia(s)`} />
-        <AlertList title={'Script n\u00e3o instalado'} items={alerts.no_script ?? []} suffix={(a) => `${a.days ?? 0} dia(s) de conta`} />
+        <AlertList loading={loading} title="Perto do limite" items={alerts.near_limit ?? []} suffix={(a) => `${a.what} ${a.pct ?? 0}%`} />
+        <AlertList loading={loading} title={'Pagamento em atraso'} items={alerts.past_due ?? []} suffix={(a) => `${a.days ?? 0} dia(s)`} />
+        <AlertList loading={loading} title={'Script n\u00e3o instalado'} items={alerts.no_script ?? []} suffix={(a) => `${a.days ?? 0} dia(s) de conta`} />
       </div>
     </div>
   );

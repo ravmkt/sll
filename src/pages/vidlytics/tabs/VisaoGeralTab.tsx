@@ -6,7 +6,7 @@ import PageTour from '@/components/tour/PageTour';
 import { visaoGeralTour } from '@/tours/visaoGeralVidlyticsTour';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useLoja } from '../../../contexts/LojaContext';
+import { useLoja } from '../../../contexts/LojaContext';
 import { useCardTip } from '@/hooks/useCardTip';
 import VidlyticsAcademy from '../../../components/vidlytics/VidlyticsAcademy';
 import { listScopedTips, pickTip, plainText, type ScopedTip } from '../../../services/scopedTips';
@@ -185,7 +185,7 @@ export default function VisaoGeralTab() {
   const [customStart, setCustomStart] = useState(() => ymd(new Date(Date.now() - 29 * 86400000)));
   const [customEnd, setCustomEnd] = useState(() => ymd(new Date()));
   const [paid, setPaid] = useState({ revenue: 0, orders: 0 });
-  const [paidLoading, setPaidLoading] = useState(false);
+  const [paidLoading, setPaidLoading] = useState(true);
 
   useEffect(() => {
     if (!storeId) return;
@@ -206,7 +206,7 @@ export default function VisaoGeralTab() {
   const [, setSeries] = useState<{ date: string; views: number; clicks: number; ctr: number }[]>([]);
   const [curRows, setCurRows] = useState<PerfRow[]>([]);
   const [prevRows, setPrevRows] = useState<PerfRow[]>([]);
-  const [perfLoading, setPerfLoading] = useState(false);
+  const [perfLoading, setPerfLoading] = useState(true);
   const [health, setHealth] = useState<{ videos: number; views30: number; views7: number; month: number; idle: number } | null>(null);
 
   useEffect(() => {
@@ -473,7 +473,7 @@ export default function VisaoGeralTab() {
                   Comissões
                 </span>
               </div>
-              <p className="text-2xl font-black text-slate-800">{formatCurrency(affiliateSummary?.available_balance || 0)}</p>
+              <p className="text-2xl font-black text-slate-800">{affiliateSummary === null ? '—' : formatCurrency(affiliateSummary.available_balance || 0)}</p>
               <button type="button" onClick={(e) => { e.stopPropagation(); navigate('/dashboard/afiliados'); }} className="mt-1 inline-flex items-center px-3 py-1 rounded-lg bg-[color:var(--sll-b-brand)] hover:bg-[color:var(--sll-b-brand-hover)] text-white text-[11px] font-bold transition-colors cursor-pointer">Acessar o Clube SLL</button>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-[color:var(--sll-b-brand-soft)] border border-[color:var(--sll-b-brand-border)] flex items-center justify-center flex-shrink-0">
@@ -499,12 +499,12 @@ export default function VisaoGeralTab() {
               <Eye className="w-4 h-4 text-[color:var(--sll-b-brand)]" />
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-black text-slate-800">{fmtInt(playsUsed)}</span>
+              <span className="text-2xl font-black text-slate-800">{!quotaPlays ? '—' : fmtInt(playsUsed)}</span>
               <span className="text-xs text-slate-400 font-medium">de {!quotaPlays ? '...' : viewsLimit > 0 ? fmtInt(viewsLimit) : 'Ilimitado'}</span>
             </div>
             <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
               <span>Quota do mês</span>
-              <span className="font-semibold text-slate-700">{viewsLimit > 0 ? Math.round(((playsUsed) / viewsLimit) * 100) : 0}%</span>
+              <span className="font-semibold text-slate-700">{!quotaPlays ? '—' : `${viewsLimit > 0 ? Math.round(((playsUsed) / viewsLimit) * 100) : 0}%`}</span>
             </div>
           </div>
 
@@ -515,12 +515,12 @@ export default function VisaoGeralTab() {
               <HardDrive className="w-4 h-4 text-[color:var(--sll-b-brand)]" />
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-black text-slate-800">{fmtBytes(storageBytes ?? 0)}</span>
+              <span className="text-2xl font-black text-slate-800">{storageBytes === null ? '—' : fmtBytes(storageBytes)}</span>
               <span className="text-xs text-slate-400 font-medium">de {!quotaStorage ? '...' : storageLimit > 0 ? fmtBytes(storageLimit) : 'Ilimitado'}</span>
             </div>
             <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
               <span>Vídeos na nuvem</span>
-              <span className="font-semibold text-slate-700">{storageLimit > 0 ? Math.min(100, Math.round(((storageBytes ?? 0) / storageLimit) * 100)) : 0}%</span>
+              <span className="font-semibold text-slate-700">{!quotaStorage || storageBytes === null ? '—' : `${storageLimit > 0 ? Math.min(100, Math.round((storageBytes / storageLimit) * 100)) : 0}%`}</span>
             </div>
           </div>
 
@@ -531,12 +531,12 @@ export default function VisaoGeralTab() {
               <FileText className="w-4 h-4 text-[color:var(--sll-b-brand)]" />
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-black text-slate-800">{fmtInt(pageCount ?? 0)}</span>
+              <span className="text-2xl font-black text-slate-800">{pageCount === null ? '—' : fmtInt(pageCount)}</span>
               <span className="text-xs text-slate-400 font-medium">de {pagesLimit != null ? fmtInt(pagesLimit) : '—'}</span>
             </div>
             <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
               <span>Uso do plano</span>
-              <span className="font-semibold text-slate-700">{pagesLimit ? `${Math.min(100, Math.round(((pageCount ?? 0) / pagesLimit) * 100))}%` : '—'}</span>
+              <span className="font-semibold text-slate-700">{pageCount === null || !pagesLimit ? '—' : `${Math.min(100, Math.round((pageCount / pagesLimit) * 100))}%`}</span>
             </div>
           </div>
 
@@ -574,18 +574,18 @@ export default function VisaoGeralTab() {
               <div className={`grid grid-cols-1 sm:grid-cols-3 gap-3 ${perfLoading ? 'opacity-50' : ''}`}>
                 <div data-card-tip="Total de visualizações dos vídeos no período, comparado ao período anterior de mesma duração." className="rounded-xl border border-slate-100 p-3 space-y-1">
                   <span className="text-[11px] font-bold uppercase text-slate-400">Visualizações</span>
-                  <p className="text-xl font-black text-slate-800">{fmtInt(tc.views)}</p>
-                  <Delta cur={tc.views} prev={tp.views} />
+                  <p className="text-xl font-black text-slate-800">{perfLoading ? '—' : fmtInt(tc.views)}</p>
+                  {perfLoading ? <span className="text-[11px] text-slate-400">Carregando...</span> : <Delta cur={tc.views} prev={tp.views} />}
                 </div>
                 <div data-card-tip="Cliques nos botões e produtos dentro dos vídeos no período, comparado ao período anterior." className="rounded-xl border border-slate-100 p-3 space-y-1">
                   <span className="text-[11px] font-bold uppercase text-slate-400">Cliques</span>
-                  <p className="text-xl font-black text-slate-800">{fmtInt(tc.clicks)}</p>
-                  <Delta cur={tc.clicks} prev={tp.clicks} />
+                  <p className="text-xl font-black text-slate-800">{perfLoading ? '—' : fmtInt(tc.clicks)}</p>
+                  {perfLoading ? <span className="text-[11px] text-slate-400">Carregando...</span> : <Delta cur={tc.clicks} prev={tp.clicks} />}
                 </div>
                 <div data-card-tip="Cliques divididos por visualizações. Mostra quantos espectadores agem depois de assistir." className="rounded-xl border border-slate-100 p-3 space-y-1">
                   <span className="text-[11px] font-bold uppercase text-slate-400">CTR</span>
-                  <p className="text-xl font-black text-slate-800">{fmtPct(tc.ctr)}</p>
-                  <Delta cur={tc.ctr} prev={tp.ctr} />
+                  <p className="text-xl font-black text-slate-800">{perfLoading ? '—' : fmtPct(tc.ctr)}</p>
+                  {perfLoading ? <span className="text-[11px] text-slate-400">Carregando...</span> : <Delta cur={tc.ctr} prev={tp.ctr} />}
                 </div>
               </div>
 

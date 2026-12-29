@@ -41,7 +41,9 @@ export default function ChannelUsersCard({ storeId, channel, canEdit = false, ph
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!storeId) return;
+    if (!storeId) { setTeam(null); return; }
+    setTeam(null);
+    setErr(null);
     let alive = true;
     (async () => {
       try {
@@ -123,7 +125,7 @@ export default function ChannelUsersCard({ storeId, channel, canEdit = false, ph
   };
 
   if (err) return <p className="text-xs text-[color:var(--sll-text-muted)]">{err}</p>;
-  if (!team) return <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" /></div>;
+  if (!team) return <div className="flex items-center justify-center gap-2 py-4 text-xs text-[color:var(--sll-text-muted)]"><Loader2 className="h-4 w-4 animate-spin text-[color:var(--sll-b-brand)]" /> Carregando...</div>;
   if (rows.length === 0) return <p className="text-xs text-[color:var(--sll-text-muted)]">Nenhum usuário na equipe.</p>;
 
   return (

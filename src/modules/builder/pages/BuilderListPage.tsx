@@ -8,11 +8,18 @@ import type { BuilderPage } from '../types';
 
 export default function BuilderListPage() {
   const [pages, setPages] = useState<BuilderPage[]>([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
-    listPages().then(setPages).catch((e) => setError(e.message));
+    let alive = true;
+    setLoading(true);
+    listPages()
+      .then((list) => { if (alive) setPages(list); })
+      .catch((e) => { if (alive) setError(e.message); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
   }, []);
 
   async function handleDelete(p: BuilderPage) {
@@ -78,7 +85,7 @@ export default function BuilderListPage() {
       <StorageUsageCard />
 
       <div className="space-y-3">
-        {pages.map((p) => (
+        {!loading && pages.map((p) => (
           <div
             key={p.id}
             className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"
@@ -124,7 +131,10 @@ export default function BuilderListPage() {
             </div>
           </div>
         ))}
-        {pages.length === 0 && !error && (
+        {loading && (
+          <div className="rounded-2xl border border-slate-100 bg-white p-5 text-sm text-slate-500 shadow-sm">Carregando...</div>
+        )}
+        {!loading && pages.length === 0 && !error && (
           <div className="rounded-2xl border border-slate-100 bg-white p-5 text-sm text-slate-500 shadow-sm">Nenhuma página criada.</div>
         )}
       </div>

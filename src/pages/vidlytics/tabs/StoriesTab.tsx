@@ -37,7 +37,7 @@ export default function StoriesTab() {
   const [busca, setBusca] = useState('');
   const [statusFiltro, setStatusFiltro] = useState<'TODOS' | 'ATIVO' | 'INATIVO'>('TODOS');
   const [stories, setStories] = useState<StoryRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   // Controle de Visualização: Listagem vs Tela de Detalhes
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);

@@ -85,7 +85,7 @@ export const ComentariosTab: React.FC = () => {
   const [comments, setComments] = useState<VidlyticsComment[]>([]);
   const [replies, setReplies] = useState<Record<string, VidlyticsCommentReply[]>>({});
   const [videos, setVideos] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   const storeBranding: StoreBranding = {
