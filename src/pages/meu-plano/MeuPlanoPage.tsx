@@ -350,7 +350,7 @@ export default function MeuPlanoPage() {
             </div>
             <div className="flex flex-wrap items-center gap-3">
           <Link
-            to="/dashboard/modules/gestor/backup"
+            to="/dashboard/modules/gestor/config-backup"
             className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
           >
             Exportar dados
@@ -507,5 +507,6 @@ export default function MeuPlanoPage() {
     </div>
   );
 }
+
 
 
