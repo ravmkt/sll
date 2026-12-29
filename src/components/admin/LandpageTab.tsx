@@ -1,3 +1,4 @@
+import GestorSalesConfigCard from './GestorSalesConfigCard';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, Loader2, Save, Star } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -204,4 +205,5 @@ export default function LandpageTab() {
 </div>
   );
 }
+
 
