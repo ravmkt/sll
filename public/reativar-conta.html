@@ -867,6 +867,20 @@ html, body { overflow-x: hidden; }
 <!-- SLL_REACTIVATE_SYNC_V2_START -->
 <script>
 (function(){
+  function inferTier(card) {
+    if (!card) return 'starter';
+    var t = (card.getAttribute('data-tier') || '').toLowerCase();
+    if (t) return t;
+    var h3 = (card.querySelector('h3')?.textContent || '').toLowerCase();
+    if (h3.indexOf('scale') >= 0) return 'scale';
+    if (h3.indexOf('pro') >= 0) return 'pro';
+    return 'starter';
+  }
+
+  function fmtBrl(v) {
+    return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
   function applyDynamicPlans() {
     var plans = window.__SLL_DYNAMIC_PLANS__;
     if (!Array.isArray(plans) || !plans.length) return;
@@ -882,8 +896,12 @@ html, body { overflow-x: hidden; }
       if (h3 && p.name) h3.textContent = p.name;
       var valEl = card.querySelector('.preco .valor');
       var shown = isAnnual && p.annual > 0 ? (p.annual / 12) : p.monthly;
-      if (valEl && shown > 0) {
-        valEl.textContent = shown.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      if (valEl && shown > 0) valEl.textContent = fmtBrl(shown);
+      var subEl = card.querySelector('.preco-sub');
+      if (subEl && p.annual > 0) {
+        subEl.textContent = isAnnual
+          ? ('cobrança anual de ' + fmtBrl(p.annual))
+          : ('no anual: ' + fmtBrl(p.annual) + '/ano (2 meses grátis)');
       }
       var cta = card.querySelector('button.cta');
       if (cta) {
@@ -901,16 +919,42 @@ html, body { overflow-x: hidden; }
   });
 
   document.addEventListener('click', function(ev){
-    var t = ev.target && ev.target.closest ? ev.target.closest('#ciclo-mensal, #ciclo-anual') : null;
-    if (t) { setTimeout(applyDynamicPlans, 0); return; }
-    var btn = ev.target && ev.target.closest ? ev.target.closest('#modal-confirmar') : null;
-    if (!btn) return;
+    var cicloBtn = ev.target && ev.target.closest ? ev.target.closest('#ciclo-mensal, #ciclo-anual') : null;
+    if (cicloBtn) { setTimeout(applyDynamicPlans, 0); return; }
+
+    var cardCta = ev.target && ev.target.closest ? ev.target.closest('#lista-planos .plano button.cta') : null;
+    if (cardCta) {
+      var card = cardCta.closest('.plano');
+      window.__SLL_SELECTED_PLAN__ = {
+        planId: card ? (card.getAttribute('data-plan-id') || '') : '',
+        tier: inferTier(card)
+      };
+      setTimeout(function(){
+        var plans = window.__SLL_DYNAMIC_PLANS__;
+        if (!Array.isArray(plans)) return;
+        var sel = window.__SLL_SELECTED_PLAN__;
+        var p = plans.find(function(x){ return x.id === sel.planId || x.tier === sel.tier; });
+        if (!p) return;
+        var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
+        var tot = document.querySelector('#modal-resumo .total span:last-child, #modal-resumo .total b, #modal-resumo .total strong');
+        if (tot) tot.textContent = isAnnual && p.annual > 0 ? (fmtBrl(p.annual) + '/ano') : (fmtBrl(p.monthly) + '/mês');
+      }, 0);
+      return;
+    }
+
+    var confirmBtn = ev.target && ev.target.closest ? ev.target.closest('#modal-confirmar') : null;
+    if (!confirmBtn) return;
+    var sel = window.__SLL_SELECTED_PLAN__ || {};
     var activeCard = document.querySelector('#lista-planos .plano.anterior') || document.querySelector('#lista-planos .plano');
-    var planId = activeCard ? (activeCard.getAttribute('data-plan-id') || '') : '';
+    var planId = sel.planId || (activeCard ? (activeCard.getAttribute('data-plan-id') || '') : '');
+    var tierVal = sel.tier || inferTier(activeCard);
     var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
     if (window.parent && window.parent !== window) {
       ev.preventDefault();
-      var tierVal = activeCard ? (activeCard.getAttribute('data-tier') || '') : ''; window.parent.postMessage({ type: 'SLL_REACTIVATE_CHECKOUT', payload: { planId: planId, tier: tierVal, cycle: isAnnual ? 'yearly' : 'monthly' } }, '*');
+      window.parent.postMessage({
+        type: 'SLL_REACTIVATE_CHECKOUT',
+        payload: { planId: planId, tier: tierVal, cycle: isAnnual ? 'yearly' : 'monthly' }
+      }, '*');
     }
   }, true);
 
@@ -938,6 +982,7 @@ html, body { overflow-x: hidden; }
 </script>
 </body>
 </html>
+
 
 
 

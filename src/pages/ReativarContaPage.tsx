@@ -19,6 +19,32 @@ export default function ReativarContaPage() {
   const [gestorPlansPayload, setGestorPlansPayload] = useState<Array<{ id: string; tier: string; name: string; monthly: number; annual: number; is_recommended: boolean }>>([]);
 
   useEffect(() => { postPlansToIframe(); }, [gestorPlansPayload, storeName, retentionDaysLeft, retentionTotalDays, fiscalYears]);
+    // SLL_REACTIVATE_PLANS_INDEP
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const { data } = await (supabase as any)
+          .from('dynamic_plans')
+          .select('id, plan_tier, plan_name, price_monthly_cents, price_annual_cents, is_recommended, sort_order')
+          .eq('module_slug', 'gestor')
+          .eq('is_combo', false)
+          .eq('is_active', true)
+          .gt('price_monthly_cents', 0)
+          .order('sort_order', { ascending: true });
+        if (!alive || !Array.isArray(data) || !data.length) return;
+        setGestorPlansPayload(data.map((p: any) => ({
+          id: String(p.id),
+          tier: String(p.plan_tier || 'starter'),
+          name: String(p.plan_name || 'Gestor'),
+          monthly: Number(p.price_monthly_cents || 0) / 100,
+          annual: Number(p.price_annual_cents || 0) / 100,
+          is_recommended: Boolean(p.is_recommended),
+        })));
+      } catch {}
+    })();
+    return () => { alive = false; };
+  }, []);
   const postPlansToIframe = () => { // SLL_REACTIVATE_SYNC_RETRY
     const win = iframeRef.current?.contentWindow;
     if (!win || !gestorPlansPayload.length) return;
@@ -220,6 +246,7 @@ export default function ReativarContaPage() {
     </div>
   );
 }
+
 
 
 
