@@ -99,6 +99,9 @@ export default function ReativarContaPage() {
     const onMessage = async (event: MessageEvent) => {
       if (event?.data?.type === 'SLL_REACTIVATE_LOGOUT') {
         await handleLogout();
+      } else if (event?.data?.type === 'SLL_REACTIVATE_EXPORT_DATA') {
+        const scope = event?.data?.payload?.includeXml ? 'fiscal_archive' : 'operational_data';
+        await handleDownload(scope);
       }
     };
     window.addEventListener('message', onMessage);
