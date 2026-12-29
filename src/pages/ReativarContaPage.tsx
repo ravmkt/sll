@@ -47,22 +47,53 @@ export default function ReativarContaPage() {
     return () => { alive = false; };
   }, [storeId]);
 
+  const resolveEffectiveStoreId = async (): Promise<string | null> => {
+    if (storeId) return storeId;
+    try {
+      const qsId = new URLSearchParams(window.location.search).get('store_id');
+      if (qsId) return qsId;
+    } catch {}
+    try {
+      const { data: authData } = await supabase.auth.getUser();
+      const uid = authData?.user?.id;
+      if (!uid) return null;
+      const { data: owned } = await (supabase as any)
+        .from('stores')
+        .select('id')
+        .eq('owner_user_id', uid)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (owned?.id) return String(owned.id);
+      const { data: member } = await (supabase as any)
+        .from('store_members')
+        .select('store_id')
+        .eq('user_id', uid)
+        .limit(1)
+        .maybeSingle();
+      return member?.store_id ? String(member.store_id) : null;
+    } catch {
+      return null;
+    }
+  };
+
   const handleDownload = async (scope: 'operational_data' | 'fiscal_archive') => {
-    if (!storeId) {
+    const targetStoreId = await resolveEffectiveStoreId();
+    if (!targetStoreId) {
       toast.error('Loja não identificada para exportação.');
       return;
     }
     setExportingScope(scope);
     try {
       const { data, error } = await supabase.functions.invoke('export-store-retention', {
-        body: { store_id: storeId, scope },
+        body: { store_id: targetStoreId, scope },
       });
       if (error || data?.error) throw new Error(data?.error || error?.message || 'Falha ao exportar.');
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = scope === 'fiscal_archive' ? `arquivo-fiscal-5anos-${storeId}.json` : `meus-dados-90d-${storeId}.json`;
+      a.download = scope === 'fiscal_archive' ? `arquivo-fiscal-5anos-${targetStoreId}.json` : `meus-dados-90d-${targetStoreId}.json`;
       a.click();
       URL.revokeObjectURL(url);
       toast.success(scope === 'fiscal_archive' ? 'Arquivo fiscal/cobrança baixado sem assinatura.' : 'Dados da loja baixados sem custo.');
