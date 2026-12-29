@@ -117,6 +117,8 @@ export default function LandpageTab() {
       {error && <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       {notice && <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</p>}
 
+      <GestorSalesConfigCard />
+
       <section className="rounded-2xl border border-[#1e3350] bg-[#0b192c] p-6 shadow-sm">
         <h2 className="text-lg font-bold text-white">Cards de módulos</h2>
         <p className="mb-4 text-sm text-slate-500">Seção "Dois módulos que se completam".</p>
@@ -202,3 +204,4 @@ export default function LandpageTab() {
 </div>
   );
 }
+
