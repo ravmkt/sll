@@ -12,13 +12,14 @@ export function MasterButton() {
   return (
     <Link
       to="/admin-master"
-      className="inline-flex items-center gap-2 rounded-lg bg-[color:var(--sll-b-brand)] px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[color:var(--sll-b-brand-hover)]"
+      title="Acessar Painel Master (SuperAdmin)"
+      aria-label="Master"
+      className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-[color:var(--sll-b-brand)] px-3 text-xs font-bold text-white shadow-sm transition hover:bg-[color:var(--sll-b-brand-hover)]"
     >
-      <ShieldCheck className="h-4 w-4" />
-      <span>Painel Admin</span>
+      <ShieldCheck className="h-4 w-4 shrink-0" />
+      <span>Master</span>
     </Link>
   );
 }
 
 export default MasterButton;
-
