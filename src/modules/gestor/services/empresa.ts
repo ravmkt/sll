@@ -112,7 +112,7 @@ export function requiredFields(_c: Company): (keyof Company)[] {
 export function validateCompany(rawC: Company): CompanyErrors {
   const c: Company = {
     ...rawC,
-    ie_indicator: (rawInd as IeIndicator) || (rawC.ie_exempt ? '2' : rawC.ie.trim() ? '1' : ''),
+    ie_indicator: ((dg(rawC.cnpj).length === 11 ? '9' : normalizeIeIndicator(rawC.ie_indicator)) as IeIndicator) || (rawC.ie_exempt ? '2' : rawC.ie.trim() ? '1' : ''),
   };
   const e: CompanyErrors = {};
   for (const k of requiredFields(c)) {
@@ -166,6 +166,7 @@ export function splitEmpresaDocumentoPayload(
     cnae: digits(raw.cnae) || null,
   };
 }
+
 
 
 
