@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ImagePlus, Loader2, Search, Trash2 } from 'lucide-react';
 import { useLoja } from '@/contexts/LojaContext';
@@ -267,7 +267,8 @@ export default function EmpresaPage() {
 
   const save = async () => {
     if (!storeId) return;
-    const errs = validateCompany(form);
+    const effectiveForm = docMode === 'cpf' ? { ...form, ie_indicator: '9' as const } : form;
+    const errs = validateCompany(effectiveForm);
     if (Object.keys(errs).length > 0) {
       setErrors(errs);
       showError('Confira os campos marcados em vermelho.');
@@ -276,7 +277,7 @@ export default function EmpresaPage() {
     }
     setSaving(true);
     try {
-      await saveCompany(storeId, { ie_indicator: docMode === 'cpf' ? '9' : (form.ie_indicator || '9'), ...form, state: form.state.trim().toUpperCase() });
+      await saveCompany(storeId, { ie_indicator: docMode === 'cpf' ? '9' : form.ie_indicator, ...form, state: form.state.trim().toUpperCase() });
       showSuccess('Dados da empresa salvos.');
       await load();
     } catch (e) {
@@ -422,6 +423,8 @@ export default function EmpresaPage() {
     </div>
   );
 }
+
+
 
 
 
