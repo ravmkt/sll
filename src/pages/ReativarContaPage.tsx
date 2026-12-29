@@ -141,6 +141,7 @@ export default function ReativarContaPage() {
 
   return (
     <div className="fixed inset-0 flex h-screen w-screen flex-col bg-[#eef5fb]">
+      <style>{"/* SLL_HIDE_TRIAL_BANNER_REACTIVATE */ [data-trial-banner], .trial-banner, .top-trial-banner, [class*='trial-banner'] { display: none !important; }"}</style>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-700">
         <span>
           Retenção operacional: <strong>{retentionDaysLeft} dia(s) restantes</strong> de 90 para reativar · XML e cobrança guardados por <strong>5 anos</strong>.
