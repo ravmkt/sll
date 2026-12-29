@@ -29,7 +29,7 @@ export async function getCompany(storeId: string): Promise<{ company: Company; c
   const { data, error } = await sb.rpc('gestor_company_get', { p_store: storeId });
   if (error) throw new Error(error.message);
   const d: any = data || {};
-  const c: any = d.company || {};
+  const c: any = (d?.company) || {};
   const isCpf = String(c.cnpj ?? '').replace(/\D/g, '').length === 11;
   const rawInd = isCpf ? '9' : normalizeIeIndicator(c.ie_indicator);
   const company: Company = { ...EMPTY_COMPANY };
@@ -106,7 +106,7 @@ export function requiredFields(_c: Company): (keyof Company)[] {
 }
 
 /** Erros por campo, usados para marcar em vermelho na tela e para bloquear o salvamento. */
-export function validateCompany(rawC: Company): CompanyErrors {
+export function validateCompany(rawC: Company): CompanyErrors { if (!rawC) return { ie_indicator: 'Selecione o tipo de contribuinte.' };
   const c: Company = {
     ...rawC,
     ie_indicator: ((String(rawC.cnpj ?? '').replace(/\D/g, '').length === 11 ? '9' : normalizeIeIndicator(rawC.ie_indicator)) as IeIndicator) || (rawC.ie_exempt ? '2' : rawC.ie.trim() ? '1' : ''),
@@ -163,6 +163,7 @@ export function splitEmpresaDocumentoPayload(
     cnae: digits(raw.cnae) || null,
   };
 }
+
 
 
 
