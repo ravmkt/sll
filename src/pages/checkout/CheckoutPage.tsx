@@ -939,7 +939,7 @@ function CheckoutPageInner() {
                   <BadgeCheck size={22} className="mt-0.5 shrink-0 text-emerald-600" />
                   <div>
                     <p className="text-sm font-black text-emerald-800">Garantia incondicional de 14 dias</p>
-                    <p className="text-xs text-emerald-700">Não gostou? Cancele em até 14 dias e receba o reembolso integral, sem burocracia.</p>
+                    <p className="text-xs text-emerald-700">Não gostou? Cancele em até 7 dias corridos da primeira assinatura e receba o reembolso integral, sem burocracia.</p>
                   </div>
                 </div>
                 <label className="flex cursor-pointer items-start gap-2.5 text-sm font-semibold">
@@ -1064,7 +1064,7 @@ function CheckoutPageInner() {
           </div>
 
           <ul className="space-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600">
-            {['Garantia de 14 dias com reembolso integral', 'Compra 100% segura', 'Cancele a qualquer momento direto pelo painel', 'Sem multa e sem fidelidade'].map((t) => (
+            {['Garantia de 7 dias corridos (1ª assinatura) com reembolso integral', 'Compra 100% segura', 'Cancele a qualquer momento direto pelo painel', 'Sem multa e sem fidelidade'].map((t) => (
               <li key={t} className="flex items-center gap-2"><ShieldCheck size={14} className="shrink-0 text-emerald-500" /> {t}</li>
             ))}
           </ul>
@@ -1111,3 +1111,4 @@ export default function CheckoutPage() {
     </CheckoutPageBoundary>
   );
 }
+
