@@ -780,7 +780,7 @@ function CheckoutPageInner() {
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
                   <p>
                     <strong>Boleto bancário:</strong> vencimento em{' '}
-                    <strong>{trialInfo ? trialInfo.dateBR : `${payRules.boleto_due_days} dias corridos`}</strong>.
+                    <strong>{trialInfo ? `${trialInfo.dateBR} (fim do seu teste grátis; fora do teste: ${payRules.boleto_due_days} dias corridos da emissão)` : `${payRules.boleto_due_days} dias corridos da emissão`}</strong>.
                     O acesso ao plano pago é liberado somente após a compensação bancária
                     {trialInfo ? ' — enquanto isso, seu teste grátis continua ativo normalmente.' : '.'}
                   </p>
