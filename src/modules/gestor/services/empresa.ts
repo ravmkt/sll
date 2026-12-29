@@ -98,18 +98,21 @@ export function requiredFields(_c: Company): (keyof Company)[] {
 
 /** Erros por campo, usados para marcar em vermelho na tela e para bloquear o salvamento. */
 export function validateCompany(rawC: Company): CompanyErrors {
+  const digits = String(rawC.cnpj ?? '').replace(/\D/g, '');
+  const isCpf = digits.length === 11;
   const c: Company = {
     ...rawC,
-    ie_indicator: rawC.ie_indicator || (rawC.ie_exempt ? '2' : rawC.ie.trim() ? '1' : ''),
+    ie_indicator: isCpf ? '9' : (rawC.ie_indicator || (rawC.ie_exempt ? '2' : rawC.ie.trim() ? '1' : '')),
   };
   const e: CompanyErrors = {};
   for (const k of requiredFields(c)) {
+    if (isCpf && (k === 'ie_indicator' || k === 'tax_regime')) continue;
     if (!String(c[k] ?? '').trim()) e[k] = REQUIRED_MSG[k] ?? 'Campo obrigatório.';
   }
-  if (!e.cnpj && c.cnpj.trim() && !isValidCnpj(c.cnpj)) e.cnpj = 'CNPJ inválido.';
+  if (!e.cnpj && c.cnpj.trim() && !isCpf && !isValidCnpj(c.cnpj)) e.cnpj = 'CNPJ inválido.';
   if (!e.email && c.email.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c.email.trim())) e.email = 'E-mail inválido.';
   if (!e.zip && c.zip.trim() && c.zip.replace(/\D/g, '').length !== 8) e.zip = 'CEP deve ter 8 dígitos.';
-  if (!e.cnae && c.cnae.trim() && c.cnae.replace(/\D/g, '').length !== 7) e.cnae = 'CNAE deve ter 7 dígitos.';
+  if (!isCpf && !e.cnae && c.cnae.trim() && c.cnae.replace(/\D/g, '').length !== 7) e.cnae = 'CNAE deve ter 7 dígitos.';
   if (!e.state && c.state.trim() && c.state.trim().length !== 2) e.state = 'UF deve ter 2 letras.';
   return e;
 }

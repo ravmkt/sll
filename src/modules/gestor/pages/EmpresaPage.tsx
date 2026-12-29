@@ -277,7 +277,7 @@ export default function EmpresaPage() {
     }
     setSaving(true);
     try {
-      await saveCompany(storeId, { ie_indicator: docMode === 'cpf' ? '9' : form.ie_indicator, ...form, state: form.state.trim().toUpperCase() });
+      await saveCompany(storeId, { ...form, ie_indicator: docMode === 'cpf' ? '9' : (form.ie_indicator || '9'), state: form.state.trim().toUpperCase() });
       showSuccess('Dados da empresa salvos.');
       await load();
     } catch (e) {
@@ -382,7 +382,7 @@ export default function EmpresaPage() {
   {docMode === 'cnpj' && (
     <>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3"><div className="md:col-span-2">{txt('Razão social', 'legal_name')}</div><div>{txt('Nome fantasia', 'trade_name')}</div></div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3"><SllField label="Contribuinte *"><select className={sllFieldCls + errCls('ie_indicator')} data-invalid={errors.ie_indicator ? 'true' : undefined} disabled={ro} value={form.ie_indicator} onChange={(e) => set('ie_indicator', e.target.value)}><option value="">Selecione</option>{IE_INDICATORS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}</select>{errMsg('ie_indicator')}</SllField><div>{txt('Inscrição estadual', 'state_registration')}</div><div>{txt('Inscrição municipal', 'municipal_registration')}</div></div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3"><SllField label="Contribuinte *"><select className={sllFieldCls + errCls('ie_indicator')} data-invalid={errors.ie_indicator ? 'true' : undefined} disabled={ro} value={form.ie_indicator} onChange={(e) => set('ie_indicator', e.target.value)}><option value="">Selecione</option>{IE_INDICATORS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}</select>{errMsg('ie_indicator')}</SllField><div>{txt('Inscrição estadual', 'ie')}</div><div>{txt('Inscrição municipal', 'im')}</div></div>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3"><div>{txt('CNAE (7 dígitos)', 'cnae')}</div></div>
     </>
   )}
