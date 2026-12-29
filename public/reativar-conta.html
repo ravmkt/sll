@@ -227,7 +227,7 @@
   <section class="hero">
     <div class="hero-txt">
       <span class="selo"><i></i><span id="selo-txt">Sua loja está guardada aqui</span></span>
-      <h1 id="titulo">Olá, <strong class="loja-nome"><em>Use Anny</em></strong>!<br>Que bom te ver <span class="volta">de volta</span>.</h1>
+      <h1 id="titulo">Olá, <strong class="loja-nome"><em>Sua loja</em></strong>!<br>Que bom te ver <span class="volta">de volta</span>.</h1>
       <p class="sub" id="subtitulo">Sentimos sua falta. Sua conta está pausada, mas <strong>nada foi apagado</strong>. Reative seu plano e continue exatamente de onde parou.</p>
       <div class="passos" aria-label="Como voltar">
         <span class="passo"><b>1</b> Escolha o plano</span>
@@ -240,7 +240,7 @@
       <div class="cab">
         <img id="guardado-logo" alt="Logo da loja" style="width:46px;height:46px;border-radius:14px;object-fit:contain;background:#fff;border:1px solid var(--linha);padding:4px;display:none" /><span class="avatar" id="guardado-avatar-fallback" aria-hidden="true">UA</span>
         <div>
-          <h2 id="guardado-titulo">Use Anny</h2>
+          <h2 id="guardado-titulo">Sua loja</h2>
           <p id="guardado-sub">Loja pausada · dados preservados</p>
         </div>
       </div>
@@ -255,7 +255,7 @@
   </section>
 
 
-  <!-- Prazo de retenção de 7 dias -->
+  <!-- Prazo de retenção de 90 dias -->
   <section class="retencao" id="bloco-retencao" aria-label="Prazo de retenção dos dados">
     <div class="retencao-topo">
       <div class="retencao-esq">
@@ -276,7 +276,7 @@
     <div class="retencao-barra-wrap">
       <div class="retencao-segmentos" id="retencao-segmentos" aria-hidden="true"></div>
       <div class="retencao-meta">
-        <span id="retencao-passados">3 de 7 dias já passaram</span>
+        <span id="retencao-passados">3 de 90 dias já passaram</span>
         <span id="retencao-prevista">Exclusão prevista: 31 de dezembro de 2026</span>
       </div>
     </div>
@@ -504,12 +504,12 @@
     var voltou = estado.cenario === "voltou";
     $("#selo-txt").textContent = voltou ? "Sua loja está guardada aqui" : "Ainda não há loja neste login";
     $("#titulo").innerHTML = voltou
-      ? 'Olá, <strong class="loja-nome">Use Anny</strong>!<br>Que bom te ver <span class="volta">de volta</span>.'
+      ? 'Olá, <strong class="loja-nome">Sua loja</strong>!<br>Que bom te ver <span class="volta">de volta</span>.'
       : 'Olá! Que bom te ver <span class="volta">por aqui</span>.';
     $("#subtitulo").innerHTML = voltou
       ? 'Sentimos sua falta. Sua conta está pausada, mas <strong>nada foi apagado</strong>. Reative seu plano e continue exatamente de onde parou.'
       : 'Este login ainda não tem uma loja no <strong>SLL Hub</strong>. Escolha um plano do <strong>Gestor</strong> abaixo para criar a sua e começar a organizar as vendas hoje mesmo.';
-    $("#guardado-titulo").textContent = voltou ? "Use Anny" : "Sua nova loja";
+    $("#guardado-titulo").textContent = voltou ? "Sua loja" : "Sua nova loja";
     $("#guardado-sub").textContent = voltou ? "Loja pausada · dados preservados" : "Comece do zero, com tudo liberado";
     $("#planos-titulo").textContent = voltou ? "Reative no plano que você já tinha" : "Escolha seu plano para começar";
     $("#planos-desc").textContent = voltou
@@ -550,7 +550,7 @@
     var voltou = estado.cenario === "voltou";
     $("#modal-titulo").textContent = voltou ? "Bem-vindo de volta!" : "Vamos criar sua loja?";
     $("#modal-txt").textContent = voltou
-      ? "Você vai reativar a Use Anny no " + p.nome + " e recuperar produtos, pedidos e configurações do jeitinho que deixou."
+      ? "Você vai reativar a Sua loja no " + p.nome + " e recuperar produtos, pedidos e configurações do jeitinho que deixou."
       : "Você vai assinar o " + p.nome + " e criar sua loja no Gestor em poucos minutos.";
     var extras = PRODUTOS.filter(function(x){ return estado.interesse[x.id]; })
       .map(function(x){ return "<div><span>Também quero conhecer</span><span>" + x.nome + "</span></div>"; }).join("");
@@ -651,5 +651,37 @@
 })();
 </script>
 
+
+<script>
+(function () {
+  const qs = new URLSearchParams(window.location.search);
+  const storeName = (qs.get('store_name') || '').trim();
+  const daysLeft = Number(qs.get('days_left'));
+  const retDays = Number(qs.get('retention_days')) || 90;
+  const fiscalYears = Number(qs.get('fiscal_years')) || 5;
+  const expiresAt = (qs.get('expires_at') || '').trim();
+
+  const fmtDate = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    const safeDays = Number.isFinite(daysLeft) && daysLeft >= 0 ? daysLeft : retDays;
+    const expBR = fmtDate(expiresAt);
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      let v = node.nodeValue || '';
+      if (storeName) v = v.replace(/Sua loja/g, storeName);
+      v = v.replace(/\d+\s+de\s+\d+\s+dias/gi, safeDays + ' de ' + retDays + ' dias');
+      if (expBR) v = v.replace(/exclus[aã]o[^\n.]*/gi, 'exclusão operacional em ' + expBR);
+      v = v.replace(/5\s+anos/gi, fiscalYears + ' anos');
+      node.nodeValue = v;
+    }
+  });
+})();
+</script>
 </body>
 </html>

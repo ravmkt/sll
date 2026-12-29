@@ -10,23 +10,37 @@ export default function ReativarContaPage() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [exportingScope, setExportingScope] = useState<'operational_data' | 'fiscal_archive' | null>(null);
   const [retentionDaysLeft, setRetentionDaysLeft] = useState<number>(90);
+  const [storeName, setStoreName] = useState<string>('');
+  const [expiresAtIso, setExpiresAtIso] = useState<string>('');
+  const [accessToken, setAccessToken] = useState<string>('');
 
   useEffect(() => {
-    if (!storeId) return;
     let alive = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (alive) setAccessToken(data?.session?.access_token ?? '');
+    });
+    if (!storeId) return;
     (async () => {
       try {
-        const { data } = await (supabase as any)
-          .from('store_retention_state')
-          .select('retention_expires_at, days_remaining')
-          .eq('store_id', storeId)
-          .maybeSingle();
+        const [retRes, rulesRes, stRes] = await Promise.all([
+          (supabase as any).from('store_retention_state').select('retention_expires_at, days_remaining').eq('store_id', storeId).maybeSingle(),
+          (supabase as any).rpc('get_gestor_rules'),
+          (supabase as any).from('stores').select('name').eq('id', storeId).maybeSingle(),
+        ]);
+        if (!alive) return;
+        if (stRes?.data?.name) setStoreName(String(stRes.data.name));
+        const ruleDays = Number(rulesRes?.data?.retention?.operational_days);
+        const baseDays = Number.isFinite(ruleDays) && ruleDays > 0 ? ruleDays : 90;
+        const data = retRes?.data;
         if (!alive || !data) return;
         if (typeof data.days_remaining === 'number') {
           setRetentionDaysLeft(Math.max(0, data.days_remaining));
         } else if (data.retention_expires_at) {
+          setExpiresAtIso(String(data.retention_expires_at));
           const diff = Math.ceil((Date.parse(data.retention_expires_at) - Date.now()) / 86400000);
-          setRetentionDaysLeft(Math.max(0, Math.min(90, diff)));
+          setRetentionDaysLeft(Math.max(0, Math.min(baseDays, diff)));
+        } else {
+          setRetentionDaysLeft(baseDays);
         }
       } catch { /* fallback 90 dias */ }
     })();
@@ -116,7 +130,7 @@ export default function ReativarContaPage() {
       </div>
 
       <iframe
-        src="/reativar-conta.html"
+        src={`/reativar-conta.html?store_id=${encodeURIComponent(storeId || '')}&store_name=${encodeURIComponent(storeName)}&days_left=${retentionDaysLeft}&retention_days=90&fiscal_years=5${expiresAtIso ? `&expires_at=${encodeURIComponent(expiresAtIso)}` : ''}${accessToken ? `&token=${encodeURIComponent(accessToken)}` : ''}`}
         title="Reativar conta — Gestor SLL Hub"
         className={
           loggingOut
