@@ -170,7 +170,8 @@ const IndicaEGanha: React.FC = () => {
   const payingRows = details.filter((d) => d.status === "paid").length;
   const toRelease = details.reduce((sum, d) => sum + d.commission_pending, 0);
   const refCommission = (REF_PLANS.find((p) => p.key === "pro")?.price ?? 99.9) * (Number(settings.commission_rate ?? REF_RATE * 100) / 100);
-  const forecast12 = Math.max(payingRows, 1) * refCommission * 12;
+  const forecastMonths = settings.recurring_months > 0 ? settings.recurring_months : 12;
+  const forecast12 = payingRows * refCommission * forecastMonths;
 
   const modalInput =
     "w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0b0e1a] text-slate-800 dark:text-white text-sm";
@@ -252,8 +253,8 @@ const IndicaEGanha: React.FC = () => {
               <p className="text-xl font-bold text-slate-900 dark:text-white">{brl(forecast12)}</p>
               <p className={`text-[10px] ${MUTED}`}>
                 {payingRows > 0
-                  ? `${payingRows} ${payingRows === 1 ? "loja pagante" : "lojas pagantes"} (Pro)`
-                  : "Com a 1ª indicação no Pro"}
+                  ? `${payingRows} ${payingRows === 1 ? "loja pagante" : "lojas pagantes"} · ${forecastMonths} meses`
+                  : "Sem lojas pagantes ainda"}
               </p>
             </div>
             <div className={ICON_BOX}>
