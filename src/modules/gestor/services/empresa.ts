@@ -40,8 +40,6 @@ export async function getCompany(storeId: string): Promise<{ company: Company; c
     if (company.ie_exempt) company.ie_indicator = '2';
     else if (company.ie.trim()) company.ie_indicator = '1';
   }
-  return { company, canEdit: !!d.can_edit, saved: !!d.saved };
-}
 
 // SLL_CONTRIB_NORMALIZED: normaliza indicador de contribuinte antes de validar/salvar
 const normalizeIeIndicator = (val?: string) => {
@@ -165,6 +163,7 @@ export function splitEmpresaDocumentoPayload(
     cnae: digits(raw.cnae) || null,
   };
 }
+
 
 
 
