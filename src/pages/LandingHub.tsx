@@ -700,7 +700,7 @@ const FAQS = [
   { q: "É compatível com o meu tema e plataforma?", a: "Sim. Funciona em Yampi, Shopify, Nuvemshop, Tray, WooCommerce, Cartpanda, VTEX e lojas próprias, via Google Tag Manager ou um único script." },
   { q: "Deixa a loja lenta?", a: "Não. O script carrega de forma assíncrona e os vídeos são entregues por CDN global, sem bloquear a renderização da página." },
   { q: "Preciso de programador?", a: "Não. A ativação leva menos de 5 minutos: você cola o código no GTM ou no tema e publica os vídeos pelo painel." },
-  { q: "Posso contratar só um módulo?", a: "Sim. Você pode assinar o Vidlytics, o Stream Sell ou o Combo SLL Hub, e mudar de plano quando quiser." },
+  { q: "Posso contratar só um módulo?", a: "Sim. Você pode assinar apenas o módulo disponível que precisa hoje e mudar de plano quando quiser." },
   { q: "Como funciona o teste grátis?", a: <>São <TrialDays /> dias para testar sem cartão de crédito. Se gostar, escolha o plano; se não, é só não continuar.</> },
   { q: "Posso cancelar quando quiser?", a: "Sim. Não há fidelidade nem multa." },
 ];
@@ -820,4 +820,5 @@ export default function LandingHub() {
     </div>
   );
 }
+
 

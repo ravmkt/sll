@@ -10,6 +10,8 @@ export default function ReativarContaPage() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [exportingScope, setExportingScope] = useState<'operational_data' | 'fiscal_archive' | null>(null);
   const [retentionDaysLeft, setRetentionDaysLeft] = useState<number>(90);
+  const [retentionTotalDays, setRetentionTotalDays] = useState<number>(90);
+  const [fiscalYears, setFiscalYears] = useState<number>(5);
   const [storeName, setStoreName] = useState<string>('');
   const [expiresAtIso, setExpiresAtIso] = useState<string>('');
   const [accessToken, setAccessToken] = useState<string>('');
@@ -31,6 +33,9 @@ export default function ReativarContaPage() {
         if (stRes?.data?.name) setStoreName(String(stRes.data.name));
         const ruleDays = Number(rulesRes?.data?.retention?.operational_days);
         const baseDays = Number.isFinite(ruleDays) && ruleDays > 0 ? ruleDays : 90;
+        setRetentionTotalDays(baseDays);
+        const ruleFiscal = Number(rulesRes?.data?.retention?.fiscal_archive_years);
+        if (Number.isFinite(ruleFiscal) && ruleFiscal >= 5) setFiscalYears(ruleFiscal);
         const data = retRes?.data;
         if (!alive || !data) return;
         if (typeof data.days_remaining === 'number') {
@@ -140,11 +145,11 @@ export default function ReativarContaPage() {
   }, []);
 
   return (
-    <div className="fixed inset-0 flex h-screen w-screen flex-col bg-[#eef5fb]">
+    <div className="fixed inset-0 flex h-screen w-screen flex-col bg-[color:var(--sll-b-bg-50)]">
       <style>{"/* SLL_HIDE_TRIAL_BANNER_REACTIVATE */ [data-trial-banner], .trial-banner, .top-trial-banner, [class*='trial-banner'] { display: none !important; }"}</style>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-700">
         <span>
-          Retenção operacional: <strong>{retentionDaysLeft} dia(s) restantes</strong> de 90 para reativar · XML e cobrança guardados por <strong>5 anos</strong>.
+          Retenção operacional: <strong>{retentionDaysLeft} dia(s) restantes</strong> de {retentionTotalDays} para reativar · XML e cobrança guardados por <strong>{fiscalYears} anos</strong>.
         </span>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -159,21 +164,23 @@ export default function ReativarContaPage() {
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[color:var(--sll-b-brand)] px-3 py-1.5 font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)] disabled:opacity-50"
           >
             {exportingScope === 'fiscal_archive' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
-            XML e cobrança (5 anos)
+            XML e cobrança ({fiscalYears} anos)
           </button>
         </div>
       </div>
 
       <iframe
-        src={`/reativar-conta.html?store_id=${encodeURIComponent(storeId || '')}&store_name=${encodeURIComponent(storeName)}&days_left=${retentionDaysLeft}&retention_days=90&fiscal_years=5${expiresAtIso ? `&expires_at=${encodeURIComponent(expiresAtIso)}` : ''}${accessToken ? `&token=${encodeURIComponent(accessToken)}` : ''}`}
+        src={`/reativar-conta.html?store_id=${encodeURIComponent(storeId || '')}&store_name=${encodeURIComponent(storeName)}&days_left=${retentionDaysLeft}&retention_days=${retentionTotalDays}&fiscal_years=${fiscalYears}${expiresAtIso ? `&expires_at=${encodeURIComponent(expiresAtIso)}` : ''}${accessToken ? `&token=${encodeURIComponent(accessToken)}` : ''}`}
         title="Reativar conta — Gestor SLL Hub"
         className={
           loggingOut
-            ? 'h-full w-full flex-1 border-0 bg-[#eef5fb] opacity-0 transition-none'
-            : 'h-full w-full flex-1 border-0 bg-[#eef5fb]'
+            ? 'h-full w-full flex-1 border-0 bg-[color:var(--sll-b-bg-50)] opacity-0 transition-none'
+            : 'h-full w-full flex-1 border-0 bg-[color:var(--sll-b-bg-50)]'
         }
       />
-      {loggingOut && <div aria-hidden="true" className="fixed inset-0 z-[9999] bg-[#eef5fb]" />}
+      {loggingOut && <div aria-hidden="true" className="fixed inset-0 z-[9999] bg-[color:var(--sll-b-bg-50)]" />}
     </div>
   );
 }
+
+

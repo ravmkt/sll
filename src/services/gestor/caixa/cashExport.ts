@@ -65,10 +65,10 @@ export function openSessionClosingPrintWindow(params: {
     .map(
       (st) => `
       <tr>
-        <td style="padding:8px;border:1px solid #cbd5e1;">${PAYMENT_METHOD_LABELS[st.payment_method] ?? st.payment_method}</td>
-        <td style="padding:8px;border:1px solid #cbd5e1;text-align:right;">${formatBRLFromCents(st.expected_cents)}</td>
-        <td style="padding:8px;border:1px solid #cbd5e1;text-align:right;">${formatBRLFromCents(st.counted_cents)}</td>
-        <td style="padding:8px;border:1px solid #cbd5e1;text-align:right;">${formatBRLFromCents(st.difference_cents)}</td>
+        <td style="padding:8px;border:1px solid rgb(203, 213, 225);">${PAYMENT_METHOD_LABELS[st.payment_method] ?? st.payment_method}</td>
+        <td style="padding:8px;border:1px solid rgb(203, 213, 225);text-align:right;">${formatBRLFromCents(st.expected_cents)}</td>
+        <td style="padding:8px;border:1px solid rgb(203, 213, 225);text-align:right;">${formatBRLFromCents(st.counted_cents)}</td>
+        <td style="padding:8px;border:1px solid rgb(203, 213, 225);text-align:right;">${formatBRLFromCents(st.difference_cents)}</td>
       </tr>`
     )
     .join('');
@@ -79,17 +79,17 @@ export function openSessionClosingPrintWindow(params: {
       <meta charset="utf-8" />
       <title>Fechamento de Caixa — ${storeName}</title>
       <style>
-        body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; padding: 28px; }
+        body { font-family: system-ui, -apple-system, sans-serif; color: rgb(15, 23, 42); padding: 28px; }
         h1 { font-size: 20px; margin: 0 0 6px; }
-        .meta { color: #475569; font-size: 13px; margin-bottom: 20px; }
+        .meta { color: rgb(71, 85, 105); font-size: 13px; margin-bottom: 20px; }
         .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
-        .box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; }
-        .box-label { font-size: 12px; color: #64748b; }
+        .box { border: 1px solid rgb(203, 213, 225); border-radius: 8px; padding: 12px; }
+        .box-label { font-size: 12px; color: rgb(100, 116, 139); }
         .box-val { font-size: 16px; font-weight: 700; margin-top: 4px; }
         table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
-        th { background: #f1f5f9; text-align: left; padding: 8px; border: 1px solid #cbd5e1; }
+        th { background: rgb(241, 245, 249); text-align: left; padding: 8px; border: 1px solid rgb(203, 213, 225); }
         .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 48px; }
-        .sig-line { border-top: 1px solid #334155; padding-top: 6px; font-size: 12px; color: #334155; text-align: center; }
+        .sig-line { border-top: 1px solid rgb(51, 65, 85); padding-top: 6px; font-size: 12px; color: rgb(51, 65, 85); text-align: center; }
       </style>
     </head>
     <body>
@@ -112,7 +112,7 @@ export function openSessionClosingPrintWindow(params: {
             <th style="text-align:right;">Divergência</th>
           </tr>
         </thead>
-        <tbody>${settlementRows || '<tr><td colspan="4" style="padding:8px;border:1px solid #cbd5e1;">Sem conferências registradas.</td></tr>'}</tbody>
+        <tbody>${settlementRows || '<tr><td colspan="4" style="padding:8px;border:1px solid rgb(203, 213, 225);">Sem conferências registradas.</td></tr>'}</tbody>
       </table>
       ${session.difference_reason ? `<p style="margin-top:16px;font-size:13px;"><strong>Justificativa:</strong> ${session.difference_reason}</p>` : ''}
       <div class="sigs">

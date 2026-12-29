@@ -1,3 +1,4 @@
+import { useTrialDays } from '@/hooks/useTrialDays';
 import { Link } from 'react-router-dom';
 import { DashboardLayout } from '../components/layout/DashboardLayout';
 import ProductsTabs from '@/components/products/ProductsTabs';
@@ -5,6 +6,7 @@ import ProductsCatalog from '@/components/products/ProductsCatalog';
 import { useLoja } from '@/contexts/LojaContext';
 
 export default function Products() {
+  const { days: trialDays } = useTrialDays();
   const { activeModules, loadingModules } = useLoja() as any;
   const hasGestor = Array.isArray(activeModules)
     ? activeModules.includes('gestor') || activeModules.includes('erp')
@@ -19,7 +21,7 @@ export default function Products() {
               Produtos e Catálogo fazem parte do Gestor
             </h1>
             <p className="text-sm text-[color:var(--sll-text-muted)]">
-              Sua loja ainda não tem o Gestor ativo. Ative o teste gratuito de 10 dias ou veja os planos do Gestor para cadastrar produtos, estoque e vendas.
+              Sua loja ainda não tem o Gestor ativo. Ative o teste gratuito de {trialDays} dias ou veja os planos do Gestor para cadastrar produtos, estoque e vendas.
             </p>
             <div className="flex flex-wrap gap-3">
               <Link
@@ -50,3 +52,4 @@ export default function Products() {
     </DashboardLayout>
   );
 }
+

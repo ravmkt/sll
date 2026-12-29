@@ -1,3 +1,4 @@
+import { useGestorSalesSource } from '@/hooks/useGestorSalesSource';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Calculator, CheckCircle2, ShieldCheck, AlertTriangle, ArrowRight, Lock, Unlock, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -96,6 +97,8 @@ function extractOriginAndUtms(): { origin: string; utmParams: Record<string, str
 }
 
 export default function CalculadoraFretePage() {
+  const { trialDays: gestorTrialDays, config: gestorSalesCfg } = useGestorSalesSource();
+  const founderTotal = gestorSalesCfg.founder_spots_total || 10;
   const mountedAtRef = useRef<number>(Date.now());
   const resultRef = useRef<HTMLDivElement | null>(null);
   const captureRef = useRef<HTMLDivElement | null>(null);
@@ -403,9 +406,9 @@ export default function CalculadoraFretePage() {
             <div
               className="rounded-xl border px-4 py-3 text-sm font-semibold"
               style={{
-                backgroundColor: '#FEF2F2',
-                borderColor: '#FCA5A5',
-                color: '#991B1B',
+                backgroundColor: 'rgb(254 242 242)',
+                borderColor: 'rgb(252 165 165)',
+                color: 'rgb(153 27 27)',
               }}
             >
               {formError}
@@ -415,7 +418,7 @@ export default function CalculadoraFretePage() {
           <button
             type="submit"
             className="flex h-14 w-full items-center justify-center gap-2 rounded-xl text-lg font-extrabold transition"
-            style={{ backgroundColor: 'var(--sll-calc-orange)', color: '#FFFFFF' }}
+            style={{ backgroundColor: 'var(--sll-calc-orange)', color: 'var(--sll-b-bg-0, white)' }}
           >
             <Calculator className="h-5 w-5" />
             Ver minha estimativa aberta
@@ -433,16 +436,16 @@ export default function CalculadoraFretePage() {
                 {/* Gasto de hoje (vermelho suave, sem tom de erro) */}
                 <div
                   className="rounded-xl border p-4"
-                  style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA' }}
+                  style={{ backgroundColor: 'rgb(254 242 242)', borderColor: 'rgb(254 202 202)' }}
                 >
-                  <p className="text-xs font-bold uppercase tracking-wide" style={{ color: '#991B1B' }}>
+                  <p className="text-xs font-bold uppercase tracking-wide" style={{ color: 'rgb(153 27 27)' }}>
                     Gasto atual com etiquetas
                   </p>
-                  <p className="mt-1 text-base font-extrabold sm:text-lg" style={{ color: '#B91C1C' }}>
+                  <p className="mt-1 text-base font-extrabold sm:text-lg" style={{ color: 'rgb(185 28 28)' }}>
                     Você gasta hoje com etiquetas: {calc.ordersMidpoint.toLocaleString('pt-BR')} pedidos ×{' '}
                     {formatBRL(calc.avgLabelValue)} = {formatBRL(calc.monthlySpend)}/mês
                   </p>
-                  <p className="mt-1 text-xs" style={{ color: '#7F1D1D' }}>
+                  <p className="mt-1 text-xs" style={{ color: 'rgb(127 29 29)' }}>
                     Conta aberta ({calc.midpointNote}).
                   </p>
                 </div>
@@ -450,15 +453,15 @@ export default function CalculadoraFretePage() {
                 {/* Estimativa de economia (verde suave, travada/borrada até consentimento) */}
                 <div
                   className="relative rounded-xl border p-4"
-                  style={{ backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' }}
+                  style={{ backgroundColor: 'rgb(236 253 245)', borderColor: 'rgb(167 243 208)' }}
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wide" style={{ color: '#047857' }}>
+                    <span className="text-xs font-bold uppercase tracking-wide" style={{ color: 'rgb(4 120 87)' }}>
                       Estimativa de economia (não é promessa)
                     </span>
                     <span
                       className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold"
-                      style={{ backgroundColor: '#D1FAE5', color: '#065F46' }}
+                      style={{ backgroundColor: 'rgb(209 250 229)', color: 'rgb(6 95 70)' }}
                     >
                       {savingsUnlocked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
                       {savingsUnlocked ? 'Liberada' : 'Bloqueada'}
@@ -466,17 +469,17 @@ export default function CalculadoraFretePage() {
                   </div>
 
                   <div className={savingsUnlocked ? '' : 'blur-sm select-none pointer-events-none'}>
-                    <p className="text-base font-extrabold sm:text-lg" style={{ color: '#065F46' }}>
+                    <p className="text-base font-extrabold sm:text-lg" style={{ color: 'rgb(6 95 70)' }}>
                       Você pode economizar entre {formatBRL(calc.minMonth)} e {formatBRL(calc.maxMonth)}/mês (
                       {formatBRL(calc.minYear)} a {formatBRL(calc.maxYear)} em 12 meses)
                     </p>
-                    <p className="mt-1 text-xs" style={{ color: '#047857' }}>
+                    <p className="mt-1 text-xs" style={{ color: 'rgb(4 120 87)' }}>
                       Conta aberta: 5% a 15% sobre {formatBRL(calc.monthlySpend)}/mês.
                     </p>
                   </div>
 
                   {!savingsUnlocked && (
-                    <p className="mt-2 text-xs font-semibold" style={{ color: '#065F46' }}>
+                    <p className="mt-2 text-xs font-semibold" style={{ color: 'rgb(6 95 70)' }}>
                       Preencha nome, WhatsApp ou e-mail e aceite ao lado para liberar a faixa na tela.
                     </p>
                   )}
@@ -512,10 +515,10 @@ export default function CalculadoraFretePage() {
               >
                 {savingsUnlocked ? (
                   <div className="space-y-3 py-4 text-center">
-                    <CheckCircle2 className="mx-auto h-11 w-11" style={{ color: '#047857' }} />
+                    <CheckCircle2 className="mx-auto h-11 w-11" style={{ color: 'rgb(4 120 87)' }} />
                     <h3 className="text-xl font-extrabold">Estimativa liberada e registrada</h3>
                     <p className="text-sm" style={{ color: 'var(--sll-calc-muted)' }}>
-                      Seu contato foi gravado na base do SLL Hub para o teste de 10 dias grátis do Gestor.
+                      Seu contato foi gravado na base do SLL Hub para o teste de {gestorTrialDays} dias grátis do Gestor.
                     </p>
                   </div>
                 ) : (
@@ -581,7 +584,7 @@ export default function CalculadoraFretePage() {
                     {leadError && (
                       <div
                         className="rounded-xl border px-3 py-2 text-xs font-semibold"
-                        style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA', color: '#991B1B' }}
+                        style={{ backgroundColor: 'rgb(254 242 242)', borderColor: 'rgb(254 202 202)', color: 'rgb(153 27 27)' }}
                       >
                         {leadError}
                       </div>
@@ -591,7 +594,7 @@ export default function CalculadoraFretePage() {
                       type="submit"
                       disabled={submitting}
                       className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-extrabold transition disabled:opacity-60"
-                      style={{ backgroundColor: 'var(--sll-calc-orange)', color: '#FFFFFF' }}
+                      style={{ backgroundColor: 'var(--sll-calc-orange)', color: 'var(--sll-b-bg-0, white)' }}
                     >
                       {submitting ? 'Liberando...' : 'Quero testar 10 dias grátis'}
                       {!submitting && <ArrowRight className="h-4 w-4" />}
@@ -604,11 +607,11 @@ export default function CalculadoraFretePage() {
             {/* Oferta Fundadores */}
             <section
               className="space-y-3 rounded-2xl border p-5 sm:p-6"
-              style={{ backgroundColor: 'var(--sll-calc-navy)', borderColor: 'var(--sll-calc-navy)', color: '#FFFFFF' }}
+              style={{ backgroundColor: 'var(--sll-calc-navy)', borderColor: 'var(--sll-calc-navy)', color: 'var(--sll-b-bg-0, white)' }}
             >
               <div className="flex items-center gap-2">
                 <Sparkles className="h-5 w-5" style={{ color: 'var(--sll-calc-orange)' }} />
-                <h3 className="text-xl font-extrabold">Fundadores do Gestor — 10 vagas</h3>
+                <h3 className="text-xl font-extrabold">Fundadores do Gestor — {founderTotal} vagas</h3>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl p-4" style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}>
@@ -644,7 +647,7 @@ export default function CalculadoraFretePage() {
             type="button"
             onClick={() => captureRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
             className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold"
-            style={{ backgroundColor: 'var(--sll-calc-orange)', color: '#FFFFFF' }}
+            style={{ backgroundColor: 'var(--sll-calc-orange)', color: 'var(--sll-b-bg-0, white)' }}
           >
             Liberar economia · Quero testar 10 dias grátis
           </button>
@@ -653,3 +656,5 @@ export default function CalculadoraFretePage() {
     </div>
   );
 }
+
+

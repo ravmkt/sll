@@ -30,8 +30,8 @@ export default function GestorSalesPage() {
       return;
     }
     const params = new URLSearchParams({
-      planId: target.id,
-      cycle,
+      plan: target.id,
+      cycle: cycle === 'annual' ? 'yearly' : cycle,
       module: 'gestor',
       trialDays: String(trialDays),
     });
@@ -44,14 +44,6 @@ export default function GestorSalesPage() {
       <header className="sticky top-0 z-30 border-b border-[color:var(--sll-b-bd-200)] bg-[color:var(--sll-b-bg-0)]/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
           <Link to="/" className="flex items-center gap-2.5">
-            <img
-              src="/assets/gestor-logo-wide-transp.png"
-              alt="Gestor SLL Hub"
-              className="h-[var(--sll-logo-h,30px)] w-auto object-contain"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none';
-              }}
-            />
             <SllLogo />
           </Link>
           <div className="flex items-center gap-2.5">
@@ -183,7 +175,7 @@ export default function GestorSalesPage() {
             </p>
           </div>
           <div className="inline-flex rounded-xl border border-[color:var(--sll-b-bd-300)] bg-[color:var(--sll-b-bg-50)] p-1 text-xs font-semibold">
-            {(['monthly', 'semiannual', 'annual'] as BillingCycleKey[]).map((key) => (
+            {(['monthly', 'semiannual', 'annual'] as BillingCycleKey[]).filter((key) => key === 'monthly' || plans.some((p) => getCycleCents(p, key) > 0)).map((key) => (
               <button
                 key={key}
                 type="button"
@@ -349,3 +341,5 @@ export default function GestorSalesPage() {
     </div>
   );
 }
+
+
