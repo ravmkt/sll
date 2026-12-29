@@ -265,7 +265,7 @@
         <div>
           <span class="retencao-motivo" id="retencao-motivo">Motivo: conta pausada</span>
           <h2 id="retencao-titulo">Dados preservados durante a janela de retenção</h2>
-          <p id="retencao-txt">Sua loja será apagada em <strong id="retencao-dias-inline">4 dias</strong>. Baixe seus dados ou reative para manter tudo como está. As notas fiscais ficam guardadas pelo prazo legal. Reative antes de <strong id="retencao-data-inline">31 de dezembro de 2026</strong> para recuperar produtos, pedidos, clientes e configurações.</p>
+          <p id="retencao-txt">Sua loja será apagada em <strong id="retencao-dias-inline">90 dias</strong>. Baixe seus dados ou reative para manter tudo como está. As notas fiscais ficam guardadas pelo prazo legal. Reative antes de <strong id="retencao-data-inline">—</strong> para recuperar produtos, pedidos, clientes e configurações.</p>
         </div>
       </div>
       <div class="retencao-acoes">
@@ -277,7 +277,7 @@
       <div class="retencao-segmentos" id="retencao-segmentos" aria-hidden="true"></div>
       <div class="retencao-meta">
         <span id="retencao-passados">3 de 90 dias já passaram</span>
-        <span id="retencao-prevista">Exclusão prevista: 31 de dezembro de 2026</span>
+        <span id="retencao-prevista">Exclusão prevista: —</span>
       </div>
     </div>
   </section>
@@ -683,11 +683,12 @@
 </script>
 
 
+
 <script>
 /* SLL_REACTIVATE_SYNC_START */
 (function () {
   var qs = new URLSearchParams(window.location.search);
-  var cfg = {
+  var state = {
     storeId: (qs.get("store_id") || "").trim(),
     storeName: (qs.get("store_name") || "").trim(),
     storeEmail: (qs.get("store_email") || "").trim(),
@@ -696,114 +697,118 @@
     expiresAt: (qs.get("expires_at") || "").trim(),
     fiscalYears: Math.max(1, Number(qs.get("fiscal_years")) || 5)
   };
-  window.__SLL_RET_CFG = cfg;
 
-  function initials(name) {
-    var parts = String(name || "").trim().split(/\s+/).filter(Boolean);
-    if (!parts.length) return "LJ";
-    return (parts[0][0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
-  }
-
-  function fmtDate(iso) {
-    if (!iso) return "";
+  function parseDateBrt(iso) {
+    if (!iso) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+      var p = iso.split("-");
+      return new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 15, 0, 0));
+    }
     var d = new Date(iso);
-    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    return Number.isNaN(d.getTime()) ? null : d;
   }
 
-  function ensureFiscalBanner() {
-    if (document.getElementById("sll-fiscal-5y-box")) return;
-    var host = document.getElementById("bloco-guardado") || document.querySelector("main") || document.body;
-    var box = document.createElement("div");
-    box.id = "sll-fiscal-5y-box";
-    box.style.cssText = "margin-top:14px;padding:12px 14px;border-radius:12px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12.5px;line-height:1.45;";
-    box.innerHTML =
-      '<strong id="sll-ret-summary">Retenção operacional: 90 de 90 dias restantes</strong>' +
-      '<div id="sll-fiscal-summary" style="margin-top:4px;color:#334155;">Notas fiscais (XML) e cobranças arquivadas por 5 anos, disponíveis para download mesmo sem assinatura ativa.</div>';
-    host.appendChild(box);
+  function fmtDateBrt(d) {
+    return d ? d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : "";
   }
 
-  function applyConfig(nextCfg) {
-    if (nextCfg && typeof nextCfg === "object") {
-      Object.keys(nextCfg).forEach(function (k) {
-        if (nextCfg[k] !== undefined && nextCfg[k] !== null && nextCfg[k] !== "") cfg[k] = nextCfg[k];
-      });
+  function computeWindow() {
+    var total = Math.max(1, Number(state.retentionDays) || 90);
+    var expDate = parseDateBrt(state.expiresAt);
+    var left;
+    if (expDate) {
+      left = Math.max(0, Math.min(total, Math.ceil((expDate.getTime() - Date.now()) / 86400000)));
+    } else if (typeof state.daysLeft === "number" && Number.isFinite(state.daysLeft)) {
+      left = Math.max(0, Math.min(total, Math.round(state.daysLeft)));
+      expDate = new Date(Date.now() + left * 86400000);
+    } else {
+      left = total;
+      expDate = new Date(Date.now() + left * 86400000);
     }
-    var base = Math.max(1, Number(cfg.retentionDays) || 90);
-    var left = cfg.daysLeft !== null && Number.isFinite(Number(cfg.daysLeft))
-      ? Math.max(0, Math.min(base, Math.round(Number(cfg.daysLeft))))
-      : base;
-    cfg.retentionDays = base;
-    cfg.daysLeft = left;
-    window.__SLL_RET_CFG = cfg;
+    return { total: total, left: left, expBR: fmtDateBrt(expDate) };
+  }
 
-    var label = cfg.storeName || "Sua loja";
-    var expBR = fmtDate(cfg.expiresAt);
+  function ensureFiscalCard() {
+    var card = document.getElementById("sll-fiscal-visible-card");
+    if (card) return card;
+    card = document.createElement("section");
+    card.id = "sll-fiscal-visible-card";
+    card.style.cssText = "margin:12px auto 16px;max-width:1120px;padding:12px 16px;border-radius:14px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;";
+    card.innerHTML =
+      '<div style="min-width:260px;flex:1 1 320px;">' +
+      '  <div id="sll-ret-headline" style="font-size:13px;font-weight:800;color:#0f172a;"></div>' +
+      '  <div id="sll-fiscal-sub" style="margin-top:2px;font-size:12px;color:#334155;"></div>' +
+      '</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:8px;">' +
+      '  <button type="button" id="sll-btn-export-data" style="cursor:pointer;padding:8px 12px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:700;">Baixar meus dados</button>' +
+      '  <button type="button" id="sll-btn-export-xml" style="cursor:pointer;padding:8px 12px;border-radius:10px;border:0;background:#0094eb;color:#ffffff;font-size:12px;font-weight:700;">Baixar XML e cobrança (5 anos)</button>' +
+      '</div>';
+    var main = document.querySelector("main") || document.body;
+    main.insertBefore(card, main.firstChild);
+    document.getElementById("sll-btn-export-data")?.addEventListener("click", function () {
+      window.parent.postMessage({ type: "SLL_REACTIVATE_EXPORT_DATA", payload: { includeXml: false } }, "*");
+    });
+    document.getElementById("sll-btn-export-xml")?.addEventListener("click", function () {
+      window.parent.postMessage({ type: "SLL_REACTIVATE_EXPORT_DATA", payload: { includeXml: true } }, "*");
+    });
+    return card;
+  }
 
-    ensureFiscalBanner();
-
-    document.querySelectorAll(".loja-nome").forEach(function (el) { el.textContent = label; });
-    var gt = document.getElementById("guardado-titulo");
-    if (gt) gt.textContent = label;
-    document.querySelectorAll("#guardado-avatar-fallback").forEach(function (el) { el.textContent = initials(label); });
-
-    var gSub = document.getElementById("guardado-sub");
-    if (gSub) {
-      gSub.textContent = "Retenção: " + left + " de " + base + (base === 1 ? " dia restante" : " dias restantes") + (expBR ? " · até " + expBR : "");
+  function render(patch) {
+    if (patch && typeof patch === "object") {
+      if (patch.storeId) state.storeId = String(patch.storeId);
+      if (patch.storeName) state.storeName = String(patch.storeName);
+      if (patch.storeEmail) state.storeEmail = String(patch.storeEmail);
+      if (patch.retentionDays) state.retentionDays = Math.max(1, Number(patch.retentionDays) || 90);
+      if (patch.expiresAt !== undefined) state.expiresAt = String(patch.expiresAt || "");
+      if (typeof patch.daysLeft === "number" && Number.isFinite(patch.daysLeft)) state.daysLeft = Math.max(0, Math.round(patch.daysLeft));
+      if (patch.fiscalYears) state.fiscalYears = Math.max(1, Number(patch.fiscalYears) || 5);
     }
+
+    var w = computeWindow();
+    window.__SLL_RET_CFG = { retentionDays: w.total, daysLeft: w.left, expiresAt: state.expiresAt, fiscalYears: state.fiscalYears };
+
+    var card = ensureFiscalCard();
+    card.classList.remove("oculto");
+    card.style.display = "flex";
+
+    var head = document.getElementById("sll-ret-headline");
+    if (head) head.textContent = "Retenção operacional: " + w.left + " de " + w.total + " dias restantes · limite " + w.expBR;
+
+    var fSub = document.getElementById("sll-fiscal-sub");
+    if (fSub) fSub.textContent = "XML de NF-e/NFC-e e cobranças guardados por " + state.fiscalYears + " anos · download livre sem assinatura ativa.";
+
+    var diasInline = document.getElementById("retencao-dias-inline");
+    if (diasInline) diasInline.textContent = w.left + (w.left === 1 ? " dia" : " dias");
+
+    var dataInline = document.getElementById("retencao-data-inline");
+    if (dataInline) dataInline.textContent = w.expBR;
 
     var retTitulo = document.getElementById("retencao-titulo");
-    if (retTitulo) {
-      retTitulo.textContent = left === 0
-        ? "Janela de retenção encerrada; arquivo fiscal (5 anos) preservado"
-        : "Retenção operacional: " + left + " de " + base + " dias restantes";
-    }
+    if (retTitulo) retTitulo.textContent = w.left + " de " + w.total + " dias restantes para reativar";
 
-    var retSum = document.getElementById("sll-ret-summary");
-    if (retSum) {
-      retSum.textContent = "Retenção operacional: " + left + " de " + base + " dias restantes" + (expBR ? " (até " + expBR + ")" : "");
-    }
-    var fiscSum = document.getElementById("sll-fiscal-summary");
-    if (fiscSum) {
-      fiscSum.textContent = "Notas fiscais (XML) e cobranças arquivadas por " + cfg.fiscalYears + " anos, disponíveis para download mesmo sem assinatura ativa.";
-    }
+    var passEl = document.getElementById("retencao-passados");
+    if (passEl) passEl.textContent = w.left + " de " + w.total + " dias restantes";
 
-    var emailText = cfg.storeEmail || "suporte@sllhub.com.br";
+    var prevEl = document.getElementById("retencao-prevista");
+    if (prevEl) prevEl.textContent = "Exclusão prevista: " + w.expBR;
+
+    var gSub = document.getElementById("guardado-sub");
+    if (gSub) gSub.textContent = "Retenção: " + w.left + " de " + w.total + " dias restantes · até " + w.expBR;
+
+    var emailText = state.storeEmail || "suporte@sllhub.com.br";
     document.querySelectorAll(".email").forEach(function (el) { el.textContent = emailText; });
-    document.querySelectorAll("a[href^=\"mailto:\"]").forEach(function (a) {
-      a.setAttribute("href", "mailto:" + emailText);
-      if (a.textContent && a.textContent.includes("@")) a.textContent = emailText;
-    });
-
-    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    var node;
-    while ((node = walker.nextNode())) {
-      var p = node.parentElement;
-      if (p && (p.tagName === "SCRIPT" || p.tagName === "STYLE")) continue;
-      var v = node.nodeValue || "";
-      if (!v.trim()) continue;
-      var out = v
-        .replace(/contato@useanny.com/gi, emailText)
-        .replace(/31/12/2026/g, expBR)
-        .replace(/Use Anny/g, label)
-        .replace(/faltams+d+s*(dias?)?/gi, left + " de " + base + " dias restantes")
-        .replace(/d+s*/s*d+s*passados?/gi, left + " de " + base + " dias restantes")
-        .replace(/7s*dias/gi, base + " dias")
-        .replace(/5s*anos/gi, cfg.fiscalYears + " anos");
-      if (out !== v) node.nodeValue = out;
-    }
   }
 
   window.addEventListener("message", function (ev) {
-    if (ev && ev.data && ev.data.type === "SLL_REACTIVATE_SYNC") {
-      applyConfig(ev.data.payload || {});
-    }
+    if (ev && ev.data && ev.data.type === "SLL_REACTIVATE_SYNC") render(ev.data.payload || {});
   });
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () { applyConfig(cfg); setTimeout(function () { applyConfig(cfg); }, 150); });
+    document.addEventListener("DOMContentLoaded", function () { render(); setTimeout(function () { render(); }, 150); });
   } else {
-    applyConfig(cfg);
-    setTimeout(function () { applyConfig(cfg); }, 150);
+    render();
+    setTimeout(function () { render(); }, 150);
   }
 })();
 /* SLL_REACTIVATE_SYNC_END */
