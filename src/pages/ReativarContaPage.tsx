@@ -18,6 +18,7 @@ export default function ReativarContaPage() {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [gestorPlansPayload, setGestorPlansPayload] = useState<Array<{ id: string; tier: string; name: string; monthly: number; annual: number; is_recommended: boolean }>>([]);
 
+  useEffect(() => { postPlansToIframe(); }, [gestorPlansPayload, storeName, retentionDaysLeft, retentionTotalDays, fiscalYears]);
   const postPlansToIframe = () => {
     const win = iframeRef.current?.contentWindow;
     if (!win || !gestorPlansPayload.length) return;
@@ -218,6 +219,7 @@ export default function ReativarContaPage() {
     </div>
   );
 }
+
 
 
 
