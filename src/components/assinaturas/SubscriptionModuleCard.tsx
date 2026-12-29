@@ -136,7 +136,7 @@ export function SubscriptionModuleCard({ sub, onCanceled }: { sub: StoreSubscrip
         open={askCancel}
         title="CANCELAR ASSINATURA"
         itemName={sub.plan?.name ?? "Plano"}
-        message={"Cancelar a assinatura de " + (sub.plan?.name ?? "este plano") + "? A cobran\u00e7a recorrente tamb\u00e9m ser\u00e1 cancelada no meio de pagamento."}
+        message={"Cancelar a assinatura de " + (sub.plan?.name ?? "este plano") + "?" + (showDate && endDateIso ? " Acesso mantido até " + new Date(endDateIso).toLocaleDateString("pt-BR") + "." : "") + " Seus dados operacionais ficam guardados por 90 dias (e arquivo fiscal por 5 anos). Você pode reativar a qualquer momento em /reativar-conta."}
         confirmLabel="Cancelar assinatura"
         busy={canceling}
         onClose={() => setAskCancel(false)}

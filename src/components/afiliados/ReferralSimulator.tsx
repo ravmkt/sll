@@ -158,8 +158,8 @@ export function ReferralSimulator() {
               <p className="mt-1 text-base font-black text-[color:var(--sll-b-brand)]">{brl(monthly * 12)}</p>
             </div>
             <div className={BOX}>
-              <p className={LABEL}>24 meses</p>
-              <p className="mt-1 text-base font-black text-[#fd8539]">{brl(monthly * 24)}</p>
+              <p className={LABEL}>12 meses</p>
+              <p className="mt-1 text-base font-black text-[#fd8539]">{brl(monthly * 12)}</p>
             </div>
           </div>
         </div>
@@ -170,7 +170,7 @@ export function ReferralSimulator() {
       )}
 
       <p className="text-[11px] text-slate-400">
-        Simulação com os preços dos planos ativos e 10% de comissão recorrente, liberada 14 dias após cada
+        Simulação com os preços dos planos ativos e 10% de comissão recorrente, liberada 7 dias corridos após cada
         pagamento confirmado. Não é garantia de ganhos.
       </p>
     </div>
