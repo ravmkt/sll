@@ -10,6 +10,7 @@ export type StoreSubscription = {
   billing_cycle: BillingCycle;
   current_period_start: string | null;
   current_period_end: string | null;
+  trial_ends_at?: string | null;
   module_key: string | null;
   is_prorated: boolean;
   prorated_amount_cents: number | null;
@@ -32,7 +33,7 @@ async function getActiveSubscriptionsBase(storeId: string): Promise<StoreSubscri
     .from("subscriptions")
     .select(
       `id, store_id, plan_id, status, billing_cycle,
-       current_period_start, current_period_end,
+       current_period_start, current_period_end, trial_ends_at,
        module_key, is_prorated, prorated_amount_cents, asaas_subscription_id,
        plan:plans(id, name, slug, price_cents, modules, is_active)`
     )
@@ -114,7 +115,7 @@ async function enrichSubscriptions(rows: any): Promise<any> {
 
     const { data: raw } = await sb
       .from('subscriptions')
-      .select('id, store_id, dynamic_plan_id, billing_cycle, module_key')
+      .select('id, store_id, dynamic_plan_id, billing_cycle, module_key, trial_ends_at, asaas_subscription_id')
       .in('id', ids);
     const meta = new Map<string, any>((raw || []).map((r: any) => [r.id, r]));
 
@@ -144,7 +145,7 @@ async function enrichSubscriptions(rows: any): Promise<any> {
     return rows.map((s: any) => {
       const m = meta.get(s?.id);
       const dp = m?.dynamic_plan_id ? plans.get(m.dynamic_plan_id) : null;
-      if (!dp) return s;
+      if (!dp) return { ...s, trial_ends_at: m?.trial_ends_at ?? s.trial_ends_at ?? null, asaas_subscription_id: m?.asaas_subscription_id ?? s.asaas_subscription_id ?? null };
 
       const cycle = String(m.billing_cycle || 'monthly').toLowerCase();
       const months = CYCLE_MONTHS[cycle] ?? 1;
@@ -160,6 +161,8 @@ async function enrichSubscriptions(rows: any): Promise<any> {
       const modules = s.plan?.modules ?? (dp.is_combo ? [] : dp.module_slug ? [dp.module_slug] : []);
       return {
         ...s,
+        trial_ends_at: m?.trial_ends_at ?? s.trial_ends_at ?? null,
+        asaas_subscription_id: m?.asaas_subscription_id ?? s.asaas_subscription_id ?? null,
         plan_name: dp.plan_name,
         price_cents: Number((s as any).locked_price_cents ?? planCents) || 0,
         addons_cents: addonsCents,

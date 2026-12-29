@@ -272,14 +272,14 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
         </header>
 
         {plans.length === 0 && combos.length === 0 && (
-          <p className="pt-6 text-center text-sm text-slate-500">Planos do Gestor em sincronização com o Master. Confira seu teste/assinatura ou fale com o suporte.</p>
+          <p className="pt-6 text-center text-sm text-slate-500">Nenhum plano público disponível no momento. Verifique no Admin Master → Módulos se o módulo está ativo e à venda.</p>
         )}
 
         {requestedModule && !hasRequestedModuleInCatalog && (
           <section className="mx-auto max-w-4xl rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-white p-6 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1">
-                <span className="inline-block rounded-full bg-blue-50 px-3 py-0.5 text-[11px] font-black uppercase text-[color:var(--sll-b-brand)]">
+                <span className="inline-block rounded-full bg-[color:var(--sll-b-brand-soft)] px-3 py-0.5 text-[11px] font-black uppercase text-[color:var(--sll-b-brand)]">
                   Módulo: {requestedModule}
                 </span>
                 <h2 className="text-xl font-black text-slate-900">

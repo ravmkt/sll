@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Copy, CreditCard, Loader2, Lock, QrCode, ShieldCheck, BadgeCheck, X, Zap } from 'lucide-react';
+import { ArrowLeft, Check, Copy, CreditCard, Loader2, Lock, QrCode, Search, ShieldCheck, BadgeCheck, X, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/contexts/AuthContext';
@@ -125,6 +125,8 @@ function CheckoutPageInner() {
   const [method, setMethod] = useState<'CREDIT_CARD' | 'PIX'>('CREDIT_CARD');
   const [f, setF] = useState({ name: '', doc: '', phone: '', cep: '', address: '', number: '', complement: '', district: '' });
   const [cityUf, setCityUf] = useState('');
+  const [docLookupBusy, setDocLookupBusy] = useState(false);
+  const [docLookupMsg, setDocLookupMsg] = useState<string | null>(null);
   const [card, setCard] = useState({ number: '', exp: '', cvv: '', holder: '' });
   const [agree, setAgree] = useState(false);
   const [coupon, setCoupon] = useState('');
@@ -163,21 +165,36 @@ function CheckoutPageInner() {
   useEffect(() => {
     if (!storeId) return;
     let alive = true;
-    sb.from('billing_info').select('*').eq('store_id', storeId).maybeSingle().then(({ data }: any) => {
+    (async () => {
+      const [biRes, gcRes] = await Promise.all([
+        sb.from('billing_info').select('*').eq('store_id', storeId).maybeSingle(),
+        sb.rpc('gestor_company_get', { p_store: storeId }).catch(() => ({ data: null })),
+      ]);
       if (!alive) return;
+      const bi: any = biRes?.data ?? null;
+      const gc: any = gcRes?.data?.company ?? null;
+      const bd: any = store?.billing_data && typeof store.billing_data === 'object' ? store.billing_data : null;
+      const rawDoc = bi?.cnpj_cpf || gc?.cnpj || bd?.cnpj || '';
+      const rawPhone = bi?.phone || gc?.phone || store?.manager_whatsapp || store?.store_whatsapp || '';
+      const rawCep = bi?.cep || gc?.zip || bd?.zip || '';
+      const rawCity = bi?.city || gc?.city || bd?.city || '';
+      const rawState = bi?.state || gc?.state || bd?.state || '';
       setF((p) => ({
-        name: p.name || data?.legal_name || store?.contact_name || '',
-        doc: p.doc || (data?.cnpj_cpf ? maskDoc(String(data.cnpj_cpf)) : ''),
-        phone: p.phone || (data?.phone ? maskPhone(String(data.phone)) : ''),
-        cep: p.cep || (data?.cep ? maskCep(String(data.cep)) : ''),
-        address: p.address || data?.address || '',
-        number: p.number || data?.number || '',
-        complement: p.complement || data?.complement || '',
-        district: p.district || data?.neighborhood || '',
+        name: p.name || bi?.legal_name || gc?.legal_name || bd?.legal_name || store?.contact_name || '',
+        doc: p.doc || (rawDoc ? maskDoc(String(rawDoc)) : ''),
+        phone: p.phone || (rawPhone ? maskPhone(String(rawPhone)) : ''),
+        cep: p.cep || (rawCep ? maskCep(String(rawCep)) : ''),
+        address: p.address || bi?.address || gc?.street || bd?.street || '',
+        number: p.number || bi?.number || gc?.number || bd?.number || '',
+        complement: p.complement || bi?.complement || gc?.complement || bd?.complement || '',
+        district: p.district || bi?.neighborhood || gc?.district || bd?.district || '',
       }));
-    });
+      if (rawCity) {
+        setCityUf((cur) => cur || `${rawCity}${rawState ? ' - ' + String(rawState).toUpperCase() : ''}`);
+      }
+    })();
     return () => { alive = false; };
-  }, [storeId, store?.contact_name]);
+  }, [storeId, store?.contact_name, store?.billing_data, store?.manager_whatsapp, store?.store_whatsapp]);
 
   // Detecta trial ativo para informar que a 1a cobranca sera so no fim sem perder dias
   useEffect(() => {
@@ -219,6 +236,36 @@ function CheckoutPageInner() {
     }, 4000);
     return () => clearInterval(t);
   }, [pix, subId, nav]);
+
+  const lookupCnpj = async (raw: string, force = false) => {
+    const d = digits(raw);
+    if (d.length !== 14) return;
+    setDocLookupBusy(true);
+    setDocLookupMsg(null);
+    try {
+      const r = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${d}`);
+      if (!r.ok) throw new Error('not_found');
+      const j = await r.json();
+      setF((p) => ({
+        ...p,
+        name: force || !p.name ? (j.razao_social || j.nome_fantasia || p.name) : p.name,
+        phone: force || !p.phone ? (j.ddd_telefone_1 ? maskPhone(String(j.ddd_telefone_1)) : p.phone) : p.phone,
+        cep: force || !p.cep ? (j.cep ? maskCep(String(j.cep)) : p.cep) : p.cep,
+        address: force || !p.address ? (j.logradouro || p.address) : p.address,
+        number: force || !p.number ? (j.numero || p.number) : p.number,
+        complement: force || !p.complement ? (j.complemento || p.complement) : p.complement,
+        district: force || !p.district ? (j.bairro || p.district) : p.district,
+      }));
+      if (j.municipio) {
+        setCityUf((cur) => (force || !cur ? `${j.municipio}${j.uf ? ' - ' + String(j.uf).toUpperCase() : ''}` : cur));
+      }
+      setDocLookupMsg('Dados localizados na Receita Federal.');
+    } catch {
+      setDocLookupMsg('Não foi possível consultar o CNPJ automaticamente. Preencha os campos abaixo.');
+    } finally {
+      setDocLookupBusy(false);
+    }
+  };
 
   const lookupCep = async () => {
     const z = digits(f.cep);
@@ -438,7 +485,34 @@ function CheckoutPageInner() {
               <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 sm:col-span-2">Dados de cobrança (nota fiscal e antifraude)</p>
                 <Field label="Nome ou razão social"><input value={f.name} onChange={(e) => set('name', e.target.value)} className={IN} /></Field>
-                <Field label="CPF ou CNPJ"><input inputMode="numeric" value={f.doc} onChange={(e) => set('doc', maskDoc(e.target.value))} className={IN} /></Field>
+                <Field label="CPF ou CNPJ">
+                  <div className="flex gap-2">
+                    <input
+                      inputMode="numeric"
+                      value={f.doc}
+                      placeholder="000.000.000-00 ou 00.000.000/0000-00"
+                      onChange={(e) => {
+                        const m = maskDoc(e.target.value);
+                        set('doc', m);
+                        setDocLookupMsg(null);
+                        if (digits(m).length === 14) void lookupCnpj(m);
+                      }}
+                      className={IN}
+                    />
+                    {digits(f.doc).length === 14 && (
+                      <button
+                        type="button"
+                        disabled={docLookupBusy}
+                        onClick={() => void lookupCnpj(f.doc, true)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-slate-300 px-3 text-xs font-bold hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        {docLookupBusy ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+                        Buscar
+                      </button>
+                    )}
+                  </div>
+                  {docLookupMsg && <p className="mt-1 text-[11px] text-slate-500">{docLookupMsg}</p>}
+                </Field>
                 <Field label="Telefone"><input inputMode="tel" value={f.phone} onChange={(e) => set('phone', maskPhone(e.target.value))} className={IN} placeholder="(41) 99999-9999" /></Field>
                 <Field label="CEP"><input inputMode="numeric" value={f.cep} onChange={(e) => set('cep', maskCep(e.target.value))} onBlur={lookupCep} className={IN} placeholder="00000-000" /></Field>
                 <Field label="Endereço" className="sm:col-span-2"><input value={f.address} onChange={(e) => set('address', e.target.value)} className={IN} /></Field>

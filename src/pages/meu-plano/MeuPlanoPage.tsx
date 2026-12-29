@@ -5,6 +5,8 @@ import { supabase } from '@/lib/supabase';
 import { getCurrentStoreId } from '@/modules/builder/services/pages';
 import StorageUsageCard from '@/components/billing/StorageUsageCard';
 import { formatStorageQuota } from '@/lib/hubOverviewGuards';
+import { useLoja } from '@/contexts/LojaContext';
+import { getActiveSubscriptions, type StoreSubscription } from '@/services/subscriptions/getStoreSubscriptions';
 
 type FileRow = {
   id: string; bucket: string; module: string; name: string; title?: string | null;
@@ -110,7 +112,49 @@ async function resolveStoreFallback(sb: any): Promise<string | null> {
 }
 
 
+const SUB_STATUS_LABEL: Record<string, string> = {
+  active: 'Ativo',
+  trialing: 'Em teste',
+  lifetime: 'Vitalício',
+  past_due: 'Pagamento pendente',
+  canceled: 'Cancelado',
+  sem_assinatura: 'Sem assinatura',
+};
+
+const SUB_CYCLE_LABEL: Record<string, string> = {
+  monthly: 'Mensal',
+  semiannual: 'Semestral',
+  yearly: 'Anual',
+  annual: 'Anual',
+};
+
+const SUB_MODULE_LABEL: Record<string, string> = {
+  gestor: 'Gestor',
+  builder: 'Builder',
+  vidlytics: 'Vidlytics',
+  stream_sell: 'Stream Sell',
+  live_commerce: 'Stream Sell',
+  pdv: 'PDV',
+  bundle: 'Combo',
+};
+
+function pickPrimarySub(list: StoreSubscription[]): StoreSubscription | null {
+  if (!list.length) return null;
+  const rankStatus = (st: string) =>
+    st === 'active' || st === 'lifetime' ? 0 : st === 'past_due' ? 1 : st === 'trialing' ? 2 : 3;
+  const rankMod = (m: string | null) =>
+    m === 'gestor' ? 0 : m === 'bundle' ? 1 : m === 'vidlytics' ? 2 : m === 'pdv' ? 3 : 4;
+  return [...list].sort((a, b) => {
+    const sDiff = rankStatus(a.status) - rankStatus(b.status);
+    if (sDiff !== 0) return sDiff;
+    const pDiff = Number(Boolean(b.plan?.name)) - Number(Boolean(a.plan?.name));
+    if (pDiff !== 0) return pDiff;
+    return rankMod(a.module_key) - rankMod(b.module_key);
+  })[0];
+}
+
 export default function MeuPlanoPage() {
+  const { storeId: ctxStoreId, loading: lojaLoading } = useLoja();
   const [storeId, setStoreId] = useState<string | null>(null);
   const [files, setFiles] = useState<FileRow[] | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
@@ -121,14 +165,18 @@ export default function MeuPlanoPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [ver, setVer] = useState(0);
-  const [subSummary, setSubSummary] = useState<{ planName: string; status: string; cycle: string; renewAt: string | null; priceCents: number; invoices: { id: string; amount_cents: number; status: string; due_date: string | null }[] } | null>(null);
+  const [subSummary, setSubSummary] = useState<{ planName: string; status: string; cycle: string; renewAt: string | null; priceCents: number; isTrial: boolean; paymentScheduled: boolean; others: string[]; invoices: { id: string; amount_cents: number; status: string; due_date: string | null }[] } | null>(null);
+  const [subLoading, setSubLoading] = useState(true);
 
   const load = useCallback(async () => {
+    if (lojaLoading) return;
+    setFiles(null);
+    setSubSummary(null);
+    setSubLoading(true);
     try {
-      const id = await getCurrentStoreId();
-      const resolvedStoreId = id || (await resolveStoreFallback(supabase as any));
+      const resolvedStoreId = ctxStoreId || (await getCurrentStoreId()) || (await resolveStoreFallback(supabase as any));
       setStoreId(resolvedStoreId);
-      if (!resolvedStoreId) { setFiles([]); return; }
+      if (!resolvedStoreId) { setFiles([]); setSubLoading(false); return; }
       const sb = supabase as any;
       const [l, u] = await Promise.all([
         sb.rpc('store_files_list', { p_store: resolvedStoreId }),
@@ -142,46 +190,55 @@ export default function MeuPlanoPage() {
       setFiles([]);
       setMsg({ ok: false, text: 'Não foi possível carregar seus arquivos: ' + (e?.message || 'erro desconhecido') });
     }
-  }, []);
+  }, [ctxStoreId, lojaLoading]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!storeId) return;
     let alive = true;
+    setSubLoading(true);
     (async () => {
-      const sb = supabase as any;
-      const { data: sub } = await sb
-        .from('subscriptions')
-        .select('id, status, billing_cycle, current_period_end, dynamic_plan_id, plan_id')
-        .eq('store_id', storeId)
-        .eq('is_current', true)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      let planName = 'Sem plano ativo';
-      let priceCents = 0;
-      if (sub?.dynamic_plan_id) {
-        const { data: dp } = await sb.from('dynamic_plans').select('plan_name, price_monthly_cents, price_annual_cents').eq('id', sub.dynamic_plan_id).maybeSingle();
-        if (dp) {
-          planName = dp.plan_name || planName;
-          priceCents = sub.billing_cycle === 'yearly' || sub.billing_cycle === 'annual' ? Number(dp.price_annual_cents || 0) : Number(dp.price_monthly_cents || 0);
-        }
+      try {
+        const sb = supabase as any;
+        const [activeSubs, invRes] = await Promise.all([
+          getActiveSubscriptions(storeId),
+          sb
+            .from('invoices')
+            .select('id, amount_cents, status, due_date')
+            .eq('store_id', storeId)
+            .order('created_at', { ascending: false })
+            .limit(5),
+        ]);
+        if (!alive) return;
+        const primary = pickPrimarySub(activeSubs ?? []);
+        const others = (activeSubs ?? [])
+          .filter((x) => x.id !== primary?.id)
+          .map((x) => {
+            const label = x.plan?.name || SUB_MODULE_LABEL[x.module_key ?? ''] || x.module_key || 'Módulo';
+            return `${label} (${SUB_STATUS_LABEL[x.status] ?? x.status})`;
+          });
+        const modFallback = primary?.module_key ? (SUB_MODULE_LABEL[primary.module_key] ?? primary.module_key) : '';
+        const planName = primary
+          ? (primary.plan?.name || (modFallback ? `${modFallback} (${SUB_STATUS_LABEL[primary.status] ?? primary.status})` : 'Plano ativo'))
+          : 'Sem plano ativo';
+        const priceCents = primary ? Number((primary as any).locked_price_cents ?? primary.price_cents ?? 0) : 0;
+        const renewAt = primary
+          ? (primary.status === 'trialing' ? (primary.trial_ends_at ?? primary.current_period_end ?? null) : (primary.current_period_end ?? null))
+          : null;
+        setSubSummary({
+          planName,
+          status: primary?.status || 'sem_assinatura',
+          cycle: primary?.billing_cycle || '',
+          renewAt,
+          priceCents,
+          isTrial: primary?.status === 'trialing',
+          paymentScheduled: Boolean(primary?.asaas_subscription_id),
+          others,
+          invoices: (invRes?.data ?? []) as any[],
+        });
+      } finally {
+        if (alive) setSubLoading(false);
       }
-      const { data: invs } = await sb
-        .from('invoices')
-        .select('id, amount_cents, status, due_date')
-        .eq('store_id', storeId)
-        .order('created_at', { ascending: false })
-        .limit(5);
-      if (!alive) return;
-      setSubSummary({
-        planName,
-        status: sub?.status || 'sem_assinatura',
-        cycle: sub?.billing_cycle || 'monthly',
-        renewAt: sub?.current_period_end || null,
-        priceCents,
-        invoices: (invs ?? []) as any[],
-      });
     })();
     return () => { alive = false; };
   }, [storeId, ver]);
@@ -243,30 +300,57 @@ export default function MeuPlanoPage() {
       </div>
 
       <StorageUsageCard key={ver} />
-      {subSummary && (
-        <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-3">
+      {subLoading ? (
+        <div className="rounded-2xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-4 text-sm text-[color:var(--sll-muted)]">
+          Carregando...
+        </div>
+      ) : subSummary && (
+        <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-4 sm:grid-cols-3">
           <div>
-            <p className="text-[11px] font-bold uppercase text-slate-400">Plano atual</p>
-            <p className="mt-1 text-base font-black text-slate-900 dark:text-white">{subSummary.planName}</p>
-            <p className="text-xs text-slate-500">Status: {subSummary.status} · Ciclo: {subSummary.cycle}</p>
+            <p className="text-[11px] font-bold uppercase text-[color:var(--sll-muted)]">Plano atual</p>
+            <p className="mt-1 text-base font-black text-[color:var(--sll-text)]">{subSummary.planName}</p>
+            <p className="text-xs text-[color:var(--sll-muted)]">
+              Status: {SUB_STATUS_LABEL[subSummary.status] ?? subSummary.status}
+              {subSummary.cycle ? ` · Ciclo: ${SUB_CYCLE_LABEL[subSummary.cycle] ?? subSummary.cycle}` : ''}
+            </p>
+            {subSummary.others.length > 0 && (
+              <p className="mt-1 text-[11px] text-[color:var(--sll-muted)]">
+                Outros módulos: {subSummary.others.join(', ')}
+              </p>
+            )}
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase text-slate-400">Valor e renovação</p>
-            <p className="mt-1 text-base font-black text-slate-900 dark:text-white">
-              {subSummary.priceCents > 0 ? (subSummary.priceCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : 'Conforme Master'}
+            <p className="text-[11px] font-bold uppercase text-[color:var(--sll-muted)]">Valor e renovação</p>
+            <p className="mt-1 text-base font-black text-[color:var(--sll-text)]">
+              {subSummary.priceCents > 0
+                ? (subSummary.priceCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                : subSummary.isTrial
+                  ? 'R$ 0,00 no teste'
+                  : '—'}
             </p>
-            <p className="text-xs text-slate-500">
-              {subSummary.renewAt ? `Renova em ${new Date(subSummary.renewAt).toLocaleDateString('pt-BR')}` : 'Renovação sob consulta'}
+            <p className="text-xs text-[color:var(--sll-muted)]">
+              {subSummary.renewAt
+                ? subSummary.isTrial
+                  ? subSummary.paymentScheduled
+                    ? `1ª cobrança em ${new Date(subSummary.renewAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`
+                    : `Teste até ${new Date(subSummary.renewAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`
+                  : `Renova em ${new Date(subSummary.renewAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`
+                : '—'}
             </p>
           </div>
-          <div>
-            <p className="text-[11px] font-bold uppercase text-slate-400">Limites e faturas</p>
-            <p className="mt-1 text-xs font-semibold text-slate-700 dark:text-slate-200">
-              {formatStorageQuota({ usedBytes: usage?.used_bytes, limitBytes: usage?.limit_bytes })}
-            </p>
-            <p className="text-xs text-slate-500">
-              {subSummary.invoices.length > 0 ? `${subSummary.invoices.length} fatura(s) recente(s)` : 'Nenhuma fatura registrada'}
-            </p>
+          <div className="flex flex-col justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-bold uppercase text-[color:var(--sll-muted)]">Limites e faturas</p>
+              <p className="mt-1 text-xs font-semibold text-[color:var(--sll-text)]">
+                {formatStorageQuota({ usedBytes: usage?.used_bytes, limitBytes: usage?.limit_bytes })}
+              </p>
+              <p className="text-xs text-[color:var(--sll-muted)]">
+                {subSummary.invoices.length > 0 ? `${subSummary.invoices.length} fatura(s) recente(s)` : 'Nenhuma fatura registrada'}
+              </p>
+            </div>
+            <Link to="/dashboard/assinaturas" className="text-xs font-bold text-[color:var(--sll-b-brand)] hover:underline">
+              Ver assinaturas →
+            </Link>
           </div>
         </div>
       )}

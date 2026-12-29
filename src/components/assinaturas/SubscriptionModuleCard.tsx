@@ -6,6 +6,8 @@ import { cancelSubscription } from "@/services/subscriptions/getStoreSubscriptio
 import { ConfirmDangerModal } from "@/components/common/AppModal";
 
 const MODULE_LABELS: Record<string, string> = {
+  gestor: "Gestor",
+  builder: "Builder",
   vidlytics: "Vidlytics",
   stream_sell: "Stream Sell",
   pdv: "PDV",
@@ -48,8 +50,10 @@ export function SubscriptionModuleCard({ sub, onCanceled }: { sub: StoreSubscrip
   const rawCents = Number((sub as any).locked_price_cents ?? sub.price_cents ?? 0); const priceReais = (rawCents / 100).toFixed(2).replace(".", ",");
   const cycleLabel = CYCLE_LABELS[sub.billing_cycle] ?? sub.billing_cycle;
   const cycleAdj = CYCLE_ADJ[String(sub.billing_cycle)] ?? String(sub.billing_cycle);
-  const dateLabel = sub.status === "trialing" ? "Teste termina em" : "Renova em";
-  const showDate = !!sub.current_period_end && sub.status !== "canceled" && sub.status !== "lifetime";
+  const scheduledTrial = sub.status === "trialing" && Boolean(sub.asaas_subscription_id);
+  const endDateIso = sub.status === "trialing" ? (sub.trial_ends_at ?? sub.current_period_end) : sub.current_period_end;
+  const dateLabel = sub.status === "trialing" ? (scheduledTrial ? "1ª cobrança agendada para" : "Teste termina em") : "Renova em";
+  const showDate = !!endDateIso && sub.status !== "canceled" && sub.status !== "lifetime";
 
   const doCancel = async () => {
     setCanceling(true);
@@ -75,7 +79,7 @@ export function SubscriptionModuleCard({ sub, onCanceled }: { sub: StoreSubscrip
         </span>
         <span className={`flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-black ${status.className}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${status.dot}`} />
-          {status.label}
+          {scheduledTrial ? "Agendada (Em Teste)" : status.label}
         </span>
       </div>
 
@@ -97,7 +101,7 @@ export function SubscriptionModuleCard({ sub, onCanceled }: { sub: StoreSubscrip
         )}
         {showDate && (
           <p className="mt-1 text-[11px] font-semibold text-slate-500">
-            {dateLabel + " " + new Date(sub.current_period_end as string).toLocaleDateString("pt-BR") + " (cobran\u00e7a " + cycleAdj + ")"}
+            {dateLabel + " " + new Date(endDateIso as string).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) + " (cobran\u00e7a " + cycleAdj + ")"}
           </p>
         )}
       </div>
