@@ -820,65 +820,25 @@ html, body { overflow-x: hidden; }
 })();
 /* SLL_REACTIVATE_SYNC_END */
 </script>
+<!-- SLL_REACTIVATE_BRIDGE_CLEAN -->
 <script>
 (function(){
   if (window.parent && window.parent !== window) {
     document.documentElement.classList.add('sll-embedded');
   }
-  window.addEventListener('message', function(ev){
-    var d = ev && ev.data;
-    if (!d || d.type !== 'SLL_REACTIVATE_SYNC_PLANS' || !d.payload || !Array.isArray(d.payload.plans)) return;
-    var plans = d.payload.plans;
-    window.__SLL_DYNAMIC_PLANS__ = plans;
-    var cards = document.querySelectorAll('#lista-planos .plano');
-    cards.forEach(function(card, idx){
-      var p = plans[idx];
-      if (!p) return;
-      card.setAttribute('data-plan-id', p.id);
-      card.setAttribute('data-tier', p.tier);
-      var h3 = card.querySelector('h3');
-      if (h3 && p.name) h3.textContent = p.name;
-      var valEl = card.querySelector('.preco .valor');
-      var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
-      var shown = isAnnual && p.annual > 0 ? (p.annual / 12) : p.monthly;
-      if (valEl && shown > 0) {
-        valEl.textContent = shown.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-      }
-      var cta = card.querySelector('button.cta');
-      if (cta) {
-        cta.setAttribute('data-plan-id', p.id);
-        cta.setAttribute('data-tier', p.tier);
-      }
-    });
-  });
-  document.addEventListener('click', function(ev){
-    var btn = ev.target && ev.target.closest ? ev.target.closest('#modal-confirmar') : null;
-    if (!btn) return;
-    var activeCard = document.querySelector('#lista-planos .plano.anterior') || document.querySelector('#lista-planos .plano');
-    var planId = activeCard ? (activeCard.getAttribute('data-plan-id') || '') : '';
-    var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
-    if (window.parent && window.parent !== window) {
-      ev.preventDefault();
-      var tierVal = activeCard ? (activeCard.getAttribute('data-tier') || '') : ''; window.parent.postMessage({ type: 'SLL_REACTIVATE_CHECKOUT', payload: { planId: planId, tier: tierVal, cycle: isAnnual ? 'yearly' : 'monthly' } }, '*');
-    }
-  }, true);
-})();
-</script>
-<!-- SLL_REACTIVATE_SYNC_V2_START -->
-<script>
-(function(){
+
+  function fmtBrl(v) {
+    return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  }
+
   function inferTier(card) {
     if (!card) return 'starter';
     var t = (card.getAttribute('data-tier') || '').toLowerCase();
     if (t) return t;
-    var h3 = (card.querySelector('h3')?.textContent || '').toLowerCase();
+    var h3 = (card.querySelector('h3') ? card.querySelector('h3').textContent : '').toLowerCase();
     if (h3.indexOf('scale') >= 0) return 'scale';
     if (h3.indexOf('pro') >= 0) return 'pro';
     return 'starter';
-  }
-
-  function fmtBrl(v) {
-    return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   }
 
   function applyDynamicPlans() {
@@ -886,7 +846,7 @@ html, body { overflow-x: hidden; }
     if (!Array.isArray(plans) || !plans.length) return;
     var cards = document.querySelectorAll('#lista-planos .plano');
     if (!cards.length) return;
-    var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
+    var isAnnual = document.getElementById('ciclo-anual') && document.getElementById('ciclo-anual').getAttribute('aria-pressed') === 'true';
     cards.forEach(function(card, idx){
       var p = plans[idx];
       if (!p) return;
@@ -920,7 +880,7 @@ html, body { overflow-x: hidden; }
 
   document.addEventListener('click', function(ev){
     var cicloBtn = ev.target && ev.target.closest ? ev.target.closest('#ciclo-mensal, #ciclo-anual') : null;
-    if (cicloBtn) { setTimeout(applyDynamicPlans, 0); return; }
+    if (cicloBtn) { setTimeout(applyDynamicPlans, 30); return; }
 
     var cardCta = ev.target && ev.target.closest ? ev.target.closest('#lista-planos .plano button.cta') : null;
     if (cardCta) {
@@ -935,10 +895,10 @@ html, body { overflow-x: hidden; }
         var sel = window.__SLL_SELECTED_PLAN__;
         var p = plans.find(function(x){ return x.id === sel.planId || x.tier === sel.tier; });
         if (!p) return;
-        var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
+        var isAnnual = document.getElementById('ciclo-anual') && document.getElementById('ciclo-anual').getAttribute('aria-pressed') === 'true';
         var tot = document.querySelector('#modal-resumo .total span:last-child, #modal-resumo .total b, #modal-resumo .total strong');
         if (tot) tot.textContent = isAnnual && p.annual > 0 ? (fmtBrl(p.annual) + '/ano') : (fmtBrl(p.monthly) + '/mês');
-      }, 0);
+      }, 30);
       return;
     }
 
@@ -948,7 +908,7 @@ html, body { overflow-x: hidden; }
     var activeCard = document.querySelector('#lista-planos .plano.anterior') || document.querySelector('#lista-planos .plano');
     var planId = sel.planId || (activeCard ? (activeCard.getAttribute('data-plan-id') || '') : '');
     var tierVal = sel.tier || inferTier(activeCard);
-    var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
+    var isAnnual = document.getElementById('ciclo-anual') && document.getElementById('ciclo-anual').getAttribute('aria-pressed') === 'true';
     if (window.parent && window.parent !== window) {
       ev.preventDefault();
       window.parent.postMessage({
@@ -958,31 +918,18 @@ html, body { overflow-x: hidden; }
     }
   }, true);
 
-  var list = document.getElementById('lista-planos');
-  if (list && typeof MutationObserver !== 'undefined') {
-    new MutationObserver(function(){ applyDynamicPlans(); }).observe(list, { childList: true, subtree: true });
-  }
-})();
-</script>
-<!-- SLL_REACTIVATE_SYNC_V2_END -->
-<!-- SLL_REACTIVATE_POLL_V3 -->
-<script>
-(function(){
-  var tries = 0;
-  var timer = setInterval(function(){
-    tries++;
-    if (window.__SLL_DYNAMIC_PLANS__ && document.querySelector('#lista-planos .plano')) {
-      window.dispatchEvent(new MessageEvent('message', {
-        data: { type: 'SLL_REACTIVATE_SYNC_PLANS', payload: { plans: window.__SLL_DYNAMIC_PLANS__ } }
-      }));
+  function notifyReady() {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'SLL_REACTIVATE_READY' }, '*');
     }
-    if (tries >= 20) clearInterval(timer);
-  }, 250);
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function(){ notifyReady(); setTimeout(notifyReady, 250); });
+  } else {
+    notifyReady();
+    setTimeout(notifyReady, 250);
+  }
 })();
 </script>
 </body>
 </html>
-
-
-
-

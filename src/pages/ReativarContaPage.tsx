@@ -4,9 +4,21 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { useLoja } from '@/contexts/LojaContext';
 
+type GestorPlanItem = {
+  id: string;
+  tier: string;
+  name: string;
+  monthly: number;
+  annual: number;
+  is_recommended: boolean;
+};
+
 export default function ReativarContaPage() {
   const { storeId } = useLoja() as { storeId: string | null };
   const loggingOutRef = useRef(false);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const plansRef = useRef<GestorPlanItem[]>([]);
+
   const [loggingOut, setLoggingOut] = useState(false);
   const [exportingScope, setExportingScope] = useState<'operational_data' | 'fiscal_archive' | null>(null);
   const [retentionDaysLeft, setRetentionDaysLeft] = useState<number>(90);
@@ -15,11 +27,21 @@ export default function ReativarContaPage() {
   const [storeName, setStoreName] = useState<string>('');
   const [expiresAtIso, setExpiresAtIso] = useState<string>('');
   const [accessToken, setAccessToken] = useState<string>('');
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [gestorPlansPayload, setGestorPlansPayload] = useState<Array<{ id: string; tier: string; name: string; monthly: number; annual: number; is_recommended: boolean }>>([]);
+  const [gestorPlansPayload, setGestorPlansPayload] = useState<GestorPlanItem[]>([]);
 
-  useEffect(() => { postPlansToIframe(); }, [gestorPlansPayload, storeName, retentionDaysLeft, retentionTotalDays, fiscalYears]);
-    // SLL_REACTIVATE_PLANS_INDEP
+  const postPlansToIframe = () => {
+    const win = iframeRef.current?.contentWindow;
+    const plans = plansRef.current;
+    if (!win || !plans.length) return;
+    win.postMessage({ type: 'SLL_REACTIVATE_SYNC_PLANS', payload: { plans } }, '*');
+  };
+
+  useEffect(() => {
+    plansRef.current = gestorPlansPayload;
+    postPlansToIframe();
+  }, [gestorPlansPayload]);
+
+  // Busca planos reais do Gestor independente de storeId
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -33,23 +55,20 @@ export default function ReativarContaPage() {
           .gt('price_monthly_cents', 0)
           .order('sort_order', { ascending: true });
         if (!alive || !Array.isArray(data) || !data.length) return;
-        setGestorPlansPayload(data.map((p: any) => ({
-          id: String(p.id),
-          tier: String(p.plan_tier || 'starter'),
-          name: String(p.plan_name || 'Gestor'),
-          monthly: Number(p.price_monthly_cents || 0) / 100,
-          annual: Number(p.price_annual_cents || 0) / 100,
-          is_recommended: Boolean(p.is_recommended),
-        })));
+        setGestorPlansPayload(
+          data.map((p: any) => ({
+            id: String(p.id),
+            tier: String(p.plan_tier || 'starter').toLowerCase(),
+            name: String(p.plan_name || 'Gestor'),
+            monthly: Number(p.price_monthly_cents || 0) / 100,
+            annual: Number(p.price_annual_cents || 0) / 100,
+            is_recommended: Boolean(p.is_recommended),
+          }))
+        );
       } catch {}
     })();
     return () => { alive = false; };
   }, []);
-  const postPlansToIframe = () => { // SLL_REACTIVATE_SYNC_RETRY
-    const win = iframeRef.current?.contentWindow;
-    if (!win || !gestorPlansPayload.length) return;
-    win.postMessage({ type: 'SLL_REACTIVATE_SYNC_PLANS', payload: { plans: gestorPlansPayload } }, window.location.origin);
-  };
 
   useEffect(() => {
     let alive = true;
@@ -57,27 +76,6 @@ export default function ReativarContaPage() {
       if (alive) setAccessToken(data?.session?.access_token ?? '');
     });
     if (!storeId) return;
-    (async () => {
-      try {
-        const { data } = await (supabase as any)
-          .from('dynamic_plans')
-          .select('id, plan_tier, plan_name, price_monthly_cents, price_annual_cents, is_recommended, sort_order')
-          .eq('module_slug', 'gestor')
-          .eq('is_combo', false)
-          .eq('is_active', true)
-          .gt('price_monthly_cents', 0)
-          .order('sort_order', { ascending: true });
-        if (!alive || !Array.isArray(data) || !data.length) return;
-        setGestorPlansPayload(data.map((p: any) => ({
-          id: String(p.id),
-          tier: String(p.plan_tier || 'starter'),
-          name: String(p.plan_name || 'Gestor'),
-          monthly: Number(p.price_monthly_cents || 0) / 100,
-          annual: Number(p.price_annual_cents || 0) / 100,
-          is_recommended: Boolean(p.is_recommended),
-        })));
-      } catch {}
-    })();
     (async () => {
       try {
         const [retRes, rulesRes, stRes] = await Promise.all([
@@ -189,18 +187,23 @@ export default function ReativarContaPage() {
 
   useEffect(() => {
     const onMessage = async (event: MessageEvent) => {
-      if (event?.data?.type === 'SLL_REACTIVATE_LOGOUT') {
+      const t = event?.data?.type;
+      if (t === 'SLL_REACTIVATE_READY') {
+        postPlansToIframe();
+      } else if (t === 'SLL_REACTIVATE_LOGOUT') {
         await handleLogout();
-      } else if (event?.data?.type === 'SLL_REACTIVATE_CHECKOUT' || event?.data?.type === 'SLL_REACTIVATE_GO_PAYMENT') {
+      } else if (t === 'SLL_REACTIVATE_CHECKOUT' || t === 'SLL_REACTIVATE_GO_PAYMENT') {
         const p = event?.data?.payload || {};
+        const tier = String(p.tier || 'starter').toLowerCase();
+        const matched = plansRef.current.find((x) => x.id === p.planId || x.tier === tier);
         const qs = new URLSearchParams();
-        if (p.tier) qs.set('tier', String(p.tier));
-        if (p.planId) qs.set('plan', String(p.planId)); else if (p.tier) qs.set('plan', String(p.tier));
-        if (p.cycle) qs.set('cycle', String(p.cycle));
+        qs.set('plan', matched?.id || String(p.planId || tier));
+        qs.set('tier', matched?.tier || tier);
+        qs.set('cycle', String(p.cycle || 'monthly'));
         qs.set('module', 'gestor');
         qs.set('reactivate', '1');
         window.top?.location.assign('/dashboard/checkout?' + qs.toString());
-      } else if (event?.data?.type === 'SLL_REACTIVATE_EXPORT_DATA') {
+      } else if (t === 'SLL_REACTIVATE_EXPORT_DATA') {
         const scope = event?.data?.payload?.includeXml ? 'fiscal_archive' : 'operational_data';
         await handleDownload(scope);
       }
@@ -234,7 +237,10 @@ export default function ReativarContaPage() {
         </div>
       </div>
 
-      <iframe ref={iframeRef} onLoad={postPlansToIframe} src={`/reativar-conta.html?store_id=${encodeURIComponent(storeId || '')}&store_name=${encodeURIComponent(storeName)}&days_left=${retentionDaysLeft}&retention_days=${retentionTotalDays}&fiscal_years=${fiscalYears}${expiresAtIso ? `&expires_at=${encodeURIComponent(expiresAtIso)}` : ''}${accessToken ? `&token=${encodeURIComponent(accessToken)}` : ''}`}
+      <iframe
+        ref={iframeRef}
+        onLoad={postPlansToIframe}
+        src={`/reativar-conta.html?store_id=${encodeURIComponent(storeId || '')}&store_name=${encodeURIComponent(storeName)}&days_left=${retentionDaysLeft}&retention_days=${retentionTotalDays}&fiscal_years=${fiscalYears}${expiresAtIso ? `&expires_at=${encodeURIComponent(expiresAtIso)}` : ''}${accessToken ? `&token=${encodeURIComponent(accessToken)}` : ''}`}
         title="Reativar conta — Gestor SLL Hub"
         className={
           loggingOut
@@ -246,9 +252,3 @@ export default function ReativarContaPage() {
     </div>
   );
 }
-
-
-
-
-
-
