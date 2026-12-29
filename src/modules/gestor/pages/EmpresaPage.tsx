@@ -356,38 +356,51 @@ export default function EmpresaPage() {
       </Card>
 
       <Card title="Dados da empresa" hint="Digite o CNPJ e clique em Buscar: razão social, endereço e regime vêm da Receita.">
-<div className="space-y-4">
-  <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:items-end">
-    <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Tipo de documento">
-      <button type="button" disabled={ro} onClick={() => handleDocModeChange('cnpj')} className={docMode === 'cnpj' ? 'rounded-lg border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] px-3.5 py-2 text-sm font-medium text-white' : 'rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-3.5 py-2 text-sm font-medium text-[color:var(--sll-text)]'}>CNPJ (Empresa)</button>
-      <button type="button" disabled={ro} onClick={() => handleDocModeChange('cpf')} className={docMode === 'cpf' ? 'rounded-lg border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] px-3.5 py-2 text-sm font-medium text-white' : 'rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-3.5 py-2 text-sm font-medium text-[color:var(--sll-text)]'}>CPF (Pessoa Física)</button>
-    </div>
-    {docMode === 'cnpj' ? (
-      <div className="md:col-span-2">
-        <SllField label="CNPJ *">
-          <div className="flex gap-2">
-            <input className={sllFieldCls + errCls('cnpj')} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="00.000.000/0000-00" onChange={(e) => set('cnpj', maskCnpj(e.target.value))} onKeyDown={(e) => { if (e.key === 'Enter' && canEdit) { e.preventDefault(); void cnpjLookup(); } }} />
-            <button type="button" disabled={lookup !== null || onlyDigits(form.cnpj).length !== 14} onClick={() => void cnpjLookup()} className={sllBtnGhost + ' shrink-0 !px-4 !py-2'}>{lookup === 'cnpj' ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Buscar</button>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Tipo de documento">
+            <button type="button" disabled={ro} onClick={() => handleDocModeChange('cnpj')} className={docMode === 'cnpj' ? 'rounded-lg border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] px-3.5 py-2 text-sm font-medium text-white' : 'rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-3.5 py-2 text-sm font-medium text-[color:var(--sll-text)]'}>CNPJ (Empresa)</button>
+            <button type="button" disabled={ro} onClick={() => handleDocModeChange('cpf')} className={docMode === 'cpf' ? 'rounded-lg border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] px-3.5 py-2 text-sm font-medium text-white' : 'rounded-lg border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] px-3.5 py-2 text-sm font-medium text-[color:var(--sll-text)]'}>CPF (Pessoa Física)</button>
           </div>
-          {errMsg('cnpj')}
-        </SllField>
-      </div>
-    ) : (
-      <div className="md:col-span-2 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <SllField label="CPF *"><input className={sllFieldCls + errCls('cnpj')} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="000.000.000-00" onChange={(e) => set('cnpj', maskCnpjCpf(e.target.value))} />{errMsg('cnpj')}</SllField>
-        {txt('Nome completo', 'legal_name')}
-      </div>
-    )}
-  </div>
-  {docMode === 'cnpj' && (
-    <>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3"><div className="md:col-span-2">{txt('Razão social', 'legal_name')}</div><div>{txt('Nome fantasia', 'trade_name')}</div></div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3"><SllField label="Contribuinte *"><select className={sllFieldCls + errCls('ie_indicator')} data-invalid={errors.ie_indicator ? 'true' : undefined} disabled={ro} value={form.ie_indicator} onChange={(e) => set('ie_indicator', e.target.value)}><option value="">Selecione</option>{IE_INDICATORS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}</select>{errMsg('ie_indicator')}</SllField><div>{txt('Inscrição estadual', 'ie')}</div><div>{txt('Inscrição municipal', 'im')}</div></div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3"><div>{txt('CNAE (7 dígitos)', 'cnae')}</div></div>
-    </>
-  )}
-</div>
-</Card>
+
+          {docMode === 'cnpj' ? (
+            <>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <SllField label="CNPJ *">
+                  <div className="flex gap-2">
+                    <input className={sllFieldCls + errCls('cnpj') + ' min-w-0 flex-1'} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="00.000.000/0000-00" onChange={(e) => set('cnpj', maskCnpj(e.target.value))} onKeyDown={(e) => { if (e.key === 'Enter' && canEdit) { e.preventDefault(); void cnpjLookup(); } }} />
+                    <button type="button" disabled={lookup !== null || onlyDigits(form.cnpj).length !== 14} onClick={() => void cnpjLookup()} className={sllBtnGhost + ' shrink-0 whitespace-nowrap !px-3 !py-2'}>{lookup === 'cnpj' ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Buscar</button>
+                  </div>
+                  {errMsg('cnpj')}
+                </SllField>
+                <div>{txt('Razão social', 'legal_name')}</div>
+                <div>{txt('Nome fantasia', 'trade_name')}</div>
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <SllField label="Contribuinte *">
+                  <select className={sllFieldCls + errCls('ie_indicator')} data-invalid={errors.ie_indicator ? 'true' : undefined} disabled={ro} value={form.ie_indicator} onChange={(e) => set('ie_indicator', e.target.value)}>
+                    <option value="">Selecione</option>
+                    {IE_INDICATORS.map((opt) => (<option key={opt.value} value={opt.value}>{opt.label}</option>))}
+                  </select>
+                  {errMsg('ie_indicator')}
+                </SllField>
+                <div>{txt('Inscrição estadual', 'ie')}</div>
+                <div>{txt('Inscrição municipal', 'im')}</div>
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div>{txt('CNAE (7 dígitos)', 'cnae')}</div>
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <SllField label="CPF *">
+                <input className={sllFieldCls + errCls('cnpj')} data-invalid={errors.cnpj ? 'true' : undefined} disabled={ro} value={form.cnpj} placeholder="000.000.000-00" onChange={(e) => set('cnpj', maskCnpjCpf(e.target.value))} />
+                {errMsg('cnpj')}
+              </SllField>
+              <div className="md:col-span-2">{txt('Nome completo', 'legal_name')}</div>
+            </div>
+          )}
+        </div>
+      </Card>
 
       <Card title="Contato">
         <div className="grid gap-3 sm:grid-cols-3">
