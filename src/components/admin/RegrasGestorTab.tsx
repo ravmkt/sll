@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { invalidateTrialDays } from '@/hooks/useTrialDays';
 import { invalidateGestorSalesSourceCache } from '@/hooks/useGestorSalesSource';
 import RegrasGestorPagamentoCard from '@/components/admin/RegrasGestorPagamentoCard';
+import RegrasGestorCicloCard from '@/components/admin/RegrasGestorCicloCard';
 
 const sb: any = supabase;
 
@@ -358,6 +359,8 @@ export default function RegrasGestorTab() {
           </section>
 
           <RegrasGestorPagamentoCard />
+
+          <RegrasGestorCicloCard />
 
           <section className={`${cardCls} space-y-4`}>
             <div className="flex flex-wrap items-center justify-between gap-3">

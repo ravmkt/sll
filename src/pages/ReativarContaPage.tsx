@@ -1,9 +1,63 @@
 import { useEffect, useRef, useState } from 'react';
+import { Download, FileSpreadsheet, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
+import { useLoja } from '@/contexts/LojaContext';
 
 export default function ReativarContaPage() {
+  const { storeId } = useLoja() as { storeId: string | null };
   const loggingOutRef = useRef(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [exportingScope, setExportingScope] = useState<'operational_data' | 'fiscal_archive' | null>(null);
+  const [retentionDaysLeft, setRetentionDaysLeft] = useState<number>(90);
+
+  useEffect(() => {
+    if (!storeId) return;
+    let alive = true;
+    (async () => {
+      try {
+        const { data } = await (supabase as any)
+          .from('store_retention_state')
+          .select('retention_expires_at, days_remaining')
+          .eq('store_id', storeId)
+          .maybeSingle();
+        if (!alive || !data) return;
+        if (typeof data.days_remaining === 'number') {
+          setRetentionDaysLeft(Math.max(0, data.days_remaining));
+        } else if (data.retention_expires_at) {
+          const diff = Math.ceil((Date.parse(data.retention_expires_at) - Date.now()) / 86400000);
+          setRetentionDaysLeft(Math.max(0, Math.min(90, diff)));
+        }
+      } catch { /* fallback 90 dias */ }
+    })();
+    return () => { alive = false; };
+  }, [storeId]);
+
+  const handleDownload = async (scope: 'operational_data' | 'fiscal_archive') => {
+    if (!storeId) {
+      toast.error('Loja não identificada para exportação.');
+      return;
+    }
+    setExportingScope(scope);
+    try {
+      const { data, error } = await supabase.functions.invoke('export-store-retention', {
+        body: { store_id: storeId, scope },
+      });
+      if (error || data?.error) throw new Error(data?.error || error?.message || 'Falha ao exportar.');
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = scope === 'fiscal_archive' ? `arquivo-fiscal-5anos-${storeId}.json` : `meus-dados-90d-${storeId}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(scope === 'fiscal_archive' ? 'Arquivo fiscal/cobrança baixado sem assinatura.' : 'Dados da loja baixados sem custo.');
+    } catch (e: any) {
+      toast.error(e?.message || 'Não foi possível baixar os dados.');
+    } finally {
+      setExportingScope(null);
+    }
+  };
 
   const handleLogout = async () => {
     if (loggingOutRef.current) return;
@@ -13,9 +67,7 @@ export default function ReativarContaPage() {
     try {
       await supabase.auth.signOut({ scope: 'local' });
     } catch {
-      try {
-        await supabase.auth.signOut();
-      } catch {}
+      try { await supabase.auth.signOut(); } catch {}
     }
 
     try {
@@ -23,14 +75,10 @@ export default function ReativarContaPage() {
         if (k.startsWith('sb-') || k.includes('supabase')) localStorage.removeItem(k);
       });
       sessionStorage.clear();
-    } catch {}
-
-    try {
       localStorage.removeItem('sll_saved_login');
       localStorage.removeItem('sll_login_creds');
-      sessionStorage.clear();
     } catch {}
-    window.location.replace('/auth?switch=1');;
+    window.location.replace('/auth?switch=1');
   };
 
   useEffect(() => {
@@ -44,22 +92,39 @@ export default function ReativarContaPage() {
   }, []);
 
   return (
-    <div className="fixed inset-0 h-screen w-screen bg-[#eef5fb]">
+    <div className="fixed inset-0 flex h-screen w-screen flex-col bg-[#eef5fb]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white px-4 py-2 text-xs text-slate-700">
+        <span>
+          Retenção operacional: <strong>{retentionDaysLeft} dia(s) restantes</strong> de 90 para reativar · XML e cobrança guardados por <strong>5 anos</strong>.
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button" disabled={exportingScope !== null} onClick={() => void handleDownload('operational_data')}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {exportingScope === 'operational_data' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            Baixar meus dados
+          </button>
+          <button
+            type="button" disabled={exportingScope !== null} onClick={() => void handleDownload('fiscal_archive')}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[color:var(--sll-b-brand)] px-3 py-1.5 font-bold text-white hover:bg-[color:var(--sll-b-brand-hover)] disabled:opacity-50"
+          >
+            {exportingScope === 'fiscal_archive' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+            XML e cobrança (5 anos)
+          </button>
+        </div>
+      </div>
+
       <iframe
         src="/reativar-conta.html"
         title="Reativar conta — Gestor SLL Hub"
         className={
           loggingOut
-            ? 'h-full w-full border-0 bg-[#eef5fb] opacity-0 transition-none'
-            : 'h-full w-full border-0 bg-[#eef5fb]'
+            ? 'h-full w-full flex-1 border-0 bg-[#eef5fb] opacity-0 transition-none'
+            : 'h-full w-full flex-1 border-0 bg-[#eef5fb]'
         }
       />
-      {loggingOut && (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 z-[9999] bg-[#eef5fb]"
-        />
-      )}
+      {loggingOut && <div aria-hidden="true" className="fixed inset-0 z-[9999] bg-[#eef5fb]" />}
     </div>
   );
 }
