@@ -348,9 +348,23 @@ export default function MeuPlanoPage() {
                 {subSummary.invoices.length > 0 ? `${subSummary.invoices.length} fatura(s) recente(s)` : 'Nenhuma fatura registrada'}
               </p>
             </div>
-            <Link to="/dashboard/assinaturas" className="text-xs font-bold text-[color:var(--sll-b-brand)] hover:underline">
-              Ver assinaturas →
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to="/dashboard/modules/gestor/config/backup"
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            Exportar dados
+          </Link>
+          <Link
+            to="/dashboard/assinaturas"
+            className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50"
+          >
+            Cancelar assinatura
+          </Link>
+          <Link to="/dashboard/assinaturas" className="text-xs font-bold text-[color:var(--sll-b-brand)] hover:underline">
+            Ver assinaturas →
+          </Link>
+        </div>
           </div>
         </div>
       )}
@@ -493,3 +507,4 @@ export default function MeuPlanoPage() {
     </div>
   );
 }
+
