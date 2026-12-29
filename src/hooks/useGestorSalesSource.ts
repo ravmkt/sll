@@ -62,7 +62,7 @@ export function invalidateGestorSalesSourceCache() {
 
 export function useGestorSalesSource(force = false): GestorSalesSourceState {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(cachedPayload ? 'ready' : 'loading');
-  const [trialDays, setTrialDays] = useState<number>(cachedPayload?.trialDays ?? 14);
+  const [trialDays, setTrialDays] = useState<number>(cachedPayload?.trialDays ?? 10);
   const [config, setConfig] = useState<GestorSalesConfig>(cachedPayload?.config ?? DEFAULT_CONFIG);
   const [plans, setPlans] = useState<GestorPlanSource[]>(cachedPayload?.plans ?? []);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -84,7 +84,7 @@ export function useGestorSalesSource(force = false): GestorSalesSourceState {
       if (error) throw new Error(error.message);
 
       const rawTrial = Number(data?.trial_days);
-      const nextTrial = Number.isFinite(rawTrial) && rawTrial > 0 ? Math.round(rawTrial) : 14;
+      const nextTrial = Number.isFinite(rawTrial) && rawTrial > 0 ? Math.round(rawTrial) : 10;
 
       const rawCfg = (data?.config ?? {}) as Partial<GestorSalesConfig>;
       const nextConfig: GestorSalesConfig = {

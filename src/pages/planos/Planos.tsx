@@ -17,7 +17,8 @@ import { addonIcon } from "@/components/planos/addonIcon";
 import { brl } from "@/components/planos/planosShared";
 import { extractGestorCostLimits, normalizeAddonMonthlyReais } from "@/lib/planSource";
 import { GESTOR_SALES_PROPOSAL } from "@/modules/gestor/data/gestorSalesProposal";
-import { startModuleTrial } from "@/services/subscriptions/startModuleTrial";
+import { checkMyTrialDocStatus, startModuleTrial, TRIAL_DENIED_TEXT, type TrialDocMeta } from "@/services/subscriptions/startModuleTrial";
+import TrialDocModal from "@/components/trial/TrialDocModal";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import {
   getCatalogCombos,
@@ -93,29 +94,46 @@ export default function Planos() {
 
   const [current, setCurrent] = useState<{ tier: string | null } | null>(null);
   const [startingTrial, setStartingTrial] = useState(false);
+  const [trialDocModal, setTrialDocModal] = useState<{ open: boolean; slug: string; allowCpf: boolean; days: number; err: string | null }>({ open: false, slug: 'gestor', allowCpf: true, days: 10, err: null });
   const requestedModule = (params.get("modulo") || "").trim().toLowerCase();
   const hasRequestedModuleInCatalog = requestedModule ? plans.some((p) => p.module_slug === requestedModule) : true;
 
-  async function handleStartModuleTrial(slug: string) {
+  async function execTrialStart(slug: string, opts?: { doc: string; legalName: string; docMeta: TrialDocMeta }) {
     if (!storeId) { toast.error("Selecione uma loja para iniciar o teste."); return; }
     setStartingTrial(true);
     try {
-      const res = await startModuleTrial(storeId, slug);
+      const res = await startModuleTrial(storeId, slug, opts);
       if (res.status === "started" || res.status === "already_active") {
+        setTrialDocModal((p) => ({ ...p, open: false, err: null }));
         toast.success(`Teste grátis do ${slug === "gestor" ? "Gestor" : slug} ativado!`);
-        navigate("/dashboard/modules/gestor");
+        navigate(slug === "gestor" ? "/dashboard/modules/gestor" : "/dashboard");
+      } else if (res.reason === "doc_required" || res.reason === "cnpj_required") {
+        setTrialDocModal({ open: true, slug, allowCpf: res.allow_cpf !== false, days: res.trial_days ?? trialDays, err: null });
+      } else if (res.reason === "doc_invalid") {
+        setTrialDocModal((p) => ({ ...p, open: true, err: TRIAL_DENIED_TEXT.doc_invalid }));
       } else if (res.reason === "store_url_required") {
         toast.warning("Para ativar o teste, preencha a URL da loja em Configurações > Loja.", {
           action: { label: "Abrir Configurações", onClick: () => navigate("/dashboard/settings") },
         });
       } else {
-        toast.warning("Não foi possível iniciar o teste agora.");
+        setTrialDocModal((p) => ({ ...p, open: false, err: null }));
+        toast.warning(TRIAL_DENIED_TEXT[res.reason ?? "trial_used"] || "Não foi possível iniciar o teste agora.");
       }
     } catch (err: any) {
       toast.error(err?.message || "Não foi possível iniciar o teste agora.");
     } finally {
       setStartingTrial(false);
     }
+  }
+
+  async function handleStartModuleTrial(slug: string) {
+    if (!storeId) { toast.error("Selecione uma loja para iniciar o teste."); return; }
+    const st = await checkMyTrialDocStatus(storeId, slug);
+    if (st && st.require_document && !st.has_valid_doc && !st.already_active && !st.store_used) {
+      setTrialDocModal({ open: true, slug, allowCpf: st.allow_cpf, days: st.trial_days, err: null });
+      return;
+    }
+    await execTrialStart(slug);
   }
 
   useEffect(() => {
@@ -366,6 +384,15 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
           />
         )}
       </div>
+      <TrialDocModal
+        open={trialDocModal.open}
+        allowCpf={trialDocModal.allowCpf}
+        trialDays={trialDocModal.days}
+        busy={startingTrial}
+        errorText={trialDocModal.err}
+        onClose={() => setTrialDocModal((p) => ({ ...p, open: false, err: null }))}
+        onConfirm={(payload) => void execTrialStart(trialDocModal.slug, payload)}
+      />
     </DashboardLayout>
   );
 }

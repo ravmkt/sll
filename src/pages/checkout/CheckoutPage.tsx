@@ -26,6 +26,7 @@ const MSG: Record<string, string> = {
   ADDON_INDISPONIVEL: 'Um dos add-ons não está mais disponível. Remova-o e tente de novo.',
   CUPOM_INVALIDO: 'Cupom inválido ou esgotado.',
   PLANO_INVALIDO: 'Este plano não está disponível.',
+  TRIAL_ALREADY_SCHEDULED: 'Sua assinatura já está agendada para cobrança no fim do período de teste.',
 };
 
 const digits = (v: string) => v.replace(/\D/g, '');
@@ -131,6 +132,7 @@ function CheckoutPageInner() {
   const [busy, setBusy] = useState(false);
   const [pix, setPix] = useState<Pix | null>(null);
   const [subId, setSubId] = useState<string | null>(null);
+  const [trialInfo, setTrialInfo] = useState<{ endsAt: string; daysLeft: number; hasAsaasSub: boolean; dateBR: string } | null>(null);
 
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
 
@@ -177,6 +179,37 @@ function CheckoutPageInner() {
     return () => { alive = false; };
   }, [storeId, store?.contact_name]);
 
+  // Detecta trial ativo para informar que a 1a cobranca sera so no fim sem perder dias
+  useEffect(() => {
+    if (!storeId || !slugs.length) { setTrialInfo(null); return; }
+    let alive = true;
+    sb.from('subscriptions')
+      .select('id, status, module_key, asaas_subscription_id, current_period_end, trial_ends_at')
+      .eq('store_id', storeId)
+      .eq('status', 'trialing')
+      .eq('is_current', true)
+      .in('module_key', [...slugs, 'bundle'])
+      .then(({ data }: any) => {
+        if (!alive) return;
+        const live = (data || []).filter((r: any) => {
+          const e = r.trial_ends_at ?? r.current_period_end;
+          return e && new Date(e).getTime() > Date.now();
+        });
+        if (!live.length) { setTrialInfo(null); return; }
+        live.sort((a: any, b: any) => new Date(b.trial_ends_at ?? b.current_period_end).getTime() - new Date(a.trial_ends_at ?? a.current_period_end).getTime());
+        const pick = live[0];
+        const endIso = pick.trial_ends_at ?? pick.current_period_end;
+        const ms = new Date(endIso).getTime() - Date.now();
+        const dateBR = new Date(endIso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+        const todayBrt = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+        const endBrt = new Date(endIso).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+        if (endBrt <= todayBrt) { setTrialInfo(null); return; }
+        setTrialInfo({ endsAt: endIso, daysLeft: Math.max(1, Math.ceil(ms / 86400000)), hasAsaasSub: Boolean(pick.asaas_subscription_id), dateBR });
+      })
+      .catch(() => { if (alive) setTrialInfo(null); });
+    return () => { alive = false; };
+  }, [storeId, slugs]);
+
   // PIX: aguarda a confirmacao pelo webhook
   useEffect(() => {
     if (!pix || !subId) return;
@@ -216,7 +249,7 @@ function CheckoutPageInner() {
   const addonCents = upsells.filter((a) => sel.has(a.id)).reduce((acc, a) => acc + Math.round(normalizeAddonMonthlyReais(a.price_monthly) * 100 * (a.billing_type === 'one_time' ? 1 : months)), 0);
   const total = Math.max(0, planCents - discount + addonCents);
   const renewalCents = Math.max(0, planCents - discount + (() => { try { const n = Number(bumpRecurring(upsells, new Set(bumpIds), cycle)); return Number.isFinite(n) ? Math.round(n * 100) : 0; } catch { return 0; } })());
-  const renewal = useMemo(() => { const d = new Date(); d.setMonth(d.getMonth() + months); return d.toLocaleDateString('pt-BR'); }, [months]);
+  const renewal = useMemo(() => { const d = trialInfo ? new Date(trialInfo.endsAt) : new Date(); d.setMonth(d.getMonth() + months); return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }); }, [months, trialInfo]);
 
   const applyCoupon = async () => {
     const code = coupon.trim();
@@ -278,7 +311,8 @@ function CheckoutPageInner() {
     }
     setSubId(body.subscription_id);
     if (method === 'PIX' && body.pix) { setPix(body.pix); return; }
-    nav(`/billing/success?sub=${body.subscription_id}`, { replace: true });
+    const qs = body.deferred_trial && body.first_charge_date ? `&deferred=1&first=${encodeURIComponent(body.first_charge_date)}` : '';
+    nav(`/billing/success?sub=${body.subscription_id}${qs}`, { replace: true });
   };
 
   const copyPix = async () => {
@@ -366,10 +400,26 @@ function CheckoutPageInner() {
               <h2 className="text-lg font-black">Pague com Pix para ativar</h2>
               <img src={`data:image/png;base64,${pix.image}`} alt="QR Code Pix" className="mx-auto h-52 w-52" />
               <button type="button" onClick={copyPix} className="mx-auto flex cursor-pointer items-center gap-2 rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2.5 text-sm font-bold text-white"><Copy size={15} /> Copiar código Pix</button>
-              <p className="flex items-center justify-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Aguardando a confirmação do pagamento. Esta tela atualiza sozinha.</p>
+              {trialInfo ? (
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-600">Seu teste grátis segue ativo até <strong>{trialInfo.dateBR}</strong>. Este Pix vence apenas nessa data — você não perde nenhum dia.</p>
+                  <button type="button" onClick={() => nav(`/billing/success?sub=${subId}&deferred=1&first=${encodeURIComponent(trialInfo.endsAt.slice(0, 10))}`, { replace: true })} className="mx-auto block cursor-pointer rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50">Continuar no painel</button>
+                </div>
+              ) : (
+                <p className="flex items-center justify-center gap-2 text-xs text-slate-500"><Loader2 size={13} className="animate-spin" /> Aguardando a confirmação do pagamento. Esta tela atualiza sozinha.</p>
+              )}
             </section>
           ) : (
             <section className={`${card1} space-y-5`}>
+              {trialInfo && (
+                <div className="rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-3.5 text-xs leading-relaxed text-slate-800">
+                  {trialInfo.hasAsaasSub ? (
+                    <p><strong>Assinatura já agendada:</strong> sua 1ª cobrança está marcada para <strong>{trialInfo.dateBR}</strong> (fim do teste grátis). Não é necessário assinar novamente.</p>
+                  ) : (
+                    <p><strong>Teste grátis ativo ({trialInfo.daysLeft} {trialInfo.daysLeft === 1 ? 'dia restante' : 'dias restantes'}):</strong> você não perde seus dias. <strong>Hoje é R$ 0,00</strong> — a 1ª cobrança acontece só em <strong>{trialInfo.dateBR}</strong>.</p>
+                  )}
+                </div>
+              )}
               <h2 className="text-lg font-black">Insira as informações de pagamento</h2>
               <div className="flex gap-3">
                 <button type="button" onClick={() => setMethod('CREDIT_CARD')} className={tab(method === 'CREDIT_CARD')}><CreditCard size={16} /> Cartão de crédito</button>
@@ -411,10 +461,12 @@ function CheckoutPageInner() {
                   Aceitar a renovação automática para garantir acesso contínuo
                 </label>
                 <p className="text-[11px] leading-relaxed text-slate-500">
-                  Ao clicar em "Concordar e assinar", você autoriza a cobrança de {safeBrl(total)} hoje e a renovação automática a cada {months === 1 ? 'mês' : `${months} meses`} no valor de {safeBrl(renewalCents)}, até o cancelamento.
+                  {trialInfo
+                    ? <>Ao clicar em "Concordar e assinar", <strong>nenhum valor será cobrado hoje</strong>. Você autoriza a 1ª cobrança de {safeBrl(total)} somente em <strong>{trialInfo.dateBR}</strong> (fim do seu teste grátis) e a renovação automática a cada {months === 1 ? 'mês' : `${months} meses`} no valor de {safeBrl(renewalCents)}, até o cancelamento.</>
+                    : <>Ao clicar em "Concordar e assinar", você autoriza a cobrança de {safeBrl(total)} hoje e a renovação automática a cada {months === 1 ? 'mês' : `${months} meses`} no valor de {safeBrl(renewalCents)}, até o cancelamento.</>}
                   Cancele a qualquer momento pelo painel, sem multa. Garantia incondicional de 14 dias: se cancelar em até 14 dias após a assinatura, você recebe o reembolso integral do valor pago (solicite pelo suporte). Veja os <Link to="/termos" className="underline">Termos de Serviço</Link>.
                 </p>
-                <button type="button" disabled={!!pend || busy} onClick={submit}
+                <button type="button" disabled={!!pend || busy || !!trialInfo?.hasAsaasSub} onClick={submit}
                   className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#3b63fb] py-3.5 text-sm font-bold text-white hover:bg-[#2f52d6] disabled:cursor-not-allowed disabled:opacity-40">
                   {busy ? <Loader2 size={16} className="animate-spin" /> : <Lock size={15} />} {busy ? 'Processando...' : method === 'PIX' ? 'Concordar e gerar Pix' : 'Concordar e assinar'}
                 </button>
@@ -461,7 +513,12 @@ function CheckoutPageInner() {
           <div className="space-y-1.5 border-t border-slate-100 pt-3 text-sm">
             <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{safeBrl(planCents + addonCents)}</span></div>
             {discount > 0 && <div className="flex justify-between font-semibold text-emerald-600"><span>Desconto ({applied?.code})</span><span>- {brl(discount)}</span></div>}
-            <div className="flex items-end justify-between pt-1"><span className="text-base font-black">Total hoje</span><span className="text-2xl font-black">{safeBrl(total)}</span></div>
+            <div className="flex items-end justify-between pt-1"><span className="text-base font-black">Total hoje</span><span className="text-2xl font-black">{trialInfo ? safeBrl(0) : safeBrl(total)}</span></div>
+            {trialInfo && (
+              <p className="text-xs font-bold text-[color:var(--sll-b-brand)]">
+                1ª cobrança em {trialInfo.dateBR}: {safeBrl(total)} (sem perder dias do teste).
+              </p>
+            )}
             {total !== renewalCents ? (
               <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
                 <p className="font-black">Atenção: o valor de hoje não se repete</p>

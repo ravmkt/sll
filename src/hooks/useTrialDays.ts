@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
-const FALLBACK = 14;
+const FALLBACK = 10;
 let cache: number | null = null;
 let inflight: Promise<number> | null = null;
 

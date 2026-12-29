@@ -111,7 +111,7 @@ Deno.serve(async (req) => {
   }
   if (!to) { await revert(); return json({ error: "SEM_EMAIL" }, 400); }
 
-  const { data: tdRaw } = await admin.rpc("get_trial_days"); const days = Number(tdRaw) > 0 ? Number(tdRaw) : 14; const res = await fetch("https://api.resend.com/emails", {
+  const { data: tdRaw } = await admin.rpc("get_trial_days"); const days = Number(tdRaw) > 0 ? Number(tdRaw) : 10; const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({

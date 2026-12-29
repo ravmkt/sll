@@ -268,9 +268,10 @@ Deno.serve(async (req) => {
 
     // 4.6 Trial de 7 dias por modulo (1x por loja/modulo, so para quem ja tem plano pago)
     const { data: tdRaw } = await supabaseAdmin.rpc("get_trial_days");
-    const TRIAL_DAYS = Number(tdRaw) > 0 ? Number(tdRaw) : 14;
+    const TRIAL_DAYS = Number(tdRaw) > 0 ? Number(tdRaw) : 10;
     let trialDays = 0;
-    let existingTrial: { id: string; asaas_subscription_id: string | null; current_period_end: string | null } | null = null;
+    let existingTrial: { id: string; asaas_subscription_id: string | null; current_period_end: string | null; trial_ends_at: string | null } | null = null;
+    let deferredTrialEnd: string | null = null;
 
     if (resolvedModuleKey && resolvedModuleKey !== "bundle") {
       const { data: hist } = await supabaseAdmin
@@ -290,18 +291,19 @@ Deno.serve(async (req) => {
         trialDays = TRIAL_DAYS;
         const { data: stUrl } = await supabaseAdmin.from("stores").select("store_url").eq("id", store_id).maybeSingle();
         const domain = stUrl?.store_url ?? null;
-        if (domain && resolvedModuleKey && resolvedModuleKey !== "bundle") {
+        const docDigits = String(billingInfo.cnpj_cpf ?? "").replace(/\D/g, "");
+        if (resolvedModuleKey && resolvedModuleKey !== "bundle") {
           const { data: blocked } = await supabaseAdmin.rpc("trial_blocked_by", {
-            p_store_id: store_id, p_module: resolvedModuleKey, p_domain: domain, p_ignore_own: false,
+            p_store_id: store_id, p_module: resolvedModuleKey, p_domain: domain, p_ignore_own: false, p_store_doc: docDigits || null,
           });
           if (Array.isArray(blocked) && blocked.length > 0) trialDays = 0;
-          else await supabaseAdmin.rpc("register_trial_use", { p_module: resolvedModuleKey, p_store_id: store_id, p_domain: domain });
+          else await supabaseAdmin.rpc("register_trial_use", { p_module: resolvedModuleKey, p_store_id: store_id, p_domain: domain, p_store_doc: docDigits || null });
         }
       }
 
       const { data: tr } = await supabaseAdmin
         .from("subscriptions")
-        .select("id, asaas_subscription_id, current_period_end")
+        .select("id, asaas_subscription_id, current_period_end, trial_ends_at")
         .eq("store_id", store_id)
         .eq("module_key", resolvedModuleKey)
         .eq("status", "trialing")
@@ -309,6 +311,10 @@ Deno.serve(async (req) => {
         .limit(1)
         .maybeSingle();
       existingTrial = tr ?? null;
+      const trEnd = tr?.trial_ends_at ?? tr?.current_period_end ?? null;
+      if (tr && !tr.asaas_subscription_id && trEnd && new Date(trEnd).getTime() > Date.now()) {
+        deferredTrialEnd = trEnd;
+      }
 
       // Trial ativo com fatura no Asaas: devolve a fatura existente em vez de criar outra assinatura
       if (tr?.asaas_subscription_id && tr.current_period_end && new Date(tr.current_period_end) > new Date()) {
@@ -385,8 +391,8 @@ Deno.serve(async (req) => {
     }
 
     // 6. Cria a subscription no Asaas
-    const nextDueDate = new Date();
-    nextDueDate.setDate(nextDueDate.getDate() + (trialDays || 1));
+    const nextDueDate = deferredTrialEnd ? new Date(deferredTrialEnd) : new Date();
+    if (!deferredTrialEnd) nextDueDate.setDate(nextDueDate.getDate() + (trialDays || 1));
 
     const brlC = (c: number) => "R$ " + (c / 100).toFixed(2).replace(".", ",");
     const baseDesc = `${planName}${module_key ? ` (${module_key})` : ""} - SLL Hub`;
@@ -430,7 +436,8 @@ Deno.serve(async (req) => {
     if (billing_cycle === "MONTHLY") periodEnd.setMonth(periodEnd.getMonth() + 1);
     if (billing_cycle === "SEMIANNUAL") periodEnd.setMonth(periodEnd.getMonth() + 6);
     if (billing_cycle === "YEARLY") periodEnd.setFullYear(periodEnd.getFullYear() + 1);
-    if (trialDays > 0) periodEnd.setTime(Date.now() + trialDays * 86400000);
+    if (deferredTrialEnd) periodEnd.setTime(new Date(deferredTrialEnd).getTime());
+    else if (trialDays > 0) periodEnd.setTime(Date.now() + trialDays * 86400000);
 
     const { data: savedSub, error: dbError } = await supabaseAdmin
       .from("subscriptions")
@@ -441,9 +448,10 @@ Deno.serve(async (req) => {
             combo_kind: dyn?.is_combo ? "fixed" : null,
             module_key: resolvedModuleKey,
         billing_cycle: billing_cycle.toLowerCase(),
-        status: trialDays > 0 ? "trialing" : "incomplete",
+        status: (trialDays > 0 || deferredTrialEnd) ? "trialing" : "incomplete",
         current_period_start: new Date().toISOString(),
         current_period_end: periodEnd.toISOString(),
+        trial_ends_at: (trialDays > 0 || deferredTrialEnd) ? periodEnd.toISOString() : null,
         asaas_customer_id: asaasCustomerId,
         asaas_subscription_id: subData.id,
         billing_provider: "asaas",

@@ -106,12 +106,38 @@ Deno.serve(async (req) => {
       moduleKey = dyn.module_slug;
       blockKeys = dyn.module_slug ? [dyn.module_slug] : [];
     }
+    let activeTrial: { id: string; module_key: string | null; asaas_subscription_id: string | null; current_period_start: string | null; current_period_end: string | null; trial_ends_at: string | null } | null = null;
+    let replacedTrialIds: string[] = [];
     if (blockKeys.length) {
-      const { data: dup } = await admin
-        .from("subscriptions").select("id, status, module_key")
-        .eq("store_id", store_id).in("module_key", [...blockKeys, "bundle"])
-        .in("status", ["active", "trialing", "past_due", "lifetime"]).limit(1).maybeSingle();
-      if (dup) return json({ error: "MODULE_ALREADY_SUBSCRIBED", module_key: dup.module_key, status: dup.status }, 409);
+      const { data: existingRows } = await admin
+        .from("subscriptions")
+        .select("id, status, module_key, asaas_subscription_id, current_period_start, current_period_end, trial_ends_at")
+        .eq("store_id", store_id)
+        .in("module_key", [...blockKeys, "bundle"])
+        .in("status", ["active", "trialing", "past_due", "lifetime"]);
+      const rows = (existingRows ?? []) as any[];
+      const blocking = rows.find((r) => ["active", "past_due", "lifetime"].includes(r.status));
+      if (blocking) return json({ error: "MODULE_ALREADY_SUBSCRIBED", module_key: blocking.module_key, status: blocking.status }, 409);
+
+      const liveTrials = rows.filter((r) => {
+        if (r.status !== "trialing") return false;
+        const eIso = r.trial_ends_at ?? r.current_period_end;
+        return eIso && new Date(eIso).getTime() > Date.now();
+      });
+      if (liveTrials.length > 0) {
+        const scheduled = liveTrials.find((r) => Boolean(r.asaas_subscription_id));
+        if (scheduled) {
+          return json({
+            error: "TRIAL_ALREADY_SCHEDULED",
+            message: "Sua assinatura já está agendada para cobrança no fim do período de teste.",
+            trial_ends_at: scheduled.trial_ends_at ?? scheduled.current_period_end,
+          }, 409);
+        }
+        // Usa o maior fim de trial ativo para preservar todos os dias restantes
+        liveTrials.sort((a, b) => new Date(b.trial_ends_at ?? b.current_period_end).getTime() - new Date(a.trial_ends_at ?? a.current_period_end).getTime());
+        activeTrial = liveTrials[0];
+        replacedTrialIds = liveTrials.map((r) => r.id);
+      }
     }
 
     // 6) Add-ons (preco validado no servidor)
@@ -204,8 +230,13 @@ Deno.serve(async (req) => {
       customerId = cu.data.id;
     }
 
-    // 11) Assinatura no Asaas (cartao cobra na hora; PIX gera QR)
+    // 11) Assinatura no Asaas (se houver trial ativo + regra ligada, cobra so no fim do trial)
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    const { data: gRules } = await admin.rpc("get_gestor_rules");
+    const chargeAfterTrial = gRules?.trial?.charge_only_after_trial_end !== false;
+    const trialEndIso = activeTrial ? (activeTrial.trial_ends_at ?? activeTrial.current_period_end) : null;
+    const firstChargeDate = trialEndIso ? new Date(trialEndIso).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : today;
+    const isDeferredTrial = Boolean(activeTrial && chargeAfterTrial && firstChargeDate > today);
     const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "0.0.0.0";
     const brlC = (c: number) => "R$ " + (c / 100).toFixed(2).replace(".", ",");
     const baseDesc = `${dyn.plan_name} - SLL Hub`;
@@ -215,7 +246,7 @@ Deno.serve(async (req) => {
     const payload: Record<string, unknown> = {
       customer: customerId,
       billingType: method,
-      nextDueDate: today,
+      nextDueDate: isDeferredTrial ? firstChargeDate : today,
       value: totalCents / 100,
       cycle: ASAAS_CYCLE[cycle],
       description: firstDesc,
@@ -235,19 +266,19 @@ Deno.serve(async (req) => {
       return json({ error: card ? "PAGAMENTO_RECUSADO" : "ASAAS_SUBSCRIPTION_ERROR", message: msg }, 400);
     }
 
-    // 12) Grava a assinatura (ativada pelo webhook quando o pagamento confirma)
+    // 12) Grava a assinatura (no trial ativo, mantem status trialing e preserva trial_ends_at ate a 1a cobranca)
     const end = new Date();
     end.setMonth(end.getMonth() + MONTHS[cycle]);
-    const { data: saved, error: dbErr } = await admin.from("subscriptions").insert({
-      store_id,
+    const subFields = {
       plan_id: null,
       dynamic_plan_id: dyn.id,
       combo_kind: dyn.is_combo ? "fixed" : null,
       module_key: moduleKey,
       billing_cycle: cycle.toLowerCase(),
-      status: "incomplete",
-      current_period_start: new Date().toISOString(),
-      current_period_end: end.toISOString(),
+      status: isDeferredTrial ? "trialing" : "incomplete",
+      current_period_start: isDeferredTrial ? (activeTrial?.current_period_start ?? new Date().toISOString()) : new Date().toISOString(),
+      current_period_end: isDeferredTrial ? trialEndIso : end.toISOString(),
+      trial_ends_at: isDeferredTrial ? trialEndIso : null,
       asaas_customer_id: customerId,
       asaas_subscription_id: sub.data.id,
       billing_provider: "asaas",
@@ -256,12 +287,29 @@ Deno.serve(async (req) => {
       one_time_pending_cents: oneTimeCents,
       recurring_value_cents: oneTimeCents > 0 ? recurringCents : null,
       recurring_description: oneTimeCents > 0 ? baseDesc : null,
+      locked_price_cents: recurringCents,
+      locked_cycle: cycle.toLowerCase(),
       coupon_id: couponId,
       benefit_id: benefit?.id ?? null,
       benefit_discount_percent: benefit?.pct ?? null,
       benefit_months_left: benefit ? (benefit.months ? Math.ceil(benefit.months / MONTHS[cycle]) : null) : couponCharges,
       benefit_full_value_cents: (benefit || couponCharges) ? fullValueCents : null,
-    }).select("id").single();
+    };
+
+    let saved: { id: string } | null = null;
+    let dbErr: any = null;
+    if (isDeferredTrial && activeTrial && !dyn.is_combo && activeTrial.module_key === moduleKey) {
+      const upd = await admin.from("subscriptions").update({ ...subFields, updated_at: new Date().toISOString() }).eq("id", activeTrial.id).select("id").single();
+      saved = upd.data; dbErr = upd.error;
+    } else {
+      const ins = await admin.from("subscriptions").insert({ store_id, ...subFields }).select("id").single();
+      saved = ins.data; dbErr = ins.error;
+      if (!dbErr && saved && isDeferredTrial && replacedTrialIds.length > 0) {
+        await admin.from("subscriptions")
+          .update({ status: "canceled", is_current: false, canceled_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+          .in("id", replacedTrialIds);
+      }
+    }
     if (dbErr || !saved) {
       console.error("asaas-checkout DB_ERROR:", JSON.stringify(dbErr));
       await asaas(`/subscriptions/${sub.data.id}`, "DELETE");
@@ -286,7 +334,17 @@ Deno.serve(async (req) => {
       }
     }
 
-    return json({ success: true, subscription_id: saved.id, method, total_cents: totalCents, pix, invoice_url: invoiceUrl });
+    return json({
+      success: true,
+      subscription_id: saved.id,
+      method,
+      total_cents: totalCents,
+      deferred_trial: isDeferredTrial,
+      first_charge_date: isDeferredTrial ? firstChargeDate : null,
+      trial_ends_at: isDeferredTrial ? trialEndIso : null,
+      pix,
+      invoice_url: invoiceUrl,
+    });
   } catch (err) {
     console.error("asaas-checkout:", String(err));
     return json({ error: "UNEXPECTED_ERROR", message: "Erro inesperado. Tente novamente." }, 500);

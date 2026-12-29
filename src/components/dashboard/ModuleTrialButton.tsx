@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useLoja } from '@/contexts/LojaContext';
-import { startModuleTrial, TRIAL_DENIED_TEXT } from '@/services/subscriptions/startModuleTrial';
+import { checkMyTrialDocStatus, startModuleTrial, TRIAL_DENIED_TEXT, type TrialDocMeta } from '@/services/subscriptions/startModuleTrial';
+import TrialDocModal from '@/components/trial/TrialDocModal';
 import SubscribeModalButton from '@/components/dashboard/SubscribeModalButton';
 
 export default function ModuleTrialButton({ slug, route }: { slug: string; route?: string }) {
@@ -12,6 +13,7 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [used, setUsed] = useState(false);
+  const [docModal, setDocModal] = useState<{ open: boolean; allowCpf: boolean; days: number; err: string | null }>({ open: false, allowCpf: true, days: 10, err: null });
 
   useEffect(() => {
     if (!storeId) return;
@@ -19,7 +21,7 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
     const db = supabase as any;
     Promise.all([
       db.from('trial_registry').select('*').eq('store_id', storeId),
-      db.from('subscriptions').select('module_key').eq('store_id', storeId).eq('module_key', slug),
+      db.from('subscriptions').select('module_key,status').eq('store_id', storeId).eq('module_key', slug).neq('status', 'incomplete'),
     ]).then(([reg, subs]: any[]) => {
       if (!alive) return;
       const inReg = (reg?.data ?? []).some((r: any) => Object.values(r).includes(slug));
@@ -31,21 +33,31 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
 
   const goPlans = () => navigate(`/dashboard/planos?modulo=${slug}`);
 
-  const start = async () => {
+  const execStart = async (opts?: { doc: string; legalName: string; docMeta: TrialDocMeta }) => {
     if (!storeId || busy) return;
     setBusy(true);
     setMsg(null);
     try {
-      const r = await startModuleTrial(storeId, slug);
+      const r = await startModuleTrial(storeId, slug, opts);
       if (r.status === 'denied') {
-        if (r.reason === 'store_url_required') {
-          setMsg('Cadastre a URL da sua loja nas configurações para iniciar o teste.');
+        if (r.reason === 'doc_required' || r.reason === 'cnpj_required') {
+          setDocModal({ open: true, allowCpf: r.allow_cpf !== false, days: r.trial_days ?? 10, err: null });
           return;
         }
+        if (r.reason === 'doc_invalid') {
+          setDocModal((p) => ({ ...p, open: true, err: TRIAL_DENIED_TEXT.doc_invalid }));
+          return;
+        }
+        if (r.reason === 'store_url_required') {
+          setMsg(TRIAL_DENIED_TEXT.store_url_required);
+          return;
+        }
+        setDocModal((p) => ({ ...p, open: false, err: null }));
         setUsed(true);
         setMsg(TRIAL_DENIED_TEXT[r.reason ?? 'trial_used']);
         return;
       }
+      setDocModal((p) => ({ ...p, open: false, err: null }));
       window.location.assign(route || '/dashboard');
     } catch (err: any) {
       const detail = err?.message || err?.error_description || err?.details || '';
@@ -53,6 +65,16 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
     } finally {
       setBusy(false);
     }
+  };
+
+  const start = async () => {
+    if (!storeId || busy) return;
+    const st = await checkMyTrialDocStatus(storeId, slug);
+    if (st && st.require_document && !st.has_valid_doc && !st.already_active && !st.store_used) {
+      setDocModal({ open: true, allowCpf: st.allow_cpf, days: st.trial_days, err: null });
+      return;
+    }
+    await execStart();
   };
 
   if (used) {
@@ -91,6 +113,15 @@ export default function ModuleTrialButton({ slug, route }: { slug: string; route
       >
         Ver planos
       </button>
+      <TrialDocModal
+        open={docModal.open}
+        allowCpf={docModal.allowCpf}
+        trialDays={docModal.days}
+        busy={busy}
+        errorText={docModal.err}
+        onClose={() => setDocModal((p) => ({ ...p, open: false, err: null }))}
+        onConfirm={(payload) => void execStart(payload)}
+      />
     </div>
   );
 }
