@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { invalidateTrialDays } from '@/hooks/useTrialDays';
 import { invalidateGestorSalesSourceCache } from '@/hooks/useGestorSalesSource';
+import RegrasGestorPagamentoCard from '@/components/admin/RegrasGestorPagamentoCard';
 
 const sb: any = supabase;
 
@@ -206,7 +207,7 @@ export default function RegrasGestorTab() {
             Regras do Gestor
           </h1>
           <p className="mt-0.5 text-sm text-slate-400">
-            Fonte única das regras aprovadas em 27/12/2026 — Item 1: Trial ativo.
+            Fonte única das regras aprovadas em 27/12/2026 — Itens 1 (Trial) e 2 (Pagamento).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -355,6 +356,8 @@ export default function RegrasGestorTab() {
               </button>
             </div>
           </section>
+
+          <RegrasGestorPagamentoCard />
 
           <section className={`${cardCls} space-y-4`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
