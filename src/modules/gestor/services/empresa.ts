@@ -30,8 +30,8 @@ export async function getCompany(storeId: string): Promise<{ company: Company; c
   if (error) throw new Error(error.message);
   const d: any = data || {};
   const c: any = d.company || {};
-  const isCpf = String(rawC.cnpj ?? '').replace(/\D/g, '').length === 11;
-  const rawInd = isCpf ? '9' : normalizeIeIndicator(rawC.ie_indicator);
+  const isCpf = String(c.cnpj ?? '').replace(/\D/g, '').length === 11;
+  const rawInd = isCpf ? '9' : normalizeIeIndicator(c.ie_indicator);
   const company: Company = { ...EMPTY_COMPANY };
   (Object.keys(EMPTY_COMPANY) as (keyof Company)[]).forEach((k) => {
     if (k === 'ie_exempt') company.ie_exempt = !!c.ie_exempt;
