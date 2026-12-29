@@ -820,5 +820,53 @@ html, body { overflow-x: hidden; }
 })();
 /* SLL_REACTIVATE_SYNC_END */
 </script>
+<script>
+(function(){
+  if (window.parent && window.parent !== window) {
+    document.documentElement.classList.add('sll-embedded');
+  }
+  window.addEventListener('message', function(ev){
+    var d = ev && ev.data;
+    if (!d || d.type !== 'SLL_REACTIVATE_SYNC_PLANS' || !d.payload || !Array.isArray(d.payload.plans)) return;
+    var plans = d.payload.plans;
+    window.__SLL_DYNAMIC_PLANS__ = plans;
+    var cards = document.querySelectorAll('#lista-planos .plano');
+    cards.forEach(function(card, idx){
+      var p = plans[idx];
+      if (!p) return;
+      card.setAttribute('data-plan-id', p.id);
+      card.setAttribute('data-tier', p.tier);
+      var h3 = card.querySelector('h3');
+      if (h3 && p.name) h3.textContent = p.name;
+      var valEl = card.querySelector('.preco .valor');
+      var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
+      var shown = isAnnual && p.annual > 0 ? (p.annual / 12) : p.monthly;
+      if (valEl && shown > 0) {
+        valEl.textContent = shown.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      }
+      var cta = card.querySelector('button.cta');
+      if (cta) {
+        cta.setAttribute('data-plan-id', p.id);
+        cta.setAttribute('data-tier', p.tier);
+      }
+    });
+  });
+  document.addEventListener('click', function(ev){
+    var btn = ev.target && ev.target.closest ? ev.target.closest('#modal-confirmar') : null;
+    if (!btn) return;
+    var activeCard = document.querySelector('#lista-planos .plano.anterior') || document.querySelector('#lista-planos .plano');
+    var planId = activeCard ? (activeCard.getAttribute('data-plan-id') || '') : '';
+    var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
+    if (window.parent && window.parent !== window) {
+      ev.preventDefault();
+      window.parent.postMessage({
+        type: 'SLL_REACTIVATE_CHECKOUT',
+        payload: { planId: planId, cycle: isAnnual ? 'yearly' : 'monthly' }
+      }, window.location.origin);
+    }
+  }, true);
+})();
+</script>
 </body>
 </html>
+
