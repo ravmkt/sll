@@ -19,7 +19,7 @@ export default function ReativarContaPage() {
   const [gestorPlansPayload, setGestorPlansPayload] = useState<Array<{ id: string; tier: string; name: string; monthly: number; annual: number; is_recommended: boolean }>>([]);
 
   useEffect(() => { postPlansToIframe(); }, [gestorPlansPayload, storeName, retentionDaysLeft, retentionTotalDays, fiscalYears]);
-  const postPlansToIframe = () => {
+  const postPlansToIframe = () => { // SLL_REACTIVATE_SYNC_RETRY
     const win = iframeRef.current?.contentWindow;
     if (!win || !gestorPlansPayload.length) return;
     win.postMessage({ type: 'SLL_REACTIVATE_SYNC_PLANS', payload: { plans: gestorPlansPayload } }, window.location.origin);
@@ -168,7 +168,8 @@ export default function ReativarContaPage() {
       } else if (event?.data?.type === 'SLL_REACTIVATE_CHECKOUT' || event?.data?.type === 'SLL_REACTIVATE_GO_PAYMENT') {
         const p = event?.data?.payload || {};
         const qs = new URLSearchParams();
-        if (p.planId) qs.set('plan', String(p.planId));
+        if (p.tier) qs.set('tier', String(p.tier));
+        if (p.planId) qs.set('plan', String(p.planId)); else if (p.tier) qs.set('plan', String(p.tier));
         if (p.cycle) qs.set('cycle', String(p.cycle));
         qs.set('module', 'gestor');
         qs.set('reactivate', '1');
@@ -219,6 +220,7 @@ export default function ReativarContaPage() {
     </div>
   );
 }
+
 
 
 

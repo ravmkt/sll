@@ -859,10 +859,7 @@ html, body { overflow-x: hidden; }
     var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
     if (window.parent && window.parent !== window) {
       ev.preventDefault();
-      window.parent.postMessage({
-        type: 'SLL_REACTIVATE_CHECKOUT',
-        payload: { planId: planId, cycle: isAnnual ? 'yearly' : 'monthly' }
-      }, window.location.origin);
+      var tierVal = activeCard ? (activeCard.getAttribute('data-tier') || '') : ''; window.parent.postMessage({ type: 'SLL_REACTIVATE_CHECKOUT', payload: { planId: planId, tier: tierVal, cycle: isAnnual ? 'yearly' : 'monthly' } }, '*');
     }
   }, true);
 })();
@@ -913,10 +910,7 @@ html, body { overflow-x: hidden; }
     var isAnnual = document.getElementById('ciclo-anual')?.getAttribute('aria-pressed') === 'true';
     if (window.parent && window.parent !== window) {
       ev.preventDefault();
-      window.parent.postMessage({
-        type: 'SLL_REACTIVATE_CHECKOUT',
-        payload: { planId: planId, cycle: isAnnual ? 'yearly' : 'monthly' }
-      }, window.location.origin);
+      var tierVal = activeCard ? (activeCard.getAttribute('data-tier') || '') : ''; window.parent.postMessage({ type: 'SLL_REACTIVATE_CHECKOUT', payload: { planId: planId, tier: tierVal, cycle: isAnnual ? 'yearly' : 'monthly' } }, '*');
     }
   }, true);
 
@@ -927,7 +921,23 @@ html, body { overflow-x: hidden; }
 })();
 </script>
 <!-- SLL_REACTIVATE_SYNC_V2_END -->
+<!-- SLL_REACTIVATE_POLL_V3 -->
+<script>
+(function(){
+  var tries = 0;
+  var timer = setInterval(function(){
+    tries++;
+    if (window.__SLL_DYNAMIC_PLANS__ && document.querySelector('#lista-planos .plano')) {
+      window.dispatchEvent(new MessageEvent('message', {
+        data: { type: 'SLL_REACTIVATE_SYNC_PLANS', payload: { plans: window.__SLL_DYNAMIC_PLANS__ } }
+      }));
+    }
+    if (tries >= 20) clearInterval(timer);
+  }, 250);
+})();
+</script>
 </body>
 </html>
+
 
 

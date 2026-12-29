@@ -201,6 +201,23 @@ function CheckoutPageInner() {
     let alive = true;
     (async () => {
       const modKey = sp.get('module') || 'vidlytics';
+            // SLL_CHECKOUT_TIER_FALLBACK
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(planId);
+      const tierParam = (sp.get('tier') || (!isUuid ? planId : '') || '').toLowerCase();
+      if (!isUuid && tierParam) {
+        const { data: byTier } = await sb
+          .from('dynamic_plans')
+          .select('id,plan_name,is_combo,module_slug,is_active,price_monthly_cents,price_semiannual_cents,price_annual_cents,limits_config')
+          .eq('module_slug', 'gestor')
+          .eq('plan_tier', tierParam)
+          .eq('is_active', true)
+          .maybeSingle();
+        if (byTier) {
+          setPlan(byTier as Plan);
+          setLoading(false);
+          return;
+        }
+      }
       let q = sb.from('dynamic_plans')
         .select('id,plan_name,is_combo,module_slug,is_active,price_monthly_cents,price_semiannual_cents,price_annual_cents,limits_config')
         .eq('is_active', true);
@@ -1111,5 +1128,6 @@ export default function CheckoutPage() {
     </CheckoutPageBoundary>
   );
 }
+
 
 
