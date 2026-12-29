@@ -37,7 +37,6 @@ export async function getCompany(storeId: string): Promise<{ company: Company; c
     if (k === 'ie_exempt') company.ie_exempt = !!c.ie_exempt;
     else (company as any)[k] = s(c[k]);
   });
-  if (!isCpfDoc && false) { /* SLL_CPF_SKIP_IE */ 
     if (company.ie_exempt) company.ie_indicator = '2';
     else if (company.ie.trim()) company.ie_indicator = '1';
   }
