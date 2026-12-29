@@ -104,9 +104,9 @@ export function SubscriptionModuleCard({ sub, onCanceled }: { sub: StoreSubscrip
             {dateLabel + " " + new Date(endDateIso as string).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) + " (cobran\u00e7a " + cycleAdj + ")"}
           </p>
         )}
-        {scheduledTrial && (
+        {sub.status === "trialing" && (
           <p className="mt-0.5 text-[11px] font-bold text-[color:var(--sll-b-brand)]">
-            Devido hoje: R$ 0,00 · cobrança após o teste
+            {scheduledTrial ? "Devido hoje: R$ 0,00 · cobrança após o teste" : "Devido hoje: R$ 0,00 · em teste grátis"}
           </p>
         )}
       </div>

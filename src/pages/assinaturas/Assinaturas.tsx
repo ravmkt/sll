@@ -89,8 +89,10 @@ export default function Assinaturas() {
   }, [storeId, user?.id]);
 
   // Total mensal: cada assinatura (plano + complementos) dividida pelos meses do ciclo
-  const totalMensalCents = subscriptions.reduce((acc, s) => {
-    if (s.status === "canceled" || !s.plan) return acc;
+  const activeSubs = subscriptions.filter((s) => s.status !== "canceled");
+  const allTrialing = activeSubs.length > 0 && activeSubs.every((s) => s.status === "trialing");
+  const totalMensalCents = activeSubs.reduce((acc, s) => {
+    if (!s.plan) return acc;
     const months = CYCLE_MONTHS[String(s.billing_cycle)] ?? 1;
     return acc + Math.round(Number((s as any).locked_price_cents ?? s.plan.price_cents ?? 0) / months);
   }, 0);
@@ -166,6 +168,11 @@ export default function Assinaturas() {
                 <p className="text-2xl font-black text-slate-900">
                   {"R$ " + (totalMensalCents / 100).toFixed(2).replace(".", ",")}
                 </p>
+                {allTrialing && (
+                  <p className="mt-0.5 text-xs font-bold text-[color:var(--sll-b-brand)]">
+                    {"Devido hoje: R$ 0,00 · valores ap\u00f3s o teste"}
+                  </p>
+                )}
               </div>
               <p className="max-w-xs text-right text-xs font-semibold text-slate-500">
                 {"Cobrado em uma \u00fanica fatura, sempre na mesma data de vencimento, independente de quantos m\u00f3dulos voc\u00ea tiver."}
