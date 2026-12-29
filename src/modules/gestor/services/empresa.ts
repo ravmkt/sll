@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabase';
+﻿import { supabase } from '@/lib/supabase';
 import { isValidCnpj } from './fornecedoresLookup';
 
 const sb: any = supabase;
@@ -29,31 +29,22 @@ export async function getCompany(storeId: string): Promise<{ company: Company; c
   const { data, error } = await sb.rpc('gestor_company_get', { p_store: storeId });
   if (error) throw new Error(error.message);
   const d: any = data || {};
-  const c: any = (d?.company) || {};
-  const isCpf = String(c.cnpj ?? '').replace(/\D/g, '').length === 11;
-  const rawInd = isCpf ? '9' : normalizeIeIndicator(c.ie_indicator);
+  const c: any = d.company || {};
   const company: Company = { ...EMPTY_COMPANY };
   (Object.keys(EMPTY_COMPANY) as (keyof Company)[]).forEach((k) => {
     if (k === 'ie_exempt') company.ie_exempt = !!c.ie_exempt;
     else (company as any)[k] = s(c[k]);
   });
+  if (!company.ie_indicator) {
     if (company.ie_exempt) company.ie_indicator = '2';
     else if (company.ie.trim()) company.ie_indicator = '1';
   }
+  return { company, canEdit: !!d.can_edit, saved: !!d.saved };
+}
 
-// SLL_CONTRIB_NORMALIZED: normaliza indicador de contribuinte antes de validar/salvar
-const normalizeIeIndicator = (val?: string) => {
-  const v = (val ?? '').trim().toLowerCase();
-  if (!v || v === 'nao_contribuinte' || v === 'não contribuinte' || v === 'non_contributor' || v === '9') return '9';
-  if (v === 'isento' || v === '2') return '2';
-  if (v === 'contribuinte' || v === '1') return '1';
-  return val ?? '';
-};
 export async function saveCompany(storeId: string, c: Company): Promise<void> {
   const dg = (v: string) => v.replace(/\D/g, '');
-  const isCpfSave = dg(c.cnpj).length === 11;
-  const normSaveInd = isCpfSave ? '9' : normalizeIeIndicator(c.ie_indicator);
-  const resolvedIndicator: IeIndicator = (normSaveInd as IeIndicator) || (c.ie_exempt ? '2' : c.ie.trim() ? '1' : '');
+  const resolvedIndicator: IeIndicator = c.ie_indicator || (c.ie_exempt ? '2' : c.ie.trim() ? '1' : '');
   const payload = { ...c, ie_indicator: resolvedIndicator, ie: resolvedIndicator === '2' ? '' : c.ie.trim(), ie_exempt: resolvedIndicator === '2', cnpj: dg(c.cnpj), zip: dg(c.zip), cnae: dg(c.cnae), ibge_code: dg(c.ibge_code) };
   const { error } = await sb.rpc('gestor_company_save', { p_store: storeId, p_data: payload });
   if (error) throw new Error(error.message);
@@ -106,10 +97,10 @@ export function requiredFields(_c: Company): (keyof Company)[] {
 }
 
 /** Erros por campo, usados para marcar em vermelho na tela e para bloquear o salvamento. */
-export function validateCompany(rawC: Company): CompanyErrors { if (!rawC) return { ie_indicator: 'Selecione o tipo de contribuinte.' };
+export function validateCompany(rawC: Company): CompanyErrors {
   const c: Company = {
     ...rawC,
-    ie_indicator: ((String(rawC.cnpj ?? '').replace(/\D/g, '').length === 11 ? '9' : normalizeIeIndicator(rawC.ie_indicator)) as IeIndicator) || (rawC.ie_exempt ? '2' : rawC.ie.trim() ? '1' : ''),
+    ie_indicator: rawC.ie_indicator || (rawC.ie_exempt ? '2' : rawC.ie.trim() ? '1' : ''),
   };
   const e: CompanyErrors = {};
   for (const k of requiredFields(c)) {
@@ -122,52 +113,4 @@ export function validateCompany(rawC: Company): CompanyErrors { if (!rawC) retur
   if (!e.state && c.state.trim() && c.state.trim().length !== 2) e.state = 'UF deve ter 2 letras.';
   return e;
 }
-
-export type EmpresaDocumentoTipo = 'CNPJ' | 'CPF';
-
-export function splitEmpresaDocumentoPayload(
-  tipo: EmpresaDocumentoTipo,
-  raw: Record<string, unknown>
-): Record<string, unknown> {
-  const digits = (v: unknown) => String(v ?? '').replace(/\D/g, '');
-  const text = (v: unknown) => String(v ?? '').trim();
-
-  if (tipo === 'CPF') {
-    return {
-      ...raw,
-      document_type: 'CPF',
-      person_type: 'CPF',
-      cpf: digits(raw.cpf) || null,
-      cnpj: null,
-      nome_fantasia: null,
-      regime_tributario: null,
-      contribuinte: 'nao_contribuinte',
-      inscricao_estadual: null,
-      inscricao_municipal: null,
-      cnae: null,
-    };
-  }
-
-  return {
-    ...raw,
-    document_type: 'CNPJ',
-    person_type: 'CNPJ',
-    cnpj: digits(raw.cnpj) || null,
-    cpf: null,
-    razao_social: text(raw.razao_social ?? raw.razaoSocial) || null,
-    nome_fantasia: text(raw.nome_fantasia ?? raw.nomeFantasia) || null,
-    regime_tributario: raw.regime_tributario ?? raw.regimeTributario ?? null,
-    contribuinte: raw.contribuinte ?? null,
-    inscricao_estadual: text(raw.inscricao_estadual ?? raw.inscricaoEstadual) || null,
-    inscricao_municipal: text(raw.inscricao_municipal ?? raw.inscricaoMunicipal) || null,
-    cnae: digits(raw.cnae) || null,
-  };
-}
-
-
-
-
-
-
-
 
