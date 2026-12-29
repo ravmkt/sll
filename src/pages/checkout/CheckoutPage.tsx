@@ -111,7 +111,7 @@ function CheckoutPageInner() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const { user } = useAuth() as { user: any };
-  const { store, storeId } = useLoja() as { store: any; storeId: string | null };
+  const { store, storeId, loading: lojaLoading } = useLoja() as { store: any; storeId: string | null; loading: boolean };
 
   const planId = sp.get('plan') || '';
   const [plan, setPlan] = useState<Plan | null>(null);
@@ -135,6 +135,8 @@ function CheckoutPageInner() {
   const [pix, setPix] = useState<Pix | null>(null);
   const [subId, setSubId] = useState<string | null>(null);
   const [trialInfo, setTrialInfo] = useState<{ endsAt: string; daysLeft: number; hasAsaasSub: boolean; dateBR: string } | null>(null);
+  const [trialLoading, setTrialLoading] = useState(true);
+  const [trialCheckedKey, setTrialCheckedKey] = useState('');
 
   const set = (k: keyof typeof f, v: string) => setF((p) => ({ ...p, [k]: v }));
 
@@ -165,54 +167,97 @@ function CheckoutPageInner() {
   useEffect(() => {
     if (!storeId) return;
     let alive = true;
+    async function safeRun<T>(fn: () => PromiseLike<T>, label: string): Promise<T | null> {
+      try {
+        return await fn();
+      } catch (e) {
+        console.warn(`[CheckoutPage] prefill ${label}:`, e);
+        return null;
+      }
+    }
     (async () => {
-      const [biRes, gcRes] = await Promise.all([
-        sb.from('billing_info').select('*').eq('store_id', storeId).maybeSingle(),
-        sb.rpc('gestor_company_get', { p_store: storeId }).catch(() => ({ data: null })),
+      const [biRes, gcRes, stRes] = await Promise.all([
+        safeRun(() => sb.from('billing_info').select('*').eq('store_id', storeId).maybeSingle(), 'billing_info'),
+        safeRun(() => sb.rpc('gestor_company_get', { p_store: storeId }), 'gestor_company_get'),
+        safeRun(
+          () => sb.from('stores').select('billing_data, contact_name, manager_phone, manager_whatsapp, store_whatsapp, whatsapp').eq('id', storeId).maybeSingle(),
+          'stores'
+        ),
       ]);
       if (!alive) return;
-      const bi: any = biRes?.data ?? null;
-      const gc: any = gcRes?.data?.company ?? null;
-      const bd: any = store?.billing_data && typeof store.billing_data === 'object' ? store.billing_data : null;
+      const bi: any = (biRes as any)?.data ?? null;
+      const gcRaw: any = (gcRes as any)?.data ?? null;
+      const gc: any = gcRaw?.company ?? (gcRaw?.cnpj ? gcRaw : null);
+      const stRow: any = (stRes as any)?.data ?? store ?? null;
+      const bd: any = stRow?.billing_data && typeof stRow.billing_data === 'object'
+        ? stRow.billing_data
+        : (store?.billing_data && typeof store.billing_data === 'object' ? store.billing_data : null);
+
       const rawDoc = bi?.cnpj_cpf || gc?.cnpj || bd?.cnpj || '';
-      const rawPhone = bi?.phone || gc?.phone || store?.manager_whatsapp || store?.store_whatsapp || '';
+      const rawPhone = bi?.phone || gc?.phone || stRow?.manager_whatsapp || stRow?.store_whatsapp || stRow?.manager_phone || stRow?.whatsapp || '';
       const rawCep = bi?.cep || gc?.zip || bd?.zip || '';
+      const rawName = bi?.legal_name || gc?.legal_name || gc?.trade_name || bd?.legal_name || stRow?.contact_name || '';
+      const rawAddress = bi?.address || gc?.street || bd?.street || '';
+      const rawNumber = bi?.number || gc?.number || bd?.number || '';
+      const rawComplement = bi?.complement || gc?.complement || bd?.complement || '';
+      const rawDistrict = bi?.neighborhood || gc?.district || bd?.district || '';
       const rawCity = bi?.city || gc?.city || bd?.city || '';
       const rawState = bi?.state || gc?.state || bd?.state || '';
+
       setF((p) => ({
-        name: p.name || bi?.legal_name || gc?.legal_name || bd?.legal_name || store?.contact_name || '',
+        name: p.name || String(rawName || ''),
         doc: p.doc || (rawDoc ? maskDoc(String(rawDoc)) : ''),
         phone: p.phone || (rawPhone ? maskPhone(String(rawPhone)) : ''),
         cep: p.cep || (rawCep ? maskCep(String(rawCep)) : ''),
-        address: p.address || bi?.address || gc?.street || bd?.street || '',
-        number: p.number || bi?.number || gc?.number || bd?.number || '',
-        complement: p.complement || bi?.complement || gc?.complement || bd?.complement || '',
-        district: p.district || bi?.neighborhood || gc?.district || bd?.district || '',
+        address: p.address || String(rawAddress || ''),
+        number: p.number || String(rawNumber || ''),
+        complement: p.complement || String(rawComplement || ''),
+        district: p.district || String(rawDistrict || ''),
       }));
       if (rawCity) {
         setCityUf((cur) => cur || `${rawCity}${rawState ? ' - ' + String(rawState).toUpperCase() : ''}`);
       }
+      if (digits(String(rawDoc || '')).length === 14 && (!rawName || !rawAddress || !rawCity)) {
+        void lookupCnpj(String(rawDoc));
+      }
     })();
     return () => { alive = false; };
-  }, [storeId, store?.contact_name, store?.billing_data, store?.manager_whatsapp, store?.store_whatsapp]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storeId]);
 
-  // Detecta trial ativo para informar que a 1a cobranca sera so no fim sem perder dias
+  const slugsKey = [...slugs].sort().join(',');
+  const currentTrialKey = storeId && slugsKey ? `${storeId}:${slugsKey}` : '';
+  const isTrialChecking = Boolean(plan) && (lojaLoading || (Boolean(currentTrialKey) && (trialLoading || trialCheckedKey !== currentTrialKey)));
+
+  // Detecta trial ativo antes de liberar o resumo financeiro (evita flash de Total hoje R$ 99)
   useEffect(() => {
-    if (!storeId || !slugs.length) { setTrialInfo(null); return; }
+    if (lojaLoading) return;
+    if (!storeId || !slugsKey) {
+      setTrialInfo(null);
+      setTrialLoading(false);
+      return;
+    }
+    const checkKey = `${storeId}:${slugsKey}`;
     let alive = true;
-    sb.from('subscriptions')
-      .select('id, status, module_key, asaas_subscription_id, current_period_end, trial_ends_at')
-      .eq('store_id', storeId)
-      .eq('status', 'trialing')
-      .eq('is_current', true)
-      .in('module_key', [...slugs, 'bundle'])
-      .then(({ data }: any) => {
+    setTrialLoading(true);
+    (async () => {
+      try {
+        const modList = slugsKey.split(',').filter(Boolean);
+        const { data } = await sb.from('subscriptions')
+          .select('id, status, module_key, asaas_subscription_id, current_period_end, trial_ends_at')
+          .eq('store_id', storeId)
+          .eq('status', 'trialing')
+          .eq('is_current', true)
+          .in('module_key', [...modList, 'bundle']);
         if (!alive) return;
         const live = (data || []).filter((r: any) => {
           const e = r.trial_ends_at ?? r.current_period_end;
           return e && new Date(e).getTime() > Date.now();
         });
-        if (!live.length) { setTrialInfo(null); return; }
+        if (!live.length) {
+          setTrialInfo(null);
+          return;
+        }
         live.sort((a: any, b: any) => new Date(b.trial_ends_at ?? b.current_period_end).getTime() - new Date(a.trial_ends_at ?? a.current_period_end).getTime());
         const pick = live[0];
         const endIso = pick.trial_ends_at ?? pick.current_period_end;
@@ -220,12 +265,22 @@ function CheckoutPageInner() {
         const dateBR = new Date(endIso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
         const todayBrt = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
         const endBrt = new Date(endIso).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
-        if (endBrt <= todayBrt) { setTrialInfo(null); return; }
+        if (endBrt <= todayBrt) {
+          setTrialInfo(null);
+          return;
+        }
         setTrialInfo({ endsAt: endIso, daysLeft: Math.max(1, Math.ceil(ms / 86400000)), hasAsaasSub: Boolean(pick.asaas_subscription_id), dateBR });
-      })
-      .catch(() => { if (alive) setTrialInfo(null); });
+      } catch {
+        if (alive) setTrialInfo(null);
+      } finally {
+        if (alive) {
+          setTrialCheckedKey(checkKey);
+          setTrialLoading(false);
+        }
+      }
+    })();
     return () => { alive = false; };
-  }, [storeId, slugs]);
+  }, [storeId, lojaLoading, slugsKey]);
 
   // PIX: aguarda a confirmacao pelo webhook
   useEffect(() => {
@@ -393,6 +448,15 @@ function CheckoutPageInner() {
           </div>
         )}
         <Link to="/dashboard/planos" className="rounded-xl bg-[color:var(--sll-b-brand)] px-5 py-2.5 text-sm font-bold text-white">Ver planos</Link>
+      </div>
+    );
+  }
+
+  if (isTrialChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center gap-2 bg-slate-50 text-sm text-slate-500">
+        <Loader2 className="h-5 w-5 animate-spin text-[color:var(--sll-b-brand)]" />
+        <span>Carregando condições do seu plano...</span>
       </div>
     );
   }
@@ -587,7 +651,7 @@ function CheckoutPageInner() {
           <div className="space-y-1.5 border-t border-slate-100 pt-3 text-sm">
             <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{safeBrl(planCents + addonCents)}</span></div>
             {discount > 0 && <div className="flex justify-between font-semibold text-emerald-600"><span>Desconto ({applied?.code})</span><span>- {brl(discount)}</span></div>}
-            <div className="flex items-end justify-between pt-1"><span className="text-base font-black">Total hoje</span><span className="text-2xl font-black">{trialInfo ? safeBrl(0) : safeBrl(total)}</span></div>
+            <div className="flex items-end justify-between pt-1"><span className="text-base font-black">Total hoje</span><span className="text-2xl font-black">{isTrialChecking ? '—' : trialInfo ? safeBrl(0) : safeBrl(total)}</span></div>
             {trialInfo && (
               <p className="text-xs font-bold text-[color:var(--sll-b-brand)]">
                 1ª cobrança em {trialInfo.dateBR}: {safeBrl(total)} (sem perder dias do teste).

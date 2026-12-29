@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { Check, Lock, X } from "lucide-react";
@@ -36,10 +36,10 @@ function bullets(l?: Record<string, any>): string[] {
 }
 
 export default function ModuloPlanoModal({
-  slug, name, logoUrl, plans, initialCycle, currentTier, onClose, initialAddons,
+  slug, name, logoUrl, plans, initialCycle, currentTier, trialTier = null, onClose, initialAddons,
 }: {
   slug: string; name: string; logoUrl: string | null; plans: CatalogPlan[];
-  initialCycle: PlanCycle; currentTier: string | null; onClose: () => void; initialAddons?: string[];
+  initialCycle: PlanCycle; currentTier: string | null; trialTier?: string | null; onClose: () => void; initialAddons?: string[];
 }) {
   const navigate = useNavigate();
   const { storeId } = useLoja();
@@ -49,11 +49,25 @@ export default function ModuloPlanoModal({
     return [...(priced.length ? priced : plans)].sort((a, b) => a.price_monthly_cents - b.price_monthly_cents);
   }, [plans]);
   const tierOf = (p: CatalogPlan) => String(p.plan_tier || "").toLowerCase();
-  const isCur = (p: CatalogPlan) => !!currentTier && tierOf(p) === currentTier;
+  const isCur = (p: CatalogPlan) => !!currentTier && tierOf(p) === currentTier.toLowerCase();
+  const isTrial = (p: CatalogPlan) => !!trialTier && tierOf(p) === trialTier.toLowerCase();
+  const pickInitialPlanId = () => {
+    if (trialTier) {
+      const tr = sorted.find((p) => tierOf(p) === trialTier.toLowerCase());
+      if (tr) return tr.id;
+    }
+    return (sorted.find((p) => !isCur(p) && tierOf(p) === "pro") ?? sorted.find((p) => !isCur(p)) ?? sorted[0])?.id ?? "";
+  };
 
-  const [planId, setPlanId] = useState(
-    () => (sorted.find((p) => !isCur(p) && tierOf(p) === "pro") ?? sorted.find((p) => !isCur(p)) ?? sorted[0])?.id ?? ""
-  );
+  const userPickedPlanRef = useRef(false);
+  const [planId, setPlanId] = useState(pickInitialPlanId);
+
+  useEffect(() => {
+    if (userPickedPlanRef.current) return;
+    const next = pickInitialPlanId();
+    if (next && next !== planId) setPlanId(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trialTier, currentTier, sorted]);
   const [cycle, setCycle] = useState<PlanCycle>(initialCycle);
   const [sel, setSel] = useState<Set<string>>(new Set(initialAddons ?? []));
   const [desc, setDesc] = useState("");
@@ -160,7 +174,13 @@ export default function ModuloPlanoModal({
                       cur && "opacity-60"
                     )}
                   >
-                    {pop && <span className="absolute -top-2.5 left-3 rounded-full bg-[#fd8539] px-2 py-0.5 text-[9px] font-black uppercase text-white">Mais popular</span>}
+                    {isTrial(p) ? (
+                      <span className="absolute -top-2.5 left-3 rounded-full bg-[color:var(--sll-b-brand)] px-2 py-0.5 text-[9px] font-black uppercase text-white">Em teste atual</span>
+                    ) : isCur(p) ? (
+                      <span className="absolute -top-2.5 left-3 rounded-full bg-slate-700 px-2 py-0.5 text-[9px] font-black uppercase text-white">Plano atual</span>
+                    ) : pop ? (
+                      <span className="absolute -top-2.5 left-3 rounded-full bg-[#fd8539] px-2 py-0.5 text-[9px] font-black uppercase text-white">Mais popular</span>
+                    ) : null}
                     <p className="text-sm font-black uppercase tracking-wide text-slate-900">{String(p.plan_tier || p.plan_name)}</p>
                     <p className="mt-1 text-slate-900">
                       <span className="text-xl font-black">{brl(Math.round((cycleCents(p, cycle) > 0 ? cycleCents(p, cycle) / months : p.price_monthly_cents)))}</span>
@@ -177,13 +197,13 @@ export default function ModuloPlanoModal({
                     <button
                       type="button"
                       disabled={cur}
-                      onClick={() => setPlanId(p.id)}
+                      onClick={() => { userPickedPlanRef.current = true; setPlanId(p.id); }}
                       className={cn(
                         "mt-4 w-full cursor-pointer rounded-full py-2 text-xs font-bold transition-colors disabled:cursor-not-allowed",
                         on ? "bg-[#3b63fb] text-white" : "border border-slate-300 text-slate-700 hover:border-[#3b63fb] hover:text-[#3b63fb]"
                       )}
                     >
-                      {cur ? "Plano atual" : on ? "Selecionado" : "Escolher"}
+                      {cur ? "Plano atual" : on ? "Selecionado" : isTrial(p) ? "Continuar neste" : "Escolher"}
                     </button>
                   </div>
                 );

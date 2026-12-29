@@ -92,7 +92,8 @@ export default function Planos() {
     return () => { alive = false; };
   }, []);
 
-  const [current, setCurrent] = useState<{ tier: string | null } | null>(null);
+  const [subByMod, setSubByMod] = useState<Record<string, { tier: string | null; status: string }>>({});
+  const [subsLoadedForStore, setSubsLoadedForStore] = useState<string | null>(null);
   const [startingTrial, setStartingTrial] = useState(false);
   const [trialDocModal, setTrialDocModal] = useState<{ open: boolean; slug: string; allowCpf: boolean; days: number; err: string | null }>({ open: false, slug: 'gestor', allowCpf: true, days: 10, err: null });
   const requestedModule = (params.get("modulo") || "").trim().toLowerCase();
@@ -163,26 +164,49 @@ export default function Planos() {
   }, []);
 
   useEffect(() => {
-    if (!storeId) return;
+    if (!storeId) {
+      setSubByMod({});
+      setSubsLoadedForStore(null);
+      return;
+    }
     let alive = true;
+    setSubsLoadedForStore(null);
     (async () => {
-      const { data: sub } = await sb
-        .from("subscriptions")
-        .select("dynamic_plan_id, status")
-        .eq("store_id", storeId)
-        .eq("module_key", "vidlytics")
-        .eq("is_current", true)
-        .in("status", ["active", "past_due", "lifetime"])
-        .limit(1)
-        .maybeSingle();
-      if (!alive) return;
-      if (!sub) { setCurrent(null); return; }
-      let tier: string | null = null;
-      if (sub.dynamic_plan_id) {
-        const { data: dp } = await sb.from("dynamic_plans").select("plan_tier").eq("id", sub.dynamic_plan_id).maybeSingle();
-        tier = dp?.plan_tier ? String(dp.plan_tier).toLowerCase() : null;
+      try {
+        const { data: subs } = await sb
+          .from("subscriptions")
+          .select("module_key, dynamic_plan_id, status")
+          .eq("store_id", storeId)
+          .eq("is_current", true)
+          .in("status", ["active", "past_due", "lifetime", "trialing"]);
+        if (!alive) return;
+        const rows = (subs ?? []) as { module_key: string | null; dynamic_plan_id: string | null; status: string }[];
+        const planIds = Array.from(new Set(rows.map((r) => r.dynamic_plan_id).filter(Boolean))) as string[];
+        const tierMap = new Map<string, string>();
+        if (planIds.length) {
+          const { data: dps } = await sb.from("dynamic_plans").select("id, plan_tier").in("id", planIds);
+          for (const d of (dps ?? []) as any[]) {
+            if (d?.id && d?.plan_tier) tierMap.set(String(d.id), String(d.plan_tier).toLowerCase());
+          }
+        }
+        if (!alive) return;
+        const rank = (st: string) =>
+          st === "active" || st === "lifetime" ? 0 : st === "past_due" ? 1 : st === "trialing" ? 2 : 3;
+        const next: Record<string, { tier: string | null; status: string }> = {};
+        for (const r of rows) {
+          if (!r.module_key) continue;
+          const prev = next[r.module_key];
+          if (!prev || rank(r.status) < rank(prev.status)) {
+            next[r.module_key] = {
+              status: r.status,
+              tier: r.dynamic_plan_id ? (tierMap.get(String(r.dynamic_plan_id)) ?? null) : null,
+            };
+          }
+        }
+        setSubByMod(next);
+      } finally {
+        if (alive) setSubsLoadedForStore(storeId);
       }
-      if (alive) setCurrent({ tier });
     })();
     return () => { alive = false; };
   }, [storeId]);
@@ -371,17 +395,27 @@ if (!loading && m && byModule.some(([s]) => s === m)) setOpenMod(m);
         )}
 
         {openMod && openPlans && (
-          <ModuloPlanoModal
-            key={`${openMod}-${preAddons.join(",")}`}
-            slug={openMod}
-            name={openInfo?.name || openMod}
-            logoUrl={openInfo?.logo_url ?? null}
-            plans={openPlans}
-            initialCycle={cycle}
-            initialAddons={preAddons}
-            currentTier={openMod === "vidlytics" ? current?.tier ?? null : null}
-            onClose={closeModal}
-          />
+          storeId && subsLoadedForStore !== storeId ? (
+            <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 p-4">
+              <div className="flex items-center gap-2 rounded-2xl bg-[color:var(--sll-surface)] px-5 py-4 text-sm font-semibold text-[color:var(--sll-text)] shadow-xl">
+                <Loader2 className="h-4 w-4 animate-spin text-[color:var(--sll-b-brand)]" />
+                Carregando...
+              </div>
+            </div>
+          ) : (
+            <ModuloPlanoModal
+              key={`${openMod}-${preAddons.join(",")}-${subByMod[openMod]?.status ?? "none"}-${subByMod[openMod]?.tier ?? "none"}`}
+              slug={openMod}
+              name={openInfo?.name || openMod}
+              logoUrl={openInfo?.logo_url ?? null}
+              plans={openPlans}
+              initialCycle={cycle}
+              initialAddons={preAddons}
+              currentTier={subByMod[openMod] && subByMod[openMod].status !== "trialing" ? subByMod[openMod].tier : null}
+              trialTier={subByMod[openMod] && subByMod[openMod].status === "trialing" ? subByMod[openMod].tier : null}
+              onClose={closeModal}
+            />
+          )
         )}
       </div>
       <TrialDocModal

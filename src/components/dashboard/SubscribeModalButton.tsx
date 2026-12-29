@@ -17,6 +17,7 @@ function ModulePlanModal({ slug, onClose }: { slug: string; onClose: () => void 
   const [plans, setPlans] = useState<CatalogPlan[] | null>(null);
   const [mod, setMod] = useState<CatalogModule | null>(null);
   const [tier, setTier] = useState<string | null>(null);
+  const [trialTier, setTrialTier] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -24,20 +25,24 @@ function ModulePlanModal({ slug, onClose }: { slug: string; onClose: () => void 
       const db = supabase as any;
       const [list, mods] = await Promise.all([getCatalogShowcase(), getCatalogModules()]);
       const mine = list.filter((p) => p.module_slug === slug);
-      let t: string | null = null;
+      let paidT: string | null = null;
+      let trialT: string | null = null;
       if (storeId && mine.length) {
-        const { data: sub } = await db
+        const { data: subs } = await db
           .from('subscriptions')
-          .select('dynamic_plan_id')
+          .select('dynamic_plan_id, status')
           .eq('store_id', storeId)
           .eq('module_key', slug)
           .eq('is_current', true)
-          .in('status', ['active', 'past_due', 'lifetime'])
-          .limit(1)
-          .maybeSingle();
-        if (sub?.dynamic_plan_id) {
-          const { data: dp } = await db.from('dynamic_plans').select('plan_tier').eq('id', sub.dynamic_plan_id).maybeSingle();
-          t = dp?.plan_tier ? String(dp.plan_tier).toLowerCase() : null;
+          .in('status', ['active', 'past_due', 'lifetime', 'trialing']);
+        const rank = (st: string) =>
+          st === 'active' || st === 'lifetime' ? 0 : st === 'past_due' ? 1 : st === 'trialing' ? 2 : 3;
+        const best = ((subs ?? []) as any[]).sort((a, b) => rank(a.status) - rank(b.status))[0];
+        if (best?.dynamic_plan_id) {
+          const { data: dp } = await db.from('dynamic_plans').select('plan_tier').eq('id', best.dynamic_plan_id).maybeSingle();
+          const found = dp?.plan_tier ? String(dp.plan_tier).toLowerCase() : null;
+          if (best.status === 'trialing') trialT = found;
+          else paidT = found;
         }
       }
       if (!alive) return;
@@ -47,7 +52,8 @@ function ModulePlanModal({ slug, onClose }: { slug: string; onClose: () => void 
         return;
       }
       setMod(mods.find((m) => m.slug === slug) ?? null);
-      setTier(t);
+      setTier(paidT);
+      setTrialTier(trialT);
       setPlans(mine);
     })();
     return () => { alive = false; };
@@ -63,6 +69,7 @@ function ModulePlanModal({ slug, onClose }: { slug: string; onClose: () => void 
       plans={plans}
       initialCycle="monthly"
       currentTier={tier}
+      trialTier={trialTier}
       onClose={onClose}
     />
   );
