@@ -431,7 +431,29 @@ Deno.serve(async (req) => {
         panel_url: "https://painel.frenet.com.br/",
         suggested_amount: value > 0 ? value : null,
         message:
-          "A recarga automática via API (Mercado Pago / PreferenceId) depende de liberação White Label/Oneclick na Frenet. Recarregue o valor exato no painel da Frenet e volte aqui sem refazer sua cotação ou lote.",
+          "A recarga automática via API não faz parte do modelo One-Click sem White Label. Recarregue o valor exato no painel da Frenet e volte aqui sem refazer sua cotação ou lote.",
+      });
+    }
+
+        // ---------------- FRENET_TRACK (NÃO ASSUME ENDPOINT NÃO CONFIRMADO) ----------------
+    if (action === "frenet_track") {
+      const trackingCode = str(body?.tracking_code);
+      if (!trackingCode) return json({ error: "tracking_code obrigatório." }, 400);
+      return json({
+        tracking_code: trackingCode,
+        tracking_url: https://www.frenet.com.br/rastreio/,
+        api_polling_confirmed: false,
+        requires_release: true,
+        message: "Rastreio direto disponível no link da Frenet. Consulta automática via API One-Click aguardando confirmação final dos endpoints da parceria.",
+      });
+    }
+
+    // ---------------- FRENET_REVERSE_STATUS (FEATURE FLAG) ----------------
+    if (action === "frenet_reverse_status") {
+      return json({
+        supported: false,
+        model: "one_click_no_white_label",
+        message: "Logística reversa via Frenet One-Click ainda não está confirmada para o modelo sem White Label. Use o Melhor Envio ou gere manualmente no painel da Frenet.",
       });
     }
 
@@ -606,4 +628,5 @@ Deno.serve(async (req) => {
     return json({ error: (e as Error)?.message || "Erro interno." }, 500);
   }
 });
+
 
