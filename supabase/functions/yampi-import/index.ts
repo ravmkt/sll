@@ -12,17 +12,37 @@ const API = 'https://api.dooki.com.br/v2';
 type Cred = { alias: string; token: string; secret: string };
 
 async function yampi(c: Cred, path: string) {
-  const r = await fetch(`${API}/${encodeURIComponent(c.alias)}/${path}`, {
-    headers: { 'User-Token': c.token, 'User-Secret-Key': c.secret, Accept: 'application/json' },
-  });
-  if (!r.ok) {
-    throw new Error(
-      r.status === 401 || r.status === 403
-        ? 'Credenciais da Yampi recusadas.'
-        : `Erro ${r.status} na API da Yampi (confira alias, token e chave).`,
-    );
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const r = await fetch(`${API}/${encodeURIComponent(c.alias)}/${path}`, {
+        signal: ctrl.signal,
+        headers: { 'User-Token': c.token, 'User-Secret-Key': c.secret, Accept: 'application/json' },
+      });
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) throw new Error('Credenciais da Yampi recusadas.');
+        const rawErr = (await r.text().catch(() => '')).slice(0, 200);
+        const isRate = r.status === 429 || /\b1015\b|rate.?limit|too many requests/i.test(rawErr);
+        if (attempt < 2 && (isRate || r.status === 502 || r.status === 503 || r.status === 504)) {
+          const ra = Math.min(5000, Math.max(800, (Number(r.headers.get('retry-after')) || 1) * 1000));
+          await new Promise((res) => setTimeout(res, ra));
+          continue;
+        }
+        if (isRate) throw new Error(`Limite de requisições da Yampi atingido (429 / 1015): ${rawErr}`);
+        throw new Error(`Erro ${r.status} na API da Yampi (confira alias, token e chave).`);
+      }
+      return r.json();
+    } catch (e) {
+      if ((e as { name?: string })?.name === 'AbortError') {
+        throw new Error('Tempo esgotado (timeout) ao comunicar com a Yampi.');
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  return r.json();
+  throw new Error('Falha ao comunicar com a Yampi.');
 }
 
 async function all(c: Cred, path: string) {
@@ -53,9 +73,9 @@ Deno.serve(async (req) => {
     if (!st) return json({ error: 'Sem acesso a esta loja.' }, 403);
 
     const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
-    const { data: conn } = await admin.from('yampi_connections').select('alias,user_token,user_secret').eq('store_id', store_id).maybeSingle();
+    const { data: conn } = await admin.from('yampi_connections').select('alias,user_token,user_secret,gestor_master').eq('store_id', store_id).maybeSingle();
 
-    if (action === 'status') return json({ connected: !!conn, alias: conn?.alias ?? '' });
+    if (action === 'status') return json({ connected: !!conn, alias: conn?.alias ?? '', gestor_master: conn?.gestor_master === true });
 
     if (action === 'save') {
       const c: Cred = { alias: String(alias || '').trim(), token: String(token || '').trim(), secret: String(secret || '').trim() };
@@ -134,6 +154,7 @@ Deno.serve(async (req) => {
 
     return json({ error: 'Ação inválida.' }, 400);
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 400);
+    const msg = e instanceof Error ? e.message : String(e);
+    return json({ error: msg }, /429|1015|limite de requisi/i.test(msg) ? 429 : 400);
   }
 });

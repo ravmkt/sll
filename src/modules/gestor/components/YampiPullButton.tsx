@@ -170,7 +170,7 @@ export default function YampiPullButton({
         onClick={() => setOpen(true)}
         className={
           className ??
-          'inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-[#1a1f2c] dark:text-slate-200'
+          'inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-[color:var(--sll-b-brand)] dark:border-slate-700 dark:bg-[color:var(--sll-b-bg-0)] dark:text-slate-200'
         }
       >
         <RefreshCw size={15} className="text-[color:var(--sll-b-brand)]" /> Sincronizar

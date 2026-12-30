@@ -19,17 +19,37 @@ const KNOWN = new Set(['waiting_payment', 'paid', 'handling_products', 'shipped'
 type Cred = { alias: string; token: string; secret: string };
 
 async function yampi(c: Cred, path: string) {
-  const r = await fetch(`${API}/${encodeURIComponent(c.alias)}/${path}`, {
-    headers: { 'User-Token': c.token, 'User-Secret-Key': c.secret, Accept: 'application/json' },
-  });
-  if (!r.ok) {
-    throw new Error(
-      r.status === 401 || r.status === 403
-        ? 'Credenciais da Yampi recusadas.'
-        : `Erro ${r.status} na API da Yampi: ${(await r.text().catch(() => '')).slice(0, 200)}`,
-    );
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const r = await fetch(`${API}/${encodeURIComponent(c.alias)}/${path}`, {
+        signal: ctrl.signal,
+        headers: { 'User-Token': c.token, 'User-Secret-Key': c.secret, Accept: 'application/json' },
+      });
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) throw new Error('Credenciais da Yampi recusadas.');
+        const rawErr = (await r.text().catch(() => '')).slice(0, 200);
+        const isRate = r.status === 429 || /\b1015\b|rate.?limit|too many requests/i.test(rawErr);
+        if (attempt < 2 && (isRate || r.status === 502 || r.status === 503 || r.status === 504)) {
+          const ra = Math.min(5000, Math.max(800, (Number(r.headers.get('retry-after')) || 1) * 1000));
+          await new Promise((res) => setTimeout(res, ra));
+          continue;
+        }
+        if (isRate) throw new Error(`Limite de requisições da Yampi atingido (429 / 1015): ${rawErr}`);
+        throw new Error(`Erro ${r.status} na API da Yampi: ${rawErr}`);
+      }
+      return r.json();
+    } catch (e) {
+      if ((e as { name?: string })?.name === 'AbortError') {
+        throw new Error('Tempo esgotado (timeout) ao comunicar com a Yampi.');
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  return r.json();
+  throw new Error('Falha ao comunicar com a Yampi.');
 }
 
 async function getPage(c: Cred, page: number, limit: number) {
@@ -39,7 +59,7 @@ async function getPage(c: Cred, page: number, limit: number) {
       return { j: await yampi(c, `orders?include=${inc}&limit=${limit}&page=${page}`), inc };
     } catch (e) {
       last = e;
-      if (e instanceof Error && e.message.includes('recusadas')) throw e;
+      if (e instanceof Error && /recusadas|429|1015|limite de requisi|timeout/i.test(e.message)) throw e;
     }
   }
   throw last;

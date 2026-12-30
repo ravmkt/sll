@@ -61,17 +61,41 @@ async function recordLiveSale(storeId: string, raw: string) {
 type Conn = { store_id: string; alias: string; user_token: string; user_secret: string; webhook_secret: string; webhook_status: string | null; webhook_hmac_key: string | null; gestor_master: boolean | null };
 
 async function yampi(c: Conn, path: string, init: RequestInit = {}) {
-  const r = await fetch(`${API}/${encodeURIComponent(c.alias)}/${path}`, {
-    ...init,
-    headers: { 'User-Token': c.user_token, 'User-Secret-Key': c.user_secret, Accept: 'application/json', 'Content-Type': 'application/json' },
-  });
-  if (!r.ok) {
-    if (r.status === 401 || r.status === 403) throw new Error('Credenciais da Yampi recusadas.');
-    const d = (await r.text().catch(() => '')).slice(0, 300);
-    throw new Error(`Erro ${r.status} na API da Yampi (${path}): ${d}`);
+  const method = String(init.method ?? 'GET').toUpperCase();
+  const maxAttempts = method === 'GET' ? 2 : 1;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const r = await fetch(`${API}/${encodeURIComponent(c.alias)}/${path}`, {
+        ...init,
+        signal: ctrl.signal,
+        headers: { 'User-Token': c.user_token, 'User-Secret-Key': c.user_secret, Accept: 'application/json', 'Content-Type': 'application/json' },
+      });
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) throw new Error('Credenciais da Yampi recusadas.');
+        const d = (await r.text().catch(() => '')).slice(0, 300);
+        const isRate = r.status === 429 || /\b1015\b|rate.?limit|too many requests/i.test(d);
+        if (attempt < maxAttempts && (isRate || r.status === 502 || r.status === 503 || r.status === 504)) {
+          const ra = Math.min(5000, Math.max(800, (Number(r.headers.get('retry-after')) || 1) * 1000));
+          await new Promise((res) => setTimeout(res, ra));
+          continue;
+        }
+        if (isRate) throw new Error(`Limite de requisições da Yampi atingido (429 / 1015): ${d}`);
+        throw new Error(`Erro ${r.status} na API da Yampi (${path}): ${d}`);
+      }
+      const t = await r.text();
+      return t ? JSON.parse(t) : {};
+    } catch (e) {
+      if ((e as { name?: string })?.name === 'AbortError') {
+        throw new Error(`Tempo esgotado (timeout) ao comunicar com a Yampi (${path}).`);
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  const t = await r.text();
-  return t ? JSON.parse(t) : {};
+  throw new Error(`Falha ao comunicar com a Yampi (${path}).`);
 }
 
 async function fetchProducts(c: Conn) {
@@ -415,13 +439,18 @@ Deno.serve(async (req) => {
       const hdr = req.headers.get('x-yampi-hmac-sha256');
       const kind = await hmacKind(raw, c.webhook_hmac_key, hdr);
       console.log('yampi-hmac', JSON.stringify({ store: c.store_id, key: !!c.webhook_hmac_key, header: !!hdr, ok: kind }));
-      if (Deno.env.get('YAMPI_HMAC_ENFORCE') === 'true' && c.webhook_hmac_key && !kind) return json({ error: 'invalid signature' }, 401);
+      const enforceHmac = Deno.env.get('YAMPI_HMAC_ENFORCE') === 'true';
+      if (enforceHmac && (!c.webhook_hmac_key || !kind)) return json({ error: 'invalid signature' }, 401);
       const hookAt = new Date().toISOString();
       await admin.from('yampi_connections').update({ dirty_at: hookAt, webhook_last_at: hookAt, ...(kind ? { webhook_status: 'ok' } : {}) }).eq('store_id', c.store_id);
       await recordLiveSale(c.store_id, raw);
-          await recordReviewRequest(c.store_id, raw);
-          await recordWebhookEvent(c.store_id, raw);
-      EdgeRuntime.waitUntil(syncStore(c.store_id).catch(() => null));
+      await recordReviewRequest(c.store_id, raw);
+      await recordWebhookEvent(c.store_id, raw);
+      EdgeRuntime.waitUntil(
+        syncStore(c.store_id).catch((err) => {
+          console.error('yampi-sync webhook bg erro:', c.store_id, err instanceof Error ? err.message : String(err));
+        }),
+      );
       return json({ ok: true });
     }
 
@@ -453,7 +482,7 @@ Deno.serve(async (req) => {
             if (body.action === 'push') {
           const { data: pv } = await admin.from('product_variants').select('external_id').eq('store_id', c.store_id).eq('sku', String(body.sku || '')).maybeSingle();
           if (!pv?.external_id) return json({ error: 'SKU sem external_id.' }, 400);
-          await admin.from('product_variants').update({ sync_hold_until: new Date(Date.now() + 60000).toISOString() }).eq('store_id', c.store_id).eq('sku', String(body.sku));
+          await admin.from('product_variants').update({ sync_hold_until: new Date(Date.now() + 180000).toISOString() }).eq('store_id', c.store_id).eq('sku', String(body.sku));
           const id = encodeURIComponent(String(pv.external_id));
           const res: Record<string, unknown> = {};
           if (body.price !== undefined) {
@@ -496,8 +525,9 @@ Deno.serve(async (req) => {
 
     if (body.action === 'save_webhook_key') {
       const k = String(body.webhook_key ?? '').trim();
-      if (!/^wh_[A-Za-z0-9]{16,}$/.test(k)) return json({ error: 'Chave inválida. Ela começa com wh_.' });
-      await admin.from('yampi_connections').update({ webhook_hmac_key: k, webhook_status: 'ok' }).eq('store_id', c.store_id);
+      if (!/^wh_[A-Za-z0-9]{16,}$/.test(k)) return json({ error: 'Chave inválida. Ela começa com wh_.' }, 400);
+      const { error: updErr } = await admin.from('yampi_connections').update({ webhook_hmac_key: k, webhook_status: 'ok' }).eq('store_id', c.store_id);
+      if (updErr) throw updErr;
       return json({ ok: true });
     }
         if (body.action === 'probe') {
@@ -715,49 +745,57 @@ Deno.serve(async (req) => {
         for (const v of pVars) {
           if (!v.external_id) continue;
           const skuId = encodeURIComponent(String(v.external_id));
-          await admin
-            .from('product_variants')
-            .update({ sync_hold_until: new Date(Date.now() + 60000).toISOString() })
-            .eq('id', v.id);
+          if (opts.prices || opts.stock) {
+            await admin
+              .from('product_variants')
+              .update({ sync_hold_until: new Date(Date.now() + 180000).toISOString() })
+              .eq('id', v.id);
+          }
 
-          const cur = (await yampi(c, `catalog/skus/${skuId}`)).data;
-          const nextPrice = opts.prices ? Number(v.price ?? p.price ?? 0) : Number(cur.price_sale ?? 0);
-          const nextSale = opts.prices
-            ? (Number(v.sale_price ?? 0) > 0 && Number(v.sale_price) < nextPrice ? Number(v.sale_price) : 0)
-            : Number(cur.price_discount ?? 0);
+          if (opts.prices || opts.measures) {
+            const cur = (await yampi(c, `catalog/skus/${skuId}`)).data;
+            const nextPrice = opts.prices ? Number(v.price ?? p.price ?? 0) : Number(cur.price_sale ?? 0);
+            if (opts.prices && !(nextPrice > 0)) {
+              throw new Error(`Preço zerado ou inválido no SKU ${v.sku || skuId}. Defina um preço maior que R$ 0,00.`);
+            }
+            const nextSale = opts.prices
+              ? (Number(v.sale_price ?? 0) > 0 && Number(v.sale_price) < nextPrice ? Number(v.sale_price) : 0)
+              : Number(cur.price_discount ?? 0);
 
-          await yampi(c, `catalog/skus/${skuId}`, {
-            method: 'PUT',
-            body: JSON.stringify({
-              product_id: cur.product_id,
-              sku: v.sku || cur.sku,
-              barcode: v.ean || cur.barcode,
-              erp_id: cur.erp_id,
-              blocked_sale: cur.blocked_sale,
-              quantity_managed: cur.quantity_managed,
-              price_cost: cur.price_cost,
-              price_sale: nextPrice > 0 ? nextPrice : cur.price_sale,
-              price_discount: nextSale,
-              weight: opts.measures && Number(v.weight_g) > 0 ? Number(v.weight_g) / 1000 : cur.weight,
-              height: opts.measures && Number(v.height_cm) > 0 ? Number(v.height_cm) : cur.height,
-              width: opts.measures && Number(v.width_cm) > 0 ? Number(v.width_cm) : cur.width,
-              length: opts.measures && Number(v.length_cm) > 0 ? Number(v.length_cm) : cur.length,
-            }),
-          });
+            await yampi(c, `catalog/skus/${skuId}`, {
+              method: 'PUT',
+              body: JSON.stringify({
+                product_id: cur.product_id,
+                sku: v.sku || cur.sku,
+                barcode: v.ean || cur.barcode,
+                erp_id: cur.erp_id,
+                blocked_sale: cur.blocked_sale,
+                quantity_managed: cur.quantity_managed,
+                price_cost: cur.price_cost,
+                price_sale: nextPrice > 0 ? nextPrice : cur.price_sale,
+                price_discount: nextSale,
+                weight: opts.measures && Number(v.weight_g) > 0 ? Number(v.weight_g) / 1000 : cur.weight,
+                height: opts.measures && Number(v.height_cm) > 0 ? Number(v.height_cm) : cur.height,
+                width: opts.measures && Number(v.width_cm) > 0 ? Number(v.width_cm) : cur.width,
+                length: opts.measures && Number(v.length_cm) > 0 ? Number(v.length_cm) : cur.length,
+              }),
+            });
+          }
 
           if (opts.stock) {
             const qty = Math.max(0, Math.floor(Number(v.stock ?? 0)));
             const lines: any[] = (await yampi(c, `catalog/skus/${skuId}/stocks`)).data ?? [];
-            if (lines.length === 1) {
-              await yampi(c, `catalog/skus/${skuId}/stocks/${lines[0].id}`, {
-                method: 'PUT',
-                body: JSON.stringify({
-                  stock_id: lines[0].stock_id,
-                  quantity: qty,
-                  min_quantity: lines[0].min_quantity ?? 0,
-                }),
-              });
+            if (lines.length !== 1) {
+              throw new Error(`SKU ${v.sku || skuId} possui ${lines.length} depósito(s) na Yampi; atualização de estoque bloqueada.`);
             }
+            await yampi(c, `catalog/skus/${skuId}/stocks/${lines[0].id}`, {
+              method: 'PUT',
+              body: JSON.stringify({
+                stock_id: lines[0].stock_id,
+                quantity: qty,
+                min_quantity: lines[0].min_quantity ?? 0,
+              }),
+            });
           }
         }
 
@@ -804,7 +842,7 @@ Deno.serve(async (req) => {
           : [{
               id: null,
               sku: p.sku || `SLL-${String(p.id).slice(0, 8).toUpperCase()}`,
-              price: Number(p.price ?? 0) || 1,
+              price: Number(p.price ?? 0),
               cost_price: Number(p.cost_price ?? 0) || 0,
               sale_price: p.sale_price ?? 0,
               stock: 0,
@@ -815,7 +853,10 @@ Deno.serve(async (req) => {
               length_cm: p.depth_cm ?? 0,
             }]
         ).map((v: any) => {
-          const priceSale = Number(v.price ?? p.price ?? 0) || 1;
+          const priceSale = Number(v.price ?? p.price ?? 0);
+          if (!(priceSale > 0)) {
+            throw new Error(`Preço zerado ou inválido no SKU ${v.sku || '(sem SKU)'}. Defina um preço maior que R$ 0,00 antes de exportar.`);
+          }
           const priceCost = Number(v.cost_price ?? p.cost_price ?? 0) || 0;
           const sale = Number(v.sale_price ?? 0) > 0 && Number(v.sale_price) < priceSale ? Number(v.sale_price) : 0;
           return {
@@ -868,15 +909,15 @@ Deno.serve(async (req) => {
 
         const remoteProd = created?.data;
         if (remoteProd?.id) {
-          await admin
-            .from('products')
-            .update({
-              external_id: String(remoteProd.id),
-              source_platform: p.source_platform || 'yampi',
-              last_synced_at: now,
-              updated_at: now,
-            })
-            .eq('id', p.id);
+          const updProd: Record<string, unknown> = {
+            last_synced_at: now,
+            updated_at: now,
+          };
+          if (!p.external_id || p.source_platform === 'yampi') {
+            updProd.external_id = String(remoteProd.id);
+            updProd.source_platform = p.source_platform || 'yampi';
+          }
+          await admin.from('products').update(updProd).eq('id', p.id);
 
           const remoteSkus: any[] = remoteProd.skus?.data ?? [];
           const createdTargets: { yampiSkuId: number | string; preferredUrl?: string | null }[] = [];
@@ -917,6 +958,10 @@ Deno.serve(async (req) => {
         sku: String(p.sku ?? ''),
         message: msg,
       });
+      if (/429|1015|rate.?limit|limite de requisi/i.test(msg)) {
+        (summary as Record<string, unknown>).rate_limited = true;
+        break;
+      }
     }
   }
 

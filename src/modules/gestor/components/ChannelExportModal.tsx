@@ -164,13 +164,19 @@ export default function ChannelExportModal({
       if (channel === 'yampi' && entity === 'products') {
         let yampiIds = targetIds;
         if (!yampiIds || yampiIds.length === 0) {
-          const { data: prodRows, error: prodErr } = await supabase
-            .from('products')
-            .select('id')
-            .eq('store_id', storeId)
-            .limit(500);
-          if (prodErr) throw new Error(prodErr.message);
-          yampiIds = (prodRows ?? []).map((r: any) => String(r.id));
+          const collected: string[] = [];
+          for (let from = 0; ; from += 1000) {
+            const { data: prodRows, error: prodErr } = await supabase
+              .from('products')
+              .select('id')
+              .eq('store_id', storeId)
+              .order('id')
+              .range(from, from + 999);
+            if (prodErr) throw new Error(prodErr.message);
+            collected.push(...(prodRows ?? []).map((r: any) => String(r.id)));
+            if (!prodRows || prodRows.length < 1000) break;
+          }
+          yampiIds = collected;
         }
 
         totalTarget = yampiIds.length;
@@ -201,8 +207,23 @@ export default function ChannelExportModal({
               stock: sendStock,
             },
           });
-          if (error) throw new Error(error.message || 'Erro ao comunicar com a Yampi.');
-          if ((data as any)?.error) throw new Error(String((data as any).error));
+          if (error || (data as any)?.error) {
+            const batchErr = String((data as any)?.error || error?.message || 'Erro ao comunicar com a Yampi.');
+            errCount += chunk.length;
+            setProgressCounts({ created, skipped, updated, errors: errCount });
+            if (errorList.length < 100) {
+              errorList.push({ id: `lote-${i + 1}`, message: batchErr });
+            }
+            if (/429|1015|rate.?limit|limite de requisi/i.test(batchErr)) {
+              showError('A Yampi limitou temporariamente as requisições (429 / 1015). A exportação foi pausada — aguarde alguns minutos antes de tentar novamente.');
+              break;
+            }
+            if (progressTimer) {
+              clearInterval(progressTimer);
+              progressTimer = null;
+            }
+            continue;
+          }
 
           const d = (data ?? {}) as Record<string, any>;
           created += Number(d.created ?? 0);
@@ -227,6 +248,15 @@ export default function ChannelExportModal({
               id: `lote-${i + 1}`,
               message: String(d.first_error),
             });
+          }
+
+          const hitRateLimit =
+            Boolean(d.rate_limited) ||
+            (Array.isArray(d.errors) &&
+              d.errors.some((er: any) => /429|1015|rate.?limit|limite de requisi/i.test(String(er?.message ?? ''))));
+          if (hitRateLimit) {
+            showError('A Yampi limitou temporariamente as requisições (429 / 1015). A exportação foi pausada — aguarde alguns minutos antes de tentar novamente.');
+            break;
           }
 
           if (progressTimer) {

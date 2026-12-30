@@ -32,7 +32,7 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
   return data as T;
 }
 
-export const getYampiStatus = (storeId: string) => call<{ connected: boolean; alias?: string }>({ action: 'status', store_id: storeId });
+export const getYampiStatus = (storeId: string) => call<{ connected: boolean; alias?: string; gestor_master?: boolean }>({ action: 'status', store_id: storeId });
 export const saveYampiCredentials = (storeId: string, alias: string, token: string, secret: string) =>
   call<{ ok: boolean }>({ action: 'save', store_id: storeId, alias, token, secret });
 export const disconnectYampi = (storeId: string) => call<{ ok: boolean }>({ action: 'disconnect', store_id: storeId });
@@ -229,6 +229,8 @@ export async function pullYampiProducts(
   onProgress?: (done: number, total: number, label: string) => void,
 ): Promise<PullSummary> {
   const ow = opts.overwrite;
+  const connStatus = await getYampiStatus(storeId).catch(() => null);
+  const keepStock = connStatus?.gestor_master === true;
   onProgress?.(0, 1, 'Lendo produtos da Yampi...');
   const { products: items } = await fetchYampi(storeId);
 
@@ -289,7 +291,7 @@ export async function pullYampiProducts(
       const prices = y.skus.map((k) => k.price).filter((n) => n > 0);
       if (prices.length) put(po, 'price', p.price, Math.min(...prices), ow);
     }
-    if (opts.stock) {
+    if (opts.stock && !keepStock) {
       put(po, 'stock_qty', p.stock_qty, y.skus.reduce((t, k) => t + (Number(k.stock) || 0), 0), ow, true);
     }
     if (opts.measures) {
@@ -331,7 +333,7 @@ export async function pullYampiProducts(
         if (sale !== null) put(vo, 'sale_price', v.sale_price, sale, ow);
         else if (ow && Number(v.sale_price) > 0) vo.sale_price = null;
       }
-      if (opts.stock && !hold) put(vo, 'stock', v.stock, k.stock, ow, true);
+      if (opts.stock && !keepStock && !hold) put(vo, 'stock', v.stock, k.stock, ow, true);
       if (opts.measures) {
         for (const [col, val] of Object.entries(variantMeasures(k))) put(vo, col, v[col], val, ow);
       }

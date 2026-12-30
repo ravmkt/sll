@@ -34,29 +34,45 @@ async function pushNuvemshop(
   }
 
   const base = `https://api.nuvemshop.com.br/v1/${conn.nuvemshop_store_id}`;
-  const res = await fetch(`${base}/orders/${encodeURIComponent(externalOrderId)}/fulfill`, {
-    method: "POST",
-    headers: {
-      Authentication: `bearer ${conn.access_token}`,
-      "User-Agent": "SLLHub (suporte@sllhub.com.br)",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      shipping_tracking_number: trackingCode,
-      ...(trackingUrl ? { shipping_tracking_url: trackingUrl } : {}),
-      ...(shippingProvider ? { shipping_carrier_name: shippingProvider } : {}),
-      notify_customer: true,
-    }),
-  });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  let res: Response;
+  let text = "";
+  try {
+    res = await fetch(`${base}/orders/${encodeURIComponent(externalOrderId)}/fulfill`, {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: {
+        Authentication: `bearer ${conn.access_token}`,
+        "User-Agent": "SLLHub (suporte@sllhub.com.br)",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        shipping_tracking_number: trackingCode,
+        ...(trackingUrl ? { shipping_tracking_url: trackingUrl } : {}),
+        ...(shippingProvider ? { shipping_carrier_name: shippingProvider } : {}),
+        notify_customer: true,
+      }),
+    });
+    text = await res.text();
+  } catch (e) {
+    return {
+      status: "failed" as const,
+      error: (e as { name?: string })?.name === "AbortError" ? "Tempo esgotado (timeout) ao enviar rastreio para Nuvemshop." : String(e),
+      payload: null,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 
-  const text = await res.text();
   let parsed: any = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = { raw: text.slice(0, 500) }; }
 
   if (!res.ok) {
+    const isRate = res.status === 429 || /\b1015\b|rate.?limit/i.test(text);
     return {
       status: "failed" as const,
-      error: parsed?.description || parsed?.message || `Nuvemshop HTTP ${res.status}`,
+      error: isRate ? `Limite de requisições da Nuvemshop (429 / 1015).` : (parsed?.description || parsed?.message || `Nuvemshop HTTP ${res.status}`),
       payload: parsed,
     };
   }
@@ -82,29 +98,45 @@ async function pushYampi(
   }
 
   const url = `https://api.dooki.com.br/v2/${encodeURIComponent(conn.alias)}/orders/${encodeURIComponent(externalOrderId)}`;
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: {
-      "User-Token": conn.user_token,
-      "User-Secret-Key": conn.user_secret,
-      Accept: "application/json",
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      track_code: trackingCode,
-      ...(trackingUrl ? { track_url: trackingUrl } : {}),
-      ...(shippingProvider ? { shipment_service: shippingProvider } : {}),
-    }),
-  });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  let res: Response;
+  let text = "";
+  try {
+    res = await fetch(url, {
+      method: "PUT",
+      signal: ctrl.signal,
+      headers: {
+        "User-Token": conn.user_token,
+        "User-Secret-Key": conn.user_secret,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        track_code: trackingCode,
+        ...(trackingUrl ? { track_url: trackingUrl } : {}),
+        ...(shippingProvider ? { shipment_service: shippingProvider } : {}),
+      }),
+    });
+    text = await res.text();
+  } catch (e) {
+    return {
+      status: "failed" as const,
+      error: (e as { name?: string })?.name === "AbortError" ? "Tempo esgotado (timeout) ao enviar rastreio para Yampi." : String(e),
+      payload: null,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
 
-  const text = await res.text();
   let parsed: any = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = { raw: text.slice(0, 500) }; }
 
   if (!res.ok) {
+    const isRate = res.status === 429 || /\b1015\b|rate.?limit/i.test(text);
     return {
       status: "failed" as const,
-      error: parsed?.message || parsed?.error || `Yampi HTTP ${res.status}`,
+      error: isRate ? `Limite de requisições da Yampi (429 / 1015).` : (parsed?.message || parsed?.error || `Yampi HTTP ${res.status}`),
       payload: parsed,
     };
   }
@@ -157,6 +189,18 @@ Deno.serve(async (req) => {
 
     if (!trackingCode) return json({ error: "Pedido sem código de rastreio." }, 400);
 
+    const { data: prevLog } = await admin
+      .from("gestor_channel_tracking_logs")
+      .select("attempts, status")
+      .eq("store_id", storeId)
+      .eq("order_id", orderId)
+      .eq("tracking_code", trackingCode)
+      .maybeSingle();
+
+    if (prevLog?.status === "sent" && body?.force !== true) {
+      return json({ ok: true, status: "skipped", already_sent: true, error: null, payload: null });
+    }
+
     let result: { status: "sent" | "failed" | "skipped"; error: string | null; payload: any };
     if (!extId || (channel !== "nuvemshop" && channel !== "yampi")) {
       result = {
@@ -171,15 +215,7 @@ Deno.serve(async (req) => {
     }
 
     const nowIso = new Date().toISOString();
-    const { data: prevLog } = await admin
-      .from("gestor_channel_tracking_logs")
-      .select("attempts")
-      .eq("store_id", storeId)
-      .eq("order_id", orderId)
-      .eq("tracking_code", trackingCode)
-      .maybeSingle();
-
-    await admin.from("gestor_channel_tracking_logs").upsert(
+    const { error: logErr } = await admin.from("gestor_channel_tracking_logs").upsert(
       {
         store_id: storeId,
         order_id: orderId,
@@ -197,13 +233,15 @@ Deno.serve(async (req) => {
       },
       { onConflict: "store_id,order_id,tracking_code" },
     );
+    if (logErr) console.error("tracking-log upsert erro:", logErr.message);
 
     if (result.status === "sent") {
-      await admin
+      const { error: savErr } = await admin
         .from("shipping_savings_events")
         .update({ posted_confirmed: true, posted_at: nowIso })
         .eq("store_id", storeId)
         .eq("order_id", orderId);
+      if (savErr) console.error("shipping_savings_events update erro:", savErr.message);
     }
 
     return json({ ok: result.status === "sent" || result.status === "skipped", ...result });
