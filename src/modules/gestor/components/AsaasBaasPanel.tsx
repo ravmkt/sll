@@ -267,11 +267,39 @@ export default function AsaasBaasPanel({ storeId, canEdit, onStatusChange }: Pro
           )}
         </div>
 
-        <div className="mt-3 flex items-center gap-2 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] px-3 py-2 text-xs text-[color:var(--sll-text-muted)]">
-          <ShieldCheck size={15} className="shrink-0 text-[color:var(--sll-b-brand)]" />
-          <span>
-            Processamento e custódia realizados pelo <strong>Asaas Gestão Financeira Instituição de Pagamento S.A.</strong>
-          </span>
+        <div className="mt-3 flex flex-col gap-3 rounded-lg border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] px-3 py-3 text-xs text-[color:var(--sll-text-muted)] sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <ShieldCheck size={15} className="shrink-0 text-[color:var(--sll-b-brand)]" />
+              <span>
+                Processamento e custódia realizados pelo <strong>Asaas Gestão Financeira Instituição de Pagamentos S.A.</strong>
+              </span>
+            </div>
+            <p className="pl-6 text-[11px] text-[color:var(--sll-text-muted)]">
+              Suporte financeiro Asaas: <strong className="text-[color:var(--sll-text)]">0800 009 0037</strong> (PJ / mensagens) ·{' '}
+              <a
+                href="mailto:contato@asaas.com.br"
+                className="font-medium text-[color:var(--sll-b-brand)] underline-offset-2 hover:underline"
+              >
+                contato@asaas.com.br
+              </a>
+            </p>
+          </div>
+          <a
+            href="https://asaas.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 self-start rounded-md bg-white px-2 py-1 sm:self-center"
+            title="Serviços financeiros prestados pelo Asaas"
+          >
+            <img
+              src="https://baas.asaas.com/selos/Servicos_financeiros_Asaas-Reduzida-Positivo.svg?id=bc6f17b8-6e46-4dad-b027-cb0d177924ac"
+              alt="Selo Banco Asaas"
+              width="160"
+              height="48"
+              style={{ display: 'inline-block' }}
+            />
+          </a>
         </div>
 
         {loading ? (

@@ -64,6 +64,29 @@ export default function TermsPage() {
         Podemos atualizar estes termos, e o uso contínuo após a mudança indica aceitação. Dúvidas:{" "}
         <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Foro: Curitiba/PR.
       </p>
+          <section className="space-y-2">
+        <h2 className="text-base font-semibold text-[color:var(--sll-text)]">
+          Prestação de Serviços Financeiros (BaaS)
+        </h2>
+        <p>
+          Os serviços financeiros e de pagamentos disponibilizados por meio da presente plataforma, incluindo abertura e
+          manutenção de conta de pagamento, processamento de transações, emissão de boletos, transferências, pagamentos
+          e demais movimentações de valores, são prestados pelo{' '}
+          <strong>ASAAS GESTÃO FINANCEIRA INSTITUIÇÃO DE PAGAMENTOS S.A.</strong>, instituição de pagamento autorizada a
+          funcionar pelo Banco Central do Brasil.
+        </p>
+        <p>
+          A <strong>SLL Hub (RAV Marketing e Treinamento Ltda.)</strong> atua exclusivamente como integradora tecnológica
+          e distribuidora da experiência do produto, não sendo instituição financeira ou de pagamento, nem realizando
+          intermediação financeira em nome próprio.
+        </p>
+        <p>
+          O cliente declara ciência de que o relacionamento financeiro/de pagamentos e a responsabilidade regulatória
+          pelos serviços acima descritos são do <strong>ASAAS GESTÃO FINANCEIRA S.A.</strong>, nos termos da
+          regulamentação vigente (Resolução Conjunta nº 16/2025 do Banco Central). Canais de atendimento Asaas:
+          0800 009 0037 (somente PJ / somente mensagens) e contato@asaas.com.br.
+        </p>
+      </section>
     </LegalLayout>
   );
 }
