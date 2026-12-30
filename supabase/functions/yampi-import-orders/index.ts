@@ -463,6 +463,7 @@ Deno.serve(async (req) => {
             }
 
             const { data, error } = await admin.rpc('gestor_ingest_yampi_order', {
+              p_store_id: store_id,
               p_payload: {
                 event: 'order.imported',
                 merchant: { alias: c.alias },

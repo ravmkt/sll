@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { humanizeChannelError } from '@/utils/humanizeChannelError';
 import { CheckCircle2, Copy, ExternalLink, Loader2, PlayCircle, Plug, Star, XCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { getYampiStatus, saveYampiCredentials } from '@/services/yampiService';
@@ -41,7 +42,7 @@ function YampiBox({ storeId, onInstalled }: { storeId: string; onInstalled: () =
       registerYampiWebhook(storeId).catch(() => { /* o cron cobre */ });
           const r = await sb.functions.invoke('install-store-script', { body: { action: 'install', store_id: storeId } });
           if (r.error) setInst('fail'); else { setInst('ok'); onInstalled(); }
-    } catch (e: any) { setErr(e?.message || 'Não foi possível conectar a Yampi.'); }
+    } catch (e: any) { setErr(humanizeChannelError(e?.message || 'Não foi possível conectar a Yampi.')); }
     setBusy(false);
   };
 
@@ -54,7 +55,7 @@ function YampiBox({ storeId, onInstalled }: { storeId: string; onInstalled: () =
       </div>
       <p className="mt-1 text-xs text-slate-500">Importe produtos e sincronize pedidos. Use as credenciais de API do painel da Yampi.</p>
           {inst === 'ok' && <p className="mt-2 text-xs font-semibold text-emerald-700">Script do SLL instalado automaticamente na Yampi. Nada mais a fazer.</p>}
-          {inst === 'fail' && <p className="mt-2 text-xs font-semibold text-amber-700">Yampi conectada, mas o script nao foi instalado. Use GTM ou insercao manual.</p>}
+          {inst === 'fail' && <p className="mt-2 text-xs font-semibold text-amber-700">Yampi conectada, mas o script não foi instalado. Use GTM ou inserção manual.</p>}
       {!connected && (
         <div className="mt-3 space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
