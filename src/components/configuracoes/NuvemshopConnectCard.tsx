@@ -1,3 +1,4 @@
+import { humanizeChannelError } from '@/utils/humanizeChannelError';
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Code2, ExternalLink, Loader2, Plug, RefreshCw, Unlink } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -62,7 +63,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
       });
       setConn(res.connection ?? null);
     } catch (e) {
-      showError((e as Error).message);
+      showError(humanizeChannelError((e as Error).message));
     } finally {
       setLoading(false);
     }
@@ -84,7 +85,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
         `Nuvemshop sincronizada (${res.products_count ?? 0} produtos · ${res.orders_count ?? 0} pedidos).`,
       );
     } catch (e) {
-      showError((e as Error).message);
+      showError(humanizeChannelError((e as Error).message));
     } finally {
       setBusy(false);
     }
@@ -101,7 +102,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
       }
       window.location.href = res.url;
     } catch (e) {
-      showError((e as Error).message);
+      showError(humanizeChannelError((e as Error).message));
       setOauthBusy(false);
     }
   };
@@ -131,7 +132,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
       await load();
       await onChanged?.();
     } catch (e) {
-      showError((e as Error).message);
+      showError(humanizeChannelError((e as Error).message));
     } finally {
       setBusy(false);
     }
@@ -146,7 +147,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
       await load();
       await onChanged?.();
     } catch (e) {
-      showError((e as Error).message);
+      showError(humanizeChannelError((e as Error).message));
     } finally {
       setBusy(false);
     }
@@ -164,7 +165,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
       await load();
       await onChanged?.();
     } catch (e) {
-      showError((e as Error).message);
+      showError(humanizeChannelError((e as Error).message));
     } finally {
       setScriptBusy(false);
     }
@@ -196,7 +197,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
               onError={() => setLogoIdx((i) => i + 1)}
             />
           ) : (
-            <span className="text-3xl font-black tracking-tight text-[#0059D5]">nuvemshop</span>
+            <span className="text-3xl font-black tracking-tight text-[color:var(--sll-b-brand)]">nuvemshop</span>
           )}
         </div>
 
@@ -212,7 +213,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
             type="button"
             disabled={busy || scriptBusy || oauthBusy}
             onClick={() => setSyncOpen(true)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#0094EB] bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-[#0094EB] transition hover:bg-[#0094EB]/5 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-bg-0)] px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-[color:var(--sll-b-brand)] transition hover:bg-[color:var(--sll-b-brand-soft)] disabled:opacity-50"
           >
             <RefreshCw size={14} />
             Sincronizar agora
@@ -222,7 +223,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
             type="button"
             disabled={!canEdit || busy || scriptBusy || oauthBusy}
             onClick={() => void handleOAuthConnect()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#0094EB] px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-sm transition hover:bg-[#0082cf] disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[color:var(--sll-b-brand)] px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-white shadow-sm transition hover:bg-[color:var(--sll-b-brand-hover)] disabled:opacity-50"
           >
             {oauthBusy ? <Loader2 size={14} className="animate-spin" /> : <ExternalLink size={14} />}
             Atualizar credenciais
@@ -233,7 +234,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
               type="button"
               disabled={busy || scriptBusy || oauthBusy}
               onClick={() => void handleDisconnect()}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-rose-200 bg-[color:var(--sll-b-bg-0)] px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
             >
               <Unlink size={14} />
               Desconectar
@@ -255,7 +256,7 @@ export default function NuvemshopConnectCard({ storeId, canEdit = true, onChange
                 type="button"
                 disabled={scriptBusy}
                 onClick={() => void handleScript('install')}
-                className="cursor-pointer font-semibold text-[#0094EB] underline hover:text-[#0082cf] disabled:opacity-50"
+                className="cursor-pointer font-semibold text-[color:var(--sll-b-brand)] underline hover:text-[color:var(--sll-b-brand-hover)] disabled:opacity-50"
               >
                 {scriptBusy ? 'Instalando...' : conn.script_id ? 'Atualizar script' : 'Instalar script'}
               </button>

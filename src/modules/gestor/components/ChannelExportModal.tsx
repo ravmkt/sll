@@ -346,8 +346,9 @@ export default function ChannelExportModal({
         );
 
         const hit429 =
-          Array.isArray(d.errors) &&
-          d.errors.some((er: any) => /429|1015|rate/i.test(String(er?.message ?? '')));
+          Boolean(d.rate_limited) ||
+          (Array.isArray(d.errors) &&
+            d.errors.some((er: any) => /429|1015|rate.?limit|limite de requisi/i.test(String(er?.message ?? ''))));
         if (hit429) {
           errorList.unshift({
             id: 'rate-limit',
@@ -383,7 +384,7 @@ export default function ChannelExportModal({
       }
     } catch (e) {
       if (progressTimer) clearInterval(progressTimer);
-      showError(e instanceof Error ? e.message : `Erro ao exportar ${entityLabel}.`);
+      showError(humanizeChannelError(e instanceof Error ? e.message : `Erro ao exportar ${entityLabel}.`));
       setPhase('config');
     } finally {
       setBusy(false);

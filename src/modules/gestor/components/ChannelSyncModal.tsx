@@ -1,3 +1,4 @@
+import { humanizeChannelError } from '@/utils/humanizeChannelError';
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle, Boxes, CheckCircle2, CheckSquare, Loader2,
@@ -540,7 +541,7 @@ export default function ChannelSyncModal({
             key: 'products',
             label: 'Produtos (Gestor → Nuvemshop)',
             status: 'ok',
-            detail: `${totalStore} produto(s) no Gestor (amostra: ${Number(d.would_create ?? 0)} novo(s) · ${Number(d.skipped_existing_sku ?? 0)} já existente(s) nos ${scanned} primeiros)`,
+            detail: `${totalStore} produto(s) no Gestor (amostra nos ${scanned} primeiros: ${Number(d.would_create ?? 0)} novo(s) · ${Number(d.would_update ?? 0)} para atualizar · ${Number(d.skipped_existing_sku ?? 0)} pulado(s))`,
           });
         }
 
@@ -565,14 +566,18 @@ export default function ChannelSyncModal({
         setResults(nextRows);
         setPhase('preview');
       } else {
+        let hitRateLimit = false;
+        let grandErrors = 0;
+
         if (wantProducts) {
           let offset = 0;
           let hasMore = true;
           let totalCreated = 0;
+          let totalUpdated = 0;
           let totalSkipped = 0;
           let totalErrors = 0;
-          while (hasMore) {
-            setExportProgress(`Produtos: ${offset + 1}–${exportTotal ? Math.min(offset + 10, exportTotal) : offset + 10}${exportTotal ? ' de ' + exportTotal : ''} (criados: ${totalCreated})...`);
+          while (hasMore && !hitRateLimit) {
+            setExportProgress(`Produtos: ${offset + 1}–${exportTotal ? Math.min(offset + 10, exportTotal) : offset + 10}${exportTotal ? ' de ' + exportTotal : ''} (criados: ${totalCreated} · atualizados: ${totalUpdated})...`);
             const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
               body: { store_id: storeId, action: 'export_products', dry_run: false, offset, limit: 10 },
             });
@@ -580,25 +585,40 @@ export default function ChannelSyncModal({
             if ((data as any)?.error) throw new Error(String((data as any).error));
             const d = (data ?? {}) as Record<string, any>;
             totalCreated += Number(d.created_count ?? 0);
+            totalUpdated += Number(d.updated_count ?? 0);
             totalSkipped += Number(d.skipped_existing_sku ?? 0);
             totalErrors += Number(d.errors_count ?? 0);
             if (Array.isArray(d.errors)) {
               for (const er of d.errors) {
-                if (collectedErrors.length < 10) collectedErrors.push(er);
+                if (collectedErrors.length < 50) {
+                  collectedErrors.push({
+                    product_id: String(er.product_id ?? 'produto'),
+                    message: humanizeChannelError(String(er.message ?? '')),
+                  });
+                }
               }
+            }
+            const batchRateLimited =
+              Boolean(d.rate_limited) ||
+              (Array.isArray(d.errors) && d.errors.some((er: any) => /429|1015|rate.?limit|limite de requisi/i.test(String(er?.message ?? ''))));
+            if (batchRateLimited) {
+              hitRateLimit = true;
+              break;
             }
             hasMore = Boolean(d.has_more);
             offset = Number(d.next_offset ?? offset + 10);
+            if (hasMore) await new Promise((r) => setTimeout(r, 1200));
           }
+          grandErrors += totalErrors;
           nextRows.push({
             key: 'products',
             label: 'Produtos (Gestor → Nuvemshop)',
-            status: totalErrors > 0 ? 'warn' : 'ok',
-            detail: `${totalCreated} criado(s) · ${totalSkipped} pulado(s) por SKU · ${totalErrors} erro(s)`,
+            status: totalErrors > 0 || hitRateLimit ? 'warn' : 'ok',
+            detail: `${totalCreated} criado(s) · ${totalUpdated} atualizado(s) · ${totalSkipped} pulado(s) por SKU · ${totalErrors} erro(s)${hitRateLimit ? ' (pausado por limite 429/1015)' : ''}`,
           });
         }
 
-        if (wantCustomers) {
+        if (wantCustomers && !hitRateLimit) {
           let offset = 0;
           let hasMore = true;
           let totalCreated = 0;
@@ -606,7 +626,7 @@ export default function ChannelSyncModal({
           let totalNoEmail = 0;
           let totalErrors = 0;
           let knownTotal = 0;
-          while (hasMore) {
+          while (hasMore && !hitRateLimit) {
             setExportProgress(`Clientes: ${offset + 1}–${knownTotal ? Math.min(offset + 10, knownTotal) : offset + 10}${knownTotal ? ' de ' + knownTotal : ''} (criados: ${totalCreated})...`);
             const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
               body: { store_id: storeId, action: 'export_customers', dry_run: false, offset, limit: 10 },
@@ -621,19 +641,31 @@ export default function ChannelSyncModal({
             totalErrors += Number(d.errors_count ?? 0);
             if (Array.isArray(d.errors)) {
               for (const er of d.errors) {
-                if (collectedErrors.length < 10) {
-                  collectedErrors.push({ product_id: String(er.customer_id ?? 'cliente'), message: String(er.message ?? '') });
+                if (collectedErrors.length < 50) {
+                  collectedErrors.push({
+                    product_id: String(er.customer_id ?? 'cliente'),
+                    message: `${er.name ? `${er.name} — ` : ''}${humanizeChannelError(String(er.message ?? ''))}`,
+                  });
                 }
               }
             }
+            const batchRateLimited =
+              Boolean(d.rate_limited) ||
+              (Array.isArray(d.errors) && d.errors.some((er: any) => /429|1015|rate.?limit|limite de requisi/i.test(String(er?.message ?? ''))));
+            if (batchRateLimited) {
+              hitRateLimit = true;
+              break;
+            }
             hasMore = Boolean(d.has_more);
             offset = Number(d.next_offset ?? offset + 10);
+            if (hasMore) await new Promise((r) => setTimeout(r, 1200));
           }
+          grandErrors += totalErrors;
           nextRows.push({
             key: 'customers',
             label: 'Clientes (Gestor → Nuvemshop)',
-            status: totalErrors > 0 ? 'warn' : 'ok',
-            detail: `${totalCreated} criado(s) · ${totalSkipped} já existente(s) · ${totalNoEmail} sem e-mail · ${totalErrors} erro(s)`,
+            status: totalErrors > 0 || hitRateLimit ? 'warn' : 'ok',
+            detail: `${totalCreated} criado(s) · ${totalSkipped} já existente(s) · ${totalNoEmail} sem e-mail · ${totalErrors} erro(s)${hitRateLimit ? ' (pausado por limite 429/1015)' : ''}`,
           });
         }
 
@@ -642,11 +674,17 @@ export default function ChannelSyncModal({
         setExportProgress('');
         setExportPct(100);
         setPhase('done');
-        showSuccess('Exportação para a Nuvemshop concluída.');
+        if (hitRateLimit) {
+          showError('A Nuvemshop limitou temporariamente as requisições (429 / 1015). A exportação foi pausada — aguarde alguns minutos.');
+        } else if (grandErrors > 0) {
+          showError(`Exportação concluída com ${grandErrors} erro(s). Confira os detalhes na tela.`);
+        } else {
+          showSuccess('Exportação para a Nuvemshop concluída.');
+        }
       }
     } catch (e) {
       setExportProgress('');
-      showError(e instanceof Error ? e.message : 'Erro ao exportar para a Nuvemshop.');
+      showError(humanizeChannelError(e instanceof Error ? e.message : 'Erro ao exportar para a Nuvemshop.'));
     } finally {
       setBusy(false);
     }
