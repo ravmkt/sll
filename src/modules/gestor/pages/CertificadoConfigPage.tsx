@@ -284,37 +284,73 @@ export default function CertificadoConfigPage() {
   };
   const handleSaveCert = async () => {
     if (!storeId) return;
-    if ((mode === 'a1_server' || mode === 'a1_local') && !cert && !pickedFile) {
+    const isA1 = mode === 'a1_server' || mode === 'a1_local';
+    if (isA1 && !cert && !pickedFile) {
       showError('Selecione o arquivo .pfx ou .p12 do certificado digital.');
       return;
     }
     if (pickedFile && !password.trim()) {
-      showError('Informe a senha do certificado digital para validar o arquivo.');
-      return;
-    }
-    if (!subjectName.trim()) {
-      showError('Informe a Razão Social / Titular do certificado.');
-      return;
-    }
-    if (onlyDigits(certCnpj).length !== 14) {
-      showError('Informe o CNPJ válido (14 dígitos) vinculado ao certificado.');
-      return;
-    }
-    if (!validUntil) {
-      showError('Informe a data de validade do certificado.');
+      showError('Informe a senha do certificado digital para ler e validar o arquivo.');
       return;
     }
 
+    let finalSubject = subjectName.trim();
+    let finalCnpj = certCnpj;
+    let finalIssuer = issuerAc;
+    let finalValidUntil = validUntil;
+
     setSaving(true);
     try {
+      if (isA1 && pickedFile) {
+        const buf = await pickedFile.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        const { data, error } = await supabase.functions.invoke('gestor-fiscal', {
+          body: {
+            action: 'inspecionar_certificado',
+            store_id: storeId,
+            file_base64: btoa(bin),
+            password: password.trim(),
+          },
+        });
+        let res: any = data;
+        if (error && (error as any).context) {
+          try { res = await (error as any).context.json(); } catch { res = null; }
+        }
+        if (!res?.ok) {
+          throw new Error(res?.error || error?.message || 'Não foi possível ler o certificado. Confira a senha e o arquivo.');
+        }
+        finalSubject = String(res.subject_name || finalSubject || companyDefaults.legalName).trim();
+        finalCnpj = res.cnpj ? fmtCnpjCpf(String(res.cnpj)) : finalCnpj;
+        finalIssuer = String(res.issuer_ac || 'ICP-Brasil').trim();
+        finalValidUntil = res.valid_until ? String(res.valid_until).slice(0, 10) : finalValidUntil;
+
+        setSubjectName(finalSubject);
+        setCertCnpj(finalCnpj);
+        setIssuerAc(finalIssuer);
+        setValidUntil(finalValidUntil);
+        setCertReadOk(true);
+      }
+
+      if (!finalSubject) {
+        throw new Error('Não foi possível identificar a Razão Social do certificado.');
+      }
+      if (onlyDigits(finalCnpj).length !== 14) {
+        throw new Error('Não foi possível identificar um CNPJ válido (14 dígitos) no certificado.');
+      }
+      if (!finalValidUntil) {
+        throw new Error('Não foi possível identificar a data de validade do certificado.');
+      }
+
       await saveDigitalCertificate(storeId, {
         cert_mode: mode,
         file: pickedFile,
         password: password.trim(),
-        subject_name: subjectName,
-        cnpj: fmtCnpjCpf(certCnpj),
-        issuer_ac: issuerAc,
-        valid_until: validUntil,
+        subject_name: finalSubject,
+        cnpj: fmtCnpjCpf(finalCnpj),
+        issuer_ac: finalIssuer,
+        valid_until: finalValidUntil,
       });
       setPickedFile(null);
       setPassword('');
@@ -648,57 +684,51 @@ export default function CertificadoConfigPage() {
                   </SllField>
                 )}
 
-                                {(mode === 'a1_server' || mode === 'a1_local') && pickedFile && (
-                  <div className="flex items-end sm:col-span-2">
-                    <button
-                      type="button"
-                      disabled={inspecting || !password.trim()}
-                      onClick={() => void inspectCertificateFile()}
-                      className={sllBtnGhost + ' !py-2 !text-xs'}
-                    >
-                      {inspecting ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
-                      {certReadOk ? 'Validade real lida do arquivo (reler)' : 'Ler validade real do arquivo .pfx'}
-                    </button>
+                                                {(mode === 'a1_server' || mode === 'a1_local') ? (
+                  <div className="flex items-center rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] px-3.5 py-2.5 text-xs text-[color:var(--sll-b-tx-400)] sm:col-span-2">
+                    Razão Social, CNPJ, Autoridade Certificadora e validade real são lidos automaticamente do arquivo .pfx/.p12 ao clicar em <strong className="mx-1 text-[color:var(--sll-p-text)]">Salvar certificado</strong>.
                   </div>
+                ) : (
+                  <>
+                    <SllField label="Data de validade *">
+                      <input
+                        type="date"
+                        className={sllFieldCls}
+                        value={validUntil}
+                        onChange={(e) => setValidUntil(e.target.value)}
+                      />
+                    </SllField>
+
+                    <SllField label="Titular / Razão Social no certificado *">
+                      <input
+                        className={sllFieldCls}
+                        placeholder="Ex.: MINHA EMPRESA LTDA"
+                        value={subjectName}
+                        onChange={(e) => setSubjectName(e.target.value)}
+                      />
+                    </SllField>
+
+                    <SllField label="CNPJ do certificado *">
+                      <input
+                        className={sllFieldCls}
+                        inputMode="numeric"
+                        maxLength={18}
+                        placeholder="00.000.000/0000-00"
+                        value={certCnpj}
+                        onChange={(e) => setCertCnpj(fmtCnpjCpf(e.target.value))}
+                      />
+                    </SllField>
+
+                    <SllField label="Autoridade Certificadora (AC) — opcional" className="sm:col-span-2">
+                      <input
+                        className={sllFieldCls}
+                        placeholder="Ex.: AC Certisign, AC Soluti, AC Valid, Serasa..."
+                        value={issuerAc}
+                        onChange={(e) => setIssuerAc(e.target.value)}
+                      />
+                    </SllField>
+                  </>
                 )}
-
-                <SllField label="Data de validade *">
-                  <input
-                    type="date"
-                    className={sllFieldCls}
-                    value={validUntil}
-                    onChange={(e) => setValidUntil(e.target.value)}
-                  />
-                </SllField>
-
-                <SllField label="Titular / Razão Social no certificado *">
-                  <input
-                    className={sllFieldCls}
-                    placeholder="Ex.: MINHA EMPRESA LTDA"
-                    value={subjectName}
-                    onChange={(e) => setSubjectName(e.target.value)}
-                  />
-                </SllField>
-
-                <SllField label="CNPJ do certificado *">
-                  <input
-                    className={sllFieldCls}
-                    inputMode="numeric"
-                    maxLength={18}
-                    placeholder="00.000.000/0000-00"
-                    value={certCnpj}
-                    onChange={(e) => setCertCnpj(fmtCnpjCpf(e.target.value))}
-                  />
-                </SllField>
-
-                <SllField label="Autoridade Certificadora (AC) — opcional" className="sm:col-span-2">
-                  <input
-                    className={sllFieldCls}
-                    placeholder="Ex.: AC Certisign, AC Soluti, AC Valid, Serasa..."
-                    value={issuerAc}
-                    onChange={(e) => setIssuerAc(e.target.value)}
-                  />
-                </SllField>
               </div>
 
               {canEdit && (
@@ -958,4 +988,5 @@ export default function CertificadoConfigPage() {
     </div>
   );
 }
+
 
