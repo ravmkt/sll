@@ -413,7 +413,7 @@ export default function StockPage() {
         const delta = Number(edits[v.id]) - v.stock;
         if (delta === 0) { done.add(v.id); continue; }
         try {
-          await sb.from('product_variants').update({ sync_hold_until: new Date(Date.now() + 60000).toISOString() }).eq('id', v.id);
+          await sb.from('product_variants').update({ sync_hold_until: new Date(Date.now() + 180000).toISOString() }).eq('id', v.id);
         } catch { /* sem trava de eco: segue */ }
         const { data: balance, error } = await sb.rpc('gestor_stock_move', {
           p_variant: v.id, p_type: 'adjustment', p_qty: delta, p_note: 'Ajuste pela página Estoque',
@@ -543,7 +543,7 @@ export default function StockPage() {
           const delta = next - hit.v.stock;
           if (delta !== 0) {
             try {
-              await sb.from('product_variants').update({ sync_hold_until: new Date(Date.now() + 60000).toISOString() }).eq('id', hit.v.id);
+              await sb.from('product_variants').update({ sync_hold_until: new Date(Date.now() + 180000).toISOString() }).eq('id', hit.v.id);
             } catch { /* sem trava de eco: segue */ }
             const { data: balance, error } = await sb.rpc('gestor_stock_move', {
               p_variant: hit.v.id, p_type: 'adjustment', p_qty: delta, p_note: 'Importação de planilha',

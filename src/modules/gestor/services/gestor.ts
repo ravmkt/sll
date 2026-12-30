@@ -96,7 +96,7 @@ export async function stockHistory(variantId: string): Promise<Movement[]> {
 export async function holdSync(variantId: string): Promise<void> {
   await sb
     .from('product_variants')
-    .update({ sync_hold_until: new Date(Date.now() + 60000).toISOString() })
+    .update({ sync_hold_until: new Date(Date.now() + 180000).toISOString() })
     .eq('id', variantId);
 }
 

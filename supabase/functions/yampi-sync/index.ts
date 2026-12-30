@@ -149,26 +149,65 @@ function findSecret(o: unknown): string | null {
   return null;
 }
 
+function eqConst(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
 async function registerWebhook(c: Conn) {
   let status = 'ok';
   let key = c.webhook_hmac_key;
+  const targetUrl = `${SELF}?s=${c.webhook_secret}`;
+  const getHookS = (rawUrl: unknown): string | null => {
+    try {
+      return new URL(String(rawUrl || '')).searchParams.get('s');
+    } catch {
+      return null;
+    }
+  };
   try {
     const list = await yampi(c, 'webhooks?limit=100');
     const mine: any[] = (list.data || []).filter((w: any) => String(w.url || '').startsWith(SELF));
-    if (mine.length && !key) {
-      key = findSecret(mine);
+    const exact = mine.find((w: any) => getHookS(w.url) === c.webhook_secret) ?? null;
+
+    if (exact && !key) {
+      key = findSecret(exact);
       if (!key) {
-        try { key = findSecret(await yampi(c, `webhooks/${mine[0].id}`)); } catch { /* segue */ }
+        try { key = findSecret(await yampi(c, `webhooks/${exact.id}`)); } catch { /* segue */ }
       }
       if (!key) {
         for (const w of mine) await yampi(c, `webhooks/${w.id}`, { method: 'DELETE' });
         mine.length = 0;
       }
+    } else if (!exact && mine.length) {
+      const target = mine[0];
+      let cur: any = target;
+      try {
+        const det = await yampi(c, `webhooks/${target.id}`);
+        cur = det?.data ?? det ?? target;
+      } catch { /* usa resumo da listagem */ }
+      const rawEv = cur?.events?.data ?? cur?.events;
+      const evList = Array.isArray(rawEv)
+        ? rawEv.map((ev: any) => (typeof ev === 'string' ? ev : String(ev?.alias ?? ev?.name ?? ''))).filter(Boolean)
+        : [];
+      const upd = await yampi(c, `webhooks/${target.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: String(cur?.name || 'SLL - sincronismo'),
+          url: targetUrl,
+          active: true,
+          events: evList.length ? evList : EVENTS,
+        }),
+      });
+      key = findSecret(upd) ?? findSecret(cur) ?? key;
     }
+
     if (!mine.length) {
       const created = await yampi(c, 'webhooks', {
         method: 'POST',
-        body: JSON.stringify({ name: 'SLL - sincronismo', url: `${SELF}?s=${c.webhook_secret}`, events: EVENTS }),
+        body: JSON.stringify({ name: 'SLL - sincronismo', url: targetUrl, events: EVENTS }),
       });
       key = findSecret(created) ?? key;
       if (!key) console.warn('yampi-hmac: chave wh_ nao encontrada na resposta', JSON.stringify(created).slice(0, 500));
@@ -188,8 +227,8 @@ async function hmacKind(raw: string, key: string | null, header: string | null) 
   const hex = [...sig].map((b) => b.toString(16).padStart(2, '0')).join('');
   const strip = (s: string) => s.replace(/=+$/, '');
   const h = strip(header.trim());
-  if (h === strip(btoa(String.fromCharCode(...sig)))) return 'b64_binario';
-  if (h === strip(btoa(hex))) return 'b64_hex';
+  if (eqConst(h, strip(btoa(String.fromCharCode(...sig))))) return 'b64_binario';
+  if (eqConst(h, strip(btoa(hex)))) return 'b64_hex';
   return null;
 }
 

@@ -38,7 +38,7 @@ export default function StockEditDialog({ storeId, product, variants, onSaved, o
         const delta = target - v.stock;
         if (delta === 0) continue;
         try {
-          await sb.from('product_variants').update({ sync_hold_until: new Date(Date.now() + 60000).toISOString() }).eq('id', v.id);
+          await sb.from('product_variants').update({ sync_hold_until: new Date(Date.now() + 180000).toISOString() }).eq('id', v.id);
         } catch { /* sem trava de eco: segue */ }
         const { data: balance, error } = await sb.rpc('gestor_stock_move', {
           p_variant: v.id, p_type: 'adjustment', p_qty: delta, p_note: note.trim() || 'Ajuste pela lista de produtos',
