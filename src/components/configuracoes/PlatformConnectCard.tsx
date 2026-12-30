@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { humanizeChannelError } from '@/utils/humanizeChannelError';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, Link2, Loader2, RefreshCw, Unlink, X } from 'lucide-react';
 import { disconnectYampi, getYampiStatus, saveYampiCredentials } from '@/services/yampiService';
@@ -62,7 +63,7 @@ export default function PlatformConnectCard({ storeId }: Props) {
       showSuccess('Yampi conectada.');
           sb.functions.invoke('install-store-script', { body: { action: 'install', store_id: storeId } })
             .then((r: any) => {
-              if (r?.error) showError('Yampi conectada, mas o script do SLL nao foi instalado. Use GTM ou insercao manual.');
+              if (r?.error) showError('Yampi conectada, mas o script do SLL não foi instalado. Use GTM ou inserção manual.');
               else showSuccess('Script do SLL instalado automaticamente na Yampi.');
             })
             .catch(() => showError('Yampi conectada, mas o script do SLL nao foi instalado.'));
@@ -70,7 +71,7 @@ export default function PlatformConnectCard({ storeId }: Props) {
         .then((r) => setInfo((i) => ({ last_sync_at: i?.last_sync_at ?? null, webhook_status: r.status })))
         .catch(() => { /* cron cobre */ });
     } catch (e) {
-      showError(errMsg(e));
+      showError(humanizeChannelError(errMsg(e)));
     } finally {
       setBusy(false);
     }
@@ -83,7 +84,7 @@ export default function PlatformConnectCard({ storeId }: Props) {
       getYampiSyncInfo(storeId).then(setInfo).catch(() => { /* sem info */ });
       showSuccess(`Sincronizado: ${r.variants_updated} variação(ões) e ${r.prices_updated} preço(s) atualizados${r.variants_added ? `, ${r.variants_added} nova(s)` : ''}.`);
     } catch (e) {
-      showError(errMsg(e));
+      showError(humanizeChannelError(errMsg(e)));
     } finally {
       setSyncing(false);
     }
@@ -101,7 +102,7 @@ export default function PlatformConnectCard({ storeId }: Props) {
       setSecret('');
       showSuccess('Yampi desconectada.');
     } catch (e) {
-      showError(errMsg(e));
+      showError(humanizeChannelError(errMsg(e)));
     } finally {
       setRemoving(false);
     }
