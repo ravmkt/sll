@@ -380,7 +380,11 @@ export default function ChannelExportModal({
       });
       setPhase('done');
       if (errCount === 0 && !cancelRef.current) {
-        showSuccess(`Exportação concluída: ${created} criado(s).`);
+        const parts: string[] = [];
+        if (created > 0) parts.push(`${created} criado(s)`);
+        if (updated > 0) parts.push(`${updated} atualizado(s)`);
+        if (skipped > 0) parts.push(`${skipped} pulado(s)`);
+        showSuccess(`Exportação concluída: ${parts.length ? parts.join(', ') : 'nenhuma alteração'}.`);
       }
     } catch (e) {
       if (progressTimer) clearInterval(progressTimer);

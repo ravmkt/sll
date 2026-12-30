@@ -781,6 +781,37 @@ Deno.serve(async (req) => {
 
 
 
+        if (pVars.some((v: any) => !v.external_id)) {
+          let ySkus: any[] = [];
+          try {
+            const yProdInfo = await yampi(c, `catalog/products/${extProdId}?include=skus&skipCache=true`);
+            ySkus = Array.isArray(yProdInfo?.data?.skus?.data) ? yProdInfo.data.skus.data : [];
+          } catch (fetchErr) {
+            throw new Error(`Não foi possível consultar os SKUs na Yampi (${fetchErr instanceof Error ? fetchErr.message : String(fetchErr)}).`);
+          }
+          for (const v of pVars) {
+            if (v.external_id) continue;
+            const vSku = String(v.sku ?? '').trim().toLowerCase();
+            const matchRemote =
+              ySkus.find((ys: any) => vSku && String(ys.sku ?? '').trim().toLowerCase() === vSku) ??
+              (pVars.length === 1 && ySkus.length === 1 ? ySkus[0] : null);
+            if (matchRemote?.id) {
+              v.external_id = String(matchRemote.id);
+              const { error: bindErr } = await admin
+                .from('product_variants')
+                .update({ external_id: v.external_id, updated_at: now })
+                .eq('id', v.id);
+              if (bindErr) console.error('yampi-sync: erro ao vincular sku external_id', v.id, bindErr.message);
+            }
+          }
+        }
+
+        const missingExt = pVars.filter((v: any) => !v.external_id);
+        if (missingExt.length > 0 && (opts.prices || opts.stock || opts.measures)) {
+          const missSkus = missingExt.map((v: any) => v.sku || v.id).join(', ');
+          throw new Error(`SKU(s) não encontrado(s) na Yampi para atualizar: ${missSkus}.`);
+        }
+
         for (const v of pVars) {
           if (!v.external_id) continue;
           const skuId = encodeURIComponent(String(v.external_id));
@@ -958,15 +989,30 @@ Deno.serve(async (req) => {
           }
           await admin.from('products').update(updProd).eq('id', p.id);
 
-          const remoteSkus: any[] = remoteProd.skus?.data ?? [];
+          let remoteSkus: any[] = Array.isArray(remoteProd.skus?.data) ? remoteProd.skus.data : [];
+          if (remoteSkus.length === 0) {
+            for (let attempt = 0; attempt < 2 && remoteSkus.length === 0; attempt++) {
+              if (attempt > 0) await new Promise((r) => setTimeout(r, 800));
+              try {
+                const fetched = await yampi(c, `catalog/products/${encodeURIComponent(String(remoteProd.id))}?include=skus&skipCache=true`);
+                remoteSkus = Array.isArray(fetched?.data?.skus?.data) ? fetched.data.skus.data : [];
+              } catch (skuFetchErr) {
+                console.warn('yampi-sync create: falha ao buscar skus', remoteProd.id, skuFetchErr instanceof Error ? skuFetchErr.message : String(skuFetchErr));
+              }
+            }
+          }
           const createdTargets: { yampiSkuId: number | string; preferredUrl?: string | null }[] = [];
           for (const rs of remoteSkus) {
-            const matchVar = pVars.find((v: any) => String(v.sku || '').toLowerCase() === String(rs.sku || '').toLowerCase());
+            const rsSku = String(rs.sku ?? '').trim().toLowerCase();
+            const matchVar =
+              pVars.find((v: any) => rsSku && String(v.sku ?? '').trim().toLowerCase() === rsSku) ??
+              (pVars.length === 1 && remoteSkus.length === 1 ? pVars[0] : undefined);
             if (matchVar) {
-              await admin
+              const { error: ve } = await admin
                 .from('product_variants')
                 .update({ external_id: String(rs.id), updated_at: now })
                 .eq('id', matchVar.id);
+              if (ve) console.error('yampi-sync create: erro ao vincular sku external_id', matchVar.id, ve.message);
             }
             createdTargets.push({ yampiSkuId: rs.id, preferredUrl: matchVar?.image_url ?? null });
           }
