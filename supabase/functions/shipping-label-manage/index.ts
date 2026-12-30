@@ -441,7 +441,7 @@ Deno.serve(async (req) => {
       if (!trackingCode) return json({ error: "tracking_code obrigatório." }, 400);
       return json({
         tracking_code: trackingCode,
-        tracking_url: https://www.frenet.com.br/rastreio/,
+        tracking_url: "https://www.frenet.com.br/rastreio/" + encodeURIComponent(trackingCode),
         api_polling_confirmed: false,
         requires_release: true,
         message: "Rastreio direto disponível no link da Frenet. Consulta automática via API One-Click aguardando confirmação final dos endpoints da parceria.",
@@ -628,5 +628,6 @@ Deno.serve(async (req) => {
     return json({ error: (e as Error)?.message || "Erro interno." }, 500);
   }
 });
+
 
 
