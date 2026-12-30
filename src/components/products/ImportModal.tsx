@@ -1,3 +1,4 @@
+import { supabase } from '@/lib/supabase';
 import { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
