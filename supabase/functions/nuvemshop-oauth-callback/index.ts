@@ -4,13 +4,69 @@ const HUB = (Deno.env.get("HUB_ORIGIN") ?? "https://app.sllhub.com.br").replace(
 const NS_API = "https://api.nuvemshop.com.br/2025-03";
 const TOKEN_URL = "https://www.tiendanube.com/apps/authorize/token";
 const USER_AGENT = "SLL Hub ERP (suporte@sllhub.com.br)";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const STATE_TTL_MS = 15 * 60 * 1000;
+const enc = new TextEncoder();
 
 const back = (status: "connected" | "error", msg?: string) => {
   const u = new URL(`${HUB}/dashboard/modules/gestor/integracoes`);
+  u.searchParams.set("categoria", "plataformas");
   u.searchParams.set("nuvemshop", status);
   if (msg) u.searchParams.set("message", msg);
   return Response.redirect(u.toString(), 302);
 };
+
+function toB64Url(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromB64Url(s: string): string {
+  const padded = s.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (s.length % 4)) % 4);
+  return atob(padded);
+}
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function verifyState(stateRaw: string, secret: string): Promise<{ store_id: string; user_id: string; ts: number } | null> {
+  const parts = stateRaw.split(".");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+  const [payloadB64, sigB64] = parts;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const expected = toB64Url(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(payloadB64))));
+  if (!timingSafeEqualStr(sigB64, expected)) return null;
+  const parsed = JSON.parse(fromB64Url(payloadB64));
+  const storeId = String(parsed?.store_id ?? "");
+  const userId = String(parsed?.user_id ?? "");
+  const ts = Number(parsed?.ts ?? 0);
+  const age = Date.now() - ts;
+  if (!UUID.test(storeId) || !UUID.test(userId) || !Number.isFinite(age) || age < -60000 || age > STATE_TTL_MS) {
+    return null;
+  }
+  return { store_id: storeId, user_id: userId, ts };
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 20000): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 Deno.serve(async (req) => {
   try {
@@ -20,20 +76,25 @@ Deno.serve(async (req) => {
 
     if (!code) return back("error", "Código de autorização não recebido da Nuvemshop.");
 
-    let storeId = "";
-    try {
-      const parsed = JSON.parse(atob(stateRaw));
-      storeId = String(parsed?.store_id ?? "");
-    } catch {
-      return back("error", "State inválido. Inicie a conexão pelo painel do SLL Hub.");
-    }
-    if (!storeId) return back("error", "store_id ausente no retorno da Nuvemshop.");
-
     const appId = Deno.env.get("NUVEMSHOP_APP_ID") ?? "60223";
     const clientSecret = Deno.env.get("NUVEMSHOP_CLIENT_SECRET") ?? "";
-    if (!clientSecret) return back("error", "NUVEMSHOP_CLIENT_SECRET não configurado no servidor.");
+    const stateSecret = Deno.env.get("NUVEMSHOP_STATE_SECRET") || clientSecret;
+    if (!clientSecret || !stateSecret) {
+      return back("error", "Configuração da Nuvemshop indisponível no servidor.");
+    }
 
-    const tokRes = await fetch(TOKEN_URL, {
+    let verified: { store_id: string; user_id: string; ts: number } | null = null;
+    try {
+      verified = await verifyState(stateRaw, stateSecret);
+    } catch {
+      verified = null;
+    }
+    if (!verified) {
+      return back("error", "Sessão de autorização expirada ou inválida. Inicie novamente pelo SLL Hub.");
+    }
+    const storeId = verified.store_id;
+
+    const tokRes = await fetchWithTimeout(TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({
@@ -46,7 +107,13 @@ Deno.serve(async (req) => {
 
     const tok = await tokRes.json().catch(() => null);
     if (!tokRes.ok || !tok?.access_token || !tok?.user_id) {
-      return back("error", tok?.error_description || tok?.error || `Falha ao trocar token (HTTP ${tokRes.status}).`);
+      const isRate = tokRes.status === 429;
+      return back(
+        "error",
+        isRate
+          ? "A Nuvemshop limitou temporariamente as requisições. Aguarde alguns minutos e tente novamente."
+          : "Não foi possível concluir a autorização com a Nuvemshop.",
+      );
     }
 
     const nsStoreId = String(tok.user_id);
@@ -56,7 +123,7 @@ Deno.serve(async (req) => {
     let storeName: string | null = null;
     let storeDomain: string | null = null;
     try {
-      const infoRes = await fetch(`${NS_API}/${nsStoreId}/store`, {
+      const infoRes = await fetchWithTimeout(`${NS_API}/${encodeURIComponent(nsStoreId)}/store`, {
         headers: {
           Authentication: `bearer ${accessToken}`,
           "User-Agent": USER_AGENT,
@@ -78,6 +145,9 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
+    const { data: storeRow } = await admin.from("stores").select("id").eq("id", storeId).maybeSingle();
+    if (!storeRow) return back("error", "Loja não encontrada no SLL Hub.");
+
     const { error: upErr } = await admin.from("nuvemshop_connections").upsert(
       {
         store_id: storeId,
@@ -93,9 +163,17 @@ Deno.serve(async (req) => {
       { onConflict: "store_id" },
     );
 
-    if (upErr) return back("error", upErr.message);
+    if (upErr) {
+      console.error("nuvemshop-oauth-callback upsert erro:", upErr.message);
+      const isConflict = /unique|duplicate|23505/i.test(upErr.message);
+      return back(
+        "error",
+        isConflict
+          ? "Esta conta da Nuvemshop já está conectada a outra loja no SLL Hub."
+          : "Não foi possível salvar a conexão com a Nuvemshop.",
+      );
+    }
 
-    // Garante que a Nuvemshop apareça em Gestor > Canais e como "Ativo" em Integrações
     try {
       const { error: chErr } = await admin.from("gestor_channels").upsert(
         {
@@ -113,6 +191,7 @@ Deno.serve(async (req) => {
     }
     return back("connected");
   } catch (e) {
-    return back("error", e instanceof Error ? e.message : String(e));
+    console.error("nuvemshop-oauth-callback erro:", e instanceof Error ? e.message : String(e));
+    return back("error", "Não foi possível concluir a conexão com a Nuvemshop.");
   }
 });

@@ -12,7 +12,9 @@ const json = (body: unknown, status = 200) =>
     headers: { ...cors, "Content-Type": "application/json" },
   });
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const admin = createClient(SUPABASE_URL, SERVICE_ROLE);
 
@@ -72,7 +74,6 @@ function normalizePayment(order: any, storeRules: Record<string, NormalizedMetho
   const rawPattern = cleanPattern(rawPaymentName);
   const installments = parseInstallments(details?.installments);
 
-  // 1. Campo estruturado presente
   if (structuredMethod) {
     if (STRUCTURED_MAP[structuredMethod]) {
       return {
@@ -100,7 +101,6 @@ function normalizePayment(order: any, storeRules: Record<string, NormalizedMetho
         needs_review: false,
       };
     }
-    // Valor estruturado desconhecido -> fila de revisão (nunca chuta pelo texto)
     return {
       method: "other" as NormalizedMethod,
       structured_method: structuredMethod,
@@ -114,7 +114,6 @@ function normalizePayment(order: any, storeRules: Record<string, NormalizedMetho
     };
   }
 
-  // 2. Pedido legado sem payment_details e sem payment_name
   if (!details && !String(order?.payment_name ?? "").trim()) {
     return {
       method: "other" as NormalizedMethod,
@@ -129,7 +128,6 @@ function normalizePayment(order: any, storeRules: Record<string, NormalizedMetho
     };
   }
 
-  // 3. Fallback: regra da loja
   if (rawPattern && storeRules[rawPattern]) {
     return {
       method: storeRules[rawPattern],
@@ -144,7 +142,6 @@ function normalizePayment(order: any, storeRules: Record<string, NormalizedMetho
     };
   }
 
-  // 4. Fallback: dicionário global
   for (const rule of DICTIONARY_RULES) {
     if (rule.test.test(rawPattern)) {
       return {
@@ -174,42 +171,103 @@ function normalizePayment(order: any, storeRules: Record<string, NormalizedMetho
   };
 }
 
+function isRateLimitErr(msg: string): boolean {
+  return /\b429\b|\b1015\b|rate.?limit|too many requests|limite de requisi/i.test(msg);
+}
+
+function isEmptyPage404(msg: string): boolean {
+  return /\b404\b/.test(msg) && /last page|not found/i.test(msg);
+}
+
 async function nsFetch(nsStoreId: string, token: string, path: string, init?: RequestInit) {
+  const method = String(init?.method ?? "GET").toUpperCase();
+  const maxAttempts = method === "GET" ? 2 : 1;
   const headers: Record<string, string> = {
     Authentication: `bearer ${token}`,
-    "User-Agent": "SLL Hub (contato@sllhub.com.br)",
+    "User-Agent": "SLL Hub ERP (suporte@sllhub.com.br)",
     Accept: "application/json",
     ...((init?.headers as Record<string, string>) ?? {}),
   };
   if (init?.body && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
-  let res: Response | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    res = await fetch(`https://api.nuvemshop.com.br/v1/${nsStoreId}${path}`, {
-      ...init,
-      headers,
-    });
-    if (res.status !== 429 || attempt === 1) break;
-    const retryAfter = Number(res.headers.get("retry-after") ?? 0);
-    const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 5000) : 3000;
-    await new Promise((r) => setTimeout(r, waitMs));
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const res = await fetch(`https://api.nuvemshop.com.br/v1/${encodeURIComponent(nsStoreId)}${path}`, {
+        ...init,
+        signal: ctrl.signal,
+        headers,
+      });
+      if (res.ok) {
+        if (res.status === 204) return null;
+        const t = await res.text();
+        return t ? JSON.parse(t) : null;
+      }
+      const txt = (await res.text().catch(() => "")).slice(0, 250);
+      const isRate = res.status === 429 || /\b1015\b|rate.?limit|too many requests/i.test(txt);
+      if (attempt < maxAttempts && (isRate || res.status === 502 || res.status === 503 || res.status === 504)) {
+        const retryAfter = Number(res.headers.get("retry-after") ?? 0);
+        const waitMs = retryAfter > 0 ? Math.min(retryAfter * 1000, 5000) : 2500;
+        await new Promise((r) => setTimeout(r, waitMs));
+        continue;
+      }
+      if (isRate) {
+        throw new Error(`Limite de requisições da Nuvemshop atingido (429 / 1015): ${txt}`);
+      }
+      throw new Error(`Erro ${res.status} na API da Nuvemshop (${path}): ${txt}`);
+    } catch (e) {
+      if ((e as { name?: string })?.name === "AbortError") {
+        throw new Error(`Tempo esgotado (timeout) ao comunicar com a Nuvemshop (${path}).`);
+      }
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
   }
-  if (!res || !res.ok) {
-    const status = res?.status ?? 0;
-    const txt = (await res?.text().catch(() => "") ?? "").slice(0, 250);
-    throw new Error(`Erro ${status} na API da Nuvemshop (${path}): ${txt}`);
+  throw new Error(`Falha ao comunicar com a Nuvemshop (${path}).`);
+}
+
+async function fetchAllNsPages(nsId: string, token: string, basePath: string, perPage: number, maxPages: number): Promise<any[]> {
+  const out: any[] = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const sep = basePath.includes("?") ? "&" : "?";
+    try {
+      const pageData = await nsFetch(nsId, token, `${basePath}${sep}per_page=${perPage}&page=${page}`);
+      if (!Array.isArray(pageData) || pageData.length === 0) break;
+      out.push(...pageData);
+      if (pageData.length < perPage) break;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (isEmptyPage404(msg)) break;
+      throw err;
+    }
   }
-  return res.json();
+  return out;
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
 
   try {
+    const auth = req.headers.get("Authorization") ?? "";
+    if (!auth.startsWith("Bearer ")) return json({ error: "Não autenticado." }, 401);
+
+    const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+      global: { headers: { Authorization: auth } },
+    });
+    const { data: { user } } = await userClient.auth.getUser();
+    if (!user) return json({ error: "Sessão inválida." }, 401);
+
     const body = await req.json().catch(() => ({}));
     const storeId = String(body?.store_id ?? "").trim();
-    if (!storeId) return json({ error: "store_id é obrigatório." }, 400);
+    if (!UUID.test(storeId)) return json({ error: "store_id inválido." }, 400);
+
+    const { data: st } = await userClient.from("stores").select("id").eq("id", storeId).maybeSingle();
+    if (!st) return json({ error: "Sem acesso a esta loja." }, 403);
 
     const { data: conn, error: connErr } = await admin
       .from("nuvemshop_connections")
@@ -222,7 +280,6 @@ Deno.serve(async (req) => {
       return json({ error: "Loja Nuvemshop não conectada." }, 400);
     }
 
-    // Carrega regras customizadas da loja (mapeadas pela fila de revisão)
     const { data: rulesRows } = await admin
       .from("gestor_payment_normalization_rules")
       .select("raw_pattern, normalized_method")
@@ -258,26 +315,22 @@ Deno.serve(async (req) => {
         custQuery = custQuery.in("id", onlyCustIds);
       }
       const { data: custs, error: cErr } = await custQuery;
-
       if (cErr) return json({ error: cErr.message }, 500);
 
-      // Buscar e-mails ja existentes apenas no modo conferencia (dry_run)
-      // Na exportacao real, evita estourar o rate limit (429) com GET repetido em cada lote
       const existingEmails = new Set<string>();
-      if (dryRunCust) for (let page = 1; page <= 5; page++) {
-        const pageData = await nsFetch(nsId, token, `/customers?per_page=200&page=${page}`).catch(() => []);
-        if (!Array.isArray(pageData) || pageData.length === 0) break;
+      if (dryRunCust) {
+        const pageData = await fetchAllNsPages(nsId, token, "/customers", 200, 15);
         for (const ec of pageData as any[]) {
           if (ec?.email) existingEmails.add(String(ec.email).trim().toLowerCase());
         }
-        if (pageData.length < 200) break;
       }
 
       let wouldCreate = 0;
       let created = 0;
       let skippedExisting = 0;
       let skippedNoEmail = 0;
-      const errors: Array<{ customer_id: string; message: string }> = [];
+      let rateLimited = false;
+      const errors: Array<{ customer_id: string; name?: string; message: string }> = [];
 
       for (const c of (custs ?? []) as any[]) {
         const email = String(c.email ?? "").trim().toLowerCase();
@@ -339,8 +392,13 @@ Deno.serve(async (req) => {
           } else {
             errors.push({
               customer_id: String(c.id),
+              name: c.name ? String(c.name) : undefined,
               message: msg,
             });
+            if (isRateLimitErr(msg)) {
+              rateLimited = true;
+              break;
+            }
           }
         }
       }
@@ -349,6 +407,7 @@ Deno.serve(async (req) => {
         ok: true,
         action: "export_customers",
         dry_run: dryRunCust,
+        rate_limited: rateLimited,
         total_customers_in_store: Number(totalCustomersInStore ?? 0),
         total_scanned: (custs ?? []).length,
         would_create: wouldCreate,
@@ -356,10 +415,10 @@ Deno.serve(async (req) => {
         skipped_existing: skippedExisting,
         skipped_no_email: skippedNoEmail,
         errors_count: errors.length,
-        errors: errors.slice(0, 10),
+        errors: errors.slice(0, 50),
         offset,
         next_offset: offset + (custs ?? []).length,
-        has_more: (custs ?? []).length === limit,
+        has_more: !rateLimited && (custs ?? []).length === limit,
       });
     }
 
@@ -368,17 +427,19 @@ Deno.serve(async (req) => {
       const createNew = body?.create_new !== false;
       const updateExisting = body?.update_existing === true;
       const sendStock = body?.send_stock !== false;
+
       const { count: totalProductsInStore } = await admin
         .from("products")
         .select("id", { count: "exact", head: true })
         .eq("store_id", storeId);
+
       const offset = Math.max(Number(body?.offset ?? 0), 0);
       const limit = Math.min(Math.max(Number(body?.limit ?? (dryRunExport ? 100 : 10)), 1), 500);
       const onlyIds: string[] = Array.isArray(body?.product_ids) ? body.product_ids.map(String) : [];
 
       let prodQuery = admin
         .from("products")
-        .select("id, name, sku, short_description, description, price, image_url, images")
+        .select("id, name, sku, short_description, description, price, sale_price, active, image_url, images, gross_weight_kg, width_cm, height_cm, depth_cm")
         .eq("store_id", storeId)
         .order("id")
         .range(offset, offset + limit - 1);
@@ -395,7 +456,7 @@ Deno.serve(async (req) => {
       if (prodIds.length > 0) {
         const { data: vars } = await admin
           .from("product_variants")
-          .select("id, product_id, sku, price, sale_price, stock, weight_g, width_cm, height_cm, length_cm, image_url")
+          .select("id, product_id, sku, option_name, option_value, price, sale_price, stock, weight_g, width_cm, height_cm, length_cm, image_url")
           .eq("store_id", storeId)
           .in("product_id", prodIds);
         for (const v of (vars ?? []) as any[]) {
@@ -405,34 +466,43 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Buscar produtos ja existentes na Nuvemshop para evitar duplicar SKU
-      const existingNs = await nsFetch(nsId, token, "/products?per_page=200").catch(() => []);
+      // Busca todas as paginas existentes para evitar duplicar SKU (aborta se falhar em vez de assumir vazio)
+      const existingNs = await fetchAllNsPages(nsId, token, "/products", 200, 25);
       const existingSkus = new Set<string>();
       const existingProdBySku = new Map<string, number>();
-      for (const ep of (Array.isArray(existingNs) ? existingNs : []) as any[]) {
+      const existingVarBySku = new Map<string, { prodId: number; varId: number }>();
+      for (const ep of existingNs as any[]) {
         for (const ev of (ep?.variants ?? []) as any[]) {
           if (ev?.sku) {
             const k = String(ev.sku).trim().toLowerCase();
             existingSkus.add(k);
             if (ep?.id) existingProdBySku.set(k, Number(ep.id));
+            if (ep?.id && ev?.id) {
+              existingVarBySku.set(k, { prodId: Number(ep.id), varId: Number(ev.id) });
+            }
           }
         }
       }
 
       let wouldCreate = 0;
+      let wouldUpdate = 0;
       let created = 0;
+      let updated = 0;
       let skipped = 0;
+      let rateLimited = false;
       const errors: Array<{ product_id: string; name?: string; sku?: string; message: string }> = [];
+      const nowIso = new Date().toISOString();
 
       for (const p of (prods ?? []) as any[]) {
         const pVars = varsByProd.get(p.id) ?? [];
         const matchedVar = pVars.find(
           (v) => v?.sku && existingSkus.has(String(v.sku).trim().toLowerCase()),
         );
+        const prodSkuKey = String(p.sku ?? "").trim().toLowerCase();
         const existingNsProdId = matchedVar
           ? existingProdBySku.get(String(matchedVar.sku).trim().toLowerCase())
-          : undefined;
-        const hasExistingSku = Boolean(matchedVar);
+          : (prodSkuKey ? existingProdBySku.get(prodSkuKey) : undefined);
+        const hasExistingSku = Boolean(existingNsProdId);
 
         if (hasExistingSku && !updateExisting) {
           skipped++;
@@ -444,99 +514,171 @@ Deno.serve(async (req) => {
         }
 
         if (dryRunExport) {
-          wouldCreate++;
+          if (hasExistingSku) wouldUpdate++;
+          else wouldCreate++;
           continue;
         }
 
-        const hasMultipleVars = pVars.length > 1;
-        const usedValues = new Set<string>();
-        const rawImgs: unknown[] = [];
-        if (p.image_url) rawImgs.push(p.image_url);
-        if (Array.isArray(p.images)) {
-          for (const img of p.images) {
-            if (typeof img === "string") rawImgs.push(img);
-            else if (img && typeof img === "object") {
-              rawImgs.push((img as any).url ?? (img as any).src ?? "");
+        try {
+          const hasMultipleVars = pVars.length > 1;
+          const usedValues = new Set<string>();
+          const rawImgs: unknown[] = [];
+          if (p.image_url) rawImgs.push(p.image_url);
+          if (Array.isArray(p.images)) {
+            for (const img of p.images) {
+              if (typeof img === "string") rawImgs.push(img);
+              else if (img && typeof img === "object") {
+                rawImgs.push((img as any).url ?? (img as any).src ?? "");
+              }
             }
           }
-        }
-        for (const v of pVars) {
-          if (v?.image_url) rawImgs.push(v.image_url);
-        }
-        const imgUrls = Array.from(
-          new Set(
-            rawImgs
-              .map((u) => String(u ?? "").trim())
-              .filter((u) => /^https?:\/\//i.test(u)),
-          ),
-        );
-        const payload: Record<string, any> = {
-          name: { pt: String(p.name ?? "").trim() || "Produto sem nome" },
-          description: { pt: String(p.description ?? p.short_description ?? "").trim() },
-          published: true,
-          ...(imgUrls.length > 0 ? { images: imgUrls.map((src) => ({ src })) } : {}),
-          ...(hasMultipleVars ? { attributes: [{ pt: "Variação" }] } : {}),
-          variants:
-            pVars.length > 0
-              ? pVars.map((v, idx) => {
-                  let valLabel = String(v.sku ?? "").trim() || `Opção ${idx + 1}`;
-                  if (usedValues.has(valLabel.toLowerCase())) {
-                    valLabel = `${valLabel}-${idx + 1}`;
+          for (const v of pVars) {
+            if (v?.image_url) rawImgs.push(v.image_url);
+          }
+          const imgUrls = Array.from(
+            new Set(
+              rawImgs
+                .map((u) => String(u ?? "").trim())
+                .filter((u) => /^https?:\/\//i.test(u)),
+            ),
+          );
+
+          const attrName = String(pVars.find((v) => v?.option_name)?.option_name ?? "").trim() || "Variação";
+
+          const buildVariantPayload = (v: any, idx: number, forUpdate: boolean) => {
+            const basePrice = Number(v.price ?? p.price ?? 0);
+            if (!(basePrice > 0)) {
+              throw new Error(`Preço zerado ou inválido no SKU ${v.sku || p.sku || "(sem SKU)"}. Defina um preço maior que R$ 0,00.`);
+            }
+            const rawSale = Number(v.sale_price ?? p.sale_price ?? 0);
+            const hasPromo = rawSale > 0 && rawSale < basePrice;
+
+            const weightKg = Number(v.weight_g) > 0
+              ? Number(v.weight_g) / 1000
+              : (Number(p.gross_weight_kg) > 0 ? Number(p.gross_weight_kg) : 0);
+            const widthCm = Number(v.width_cm) > 0 ? Number(v.width_cm) : (Number(p.width_cm) > 0 ? Number(p.width_cm) : 0);
+            const heightCm = Number(v.height_cm) > 0 ? Number(v.height_cm) : (Number(p.height_cm) > 0 ? Number(p.height_cm) : 0);
+            const depthCm = Number(v.length_cm) > 0 ? Number(v.length_cm) : (Number(p.depth_cm) > 0 ? Number(p.depth_cm) : 0);
+
+            const vp: Record<string, any> = {
+              price: basePrice.toFixed(2),
+              ...(hasPromo
+                ? { promotional_price: rawSale.toFixed(2) }
+                : (forUpdate ? { promotional_price: null } : {})),
+              ...(sendStock
+                ? {
+                    stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
+                    stock_management: true,
                   }
-                  usedValues.add(valLabel.toLowerCase());
+                : {}),
+              ...(weightKg > 0 ? { weight: weightKg.toFixed(3) } : {}),
+              ...(widthCm > 0 ? { width: widthCm.toFixed(2) } : {}),
+              ...(heightCm > 0 ? { height: heightCm.toFixed(2) } : {}),
+              ...(depthCm > 0 ? { depth: depthCm.toFixed(2) } : {}),
+            };
 
-                  return {
-                    sku: v.sku ? String(v.sku).trim() : undefined,
-                    price: Number(v.sale_price ?? v.price ?? p.price ?? 0).toFixed(2),
-                    ...(sendStock
-                      ? {
-                          stock: Math.max(0, Math.floor(Number(v.stock ?? 0))),
-                          stock_management: true,
-                        }
-                      : {}),
-                    weight: v.weight_g ? (Number(v.weight_g) / 1000).toFixed(3) : undefined,
-                    width: v.width_cm ? Number(v.width_cm).toFixed(2) : undefined,
-                    height: v.height_cm ? Number(v.height_cm).toFixed(2) : undefined,
-                    depth: v.length_cm ? Number(v.length_cm).toFixed(2) : undefined,
-                    ...(hasMultipleVars ? { values: [{ pt: valLabel }] } : {}),
-                  };
-                })
-              : [
-                  {
-                    price: Number(p.price ?? 0).toFixed(2),
-                    ...(sendStock ? { stock: 0, stock_management: true } : {}),
-                  },
-                ],
-        };
+            if (!forUpdate) {
+              vp.sku = v.sku ? String(v.sku).trim() : undefined;
+              if (hasMultipleVars) {
+                let valLabel = String(v.option_value ?? v.sku ?? "").trim() || `Opção ${idx + 1}`;
+                if (usedValues.has(valLabel.toLowerCase())) {
+                  valLabel = `${valLabel}-${idx + 1}`;
+                }
+                usedValues.add(valLabel.toLowerCase());
+                vp.values = [{ pt: valLabel }];
+              }
+            }
+            return vp;
+          };
 
-        try {
+          const sourceVars = pVars.length > 0
+            ? pVars
+            : [{
+                sku: p.sku || undefined,
+                price: p.price,
+                sale_price: p.sale_price,
+                stock: 0,
+                weight_g: 0,
+                width_cm: 0,
+                height_cm: 0,
+                length_cm: 0,
+              }];
+
           if (hasExistingSku && existingNsProdId && updateExisting) {
             await nsFetch(nsId, token, `/products/${existingNsProdId}`, {
               method: "PUT",
               body: JSON.stringify({
-                name: payload.name,
-                description: payload.description,
-                ...(payload.images ? { images: payload.images } : {}),
+                name: { pt: String(p.name ?? "").trim() || "Produto sem nome" },
+                description: { pt: String(p.description ?? p.short_description ?? "").trim() },
+                published: p.active !== false,
+                ...(imgUrls.length > 0 ? { images: imgUrls.map((src) => ({ src })) } : {}),
               }),
             });
+
+            for (let idx = 0; idx < sourceVars.length; idx++) {
+              const v = sourceVars[idx];
+              const k = String(v?.sku ?? "").trim().toLowerCase();
+              const info = k ? existingVarBySku.get(k) : undefined;
+              if (info && info.prodId === existingNsProdId) {
+                await nsFetch(nsId, token, `/products/${existingNsProdId}/variants/${info.varId}`, {
+                  method: "PUT",
+                  body: JSON.stringify(buildVariantPayload(v, idx, true)),
+                });
+                await new Promise((r) => setTimeout(r, 250));
+              }
+            }
+            updated++;
           } else {
-            await nsFetch(nsId, token, "/products", {
+            const payload: Record<string, any> = {
+              name: { pt: String(p.name ?? "").trim() || "Produto sem nome" },
+              description: { pt: String(p.description ?? p.short_description ?? "").trim() },
+              published: p.active !== false,
+              ...(imgUrls.length > 0 ? { images: imgUrls.map((src) => ({ src })) } : {}),
+              ...(hasMultipleVars ? { attributes: [{ pt: attrName }] } : {}),
+              variants: sourceVars.map((v, idx) => buildVariantPayload(v, idx, false)),
+            };
+            const createdProd = await nsFetch(nsId, token, "/products", {
               method: "POST",
               body: JSON.stringify(payload),
             });
+            if (createdProd?.id) {
+              for (const cv of (createdProd?.variants ?? []) as any[]) {
+                if (cv?.sku) {
+                  const k = String(cv.sku).trim().toLowerCase();
+                  existingSkus.add(k);
+                  existingProdBySku.set(k, Number(createdProd.id));
+                  if (cv?.id) existingVarBySku.set(k, { prodId: Number(createdProd.id), varId: Number(cv.id) });
+                }
+              }
+            }
+            created++;
           }
-          for (const v of pVars) {
+
+          for (const v of sourceVars) {
             if (v?.sku) existingSkus.add(String(v.sku).trim().toLowerCase());
           }
-          created++;
-          await new Promise((r) => setTimeout(r, 150));
+
+          await admin
+            .schema("erp")
+            .from("product_channels")
+            .upsert(
+              { store_id: storeId, product_id: p.id, channel: "nuvemshop", status: "published", updated_at: nowIso },
+              { onConflict: "store_id,product_id,channel" },
+            );
+
+          await new Promise((r) => setTimeout(r, 400));
         } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
           errors.push({
             product_id: String(p.id),
             name: String(p.name ?? ""),
             sku: String(p.sku ?? pVars[0]?.sku ?? ""),
-            message: err instanceof Error ? err.message : String(err),
+            message: msg,
           });
+          if (isRateLimitErr(msg)) {
+            rateLimited = true;
+            break;
+          }
         }
       }
 
@@ -544,47 +686,51 @@ Deno.serve(async (req) => {
         ok: true,
         action: "export_products",
         dry_run: dryRunExport,
+        rate_limited: rateLimited,
         total_scanned: (prods ?? []).length,
         would_create: wouldCreate,
+        would_update: wouldUpdate,
         created_count: created,
+        updated_count: updated,
         skipped_existing_sku: skipped,
         errors_count: errors.length,
-        errors: errors.slice(0, 10),
+        errors: errors.slice(0, 50),
         offset,
         next_offset: offset + (prods ?? []).length,
         total_products_in_store: Number(totalProductsInStore ?? 0),
-        has_more: (prods ?? []).length === limit,
+        has_more: !rateLimited && (prods ?? []).length === limit,
       });
     }
 
-    const [products, orders, carriers] = await Promise.all([
-      nsFetch(nsId, token, "/products?per_page=50").catch(() => []),
-      nsFetch(nsId, token, "/orders?per_page=50&status=any").catch(() => []),
+    // Default: sync de pedidos (conferencia ou gravacao real)
+    const [productsList, ordersList, carriers] = await Promise.all([
+      fetchAllNsPages(nsId, token, "/products", 50, 5),
+      fetchAllNsPages(nsId, token, "/orders?status=any", 50, 10),
       nsFetch(nsId, token, "/shipping_carriers").catch(() => null),
     ]);
     const carriersList = Array.isArray(carriers) ? carriers : [];
 
-    const dryRun = body?.dry_run !== false; // padrão = modo conferência (nada gravado)
+    const dryRun = body?.dry_run !== false;
     const batchId = dryRun ? null : crypto.randomUUID();
-    const productsList = Array.isArray(products) ? products : [];
-    const ordersList = Array.isArray(orders) ? orders : [];
 
-    // Consulta quais external_ids já existem para o resumo do modo conferência
     const extIds = ordersList.map((o: any) => String(o?.id ?? "")).filter(Boolean);
     const existingSet = new Set<string>();
     if (extIds.length > 0) {
-      const { data: ex } = await admin
-        .from("orders")
-        .select("external_id")
-        .eq("store_id", storeId)
-        .eq("channel", "nuvemshop")
-        .in("external_id", extIds);
-      for (const row of (ex ?? []) as Array<{ external_id: string | null }>) {
-        if (row.external_id) existingSet.add(row.external_id);
+      for (let i = 0; i < extIds.length; i += 200) {
+        const { data: ex } = await admin
+          .from("orders")
+          .select("external_id")
+          .eq("store_id", storeId)
+          .eq("channel", "nuvemshop")
+          .in("external_id", extIds.slice(i, i + 200));
+        for (const row of (ex ?? []) as Array<{ external_id: string | null }>) {
+          if (row.external_id) existingSet.add(row.external_id);
+        }
       }
     }
 
     const reviewAgg = new Map<string, { raw_payment_name: string; structured_method: string | null; gateway_name: string | null; count: number }>();
+    const syncErrors: Array<{ external_id: string; message: string }> = [];
     let paymentsNormalized = 0;
     let legacyMissingDetails = 0;
     let createdCount = 0;
@@ -629,6 +775,12 @@ Deno.serve(async (req) => {
         });
         if (ingErr || !ing?.ok) {
           errorsCount++;
+          if (syncErrors.length < 20) {
+            syncErrors.push({
+              external_id: extId,
+              message: ingErr?.message || String(ing?.error ?? "Falha ao gravar pedido"),
+            });
+          }
         } else if (ing?.existed) {
           updatedCount++;
         } else {
@@ -674,6 +826,7 @@ Deno.serve(async (req) => {
       created_count: dryRun ? 0 : createdCount,
       updated_count: dryRun ? 0 : updatedCount,
       errors_count: errorsCount,
+      errors: syncErrors,
       payments_normalized: paymentsNormalized,
       payments_review_queued: reviewAgg.size,
       legacy_missing_details: legacyMissingDetails,
@@ -683,6 +836,7 @@ Deno.serve(async (req) => {
       shipping_carriers_ok: Array.isArray(carriers),
     });
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+    const msg = e instanceof Error ? e.message : String(e);
+    return json({ error: msg }, isRateLimitErr(msg) ? 429 : 500);
   }
 });

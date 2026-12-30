@@ -17,6 +17,16 @@ const NS_API = "https://api.nuvemshop.com.br/2025-03";
 const USER_AGENT = "SLL Hub ERP (suporte@sllhub.com.br)";
 const HUB = (Deno.env.get("HUB_ORIGIN") ?? "https://app.sllhub.com.br").replace(/\/$/, "");
 
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 20000): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
@@ -35,12 +45,16 @@ Deno.serve(async (req) => {
     const { data: { user } } = await userClient.auth.getUser();
     if (!user) return json({ error: "Sessão inválida." }, 401);
 
-    const admin = createClient(supaUrl, serviceKey);
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action ?? "install").trim();
     const storeId = String(body?.store_id ?? "").trim();
 
     if (!UUID.test(storeId)) return json({ error: "store_id inválido." }, 400);
+
+    const { data: st } = await userClient.from("stores").select("id").eq("id", storeId).maybeSingle();
+    if (!st) return json({ error: "Sem acesso a esta loja." }, 403);
+
+    const admin = createClient(supaUrl, serviceKey);
 
     const { data: conn } = await admin
       .from("nuvemshop_connections")
@@ -59,7 +73,7 @@ Deno.serve(async (req) => {
 
     if (action === "uninstall") {
       if (conn.script_id) {
-        await fetch(`${NS_API}/${conn.nuvemshop_store_id}/scripts/${conn.script_id}`, {
+        await fetchWithTimeout(`${NS_API}/${encodeURIComponent(conn.nuvemshop_store_id)}/scripts/${encodeURIComponent(conn.script_id)}`, {
           method: "DELETE",
           headers: nsHeaders,
         }).catch(() => null);
@@ -80,29 +94,43 @@ Deno.serve(async (req) => {
     const token = String(stRow?.security_token ?? "").replace(/[^\w-]/g, "");
     const src = `${HUB}/sll-loader.js?store_id=${encodeURIComponent(storeId)}${token ? `&token=${encodeURIComponent(token)}` : ""}`;
 
-    // Remove script anterior para evitar duplicidade
     if (conn.script_id) {
-      await fetch(`${NS_API}/${conn.nuvemshop_store_id}/scripts/${conn.script_id}`, {
+      await fetchWithTimeout(`${NS_API}/${encodeURIComponent(conn.nuvemshop_store_id)}/scripts/${encodeURIComponent(conn.script_id)}`, {
         method: "DELETE",
         headers: nsHeaders,
       }).catch(() => null);
     }
 
-    const res = await fetch(`${NS_API}/${conn.nuvemshop_store_id}/scripts`, {
-      method: "POST",
-      headers: nsHeaders,
-      body: JSON.stringify({
-        src,
-        event: "onload",
-        where: "store",
-      }),
-    });
+    let res: Response;
+    try {
+      res = await fetchWithTimeout(`${NS_API}/${encodeURIComponent(conn.nuvemshop_store_id)}/scripts`, {
+        method: "POST",
+        headers: nsHeaders,
+        body: JSON.stringify({
+          src,
+          event: "onload",
+          where: "store",
+        }),
+      });
+    } catch (e) {
+      if ((e as { name?: string })?.name === "AbortError") {
+        return json({ error: "Tempo esgotado (timeout) ao instalar script na Nuvemshop." }, 504);
+      }
+      throw e;
+    }
 
-    const data = await res.json().catch(() => null);
+    const rawText = await res.text().catch(() => "");
+    let data: any = null;
+    try { data = rawText ? JSON.parse(rawText) : null; } catch { data = null; }
     if (!res.ok) {
+      const isRate = res.status === 429 || /\b1015\b|rate.?limit/i.test(rawText);
       return json(
-        { error: data?.message || `Nuvemshop recusou o script (HTTP ${res.status}).` },
-        400,
+        {
+          error: isRate
+            ? "Limite de requisições da Nuvemshop atingido (429 / 1015). Aguarde alguns minutos."
+            : (data?.message || `Nuvemshop recusou o script (HTTP ${res.status}).`),
+        },
+        isRate ? 429 : 400,
       );
     }
 

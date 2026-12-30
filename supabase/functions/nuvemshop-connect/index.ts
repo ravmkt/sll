@@ -16,6 +16,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NS_API = "https://api.nuvemshop.com.br/2025-03";
 const USER_AGENT = "SLL Hub ERP (suporte@sllhub.com.br)";
 
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs = 20000): Promise<Response> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Método não permitido." }, 405);
@@ -34,12 +44,16 @@ Deno.serve(async (req) => {
     const { data: { user } } = await userClient.auth.getUser();
     if (!user) return json({ error: "Sessão inválida." }, 401);
 
-    const admin = createClient(supaUrl, serviceKey);
     const body = await req.json().catch(() => ({}));
     const action = String(body?.action ?? "status").trim();
     const storeId = String(body?.store_id ?? "").trim();
 
     if (!UUID.test(storeId)) return json({ error: "store_id inválido." }, 400);
+
+    const { data: st } = await userClient.from("stores").select("id").eq("id", storeId).maybeSingle();
+    if (!st) return json({ error: "Sem acesso a esta loja." }, 403);
+
+    const admin = createClient(supaUrl, serviceKey);
 
     if (action === "status") {
       const { data } = await admin
@@ -57,20 +71,35 @@ Deno.serve(async (req) => {
       if (!nsStoreId) return json({ error: "Informe o ID da loja na Nuvemshop (somente números)." }, 400);
       if (accessToken.length < 10) return json({ error: "Informe um Access Token válido." }, 400);
 
-      const res = await fetch(`${NS_API}/${nsStoreId}/store`, {
-        method: "GET",
-        headers: {
-          Authentication: `bearer ${accessToken}`,
-          "User-Agent": USER_AGENT,
-          Accept: "application/json",
-        },
-      });
+      let res: Response;
+      try {
+        res = await fetchWithTimeout(`${NS_API}/${encodeURIComponent(nsStoreId)}/store`, {
+          method: "GET",
+          headers: {
+            Authentication: `bearer ${accessToken}`,
+            "User-Agent": USER_AGENT,
+            Accept: "application/json",
+          },
+        });
+      } catch (e) {
+        if ((e as { name?: string })?.name === "AbortError") {
+          return json({ error: "Tempo esgotado (timeout) ao validar a loja na Nuvemshop." }, 504);
+        }
+        throw e;
+      }
 
-      const info = await res.json().catch(() => null);
+      const rawErr = await res.text().catch(() => "");
+      let info: any = null;
+      try { info = rawErr ? JSON.parse(rawErr) : null; } catch { info = null; }
       if (!res.ok) {
+        const isRate = res.status === 429 || /\b1015\b|rate.?limit/i.test(rawErr);
         return json(
-          { error: info?.message || `Nuvemshop recusou a credencial (HTTP ${res.status}).` },
-          400,
+          {
+            error: isRate
+              ? "Limite de requisições da Nuvemshop atingido (429 / 1015). Aguarde alguns minutos."
+              : (info?.message || `Nuvemshop recusou a credencial (HTTP ${res.status}).`),
+          },
+          isRate ? 429 : 400,
         );
       }
 
@@ -96,7 +125,20 @@ Deno.serve(async (req) => {
           { onConflict: "store_id" },
         );
 
-      if (upErr) return json({ error: upErr.message }, 500);
+      if (upErr) {
+        const isConflict = /unique|duplicate|23505/i.test(upErr.message);
+        return json(
+          { error: isConflict ? "Esta conta da Nuvemshop já está conectada a outra loja no SLL Hub." : upErr.message },
+          isConflict ? 409 : 500,
+        );
+      }
+
+      const { error: chErr } = await admin.from("gestor_channels").upsert(
+        { store_id: storeId, channel: "nuvemshop", label: "Nuvemshop", kind: "ecommerce", active: true },
+        { onConflict: "store_id,channel" },
+      );
+      if (chErr) console.error("gestor_channels upsert:", chErr.message);
+
       return json({
         connected: true,
         nuvemshop_store_id: nsStoreId,
@@ -111,6 +153,11 @@ Deno.serve(async (req) => {
         .delete()
         .eq("store_id", storeId);
       if (error) return json({ error: error.message }, 500);
+      await admin
+        .from("gestor_channels")
+        .update({ active: false })
+        .eq("store_id", storeId)
+        .eq("channel", "nuvemshop");
       return json({ disconnected: true });
     }
 

@@ -60,3 +60,9 @@ verify_jwt = false
 
 [functions.yampi-sync]
 verify_jwt = false
+
+[functions.nuvemshop-oauth-callback]
+verify_jwt = false
+
+[functions.nuvemshop-webhooks]
+verify_jwt = false
