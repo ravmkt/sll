@@ -398,7 +398,17 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                             const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
                               body: { store_id: storeId, action: 'import_products', dry_run: false },
                             });
-                            if (error) throw new Error(error.message || 'Falha ao importar da Nuvemshop.');
+                            if (error) {
+                              let detail = error.message || 'Falha ao importar da Nuvemshop.';
+                              try {
+                                const ctx = (error as any)?.context;
+                                if (ctx && typeof ctx.json === 'function') {
+                                  const body = await ctx.json();
+                                  if (body?.error) detail = String(body.error);
+                                }
+                              } catch { /* ignora */ }
+                              throw new Error(detail);
+                            }
                             if (data?.error) throw new Error(String(data.error));
                             if (data?.action !== 'import_products') {
                               throw new Error('A função nuvemshop-sync no Supabase está desatualizada (não retornou action: import_products). Rode: npx supabase functions deploy nuvemshop-sync');
