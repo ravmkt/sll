@@ -91,7 +91,7 @@ export default function GatewayConnectModal({ storeId, canal, item, registered, 
         {hasWizard && (step === 'ask' || step === 'no_intro') && (
           <div className="flex justify-center pt-1">
             <img
-              src={`/assets/platforms/${item.logo}`}
+              src={isAsaas ? 'https://baas.asaas.com/selos/Servicos_financeiros_Asaas-Reduzida-Positivo.svg?id=bc6f17b8-6e46-4dad-b027-cb0d177924ac' : `/assets/platforms/${item.logo}`}
               alt={item.name}
               className="h-16 w-auto object-contain mix-blend-multiply"
             />

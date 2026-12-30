@@ -30,7 +30,7 @@ function GatewayLogoBig({ provider, name, dim }: { provider: string; name: strin
   }
   return (
     <img
-      src={`/assets/platforms/gate-${provider}.png`}
+      src={provider === 'asaas' ? 'https://baas.asaas.com/selos/Servicos_financeiros_Asaas-Reduzida-Positivo.svg?id=bc6f17b8-6e46-4dad-b027-cb0d177924ac' : `/assets/platforms/gate-${provider}.png`}
       alt={name}
       loading="lazy"
       onError={() => setFailed(true)}
