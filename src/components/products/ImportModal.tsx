@@ -390,7 +390,26 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                       if (selectedPlatform === 'yampi') {
                         setShowYampiFlow(true);
                       } else {
-                        showError('A importação direta de produtos da Nuvemshop será habilitada em breve.');
+                        void (async () => {
+                          try {
+                            setBusy(true);
+                            setMsg('Importando da Nuvemshop...');
+                            const { data, error } = await supabase.functions.invoke('nuvemshop-sync', {
+                              body: { store_id: storeId, action: 'import_products', dry_run: false },
+                            });
+                            if (error) throw new Error(error.message || 'Falha ao importar da Nuvemshop.');
+                            if (data?.error) throw new Error(String(data.error));
+                            const created = Number(data?.created_count ?? 0);
+                            const updated = Number(data?.updated_count ?? 0);
+                            if (onImported) await onImported();
+                            setMsg(`Concluído: ${created} criados, ${updated} atualizados.`);
+                            onClose();
+                          } catch (e: any) {
+                            showError(e?.message || 'Erro ao importar produtos da Nuvemshop.');
+                          } finally {
+                            setBusy(false);
+                          }
+                        })();
                       }
                     }}
                     className={cn(primaryBtn, 'min-w-[180px]')}

@@ -710,6 +710,163 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (body?.action === "import_products") {
+      const dryRunImp = body?.dry_run === true;
+      const nsProducts = await fetchAllNsPages(nsId, token, "/products", 100, 20);
+      const nowIso = new Date().toISOString();
+
+      let createdCount = 0;
+      let updatedCount = 0;
+      let skippedCount = 0;
+      const errors: Array<{ nuvemshop_id: string; name?: string; message: string }> = [];
+
+      for (const np of nsProducts as any[]) {
+        const nsProdId = String(np?.id ?? "");
+        const name = String(np?.name?.pt ?? np?.name?.es ?? np?.name?.en ?? np?.name ?? "").trim() || "Produto Nuvemshop";
+        const desc = String(np?.description?.pt ?? np?.description?.es ?? np?.description?.en ?? np?.description ?? "").trim();
+        const vars = Array.isArray(np?.variants) && np.variants.length > 0 ? np.variants : [];
+        const firstVar = vars[0] ?? {};
+        const mainSku = String(firstVar?.sku ?? "").trim() || null;
+        const basePrice = Number(firstVar?.price ?? 0) || 0;
+        const promoRaw = Number(firstVar?.promotional_price ?? 0) || 0;
+        const salePrice = promoRaw > 0 && promoRaw < basePrice ? promoRaw : null;
+
+        const imgs = Array.isArray(np?.images)
+          ? np.images.map((im: any) => String(im?.src ?? im?.url ?? "").trim()).filter((u: string) => /^https?:\/\//i.test(u))
+          : [];
+        const mainImg = imgs[0] ?? null;
+
+        if (dryRunImp) {
+          createdCount++;
+          continue;
+        }
+
+        try {
+          let existingId: string | null = null;
+          if (mainSku) {
+            const { data: exBySku } = await admin
+              .from("products")
+              .select("id")
+              .eq("store_id", storeId)
+              .ilike("sku", mainSku)
+              .maybeSingle();
+            if (exBySku?.id) existingId = String(exBySku.id);
+          }
+
+          let productId = existingId;
+          const prodPayload: Record<string, any> = {
+            store_id: storeId,
+            name,
+            sku: mainSku,
+            description: desc || null,
+            price: basePrice,
+            sale_price: salePrice,
+            active: np?.published !== false,
+            image_url: mainImg,
+            images: imgs,
+            gross_weight_kg: Number(firstVar?.weight ?? 0) > 0 ? Number(firstVar.weight) : null,
+            width_cm: Number(firstVar?.width ?? 0) > 0 ? Number(firstVar.width) : null,
+            height_cm: Number(firstVar?.height ?? 0) > 0 ? Number(firstVar.height) : null,
+            depth_cm: Number(firstVar?.depth ?? 0) > 0 ? Number(firstVar.depth) : null,
+            updated_at: nowIso,
+          };
+
+          if (productId) {
+            const { error: uErr } = await admin
+              .from("products")
+              .update(prodPayload)
+              .eq("id", productId)
+              .eq("store_id", storeId);
+            if (uErr) throw uErr;
+            updatedCount++;
+          } else {
+            const { data: ins, error: iErr } = await admin
+              .from("products")
+              .insert(prodPayload)
+              .select("id")
+              .single();
+            if (iErr) throw iErr;
+            productId = String(ins.id);
+            createdCount++;
+          }
+
+          for (let i = 0; i < vars.length; i++) {
+            const v = vars[i];
+            const vSku = String(v?.sku ?? "").trim() || null;
+            const vPrice = Number(v?.price ?? basePrice) || 0;
+            const vPromoRaw = Number(v?.promotional_price ?? 0) || 0;
+            const vSalePrice = vPromoRaw > 0 && vPromoRaw < vPrice ? vPromoRaw : null;
+            const vStock = Math.max(0, Math.floor(Number(v?.stock ?? 0)));
+            const vWeightG = Number(v?.weight ?? 0) > 0 ? Math.round(Number(v.weight) * 1000) : null;
+            const vOptionVal = Array.isArray(v?.values) && v.values[0]
+              ? String(v.values[0]?.pt ?? v.values[0]?.es ?? v.values[0]?.en ?? "").trim()
+              : null;
+
+            const varPayload: Record<string, any> = {
+              store_id: storeId,
+              product_id: productId,
+              sku: vSku,
+              option_name: vOptionVal ? (String(np?.attributes?.[0]?.pt ?? "Variação").trim() || "Variação") : null,
+              option_value: vOptionVal,
+              price: vPrice,
+              sale_price: vSalePrice,
+              stock: vStock,
+              weight_g: vWeightG,
+              width_cm: Number(v?.width ?? 0) > 0 ? Number(v.width) : null,
+              height_cm: Number(v?.height ?? 0) > 0 ? Number(v.height) : null,
+              length_cm: Number(v?.depth ?? 0) > 0 ? Number(v.depth) : null,
+              image_url: mainImg,
+            };
+
+            let exVarId: string | null = null;
+            if (vSku) {
+              const { data: ev } = await admin
+                .from("product_variants")
+                .select("id")
+                .eq("store_id", storeId)
+                .eq("product_id", productId)
+                .ilike("sku", vSku)
+                .maybeSingle();
+              if (ev?.id) exVarId = String(ev.id);
+            }
+
+            if (exVarId) {
+              await admin.from("product_variants").update(varPayload).eq("id", exVarId);
+            } else {
+              await admin.from("product_variants").insert(varPayload);
+            }
+          }
+
+          await admin
+            .schema("erp")
+            .from("product_channels")
+            .upsert(
+              { store_id: storeId, product_id: productId, channel: "nuvemshop", status: "published", updated_at: nowIso },
+              { onConflict: "store_id,product_id,channel" },
+            );
+        } catch (err) {
+          errors.push({
+            nuvemshop_id: nsProdId,
+            name,
+            message: err instanceof Error ? err.message : String(err),
+          });
+          skippedCount++;
+        }
+      }
+
+      return json({
+        ok: true,
+        action: "import_products",
+        dry_run: dryRunImp,
+        total_scanned: nsProducts.length,
+        created_count: createdCount,
+        updated_count: updatedCount,
+        skipped_count: skippedCount,
+        errors_count: errors.length,
+        errors: errors.slice(0, 30),
+      });
+    }
+
     // Default: sync de pedidos (conferencia ou gravacao real)
     const [productsList, ordersList, carriers] = await Promise.all([
       fetchAllNsPages(nsId, token, "/products", 50, 5),
