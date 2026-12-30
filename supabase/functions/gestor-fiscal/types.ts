@@ -40,6 +40,7 @@ export interface FiscalResult {
   rawCode?: string;
   friendlyMessage?: string;
   pendingDoc?: boolean;
+  logPath?: string | null;
 }
 
 export interface FiscalProvider {
@@ -66,22 +67,34 @@ export const DADOSJAH_REF_COST_CENTS = {
   xml_para_json: 2,
 } as const;
 
-/** Traduz erros comuns para linguagem leiga com acao clara */
-export function translateFiscalError(raw?: string): string {
+/** Traduz rejeicoes SEFAZ e erros tecnicos para linguagem leiga com acao clara */
+export function translateFiscalError(raw?: string, rawCode?: string): string {
+  const code = String(rawCode ?? "").trim();
   const m = (raw ?? "").toLowerCase();
-  if (!m) return "Não foi possível concluir a comunicação com a SEFAZ. Tente novamente em instantes.";
-  if (m.includes("ncm")) return "O código NCM de um ou mais produtos está inválido ou ausente. Abra o cadastro do produto e corrija o NCM (8 dígitos).";
+
+  if (code === "974" || m.includes("974") || m.includes("csrt") || m.includes("responsavel tecnico") || m.includes("responsável técnico")) {
+    return "A Receita Estadual (SEFAZ) ainda aguarda a autorização do sistema emissor para esta loja (credenciamento CSRT). Nenhuma numeração real de produção foi consumida.";
+  }
+  if (!m) {
+    return "Não foi possível concluir a comunicação com a SEFAZ agora. Tente novamente em instantes.";
+  }
+  if (m.includes("certificad") || m.includes("vencid") || m.includes("pfx") || m.includes("p12")) {
+    return "O Certificado Digital A1 está ausente, vencido ou inválido. Atualize o arquivo .pfx em Configurações > Certificado Digital.";
+  }
+  if (m.includes("ncm")) {
+    return "O código NCM de um ou mais produtos está inválido ou ausente. Abra o cadastro do produto e informe o NCM com 8 dígitos.";
+  }
   if (m.includes("cclasstrib") || m.includes("ibs") || m.includes("cbs")) {
     return "Os campos tributários IBS/CBS (CST / cClassTrib) precisam ser revisados no cadastro do produto antes de reenviar.";
-  }
-  if (m.includes("certificad") || m.includes("vencid")) {
-    return "O Certificado Digital A1 está vencido ou inválido. Atualize o certificado em Configurações > Certificado Digital.";
   }
   if (m.includes("saldo") || m.includes("credit")) {
     return "Saldo de créditos fiscais insuficiente no momento. O pedido foi salvo na fila e será emitido automaticamente após a recarga.";
   }
   if (m.includes("cnpj") || m.includes("cpf")) {
-    return "CPF ou CNPJ do cliente inválido. Confira os dados do destinatário no pedido antes de reenviar.";
+    return "CPF ou CNPJ inválido ou divergente. Confira os dados da empresa e do cliente antes de tentar novamente.";
   }
-  return raw!;
+  if (m.includes("ie") || m.includes("inscri")) {
+    return "Inscrição Estadual pendente ou inválida. Verifique a IE em Configurações > Notas Fiscais.";
+  }
+  return "A SEFAZ não autorizou o documento nesta tentativa. Revise os dados fiscais da loja e tente novamente.";
 }

@@ -1,4 +1,4 @@
-﻿import { maskDocument } from '../utils/privacy';
+import { maskDocument } from '../utils/privacy';
 import { useCallback, useEffect, useState } from 'react';
 import { Eye, FileText, Loader2, MessageCircle, Plus, Printer, Settings } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -517,54 +517,7 @@ export default function NotasFiscaisPage() {
           <>
             {canCreate && (
               <button type="button" className={sllBtnPrimary} onClick={() => setRegisterOpen(true)}>
-                <Plus size={15} />
-      {/* ponto5-notas-checklist */}
-      {!loading && total === 0 && (
-        <div className="rounded-2xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface)] p-5 shadow-sm space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-[color:var(--sll-text)]">
-                O que falta para emitir sua primeira Nota Fiscal
-              </h2>
-              <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">
-                Módulo fiscal em ativação assistida: conclua os 3 passos abaixo e faça uma nota de teste antes de emitir com valor fiscal.
-              </p>
-            </div>
-            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
-              Em ativação
-            </span>
-          </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <div className="flex flex-col justify-between gap-2 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-3.5">
-              <div>
-                <p className="text-xs font-bold text-[color:var(--sll-text)]">1. Dados da Empresa (CNPJ e IE)</p>
-                <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">Preencha CNPJ, Inscrição Estadual, endereço e regime tributário.</p>
-              </div>
-              <a href="/dashboard/modules/gestor/empresa" className="inline-flex w-fit items-center rounded-lg bg-[color:var(--sll-b-brand)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[color:var(--sll-b-brand-hover)]">
-                Configurar Empresa
-              </a>
-            </div>
-            <div className="flex flex-col justify-between gap-2 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-3.5">
-              <div>
-                <p className="text-xs font-bold text-[color:var(--sll-text)]">2. Certificado Digital A1</p>
-                <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">Envie o arquivo .pfx/.p12 da empresa para assinar suas notas.</p>
-              </div>
-              <a href="/dashboard/modules/gestor/config-certificado" className="inline-flex w-fit items-center rounded-lg bg-[color:var(--sll-b-brand)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[color:var(--sll-b-brand-hover)]">
-                Enviar Certificado
-              </a>
-            </div>
-            <div className="flex flex-col justify-between gap-2 rounded-xl border border-[color:var(--sll-border)] bg-[color:var(--sll-surface-2)] p-3.5">
-              <div>
-                <p className="text-xs font-bold text-[color:var(--sll-text)]">3. Credenciamento e série fiscal</p>
-                <p className="mt-0.5 text-xs text-[color:var(--sll-muted)]">Confira série, numeração e liberação na SEFAZ do seu estado.</p>
-              </div>
-              <a href="/dashboard/modules/gestor/config-notas-fiscais" className="inline-flex w-fit items-center rounded-lg bg-[color:var(--sll-b-brand)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[color:var(--sll-b-brand-hover)]">
-                Configurar Notas
-              </a>
-            </div>
-          </div>
-        </div>
-      )} Registrar nota
+                <Plus size={15} /> Registrar nota
               </button>
             )}
             {canEdit && (
@@ -580,6 +533,54 @@ export default function NotasFiscaisPage() {
           </>
         }
       />
+      {/* ponto5-notas-checklist */}
+      {!loading && total === 0 && (
+        <div className="space-y-3 rounded-2xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-b-bg-0)] p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[color:var(--sll-p-text)]">
+                O que falta para emitir sua primeira Nota Fiscal
+              </h2>
+              <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">
+                Conclua os 3 passos abaixo e faça um teste em homologação (Série 99) antes de emitir com valor fiscal.
+              </p>
+            </div>
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-800">
+              Em ativação
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="flex flex-col justify-between gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3.5">
+              <div>
+                <p className="text-xs font-bold text-[color:var(--sll-p-text)]">1. Dados da Empresa (CNPJ e IE)</p>
+                <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">Preencha CNPJ, Inscrição Estadual, endereço e regime tributário.</p>
+              </div>
+              <Link to="/dashboard/modules/gestor/empresa" className="inline-flex w-fit items-center rounded-lg bg-[color:var(--sll-b-brand)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[color:var(--sll-b-brand-hover)]">
+                Configurar Empresa
+              </Link>
+            </div>
+            <div className="flex flex-col justify-between gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3.5">
+              <div>
+                <p className="text-xs font-bold text-[color:var(--sll-p-text)]">2. Certificado Digital A1</p>
+                <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">Envie o arquivo .pfx/.p12 da empresa para assinar suas notas.</p>
+              </div>
+              <Link to="/dashboard/modules/gestor/config-certificado" className="inline-flex w-fit items-center rounded-lg bg-[color:var(--sll-b-brand)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[color:var(--sll-b-brand-hover)]">
+                Enviar Certificado
+              </Link>
+            </div>
+            <div className="flex flex-col justify-between gap-2 rounded-xl border border-[color:var(--sll-b-card-bd)] bg-[color:var(--sll-tbl-bg)] p-3.5">
+              <div>
+                <p className="text-xs font-bold text-[color:var(--sll-p-text)]">3. Série, Homologação e Auditoria</p>
+                <p className="mt-0.5 text-xs text-[color:var(--sll-b-tx-400)]">Confira série, teste em homologação (Série 99) e copie a prova.</p>
+              </div>
+              <Link to="/dashboard/modules/gestor/config-notas-fiscais" className="inline-flex w-fit items-center rounded-lg bg-[color:var(--sll-b-brand)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[color:var(--sll-b-brand-hover)]">
+                Configurar Notas
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
         {NF_STATUSES.map((s) => {
@@ -673,6 +674,7 @@ export default function NotasFiscaisPage() {
     </div>
   );
 }
+
 
 
 

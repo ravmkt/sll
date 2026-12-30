@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, ChevronUp,
@@ -24,6 +24,7 @@ import {
 } from '../services/notas';
 import type { NfCartaCorrecao, NfInutilizada, OperationRule, StateTaxException } from '../services/notas';
 import FiscalRulesDialog from '../components/FiscalRulesDialog';
+import NfeHomologAuditCard from '../components/NfeHomologAuditCard';
 
 type TabKey = 'emissao' | 'regras' | 'impressao' | 'inutilizacao';
 type AdvSubTab = 'icms_uf' | 'ipi' | 'pis_cofins' | 'outros';
@@ -700,6 +701,15 @@ export default function NotasFiscaisConfigPage() {
               </div>
             )}
           </section>
+          {storeId && (
+            <NfeHomologAuditCard
+              storeId={storeId}
+              cnpj={cnpj}
+              serie={serie}
+              nextNumber={nextNumber}
+              cert={cert}
+            />
+          )}
         </div>
       )}
 
@@ -1511,5 +1521,6 @@ export default function NotasFiscaisConfigPage() {
     </div>
   );
 }
+
 
 
