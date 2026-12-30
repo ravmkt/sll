@@ -1,3 +1,4 @@
+import FrenetFeeSimulationCard from './FrenetFeeSimulationCard';
 import { supabase } from '@/lib/supabase';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -635,6 +636,8 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
                   </div>
                 )}
 
+                                {activeProvider.key === 'frenet' && <FrenetFeeSimulationCard />}
+
                 {activeProvider.supportsSandbox && (
                   <label className="block space-y-1">
                     <span className="text-xs font-bold uppercase tracking-wide text-[color:var(--sll-text-muted)]">Ambiente</span>
@@ -682,4 +685,6 @@ export default function MelhorEnvioCard({ storeId, canEdit }: { storeId: string;
     </div>
   );
 }
+
+
 
