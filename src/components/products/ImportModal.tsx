@@ -400,9 +400,21 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                             });
                             if (error) throw new Error(error.message || 'Falha ao importar da Nuvemshop.');
                             if (data?.error) throw new Error(String(data.error));
+                            if (data?.action !== 'import_products') {
+                              throw new Error('A função nuvemshop-sync no Supabase está desatualizada (não retornou action: import_products). Rode: npx supabase functions deploy nuvemshop-sync');
+                            }
                             const created = Number(data?.created_count ?? 0);
                             const updated = Number(data?.updated_count ?? 0);
+                            const errorsCount = Number(data?.errors_count ?? 0);
+                            const firstErr = data?.errors?.[0]?.message ? ` | Erro: ${data.errors[0].message}` : '';
+                            if (errorsCount > 0 && created === 0 && updated === 0) {
+                              throw new Error(`Nenhum produto importado (${errorsCount} erro(s)).${firstErr}`);
+                            }
                             if (onImported) await onImported();
+                            if (created === 0 && updated === 0) {
+                              showError(`Importação rodou, mas retornou 0 criados e 0 atualizados (total na Nuvemshop: ${Number(data?.total_scanned ?? 0)}).`);
+                              return;
+                            }
                             setMsg(`Concluído: ${created} criados, ${updated} atualizados.`);
                             onClose();
                           } catch (e: any) {
