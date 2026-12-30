@@ -72,15 +72,24 @@ Deno.serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
     );
 
-    let conn: { store_id: string } | null = null;
+    let conn: { store_id: string; gestor_master?: boolean | null; sync_hold_until?: string | null } | null = null;
     if (nsStoreId) {
       const { data, error: cErr } = await admin
         .from("nuvemshop_connections")
-        .select("store_id")
+        .select("store_id, gestor_master, sync_hold_until")
         .eq("nuvemshop_store_id", nsStoreId)
         .maybeSingle();
       if (cErr) throw cErr;
       conn = data;
+    }
+
+    if (
+      conn?.store_id &&
+      event !== "app/uninstalled" &&
+      conn.sync_hold_until &&
+      new Date(conn.sync_hold_until).getTime() > Date.now()
+    ) {
+      return json({ ok: true, event, skipped: "sync_hold", gestor_master: Boolean(conn.gestor_master) }, 200);
     }
 
     if (conn?.store_id) {
@@ -100,7 +109,16 @@ Deno.serve(async (req) => {
         .eq("nuvemshop_store_id", nsStoreId);
       if (uErr) throw uErr;
 
-      if (conn?.store_id) {
+      if (
+      conn?.store_id &&
+      event !== "app/uninstalled" &&
+      conn.sync_hold_until &&
+      new Date(conn.sync_hold_until).getTime() > Date.now()
+    ) {
+      return json({ ok: true, event, skipped: "sync_hold", gestor_master: Boolean(conn.gestor_master) }, 200);
+    }
+
+    if (conn?.store_id) {
         await admin
           .from("gestor_channels")
           .update({ active: false })

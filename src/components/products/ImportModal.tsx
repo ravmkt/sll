@@ -59,7 +59,7 @@ const tabCls = (on: boolean) =>
   cn(
     'flex-1 py-3 text-sm font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer transition',
     on
-      ? 'border-b-2 border-[#0094EB] text-[#0094EB]'
+      ? 'border-b-2 border-[color:var(--sll-b-brand)] text-[color:var(--sll-b-brand)]'
       : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-300',
   );
 
@@ -288,7 +288,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                   <button
                     type="button"
                     onClick={() => setShowYampiFlow(false)}
-                    className="cursor-pointer text-xs font-semibold text-[#0094EB] hover:underline"
+                    className="cursor-pointer text-xs font-semibold text-[color:var(--sll-b-brand)] hover:underline"
                   >
                     ← Voltar para plataformas
                   </button>
@@ -301,7 +301,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                   <label className="text-xs font-bold text-slate-800 dark:text-white">
                     Escolha a plataforma
                   </label>
-                  <div className="rounded-2xl border border-sky-200/80 bg-white p-3 dark:border-slate-700 dark:bg-[#111524]">
+                  <div className="rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-white p-3 dark:border-slate-700 dark:bg-[#111524]">
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <button
                         type="button"
@@ -309,7 +309,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                         className={cn(
                           'flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition',
                           selectedPlatform === 'nuvemshop'
-                            ? 'border-[#0094EB] bg-sky-50/70 ring-1 ring-[#0094EB]/30'
+                            ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] ring-1 ring-[color:var(--sll-b-brand-border)]'
                             : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900',
                         )}
                       >
@@ -317,7 +317,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                           className={cn(
                             'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold',
                             selectedPlatform === 'nuvemshop'
-                              ? 'border-[#0094EB] bg-[#0094EB] text-white'
+                              ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
                               : 'border-slate-300 bg-white text-transparent',
                           )}
                         >
@@ -342,7 +342,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                         className={cn(
                           'flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left transition',
                           selectedPlatform === 'yampi'
-                            ? 'border-[#0094EB] bg-sky-50/70 ring-1 ring-[#0094EB]/30'
+                            ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)] ring-1 ring-[color:var(--sll-b-brand-border)]'
                             : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-900',
                         )}
                       >
@@ -350,7 +350,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                           className={cn(
                             'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] font-bold',
                             selectedPlatform === 'yampi'
-                              ? 'border-[#0094EB] bg-[#0094EB] text-white'
+                              ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand)] text-white'
                               : 'border-slate-300 bg-white text-transparent',
                           )}
                         >
@@ -373,7 +373,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                     <div className="mt-2.5 flex justify-end">
                       <a
                         href="/dashboard/modules/gestor/integracoes?categoria=plataformas"
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#0094EB] hover:underline"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[color:var(--sll-b-brand)] hover:underline"
                       >
                         <Settings2 size={12} />
                         Gerenciar integrações
@@ -430,11 +430,11 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                 className={cn(
                   'flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition',
                   dragActive
-                    ? 'border-[#0094EB] bg-sky-50'
-                    : 'border-sky-300 bg-sky-50/40 hover:bg-sky-50/80',
+                    ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
+                    : 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] hover:bg-[color:var(--sll-b-brand-soft)]',
                 )}
               >
-                <Upload size={26} className="text-[#0094EB]" />
+                <Upload size={26} className="text-[color:var(--sll-b-brand)]" />
                 <p className="mt-2 text-sm font-bold text-slate-800 dark:text-white">
                   {xmlFile ? xmlFile.name : 'Arraste e solte o arquivo XML aqui'}
                 </p>
@@ -483,11 +483,11 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                   className={cn(
                     'mt-2 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition',
                     dragActive
-                      ? 'border-[#0094EB] bg-sky-50'
-                      : 'border-sky-300 bg-sky-50/40 hover:bg-sky-50/80',
+                      ? 'border-[color:var(--sll-b-brand)] bg-[color:var(--sll-b-brand-soft)]'
+                      : 'border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] hover:bg-[color:var(--sll-b-brand-soft)]',
                   )}
                 >
-                  <Upload size={26} className="text-[#0094EB]" />
+                  <Upload size={26} className="text-[color:var(--sll-b-brand)]" />
                   <p className="mt-2 text-sm font-bold text-slate-800 dark:text-white">
                     {sheetFile ? sheetFile.name : 'Arraste e solte o arquivo CSV ou XLSX aqui'}
                   </p>
@@ -506,7 +506,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                 <button
                   type="button"
                   onClick={template}
-                  className="cursor-pointer text-xs font-semibold text-slate-600 hover:text-[#0094EB] hover:underline"
+                  className="cursor-pointer text-xs font-semibold text-slate-600 hover:text-[color:var(--sll-b-brand)] hover:underline"
                 >
                   Baixar modelo de planilha
                 </button>
@@ -536,7 +536,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
       {stage === 'running' && (
         <div className="space-y-4 p-6">
           <div className="flex items-center justify-center gap-3 py-2">
-            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-sky-100 text-[#0094EB]">
+            <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-[color:var(--sll-b-brand-soft)] text-[color:var(--sll-b-brand)]">
               {tab === 'xml' ? <FileText size={24} /> : <FileSpreadsheet size={24} />}
             </div>
             <img src="/assets/seta.png" alt="para" className="h-8 w-8 object-contain" />
@@ -547,14 +547,14 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
             />
           </div>
 
-          <div className="space-y-2.5 rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
-            <div className="flex items-center justify-between gap-2 text-xs font-bold text-sky-900">
+          <div className="space-y-2.5 rounded-2xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] p-4">
+            <div className="flex items-center justify-between gap-2 text-xs font-bold text-[color:var(--sll-b-brand)]">
               <span>{msg || `Importando ${progressDone} de ${progressTotal} produtos`}</span>
               <span className="shrink-0 tabular-nums">{progressPct}%</span>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-sky-100">
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[color:var(--sll-b-brand-soft)]">
               <div
-                className="h-full rounded-full bg-[#0094EB] transition-all duration-300"
+                className="h-full rounded-full bg-[color:var(--sll-b-brand)] transition-all duration-300"
                 style={{ width: `${Math.max(progressPct, 1)}%` }}
               />
             </div>
@@ -580,7 +580,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                 {items.length} produtos encontrados ({withSku.length} com SKU)
               </p>
               {/* bloco-d-import-count */ true && (
-                <p className="mt-0.5 text-xs font-semibold text-[#0094EB]">
+                <p className="mt-0.5 text-xs font-semibold text-[color:var(--sll-b-brand)]">
                   {selected.size} selecionados
                 </p>
               )}
@@ -660,7 +660,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
               <button
                 type="button"
                 onClick={() => setCatsOpen((o) => !o)}
-                className="ml-auto cursor-pointer font-semibold text-[#0094EB]"
+                className="ml-auto cursor-pointer font-semibold text-[color:var(--sll-b-brand)]"
               >
                 {catsOpen ? 'Ocultar' : 'Revisar'}
               </button>
@@ -686,7 +686,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                   <button
                     type="button"
                     onClick={() => setSkipCats(new Set())}
-                    className="cursor-pointer text-[#0094EB] underline"
+                    className="cursor-pointer text-[color:var(--sll-b-brand)] underline"
                   >
                     Criar novas
                   </button>
@@ -718,7 +718,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                             ? 'border-slate-200 text-slate-400'
                             : skip
                               ? 'cursor-pointer border-amber-300 text-amber-600 line-through'
-                              : 'cursor-pointer border-sky-300 text-[#0094EB]',
+                              : 'cursor-pointer border-[color:var(--sll-b-brand-border)] text-[color:var(--sll-b-brand)]',
                         )}
                       >
                         {c.name} · {c.count}
@@ -748,7 +748,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
             <button
               type="button"
               onClick={() => setMany(withSku, true)}
-              className="cursor-pointer text-[#0094EB] underline"
+              className="cursor-pointer text-[color:var(--sll-b-brand)] underline"
             >
               Selecionar todos com SKU ({withSku.length})
             </button>
@@ -815,7 +815,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                 type="button"
                 disabled={safePage <= 1}
                 onClick={() => setPage(safePage - 1)}
-                className="cursor-pointer font-semibold text-[#0094EB] disabled:opacity-30"
+                className="cursor-pointer font-semibold text-[color:var(--sll-b-brand)] disabled:opacity-30"
               >
                 ← Anterior
               </button>
@@ -826,7 +826,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                 type="button"
                 disabled={safePage >= pages}
                 onClick={() => setPage(safePage + 1)}
-                className="cursor-pointer font-semibold text-[#0094EB] disabled:opacity-30"
+                className="cursor-pointer font-semibold text-[color:var(--sll-b-brand)] disabled:opacity-30"
               >
                 Próximo →
               </button>
@@ -870,7 +870,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                   Importação concluída
                 </p>
               </div>
-              <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3 text-center text-xs font-bold text-sky-900">
+              <div className="rounded-xl border border-[color:var(--sll-b-brand-border)] bg-[color:var(--sll-b-brand-soft)] px-4 py-3 text-center text-xs font-bold text-[color:var(--sll-b-brand)]">
                 Criados: {report.imported} - Erros: 0
               </div>
               <div className="flex justify-center pt-1">
@@ -885,7 +885,7 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
             </>
           ) : (
             <>
-              <p className="text-center text-xs font-bold text-sky-900">
+              <p className="text-center text-xs font-bold text-[color:var(--sll-b-brand)]">
                 Criados: {report.imported} -{' '}
                 <span className="text-red-600">Erros: {report.discarded.length}</span>
               </p>
