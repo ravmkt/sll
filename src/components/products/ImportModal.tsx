@@ -427,7 +427,13 @@ export default function ImportModal({ storeId, onClose, onImported }: Props) {
                     }}
                     className={cn(primaryBtn, 'min-w-[180px]')}
                   >
-                    Importar produtos
+                    {busy ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" /> {msg || 'Importando...'}
+                      </>
+                    ) : (
+                      'Importar produtos'
+                    )}
                   </button>
                 </div>
               </div>
