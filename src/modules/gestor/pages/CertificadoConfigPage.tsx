@@ -3,6 +3,7 @@ import {
   AlertTriangle, Building2, CheckCircle2, Cloud, Download, Eye, EyeOff, FileKey2,
   Info, Laptop, Loader2, Lock, RefreshCw, ShieldCheck, ShoppingBag, Trash2, Upload, Video,
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 import { useLoja } from '@/contexts/LojaContext';
 import { SllPageHeader } from '@/components/sll/SllPageHeader';
 import { SllField, sllFieldCls } from '@/components/sll/SllFilterBar';
@@ -129,6 +130,8 @@ export default function CertificadoConfigPage() {
   const [issuerAc, setIssuerAc] = useState('');
   const [validUntil, setValidUntil] = useState('');
   const [saving, setSaving] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
+  const [certReadOk, setCertReadOk] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -181,10 +184,7 @@ export default function CertificadoConfigPage() {
       } else {
         setSubjectName(legal);
         setCertCnpj(cnpjFmt);
-        // Sugere validade padrão de 1 ano à frente
-        const nextYear = new Date();
-        nextYear.setFullYear(nextYear.getFullYear() + 1);
-        setValidUntil(nextYear.toISOString().slice(0, 10));
+        setValidUntil('');
         setUpdatingForm(true);
       }
     } catch (e) {
@@ -225,9 +225,66 @@ export default function CertificadoConfigPage() {
     }
   };
 
+  const inspectCertificateFile = async (fileToRead?: File | null, pwdToUse?: string) => {
+    const f = fileToRead ?? pickedFile;
+    const p = (pwdToUse ?? password).trim();
+    if (!storeId || !f) {
+      showError('Selecione o arquivo .pfx ou .p12 primeiro.');
+      return;
+    }
+    if (!p) {
+      showError('Digite a senha do certificado para ler a validade real.');
+      return;
+    }
+    setInspecting(true);
+    try {
+      const buf = await f.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      const base64 = btoa(bin);
+
+      const { data, error } = await supabase.functions.invoke('gestor-fiscal', {
+        body: {
+          action: 'inspecionar_certificado',
+          store_id: storeId,
+          file_base64: base64,
+          password: p,
+        },
+      });
+
+      let res: any = data;
+      if (error && (error as any).context) {
+        try { res = await (error as any).context.json(); } catch { res = null; }
+      }
+      if (!res?.ok) {
+        throw new Error(res?.error || error?.message || 'Não foi possível ler o certificado.');
+      }
+
+      if (res.valid_until) setValidUntil(String(res.valid_until).slice(0, 10));
+      if (res.subject_name) setSubjectName(String(res.subject_name));
+      if (res.cnpj) setCertCnpj(fmtCnpjCpf(String(res.cnpj)));
+      if (res.issuer_ac) setIssuerAc(String(res.issuer_ac));
+      setCertReadOk(true);
+
+      const dtFmt = res.valid_until
+        ? new Date(res.valid_until).toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+        : '-';
+      if (res.expired) {
+        showError(`Certificado lido, porém está vencido desde ${dtFmt}.`);
+      } else {
+        showSuccess(`Certificado validado! Validade real: ${dtFmt}.`);
+      }
+    } catch (e) {
+      setCertReadOk(false);
+      showError((e as Error).message || 'Erro ao validar o arquivo do certificado.');
+    } finally {
+      setInspecting(false);
+    }
+  };
   const handleSaveCert = async () => {
     if (!storeId) return;
-    if (mode === 'a1_server' && !cert && !pickedFile) {
+    if ((mode === 'a1_server' || mode === 'a1_local') && !cert && !pickedFile) {
       showError('Selecione o arquivo .pfx ou .p12 do certificado digital.');
       return;
     }
@@ -537,7 +594,7 @@ export default function CertificadoConfigPage() {
                 )}
               </div>
 
-              {mode === 'a1_server' && (
+              {(mode === 'a1_server' || mode === 'a1_local') && (
                 <div>
                   <input
                     ref={fileInputRef}
@@ -569,7 +626,7 @@ export default function CertificadoConfigPage() {
               )}
 
               <div className="grid gap-3 sm:grid-cols-2">
-                {mode === 'a1_server' && (
+                {(mode === 'a1_server' || mode === 'a1_local') && (
                   <SllField label={cert && !pickedFile ? 'Senha do certificado (se trocar arquivo)' : 'Senha do certificado *'}>
                     <div className="relative">
                       <input
@@ -589,6 +646,20 @@ export default function CertificadoConfigPage() {
                       </button>
                     </div>
                   </SllField>
+                )}
+
+                                {(mode === 'a1_server' || mode === 'a1_local') && pickedFile && (
+                  <div className="flex items-end sm:col-span-2">
+                    <button
+                      type="button"
+                      disabled={inspecting || !password.trim()}
+                      onClick={() => void inspectCertificateFile()}
+                      className={sllBtnGhost + ' !py-2 !text-xs'}
+                    >
+                      {inspecting ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
+                      {certReadOk ? 'Validade real lida do arquivo (reler)' : 'Ler validade real do arquivo .pfx'}
+                    </button>
+                  </div>
                 )}
 
                 <SllField label="Data de validade *">
@@ -887,3 +958,4 @@ export default function CertificadoConfigPage() {
     </div>
   );
 }
+

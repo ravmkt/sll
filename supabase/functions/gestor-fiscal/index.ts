@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import forge from "npm:node-forge@1.3.1";
 import { DadosJahAdapter } from "./adapters/dadosjah.ts";
 import { FocusNfeAdapter } from "./adapters/focusnfe.ts";
 import { DADOSJAH_REF_COST_CENTS, translateFiscalError, type FiscalProvider } from "./types.ts";
@@ -80,7 +81,7 @@ async function checkCertificateGate(
 > {
   const { data: cert } = await admin
     .from("gestor_digital_certificates")
-    .select("valid_until, status, cnpj, subject_name")
+    .select("valid_until, status, cnpj, subject_name, cert_mode, storage_path")
     .eq("store_id", storeId)
     .maybeSingle();
 
@@ -89,6 +90,14 @@ async function checkCertificateGate(
       ok: false,
       code: "CERT_MISSING",
       error: "Nenhum Certificado Digital A1 encontrado para esta loja. Envie o arquivo .pfx em Configurações > Certificado Digital antes de emitir.",
+    };
+  }
+
+    if (cert.cert_mode !== "a1_server" || !cert.storage_path) {
+    return {
+      ok: false,
+      code: "CERT_FILE_MISSING",
+      error: "Para emitir notas pela nuvem, selecione o modo A1 — Servidor (Nuvem) e envie o arquivo .pfx/.p12 em Configurações > Certificado Digital.",
     };
   }
 
@@ -148,6 +157,61 @@ Deno.serve(async (req) => {
     // -------------------------------------------------------------------------
     // TESTE EM HOMOLOGACAO (SANDBOX — SERIE 99 — NUNCA CONSOME next_number)
     // -------------------------------------------------------------------------
+    // -------------------------------------------------------------------------
+    // INSPECIONAR CERTIFICADO .PFX / .P12 (EM MEMORIA — SEM GRAVAR SENHA)
+    // -------------------------------------------------------------------------
+    if (action === "inspecionar_certificado") {
+      const fileB64 = String(body.file_base64 ?? "").trim();
+      const pwd = String(body.password ?? "");
+      if (!fileB64 || !pwd) {
+        return jsonResp({ ok: false, error: "Envie o arquivo .pfx/.p12 e a senha do certificado." }, 400);
+      }
+      try {
+        const der = forge.util.decode64(fileB64);
+        const asn1 = forge.asn1.fromDer(der);
+        const p12 = forge.pkcs12.pkcs12FromAsn1(asn1, false, pwd);
+        const certBags = p12.getBags({ bagType: forge.pki.oids.certBag })[forge.pki.oids.certBag] ?? [];
+        const certObj = certBags.find((b: any) => b?.cert)?.cert;
+        if (!certObj) {
+          return jsonResp({ ok: false, error: "Não encontramos um certificado válido dentro deste arquivo." }, 400);
+        }
+
+        const cnAttr = certObj.subject.getField("CN");
+        const rawCn = String(cnAttr?.value ?? "").trim();
+        const issuerAttr = certObj.issuer.getField("CN") || certObj.issuer.getField("O");
+        const issuerAc = String(issuerAttr?.value ?? "ICP-Brasil").trim();
+
+        let cnpj = "";
+        const cnCnpj = rawCn.match(/(\d{14})/);
+        if (cnCnpj) {
+          cnpj = cnCnpj[1];
+        } else {
+          const allSubject = certObj.subject.attributes.map((a: any) => String(a?.value ?? "")).join(" ");
+          const m = allSubject.match(/(\d{14})/);
+          if (m) cnpj = m[1];
+        }
+
+        const subjectName = rawCn.replace(/:\d{14}$/, "").trim();
+        const validFrom = certObj.validity.notBefore ? new Date(certObj.validity.notBefore).toISOString() : null;
+        const validUntil = certObj.validity.notAfter ? new Date(certObj.validity.notAfter).toISOString() : null;
+
+        return jsonResp({
+          ok: true,
+          subject_name: subjectName,
+          cnpj,
+          issuer_ac: issuerAc,
+          valid_from: validFrom,
+          valid_until: validUntil,
+          serial_number: certObj.serialNumber ?? null,
+          expired: validUntil ? new Date(validUntil).getTime() <= Date.now() : false,
+        }, 200);
+      } catch {
+        return jsonResp({
+          ok: false,
+          error: "Não foi possível abrir o certificado. Confira se a senha está correta e se o arquivo é .pfx ou .p12 válido.",
+        }, 400);
+      }
+    }
     if (action === "testar_homologacao") {
       const prodNextBefore = Number(cfg?.next_number ?? 1);
       const gate = await checkCertificateGate(admin, store_id, cfg?.cnpj);
@@ -328,3 +392,4 @@ Deno.serve(async (req) => {
     return jsonResp({ ok: false, error: translateFiscalError((e as Error).message) }, 500);
   }
 });
+
