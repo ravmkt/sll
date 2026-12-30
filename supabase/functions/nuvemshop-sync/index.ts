@@ -682,6 +682,14 @@ Deno.serve(async (req) => {
         }
       }
 
+      if (!dryRunExport && (created > 0 || updated > 0)) {
+        const holdUntil = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+        await admin
+          .from("nuvemshop_connections")
+          .update({ sync_hold_until: holdUntil, updated_at: new Date().toISOString() })
+          .eq("store_id", storeId);
+      }
+
       return json({
         ok: true,
         action: "export_products",
