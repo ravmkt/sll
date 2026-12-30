@@ -1,3 +1,4 @@
+import FrenetFeeSimulationCard from './FrenetFeeSimulationCard';
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, KeyRound, Loader2, ShieldCheck, Star, Trash2, Unplug } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -307,4 +308,5 @@ export default function ShippingIntegrationsCard({
     </div>
   );
 }
+
 
